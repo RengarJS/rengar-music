@@ -29,6 +29,7 @@ class SearchPageController extends MusicController {
         artist: '周杰伦',
         album: '叶惠美',
         source: 'wy',
+        cover: 'http://p1.music.126.net/cover.jpg',
         duration: Duration(seconds: 269),
       ),
     ];
@@ -70,6 +71,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final image = tester.widget<Image>(find.byType(Image).first);
+    expect((image.image as NetworkImage).headers, {
+      'User-Agent': 'Mozilla/5.0',
+    });
     await tester.tap(find.byTooltip('搜索'));
     await tester.pumpAndSettle();
     expect(music.queries, ['mix:晴天']);

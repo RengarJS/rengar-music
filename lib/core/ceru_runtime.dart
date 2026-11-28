@@ -57,6 +57,17 @@ class CeruRuntime {
     quality: quality,
   );
 
+  Future<Map<String, dynamic>> lyrics({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'lyrics',
+    argument: resource,
+  );
+
   Future<Map<String, dynamic>> playlistCategories({
     required String script,
     required String providerId,
@@ -210,6 +221,7 @@ Future<void> _worker(List<dynamic> input) async {
       'search' => '__search($provider, $argument)',
       'playlistSearch' => '__playlistSearch($provider, $argument)',
       'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
+      'lyrics' => '__lyrics($provider, $argument)',
       'playlistCategories' => '__playlistCategories($provider)',
       'playlistList' =>
         '__playlistList($provider, $argument, ${jsonEncode(input[8])})',

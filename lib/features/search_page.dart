@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/recommendations.dart';
@@ -419,6 +420,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
             )
           : Image.network(
               url,
+              headers: artworkRequestHeaders(url),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(icon, size: size * .38),
             ),

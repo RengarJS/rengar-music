@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/lyrics.dart';
+import 'package:amlv/amlv.dart' show LyricLine;
 
 class Song {
   const Song({
@@ -139,6 +141,11 @@ class MusicController extends ChangeNotifier {
   bool hasSearched = false;
   bool _disposed = false;
   Song? current;
+  List<LyricLine> lyrics = [];
+  bool lyricsLoading = false;
+  String? lyricsError;
+  int _lyricsGeneration = 0;
+  final Map<String, List<LyricLine>> _lyricsCache = {};
   int _searchGeneration = 0;
   int _playGeneration = 0;
   int queueIndex = -1;
@@ -609,6 +616,7 @@ class MusicController extends ChangeNotifier {
       queueIndex = index;
       current = song;
       resolvingSong = null;
+      unawaited(loadLyrics());
       notifyListeners();
       unawaited(
         player.play().catchError((Object _) {
@@ -625,6 +633,70 @@ class MusicController extends ChangeNotifier {
           ? error.message
           : '播放失败，请检查网络或重试';
       notifyListeners();
+    }
+  }
+
+  Future<void> loadLyrics() async {
+    final song = current;
+    if (song == null) return;
+    final generation = ++_lyricsGeneration;
+    lyrics = [];
+    lyricsError = null;
+    lyricsLoading = true;
+    notifyListeners();
+    try {
+      final ref = song.raw['ref'];
+      final source = sources
+          .where((item) => item.id == song.sourceId)
+          .firstOrNull;
+      if (source == null || ref is! Map || song.source.isEmpty) {
+        lyricsError = '暂无歌词';
+        return;
+      }
+      final key = jsonEncode([source.id, ref]);
+      final cached = _lyricsCache[key];
+      if (cached != null) {
+        lyrics = cached;
+        return;
+      }
+      final dir = await getApplicationSupportDirectory();
+      final script = await File('${dir.path}/sources/${source.id}.js')
+          .readAsString();
+      final manifest = CeruManifest.parse(script);
+      if (!manifest.providers.any(
+        (p) => p.id == song.source && p.canGetLyrics,
+      )) {
+        if (generation == _lyricsGeneration && !_disposed) {
+          lyricsError = '该音源暂不支持歌词';
+        }
+        return;
+      }
+      final document = await runtime.lyrics(
+        script: script,
+        providerId: song.source,
+        resource: Map<String, dynamic>.from(ref),
+      );
+      if (generation != _lyricsGeneration || _disposed) return;
+      if (!sources.any((item) => item.id == source.id)) {
+        lyricsError = '音源已删除';
+        return;
+      }
+      final parsed = parseCeruLyrics(document);
+      if (parsed.isEmpty) {
+        lyricsError = '暂无歌词';
+      } else {
+        lyrics = parsed;
+        _lyricsCache[key] = parsed;
+      }
+    } catch (_) {
+      if (generation == _lyricsGeneration && !_disposed) {
+        lyricsError = '获取歌词失败，请重试';
+      }
+    } finally {
+      if (generation == _lyricsGeneration && !_disposed) {
+        lyricsLoading = false;
+        notifyListeners();
+      }
     }
   }
 

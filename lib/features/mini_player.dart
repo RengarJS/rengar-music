@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/lyrics_view.dart';
 
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({super.key, required this.music});
@@ -17,6 +19,7 @@ class MusicMiniPlayer extends StatelessWidget {
           ? const Icon(Icons.music_note_rounded)
           : Image.network(
               song.cover!,
+              headers: artworkRequestHeaders(song.cover!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded),
             ),
@@ -184,6 +187,34 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               ),
               const SizedBox(height: 6),
               Text(music.current!.artist),
+              const SizedBox(height: 24),
+              Listener(
+                onPointerDown: (_) => startedAtTop = false,
+                child: SizedBox(
+                  height: 260,
+                  child: music.lyricsLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : music.lyrics.isNotEmpty
+                      ? LyricsView(
+                          key: ObjectKey(music.lyrics),
+                          player: music.player,
+                          lines: music.lyrics,
+                        )
+                      : Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(music.lyricsError ?? '暂无歌词'),
+                              if (music.lyricsError == '获取歌词失败，请重试')
+                                TextButton(
+                                  onPressed: music.loadLyrics,
+                                  child: const Text('重试'),
+                                ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
               const SizedBox(height: 24),
               StreamBuilder<Duration>(
                 stream: music.player.positionStream,

@@ -1,0 +1,66 @@
+import 'package:amlv/amlv.dart' show LyricLine;
+
+/// Converts Ceru's structured lyric document to the line-based AMLV model.
+List<LyricLine> parseCeruLyrics(Map<String, dynamic> document) {
+  final lines = document['lines'];
+  if (lines is! List) return [];
+  final offset = (document['offsetMs'] as num?)?.toInt() ?? 0;
+  final result = <LyricLine>[];
+  for (final value in lines) {
+    if (value is! Map) continue;
+    final words = value['words'] is List ? value['words'] as List : const [];
+    final firstTimedWord = words
+        .whereType<Map>()
+        .where((word) => word['startTimeMs'] is num)
+        .firstOrNull;
+    final start = value['startTimeMs'] is num
+        ? (value['startTimeMs'] as num).toInt()
+        : (firstTimedWord?['startTimeMs'] as num?)?.toInt();
+    if (start == null) continue;
+    final text =
+        value['text'] is String && (value['text'] as String).trim().isNotEmpty
+        ? value['text'] as String
+        : words
+              .whereType<Map>()
+              .map(
+                (word) => word['text'] is String ? word['text'] as String : '',
+              )
+              .join();
+    if (text.trim().isEmpty) continue;
+    String alternative(String field, String singular) {
+      final entries = value[field];
+      if (entries is List) {
+        for (final entry in entries) {
+          if (entry is Map &&
+              entry['text'] is String &&
+              (entry['text'] as String).trim().isNotEmpty) {
+            return (entry['text'] as String).trim();
+          }
+        }
+      }
+      if (value[singular] is String) return (value[singular] as String).trim();
+      return words
+          .whereType<Map>()
+          .map(
+            (word) => word[singular] is String ? word[singular] as String : '',
+          )
+          .join()
+          .trim();
+    }
+
+    final translation = alternative('translations', 'translation');
+    final romanization = alternative('romanizations', 'romanization');
+    result.add(
+      LyricLine(
+        time: Duration(milliseconds: (start + offset).clamp(0, 1 << 53)),
+        content: [
+          text.trim(),
+          if (translation.isNotEmpty) translation,
+          if (romanization.isNotEmpty) romanization,
+        ].join('\n'),
+      ),
+    );
+  }
+  result.sort((a, b) => a.time.compareTo(b.time));
+  return result;
+}

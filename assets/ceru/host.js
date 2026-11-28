@@ -71,6 +71,12 @@ async function __resolve(providerId, resource, quality) {
   return await provider.tracks.resolve(resource, quality == null ? undefined : quality, __operation());
 }
 
+async function __lyrics(providerId, resource) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.tracks?.lyrics !== 'function') throw new Error('该平台不支持歌词');
+  return await provider.tracks.lyrics(resource, __operation());
+}
+
 async function __playlistCategories(providerId) {
   const provider = __providers[providerId];
   if (!provider || typeof provider.playlists?.categories !== 'function') throw new Error('该平台不支持歌单分类');

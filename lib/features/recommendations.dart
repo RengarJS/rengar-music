@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 
@@ -734,6 +735,7 @@ class Artwork extends StatelessWidget {
           ? const Icon(Icons.music_note_rounded, size: 32)
           : Image.network(
               url!,
+              headers: artworkRequestHeaders(url!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>
                   const Icon(Icons.music_note_rounded, size: 32),
