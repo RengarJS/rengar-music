@@ -128,12 +128,14 @@ class MusicController extends ChangeNotifier {
   SharedPreferences? _prefs;
   List<MusicSource> sources = [];
   List<Song> results = [];
+  List<PlaylistEntry> playlistResults = [];
   List<Song> queue = [];
   List<CeruProvider> searchProviders = [];
   List<CeruProvider> recommendationProviders = [];
   String? selectedProvider;
   String? error;
   bool searching = false;
+  bool playlistSearching = false;
   bool hasSearched = false;
   bool _disposed = false;
   Song? current;
@@ -283,24 +285,28 @@ class MusicController extends ChangeNotifier {
     );
   }
 
-  Future<(String, List<Song>)?> recommendationChart(String providerId) async {
+  Future<List<Map<String, dynamic>>> recommendationCharts(
+    String providerId,
+  ) async {
     final (source, script) = await _recommendationSource();
     final result = await runtime.chartList(
       script: script,
       providerId: providerId,
     );
-    final charts = _ceruItems(result)
+    if (!sources.any((s) => s.id == source.id)) {
+      throw const FormatException('音源已删除');
+    }
+    return _ceruItems(result)
         .where((item) => item['ref'] is Map && item['title'] is String)
         .toList();
-    if (charts.isEmpty) return null;
-    final chart =
-        charts
-            .where(
-              (item) => RegExp('热歌|热门|热榜').hasMatch(item['title'] as String),
-            )
-            .firstOrNull ??
-        charts.first;
-    final ref = Map<String, dynamic>.from(chart['ref'] as Map);
+  }
+
+  Future<(List<Song>, String?)> recommendationChartSongs(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async {
+    final (source, script) = await _recommendationSource();
     final owner = ref['providerId'] is String
         ? ref['providerId'] as String
         : providerId;
@@ -308,17 +314,17 @@ class MusicController extends ChangeNotifier {
       script: script,
       providerId: owner,
       resource: ref,
+      cursor: cursor,
     );
     if (!sources.any((s) => s.id == source.id)) {
       throw const FormatException('音源已删除');
     }
     return (
-      chart['title'] as String,
       _ceruItems(page)
           .map((item) => Song.fromCeru(item, sourceId: source.id))
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-          .take(30)
           .toList(),
+      page['nextCursor'] as String?,
     );
   }
 
@@ -335,7 +341,9 @@ class MusicController extends ChangeNotifier {
     selectedProvider = id;
     _searchGeneration++;
     results = [];
+    playlistResults = [];
     searching = false;
+    playlistSearching = false;
     error = null;
     hasSearched = false;
     notifyListeners();
@@ -352,12 +360,17 @@ class MusicController extends ChangeNotifier {
     if (available.isEmpty) {
       error = '请先导入澜音插件';
       results = [];
+      playlistResults = [];
       searching = false;
+      playlistSearching = false;
       notifyListeners();
       return;
     }
     searching = true;
+    playlistSearching = true;
     error = null;
+    results = [];
+    playlistResults = [];
     notifyListeners();
     try {
       final dir = await getApplicationSupportDirectory();
@@ -369,16 +382,54 @@ class MusicController extends ChangeNotifier {
       final provider =
           searchable.where((p) => p.id == selectedProvider).firstOrNull ??
           searchable.first;
-      final data = await runtime.search(
-        script: script,
-        providerId: provider.id,
-        query: query,
-      );
-      final found = data
-          .map((item) => Song.fromCeru(item, sourceId: available.first.id))
-          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-          .toList();
-      if (generation == _searchGeneration) results = found;
+      // Playlist search is optional and must not delay the track results.
+      final playlistFuture = () async {
+        try {
+          final page = await runtime.searchPlaylists(
+            script: script,
+            providerId: provider.id,
+            query: query,
+          );
+          if (generation == _searchGeneration && !_disposed) {
+            playlistResults = _ceruItems(page)
+                .map((item) => PlaylistEntry.fromCeru(item, available.first.id))
+                .where(
+                  (item) => item.title.isNotEmpty && item.ref['id'] != null,
+                )
+                .toList();
+          }
+        } catch (_) {
+          // Providers may implement track search without playlist search.
+        } finally {
+          if (generation == _searchGeneration && !_disposed) {
+            playlistSearching = false;
+            notifyListeners();
+          }
+        }
+      }();
+      try {
+        final data = await runtime.search(
+          script: script,
+          providerId: provider.id,
+          query: query,
+        );
+        if (generation == _searchGeneration && !_disposed) {
+          results = data
+              .map((item) => Song.fromCeru(item, sourceId: available.first.id))
+              .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+              .toList();
+        }
+      } catch (_) {
+        if (generation == _searchGeneration && !_disposed) {
+          error = '插件搜索失败，请检查网络后重试';
+        }
+      } finally {
+        if (generation == _searchGeneration && !_disposed) {
+          searching = false;
+          notifyListeners();
+        }
+      }
+      await playlistFuture;
     } catch (_) {
       if (generation == _searchGeneration) {
         error = '插件搜索失败，请检查网络后重试';
@@ -387,6 +438,7 @@ class MusicController extends ChangeNotifier {
     } finally {
       if (generation == _searchGeneration && !_disposed) {
         searching = false;
+        playlistSearching = false;
         notifyListeners();
       }
     }
@@ -445,7 +497,9 @@ class MusicController extends ChangeNotifier {
     await _saveSources();
     _searchGeneration++;
     results = [];
+    playlistResults = [];
     searching = false;
+    playlistSearching = false;
     error = null;
     hasSearched = false;
     await _loadProviders();

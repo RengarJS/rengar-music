@@ -59,6 +59,12 @@ async function __search(providerId, query) {
   return await provider.tracks.search({query, limit: 20}, __operation());
 }
 
+async function __playlistSearch(providerId, query) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.playlists?.search !== 'function') throw new Error('该平台不支持歌单搜索');
+  return await provider.playlists.search({query, limit: 20}, __operation());
+}
+
 async function __resolve(providerId, resource, quality) {
   const provider = __providers[providerId];
   if (!provider || !provider.tracks || typeof provider.tracks.resolve !== 'function') throw new Error('该平台不支持播放');

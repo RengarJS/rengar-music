@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/recommendations.dart';
+import 'package:rengar_music/features/search_page.dart';
 
 class MusicHome extends StatefulWidget {
   const MusicHome({super.key, required this.controller});
@@ -109,7 +110,7 @@ class _MusicHomeState extends State<MusicHome> {
     );
   }
 
-  void openSearch() => openPage('搜索', searchPage);
+  void openSearch() => openPage('搜索音乐', searchPage);
 
   void submitHomeSearch(String value) {
     if (value.trim().isEmpty) return;
@@ -117,44 +118,6 @@ class _MusicHomeState extends State<MusicHome> {
     openSearch();
     runSearch(value);
   }
-
-  Widget platformIcon(String? id, {double size = 22}) {
-    final asset = switch (id) {
-      'tx' ||
-      'wy' ||
-      'kg' ||
-      'kw' ||
-      'mg' ||
-      'qs' => 'assets/platform_icons/$id.png',
-      _ => null,
-    };
-    return SizedBox.square(
-      dimension: size + 8,
-      child: Center(
-        child: asset == null
-            ? Icon(
-                Icons.graphic_eq_rounded,
-                size: size,
-                color: Theme.of(context).colorScheme.primary,
-              )
-            : Image.asset(
-                asset,
-                width: size,
-                height: size,
-                excludeFromSemantics: true,
-              ),
-      ),
-    );
-  }
-
-  Widget platformOption(CeruProvider provider) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      platformIcon(provider.id),
-      const SizedBox(width: 10),
-      Flexible(child: Text(provider.name, overflow: TextOverflow.ellipsis)),
-    ],
-  );
 
   Widget searchEntry() {
     final scheme = Theme.of(context).colorScheme;
@@ -178,7 +141,7 @@ class _MusicHomeState extends State<MusicHome> {
                 .map(
                   (provider) => PopupMenuItem(
                     value: provider.id,
-                    child: platformOption(provider),
+                    child: PlatformOption(provider: provider),
                   ),
                 )
                 .toList(),
@@ -186,7 +149,7 @@ class _MusicHomeState extends State<MusicHome> {
               padding: const EdgeInsets.only(left: 12, right: 5),
               child: Row(
                 children: [
-                  platformIcon(selected?.id),
+                  PlatformIcon(id: selected?.id),
                   Icon(
                     Icons.keyboard_arrow_down_rounded,
                     size: 17,
@@ -301,31 +264,7 @@ class _MusicHomeState extends State<MusicHome> {
     title: '我的',
     subtitle: '你的音乐空间，由你做主。',
     showSettings: true,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '音乐工具',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 8,
-            ),
-            leading: const CircleAvatar(child: Icon(Icons.graphic_eq_rounded)),
-            title: const Text('音源管理'),
-            subtitle: const Text('导入和管理你的音乐音源'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('音源管理', sourcePage),
-          ),
-        ),
-      ],
-    ),
+    child: const SizedBox.shrink(),
   );
 
   Widget page({
@@ -372,133 +311,10 @@ class _MusicHomeState extends State<MusicHome> {
       ),
     ],
   );
-  Widget searchPage() => page(
-    eyebrow: 'SEARCH',
-    title: '搜索音乐',
-    subtitle: '找到你想听的声音。',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: search,
-          textInputAction: TextInputAction.search,
-          onSubmitted: runSearch,
-          decoration: InputDecoration(
-            hintText: '搜索歌曲或歌手',
-            prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon: IconButton(
-              onPressed: () => runSearch(search.text),
-              icon: const Icon(Icons.arrow_forward_rounded),
-            ),
-            filled: true,
-            fillColor: Theme.of(context).colorScheme.surfaceContainerHighest
-                .withValues(alpha: .5),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        if (music.searchProviders.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            initialValue: music.selectedProvider,
-            decoration: const InputDecoration(
-              labelText: '搜索平台',
-              border: OutlineInputBorder(),
-            ),
-            items: music.searchProviders
-                .map(
-                  (provider) => DropdownMenuItem(
-                    value: provider.id,
-                    child: platformOption(provider),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) music.selectProvider(value);
-            },
-          ),
-        ],
-        const SizedBox(height: 28),
-        if (music.playbackError != null) ...[
-          Card(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: ListTile(
-              leading: const Icon(Icons.error_outline_rounded),
-              title: Text(music.playbackError!),
-              trailing:
-                  music.failedQueueIndex >= 0 && music.resolvingSong == null
-                  ? TextButton(
-                      onPressed: () =>
-                          music.playQueueIndex(music.failedQueueIndex),
-                      child: const Text('重试'),
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (music.searching)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (music.error != null)
-          empty(
-            Icons.cloud_off_outlined,
-            music.error!,
-            music.sources.isEmpty ? '请先导入可搜索的澜音插件。' : '请检查网络后重试，或选择其他平台。',
-            action: music.sources.isEmpty
-                ? () => openPage('音源管理', sourcePage)
-                : null,
-            actionLabel: '前往音源',
-          )
-        else if (music.results.isEmpty)
-          empty(
-            Icons.multitrack_audio_rounded,
-            '从一首歌开始',
-            music.sources.isEmpty
-                ? '先导入澜音插件，再寻找你喜欢的音乐。'
-                : music.hasSearched
-                ? '没有找到匹配的歌曲，请尝试其他关键词。'
-                : '输入歌曲名或歌手，开始搜索。',
-          )
-        else ...[
-          const Text(
-            '搜索结果',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          ...music.results.map(
-            (song) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: cover(song, 52),
-              title: Text(
-                song.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                '${song.artist} · ${song.source}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: identical(music.resolvingSong, song)
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.play_circle_outline_rounded),
-              onTap: () => play(song),
-            ),
-          ),
-        ],
-      ],
-    ),
+  Widget searchPage() => MusicSearchPage(
+    music: music,
+    controller: search,
+    openSources: () => openPage('音源管理', sourcePage),
   );
   Widget sourcePage() => page(
     eyebrow: 'YOUR SOURCES',
@@ -581,6 +397,22 @@ class _MusicHomeState extends State<MusicHome> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text(
+          '音乐',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.graphic_eq_rounded),
+            title: const Text('音源管理'),
+            subtitle: const Text('导入和管理你的音乐音源'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage('音源管理', sourcePage),
+          ),
+        ),
+        const SizedBox(height: 24),
         const Text(
           '关于',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),

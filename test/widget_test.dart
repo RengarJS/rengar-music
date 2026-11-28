@@ -102,14 +102,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.text('音源管理'), findsNothing);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.text('关于'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     await tester.tap(find.text('音源管理'));
     await tester.pumpAndSettle();
     expect(find.text('导入本地音源'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('关于'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

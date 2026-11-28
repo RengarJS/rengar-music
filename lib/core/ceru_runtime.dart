@@ -33,6 +33,17 @@ class CeruRuntime {
         .toList();
   }
 
+  Future<Map<String, dynamic>> searchPlaylists({
+    required String script,
+    required String providerId,
+    required String query,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlistSearch',
+    argument: query,
+  );
+
   Future<Map<String, dynamic>> resolve({
     required String script,
     required String providerId,
@@ -160,7 +171,17 @@ Future<void> _worker(List<dynamic> input) async {
         if (activeRequests >= 8) return {'error': '网络请求过多'};
         activeRequests++;
         try {
-          return await _fetch(client, Map<String, dynamic>.from(args as Map));
+          return await _fetch(
+            client,
+            Map<String, dynamic>.from(args as Map),
+            allowHttp: const {
+              'playlistCategories',
+              'playlistList',
+              'playlistGet',
+              'chartList',
+              'chartTracks',
+            }.contains(input[7]),
+          );
         } finally {
           activeRequests--;
         }
@@ -197,6 +218,7 @@ Future<void> _worker(List<dynamic> input) async {
     stage = operation;
     final invocation = switch (operation) {
       'search' => '__search($provider, $argument)',
+      'playlistSearch' => '__playlistSearch($provider, $argument)',
       'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
       'playlistCategories' => '__playlistCategories($provider)',
       'playlistList' =>
@@ -232,8 +254,9 @@ Future<void> _worker(List<dynamic> input) async {
 
 Future<Map<String, dynamic>> _fetch(
   HttpClient client,
-  Map<String, dynamic> input,
-) async {
+  Map<String, dynamic> input, {
+  required bool allowHttp,
+}) async {
   var url = Uri.parse(input['url'] as String);
   final originalHost = url.host;
   var method = (input['method'] as String? ?? 'GET').toUpperCase();
@@ -241,7 +264,7 @@ Future<Map<String, dynamic>> _fetch(
     throw const FormatException('Unsupported method');
   }
   for (var redirect = 0; redirect <= 4; redirect++) {
-    await _checkAddress(url);
+    await _checkAddress(url, allowHttp: allowHttp);
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 12));
@@ -294,8 +317,8 @@ Future<Map<String, dynamic>> _fetch(
   throw const FormatException('Too many redirects');
 }
 
-Future<void> _checkAddress(Uri uri) async {
-  if (uri.scheme != 'https' ||
+Future<void> _checkAddress(Uri uri, {required bool allowHttp}) async {
+  if ((uri.scheme != 'https' && !(allowHttp && uri.scheme == 'http')) ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
       uri.host.toLowerCase() == 'localhost' ||

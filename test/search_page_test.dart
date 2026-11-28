@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/search_page.dart';
+
+class SearchPageController extends MusicController {
+  final queries = <String>[];
+  SearchPageController() {
+    sources = [
+      const MusicSource(
+        id: 's',
+        name: '音源',
+        version: '',
+        author: '',
+        pluginId: 'p',
+      ),
+    ];
+    searchProviders = [
+      const CeruProvider(id: 'mix', name: '聚合', protocols: ['music.search@1']),
+      const CeruProvider(id: 'wy', name: '网易云', protocols: ['music.search@1']),
+    ];
+    selectedProvider = 'mix';
+    hasSearched = true;
+    results = [
+      const Song(
+        id: '1',
+        title: '晴天',
+        artist: '周杰伦',
+        album: '叶惠美',
+        source: 'wy',
+        duration: Duration(seconds: 269),
+      ),
+    ];
+    playlistResults = [
+      PlaylistEntry.fromCeru({
+        'title': '晴天歌单',
+        'ref': {'id': 'p1', 'providerId': 'wy'},
+      }, 's'),
+    ];
+  }
+  @override
+  Future<void> search(String keyword) async {
+    queries.add('$selectedProvider:$keyword');
+    hasSearched = true;
+    notifyListeners();
+  }
+}
+
+void main() {
+  testWidgets('搜索页在窄屏可显示并提交', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(
+              music: music,
+              controller: input,
+              openSources: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(music.queries, ['mix:晴天']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    input.dispose();
+    music.dispose();
+  });
+
+  testWidgets('分类展示搜索结果，切换平台重新搜索', (tester) async {
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(
+              music: music,
+              controller: input,
+              openSources: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4:29'), findsOneWidget);
+    expect(find.text('6 首歌曲'), findsNothing);
+    await tester.tap(find.text('歌手').first);
+    await tester.pumpAndSettle();
+    expect(find.text('根据当前单曲结果整理'), findsOneWidget);
+    await tester.tap(find.text('周杰伦').last);
+    await tester.pumpAndSettle();
+    expect(find.text('来自当前单曲搜索结果'), findsOneWidget);
+    expect(find.text('晴天'), findsNWidgets(2));
+    await tester.tap(find.text('网易云'));
+    await tester.pumpAndSettle();
+    expect(music.queries, ['wy:晴天']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    input.dispose();
+    music.dispose();
+  });
+}

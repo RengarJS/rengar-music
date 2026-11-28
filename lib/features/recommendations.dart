@@ -19,94 +19,157 @@ class Recommendations extends StatefulWidget {
 }
 
 class _RecommendationsState extends State<Recommendations> {
-  String? providerId, sourceId, cursor, chartTitle;
+  String? providerId, sourceId, cursor, chartCursor, chartTitle;
   List<Map<String, dynamic>> categories = [];
+  List<Map<String, dynamic>> charts = [];
   Map<String, dynamic>? selected;
+  Map<String, dynamic>? selectedChart;
   List<PlaylistEntry> playlists = [];
   List<Song> chartSongs = [];
-  bool loading = false, chartLoading = false, started = false;
+  bool loading = false, chartLoading = false, chartSongsLoading = false;
   String? error, chartError;
-  int providerGeneration = 0, listGeneration = 0;
+  int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
   static const accent = Color(0xffff334b);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.music.addListener(syncSelection);
+    syncSelection();
+  }
+
+  @override
+  void didUpdateWidget(covariant Recommendations oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.music != widget.music) {
+      oldWidget.music.removeListener(syncSelection);
+      widget.music.addListener(syncSelection);
+      sourceId = null;
+      providerId = null;
+      syncSelection();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.music.removeListener(syncSelection);
+    providerGeneration++;
+    listGeneration++;
+    chartGeneration++;
+    super.dispose();
+  }
+
+  void syncSelection() {
+    final active = widget.music.sources
+        .where((s) => s.pluginId.isNotEmpty)
+        .firstOrNull;
+    final selectedId = widget.music.selectedProvider;
+    if (sourceId == active?.id && providerId == selectedId) return;
+    sourceId = active?.id;
+    providerId = selectedId;
+    providerGeneration++;
+    listGeneration++;
+    chartGeneration++;
+    setState(() {
+      loading = false;
+      chartLoading = false;
+      chartSongsLoading = false;
+      error = null;
+      chartError = null;
+      playlists = [];
+      charts = [];
+      chartSongs = [];
+      categories = [];
+      selected = null;
+      selectedChart = null;
+      cursor = null;
+      chartCursor = null;
+      chartTitle = null;
+    });
+    if (active != null &&
+        selectedId != null &&
+        widget.music.recommendationProviders.any((p) => p.id == selectedId)) {
+      unawaited(loadProvider(selectedId));
+    }
+  }
 
   Future<void> loadProvider(String id) async {
     final ticket = ++providerGeneration;
     ++listGeneration;
+    ++chartGeneration;
     setState(() {
       providerId = id;
-      started = true;
       loading = true;
       chartLoading = true;
+      chartSongsLoading = false;
       error = null;
       chartError = null;
       categories = [];
       selected = null;
+      selectedChart = null;
       playlists = [];
       chartSongs = [];
+      charts = [];
       chartTitle = null;
+      chartCursor = null;
       cursor = null;
     });
-    unawaited(loadChart(id, ticket));
+    final hot = <String, dynamic>{
+      'title': '热门',
+      'ref': {
+        'pluginId': widget.music.sources
+            .where((s) => s.id == sourceId)
+            .first
+            .pluginId,
+        'providerId': id,
+        'kind': 'playlist-category',
+        'id': '全部',
+        'scope': 'provider',
+        'data': {'sortId': 'hot', 'limit': 30},
+      },
+    };
+    setState(() => categories = [hot]);
+    unawaited(loadCategory(hot));
+    unawaited(loadCharts(id, ticket));
     try {
       final items = await widget.music.recommendationCategories(id);
       if (!mounted || ticket != providerGeneration) return;
       final valid = items
           .where((item) => item['ref'] is Map && item['title'] is String)
           .toList();
-      if (valid.isEmpty) {
-        setState(() {
-          loading = false;
-        });
-        return;
-      }
-      // This plugin exposes its QQ recommendation feed as the "热门" category.
-      // Its newest sort is a plugin-specific ResourceRef.data extension.
-      final source = widget.music.sources
-          .where((s) => s.id == sourceId)
-          .firstOrNull;
-      if (source?.pluginId == 'local.linglan-source' && id == 'tx') {
-        final hotIndex = valid.indexWhere(
-          (item) => (item['ref'] as Map)['id'] == 'hot',
-        );
-        if (hotIndex >= 0) {
-          final original = valid[hotIndex];
-          valid[hotIndex] = {...original, 'title': '推荐'};
-          final hottest = valid.indexWhere(
-            (item) => (item['ref'] as Map)['id'] == 'hotrank',
-          );
-          if (hottest >= 0) valid[hottest] = {...valid[hottest], 'title': '最热'};
-          final ref = Map<String, dynamic>.from(original['ref'] as Map);
-          valid.insert(hottest >= 0 ? hottest + 1 : hotIndex + 1, {
-            'title': '最新',
-            'ref': {
-              ...ref,
-              'data': {'sortId': 'newest'},
-            },
-          });
-        }
-      }
       setState(() {
-        categories = valid;
-        selected = valid.first;
+        categories = [
+          hot,
+          ...valid
+              .where((item) => (item['ref'] as Map)['id'] != 'hot')
+              .map(
+                (item) => {
+                  ...item,
+                  'ref': {
+                    ...Map<String, dynamic>.from(item['ref'] as Map),
+                    'scope': (item['ref'] as Map)['scope'] ?? 'provider',
+                    'data': {
+                      'sortId': 'hot',
+                      'limit': 30,
+                      if ((item['ref'] as Map)['data'] is Map)
+                        ...Map<String, dynamic>.from(
+                          (item['ref'] as Map)['data'] as Map,
+                        ),
+                    },
+                  },
+                },
+              ),
+        ];
       });
-      await loadCategory(valid.first);
-    } catch (_) {
-      if (mounted && ticket == providerGeneration) {
-        setState(() {
-          loading = false;
-          error = '加载歌单分类失败，请检查网络后重试';
-        });
-      }
-    }
+    } catch (_) {} // The default list can still load when categories fail.
   }
 
-  Future<void> loadChart(String id, int ticket) async {
+  Future<void> loadCharts(String id, int ticket) async {
     try {
-      final chart = await widget.music.recommendationChart(id);
+      final result = await widget.music.recommendationCharts(id);
       if (!mounted || ticket != providerGeneration) return;
       setState(() {
-        chartTitle = chart?.$1;
-        chartSongs = chart?.$2 ?? [];
+        charts = result;
         chartLoading = false;
       });
     } catch (_) {
@@ -116,6 +179,43 @@ class _RecommendationsState extends State<Recommendations> {
           chartError = '暂时无法加载榜单';
         });
       }
+    }
+  }
+
+  Future<void> selectChart(
+    Map<String, dynamic> chart, {
+    bool more = false,
+  }) async {
+    final ticket = ++chartGeneration;
+    final provider = providerId!;
+    setState(() {
+      chartTitle = chart['title'] as String;
+      selectedChart = chart;
+      if (!more) {
+        chartSongs = [];
+        chartCursor = null;
+      }
+      chartSongsLoading = true;
+      chartError = null;
+    });
+    try {
+      final (songs, nextCursor) = await widget.music.recommendationChartSongs(
+        provider,
+        Map<String, dynamic>.from(chart['ref'] as Map),
+        cursor: more ? chartCursor : null,
+      );
+      if (!mounted || ticket != chartGeneration) return;
+      setState(() {
+        chartSongs = more ? [...chartSongs, ...songs] : songs;
+        chartCursor = nextCursor;
+        chartSongsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || ticket != chartGeneration) return;
+      setState(() {
+        chartSongsLoading = false;
+        chartError = '暂时无法加载榜单歌曲';
+      });
     }
   }
 
@@ -138,7 +238,7 @@ class _RecommendationsState extends State<Recommendations> {
       final (items, nextCursor) = await widget.music.recommendationPlaylists(
         providerId!,
         Map<String, dynamic>.from(category['ref'] as Map),
-        cursor: next,
+        cursor: next ?? '1',
       );
       if (!mounted || ticket != listGeneration) return;
       setState(() {
@@ -162,28 +262,16 @@ class _RecommendationsState extends State<Recommendations> {
     final active = music.sources
         .where((s) => s.pluginId.isNotEmpty)
         .firstOrNull;
-    if (sourceId != active?.id) {
-      sourceId = active?.id;
-      providerGeneration++;
-      listGeneration++;
-      started = false;
-      loading = false;
-      chartLoading = false;
-      error = null;
-      chartError = null;
-      playlists = [];
-      chartSongs = [];
-      categories = [];
-      selected = null;
-      providerId = null;
-      cursor = null;
-      chartTitle = null;
-    }
     final scheme = Theme.of(context).colorScheme;
-    final providers = music.recommendationProviders;
-    final currentProvider = providers
-        .where((p) => p.id == providerId)
+    final currentProvider = music.searchProviders
+        .where((provider) => provider.id == music.selectedProvider)
         .firstOrNull;
+    final available =
+        active != null &&
+        providerId != null &&
+        music.recommendationProviders.any(
+          (provider) => provider.id == providerId,
+        );
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -211,46 +299,6 @@ class _RecommendationsState extends State<Recommendations> {
                         ),
                       ),
                     ),
-                    if (providers.isNotEmpty)
-                      PopupMenuButton<String>(
-                        tooltip: '切换推荐平台',
-                        onSelected: loadProvider,
-                        itemBuilder: (_) => providers
-                            .map(
-                              (p) => PopupMenuItem(
-                                value: p.id,
-                                child: Text(p.name),
-                              ),
-                            )
-                            .toList(),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                currentProvider?.name ?? '选择平台',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -298,33 +346,18 @@ class _RecommendationsState extends State<Recommendations> {
                 ),
                 const SizedBox(height: 27),
               ],
-              if (providers.isEmpty)
+              if (!available)
                 Padding(
                   padding: const EdgeInsets.only(right: 22),
                   child: _status(
                     context,
                     Icons.extension_outlined,
-                    active == null ? '连接音源，开启发现' : '当前音源暂无歌单能力',
+                    active == null ? '连接音源，开启发现' : '当前平台暂无歌单能力',
                     active == null
                         ? '导入支持歌单的澜音插件，浏览来自不同平台的音乐。'
-                        : '试试导入支持歌单的插件。',
-                    action: widget.openSources,
-                    label: '管理音源',
-                  ),
-                )
-              else if (!started)
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: _status(
-                    context,
-                    Icons.auto_awesome_rounded,
-                    '发现更多好音乐',
-                    '选择音乐平台，加载推荐歌单和榜单。',
-                    action: () => loadProvider(
-                      providers.where((p) => p.id == 'tx').firstOrNull?.id ??
-                          providers.first.id,
-                    ),
-                    label: '开始发现',
+                        : '请通过搜索栏切换平台，或导入支持歌单的插件。',
+                    action: active == null ? widget.openSources : null,
+                    label: active == null ? '管理音源' : null,
                   ),
                 )
               else ...[
@@ -463,6 +496,31 @@ class _RecommendationsState extends State<Recommendations> {
                   ),
                 ],
                 const SizedBox(height: 24),
+                if (charts.isNotEmpty) ...[
+                  const Text(
+                    '热门榜单',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 12),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: charts
+                          .map(
+                            (chart) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(chart['title'] as String),
+                                selected: identical(selectedChart, chart),
+                                onSelected: (_) => selectChart(chart),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 Padding(
                   padding: const EdgeInsets.only(right: 22),
                   child: Row(
@@ -470,8 +528,8 @@ class _RecommendationsState extends State<Recommendations> {
                       Expanded(
                         child: Text(
                           chartTitle == null
-                              ? '${currentProvider?.name ?? '平台'}热门歌曲'
-                              : '${currentProvider?.name ?? '平台'} · $chartTitle',
+                              ? '${currentProvider?.name ?? '平台'}榜单'
+                              : chartTitle!,
                           style: const TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -500,12 +558,12 @@ class _RecommendationsState extends State<Recommendations> {
                     ),
                   ),
                 const SizedBox(height: 16),
-                if (chartLoading)
+                if (chartLoading || (chartSongsLoading && chartSongs.isEmpty))
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Center(child: CircularProgressIndicator()),
                   )
-                else if (chartError != null)
+                else if (chartError != null && chartSongs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(right: 22),
                     child: _status(
@@ -514,11 +572,15 @@ class _RecommendationsState extends State<Recommendations> {
                       chartError!,
                       '平台可能暂未提供榜单，或网络暂不可用。',
                       action: () {
-                        setState(() {
-                          chartLoading = true;
-                          chartError = null;
-                        });
-                        loadChart(providerId!, providerGeneration);
+                        if (selectedChart != null) {
+                          selectChart(selectedChart!);
+                        } else {
+                          setState(() {
+                            chartLoading = true;
+                            chartError = null;
+                          });
+                          loadCharts(providerId!, providerGeneration);
+                        }
                       },
                       label: '重试',
                     ),
@@ -529,8 +591,8 @@ class _RecommendationsState extends State<Recommendations> {
                     child: _status(
                       context,
                       Icons.leaderboard_outlined,
-                      '暂无榜单歌曲',
-                      '可以切换其他平台试试。',
+                      charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
+                      charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
                     ),
                   )
                 else
@@ -573,6 +635,24 @@ class _RecommendationsState extends State<Recommendations> {
                               ),
                         onTap: () => music.play(song, songs: chartSongs),
                       ),
+                    ),
+                  ),
+                if (chartError != null && chartSongs.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 22),
+                    child: Text(
+                      chartError!,
+                      style: TextStyle(color: scheme.error),
+                    ),
+                  ),
+                if (chartCursor != null && selectedChart != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 22),
+                    child: TextButton(
+                      onPressed: chartSongsLoading
+                          ? null
+                          : () => selectChart(selectedChart!, more: true),
+                      child: Text(chartSongsLoading ? '加载中…' : '加载更多榜单歌曲'),
                     ),
                   ),
                 if (music.playbackError != null)

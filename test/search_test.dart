@@ -28,6 +28,31 @@ exports.activate = async ctx => {
     expect(song.source, 'fixture');
   });
 
+  test('歌单搜索保留资源归属和封面', () async {
+    const plugin = """
+exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('mix', {playlists:{search: async request => ({items:[{
+    ref:{id:'p1',providerId:'wy',kind:'playlist'},title:request.query,
+    playlist:{artworkUrl:'https://example.com/cover.jpg'}
+  }]})}});
+};
+""";
+    final page = await const CeruRuntime().searchPlaylists(
+      script: plugin,
+      providerId: 'mix',
+      query: '歌单',
+    );
+    final entry = PlaylistEntry.fromCeru(
+      Map<String, dynamic>.from((page['items'] as List).single),
+      'source',
+    );
+    expect(entry.title, '歌单');
+    expect(entry.ref['providerId'], 'wy');
+    expect(entry.sourceId, 'source');
+    expect(entry.artwork, 'https://example.com/cover.jpg');
+  });
+
   test('实际插件使用模拟网络响应搜索', () async {
     final file = File('cr3-music-source.js');
     if (!await file.exists()) return;
