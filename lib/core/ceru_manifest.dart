@@ -46,7 +46,9 @@ class CeruManifest {
     final decoded = jsonDecode(script.substring(start, end));
     if (decoded is! Map<String, dynamic>) throw const FormatException('插件清单无效');
     final engines = decoded['engines'];
-    if (decoded['manifestVersion'] != 3 || engines is! Map || engines['logicRuntime'] != 'ceru-js@1') {
+    if (decoded['manifestVersion'] != 3 ||
+        engines is! Map ||
+        engines['logicRuntime'] != 'ceru-js@1') {
       throw const FormatException('不支持的澜音插件协议版本');
     }
     final id = decoded['id'];
@@ -60,21 +62,45 @@ class CeruManifest {
     }
     final providers = <CeruProvider>[];
     for (final item in provides['providers'] as List) {
-      if (item is Map && item['id'] is String && item['name'] is String && item['protocols'] is List) {
-        providers.add(CeruProvider(id: item['id'] as String, name: item['name'] as String, protocols: (item['protocols'] as List).whereType<String>().toList()));
+      if (item is Map &&
+          item['id'] is String &&
+          item['name'] is String &&
+          item['protocols'] is List) {
+        providers.add(
+          CeruProvider(
+            id: item['id'] as String,
+            name: item['name'] as String,
+            protocols: (item['protocols'] as List).whereType<String>().toList(),
+          ),
+        );
       }
     }
-    final actions = (provides['actions'] is List ? provides['actions'] as List : const [])
-        .whereType<Map>().map((item) => item['id']).whereType<String>().toList();
+    final actions =
+        (provides['actions'] is List ? provides['actions'] as List : const [])
+            .whereType<Map>()
+            .map((item) => item['id'])
+            .whereType<String>()
+            .toList();
     if (providers.isEmpty || !script.contains('exports.activate')) {
       throw const FormatException('插件缺少平台或运行入口');
     }
-    return CeruManifest(id: id, name: name, version: decoded['version'] is String ? decoded['version'] as String : '', author: decoded['author'] is String ? decoded['author'] as String : '', providers: providers, actions: actions);
+    return CeruManifest(
+      id: id,
+      name: name,
+      version: decoded['version'] is String ? decoded['version'] as String : '',
+      author: decoded['author'] is String ? decoded['author'] as String : '',
+      providers: providers,
+      actions: actions,
+    );
   }
 }
 
 class CeruProvider {
-  const CeruProvider({required this.id, required this.name, required this.protocols});
+  const CeruProvider({
+    required this.id,
+    required this.name,
+    required this.protocols,
+  });
   final String id, name;
   final List<String> protocols;
   bool get canSearch => protocols.contains('music.search@1');

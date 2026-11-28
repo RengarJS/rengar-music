@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
 
 class Song {
   const Song({
@@ -42,19 +43,27 @@ class MusicSource {
     required this.name,
     required this.version,
     required this.author,
+    this.pluginId = '',
+    this.providers = const [],
   });
   final String id, name, version, author;
-  Map<String, String> toJson() => {
+  final String pluginId;
+  final List<String> providers;
+  Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'version': version,
     'author': author,
+    'pluginId': pluginId,
+    'providers': providers,
   };
   factory MusicSource.fromJson(Map<String, dynamic> json) => MusicSource(
     id: json['id'] as String,
     name: json['name'] as String,
     version: json['version'] as String,
     author: json['author'] as String,
+    pluginId: json['pluginId'] as String? ?? '',
+    providers: (json['providers'] as List? ?? []).whereType<String>().toList(),
   );
 }
 
@@ -174,23 +183,18 @@ class MusicController extends ChangeNotifier {
     );
     if (file == null) return;
     final size = await file.length();
-    if (size != null && size > 1024 * 1024) {
-      throw const FormatException('请选择小于 1 MB 的音源文件');
+    const maxSize = 4 * 1024 * 1024;
+    if (size != null && size > maxSize) {
+      throw const FormatException('请选择小于 4 MB 的插件文件');
     }
     final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || bytes.length > 1024 * 1024) {
-      throw const FormatException('请选择小于 1 MB 的音源文件');
+    if (bytes.isEmpty || bytes.length > maxSize) {
+      throw const FormatException('请选择小于 4 MB 的插件文件');
     }
     final script = utf8.decode(bytes);
-    String metadata(String key) =>
-        RegExp(
-          '^\\s*\\*\\s*@$key\\s+(.+?)\\s*\$',
-          multiLine: true,
-        ).firstMatch(script)?.group(1)?.trim() ??
-        '';
-    final name = metadata('name');
-    if (name.isEmpty || !script.contains('lx')) {
-      throw const FormatException('无法识别音源信息，请检查文件');
+    final manifest = CeruManifest.parse(script);
+    if (sources.any((source) => source.pluginId == manifest.id)) {
+      throw const FormatException('该插件已导入，请先删除旧版本');
     }
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     final dir = Directory(
@@ -202,9 +206,14 @@ class MusicController extends ChangeNotifier {
       ...sources,
       MusicSource(
         id: id,
-        name: name,
-        version: metadata('version'),
-        author: metadata('author'),
+        name: manifest.name,
+        version: manifest.version,
+        author: manifest.author,
+        pluginId: manifest.id,
+        providers: manifest.providers
+            .where((provider) => provider.canSearch)
+            .map((provider) => provider.name)
+            .toList(),
       ),
     ];
     await _saveSources();

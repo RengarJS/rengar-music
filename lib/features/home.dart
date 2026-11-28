@@ -28,6 +28,8 @@ class _MusicHomeState extends State<MusicHome> {
   Future<void> importSource() async {
     try {
       await music.importSource();
+    } on FormatException catch (error) {
+      message(error.message);
     } catch (_) {
       message('导入失败，请选择有效的音源文件');
     }
@@ -261,7 +263,7 @@ class _MusicHomeState extends State<MusicHome> {
         ),
         const SizedBox(height: 18),
         Text(
-          '已导入的脚本保存在本机。脚本执行与洛雪音源兼容功能正在开发。',
+          '支持导入澜音 Ceru v3 插件，文件保存在本机。插件运行环境正在开发，暂不能通过插件搜索或播放。',
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             height: 1.5,
@@ -282,7 +284,8 @@ class _MusicHomeState extends State<MusicHome> {
                   [
                     if (source.version.isNotEmpty) source.version,
                     if (source.author.isNotEmpty) source.author,
-                    '尚未运行',
+                    if (source.providers.isNotEmpty) source.providers.join('、'),
+                    if (source.pluginId.isEmpty) '旧格式，不受支持' else '运行环境开发中',
                   ].join(' · '),
                 ),
                 trailing: IconButton(
