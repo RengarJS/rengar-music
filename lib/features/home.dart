@@ -1,0 +1,514 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/music.dart';
+
+class MusicHome extends StatefulWidget {
+  const MusicHome({super.key, required this.controller});
+  final MusicController controller;
+  @override
+  State<MusicHome> createState() => _MusicHomeState();
+}
+
+class _MusicHomeState extends State<MusicHome> {
+  int tab = 0;
+  final search = TextEditingController();
+  MusicController get music => widget.controller;
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  void message(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  Future<void> importSource() async {
+    try {
+      await music.importSource();
+    } catch (_) {
+      message('导入失败，请选择有效的音源文件');
+    }
+  }
+
+  Future<void> play(Song song) async {
+    try {
+      await music.play(song);
+    } catch (_) {
+      message('无法播放：请检查歌曲地址和网络');
+    }
+  }
+
+  Future<void> configureSearch() async {
+    final input = TextEditingController(text: music.endpoint);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('搜索服务'),
+        content: TextField(
+          controller: input,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/search',
+            helperText: '配置可授权使用的 HTTPS 搜索接口',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, input.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (value == null) return;
+    try {
+      await music.setEndpoint(value);
+      message('搜索服务已保存');
+    } on FormatException catch (e) {
+      message(e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: music,
+    builder: (context, _) {
+      final scheme = Theme.of(context).colorScheme;
+      return Scaffold(
+        body: SafeArea(
+          child: IndexedStack(
+            index: tab,
+            children: [searchPage(), sourcePage(), settingsPage()],
+          ),
+        ),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (music.current != null) miniPlayer(),
+            NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (value) => setState(() => tab = value),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.search_rounded),
+                  label: '搜索',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.graphic_eq_rounded),
+                  label: '音源',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.tune_rounded),
+                  label: '设置',
+                ),
+              ],
+            ),
+          ],
+        ),
+        backgroundColor: scheme.surface,
+      );
+    },
+  );
+  Widget page({
+    required String eyebrow,
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+        sliver: SliverList.list(
+          children: [
+            Text(
+              eyebrow,
+              style: TextStyle(
+                letterSpacing: 2.4,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 30),
+            child,
+          ],
+        ),
+      ),
+    ],
+  );
+  Widget searchPage() => page(
+    eyebrow: 'RENGAR MUSIC',
+    title: '发现好音乐',
+    subtitle: '让喜欢的声音，陪伴每一天。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: search,
+          textInputAction: TextInputAction.search,
+          onSubmitted: music.search,
+          decoration: InputDecoration(
+            hintText: '搜索歌曲或歌手',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: IconButton(
+              onPressed: () => music.search(search.text),
+              icon: const Icon(Icons.arrow_forward_rounded),
+            ),
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerHighest
+                .withValues(alpha: .5),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        const SizedBox(height: 28),
+        if (music.searching)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (music.error != null)
+          empty(
+            Icons.cloud_off_outlined,
+            music.error!,
+            '在设置中配置搜索接口后，即可开始搜索。',
+            action: music.endpoint.isEmpty
+                ? () => setState(() => tab = 2)
+                : null,
+            actionLabel: '前往设置',
+          )
+        else if (music.results.isEmpty)
+          empty(
+            Icons.multitrack_audio_rounded,
+            '从一首歌开始',
+            music.endpoint.isEmpty
+                ? '先配置搜索服务，再寻找你喜欢的音乐。'
+                : music.hasSearched
+                ? '没有找到匹配的歌曲，请尝试其他关键词。'
+                : '输入歌曲名或歌手，开始搜索。',
+          )
+        else ...[
+          const Text(
+            '搜索结果',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          ...music.results.map(
+            (song) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: cover(song, 52),
+              title: Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                '${song.artist} · ${song.source}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.play_circle_outline_rounded),
+              onTap: () => play(song),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+  Widget sourcePage() => page(
+    eyebrow: 'YOUR SOURCES',
+    title: '音源管理',
+    subtitle: '你的音源，由你掌控。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          onPressed: importSource,
+          icon: const Icon(Icons.add_rounded),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text('导入本地音源'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          '已导入的脚本保存在本机。脚本执行与洛雪音源兼容功能正在开发。',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (music.sources.isEmpty)
+          empty(Icons.library_music_outlined, '还没有音源', '选择设备中的 .js 文件，添加你的音源。')
+        else
+          ...music.sources.map(
+            (source) => Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.graphic_eq_rounded),
+                ),
+                title: Text(source.name),
+                subtitle: Text(
+                  [
+                    if (source.version.isNotEmpty) source.version,
+                    if (source.author.isNotEmpty) source.author,
+                    '尚未运行',
+                  ].join(' · '),
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  tooltip: '删除音源',
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('删除音源？'),
+                        content: Text('将从本机移除「${source.name}」。'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('取消'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('删除'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) await music.removeSource(source);
+                  },
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+  Widget settingsPage() => page(
+    eyebrow: 'PREFERENCES',
+    title: '设置',
+    subtitle: '为你调整恰到好处的聆听体验。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '服务',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.travel_explore_rounded),
+            title: const Text('搜索服务'),
+            subtitle: Text(
+              music.endpoint.isEmpty
+                  ? '尚未配置'
+                  : Uri.tryParse(music.endpoint)?.host ?? '已配置',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: configureSearch,
+          ),
+        ),
+        const SizedBox(height: 28),
+        const Text(
+          '关于',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        const Card(
+          child: ListTile(
+            leading: Icon(Icons.favorite_border_rounded),
+            title: Text('Rengar Music'),
+            subtitle: Text('iOS 首版开发中'),
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget empty(
+    IconData icon,
+    String title,
+    String detail, {
+    VoidCallback? action,
+    String? actionLabel,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 12),
+    child: Column(
+      children: [
+        Icon(
+          icon,
+          size: 42,
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: .7),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+        if (action != null)
+          TextButton(onPressed: action, child: Text(actionLabel!)),
+      ],
+    ),
+  );
+  Widget cover(Song song, double size) => ClipRRect(
+    borderRadius: BorderRadius.circular(13),
+    child: Container(
+      width: size,
+      height: size,
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: song.cover == null
+          ? const Icon(Icons.music_note_rounded)
+          : Image.network(
+              song.cover!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded),
+            ),
+    ),
+  );
+  Widget miniPlayer() => InkWell(
+    onTap: () => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => playerSheet(),
+    ),
+    child: Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          cover(music.current!, 46),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  music.current!.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  music.current!.artist,
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          StreamBuilder<PlayerState>(
+            stream: music.player.playerStateStream,
+            builder: (_, snapshot) => IconButton(
+              onPressed: () => snapshot.data?.playing == true
+                  ? music.player.pause()
+                  : music.player.play(),
+              icon: Icon(
+                snapshot.data?.playing == true
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget playerSheet() => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(30, 20, 30, 48),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          cover(music.current!, 220),
+          const SizedBox(height: 25),
+          Text(
+            music.current!.title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(music.current!.artist),
+          const SizedBox(height: 24),
+          StreamBuilder<Duration>(
+            stream: music.player.positionStream,
+            builder: (_, snapshot) {
+              final duration = music.player.duration ?? Duration.zero;
+              final position = snapshot.data ?? Duration.zero;
+              return Slider(
+                value: position.inMilliseconds.toDouble().clamp(
+                  0,
+                  duration.inMilliseconds.toDouble(),
+                ),
+                max: duration.inMilliseconds > 0
+                    ? duration.inMilliseconds.toDouble()
+                    : 1,
+                onChanged: (value) =>
+                    music.player.seek(Duration(milliseconds: value.round())),
+              );
+            },
+          ),
+          StreamBuilder<PlayerState>(
+            stream: music.player.playerStateStream,
+            builder: (_, snapshot) => IconButton.filled(
+              iconSize: 38,
+              onPressed: () => snapshot.data?.playing == true
+                  ? music.player.pause()
+                  : music.player.play(),
+              icon: Icon(
+                snapshot.data?.playing == true
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
