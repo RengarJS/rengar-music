@@ -40,11 +40,6 @@ class _MusicHomeState extends State<MusicHome> {
 
   Future<void> play(Song song) => music.play(song, songs: music.results);
 
-  Future<void> runSearch(String text) async {
-    if (text.trim().isEmpty) return;
-    await music.search(text);
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: music,
@@ -112,13 +107,6 @@ class _MusicHomeState extends State<MusicHome> {
 
   void openSearch() => openPage('搜索音乐', searchPage);
 
-  void submitHomeSearch(String value) {
-    if (value.trim().isEmpty) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    openSearch();
-    runSearch(value);
-  }
-
   Widget searchEntry() {
     final scheme = Theme.of(context).colorScheme;
     final selected = music.searchProviders
@@ -160,23 +148,29 @@ class _MusicHomeState extends State<MusicHome> {
             ),
           ),
           Container(width: 1, height: 22, color: scheme.outlineVariant),
-          const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: search,
-              textInputAction: TextInputAction.search,
-              onSubmitted: submitHomeSearch,
-              decoration: const InputDecoration(
-                hintText: '搜索歌曲或歌手',
-                border: InputBorder.none,
-                isDense: true,
+            child: InkWell(
+              onTap: openSearch,
+              borderRadius: const BorderRadius.horizontal(
+                right: Radius.circular(18),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 10, right: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '搜索歌曲或歌手',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Icon(Icons.search_rounded, color: scheme.primary),
+                  ],
+                ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: '搜索',
-            onPressed: () => submitHomeSearch(search.text),
-            icon: Icon(Icons.search_rounded, color: scheme.primary),
           ),
         ],
       ),

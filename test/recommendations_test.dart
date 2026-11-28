@@ -25,6 +25,7 @@ exports.activate = async ctx => {
 class FakeMusic extends MusicController {
   final requests = <(String, String)>[];
   Map<String, dynamic>? lastCategory;
+  final chartRequests = <(String, String)>[];
   FakeMusic() {
     sources = [
       const MusicSource(
@@ -99,18 +100,21 @@ class FakeMusic extends MusicController {
     String providerId,
     Map<String, dynamic> ref, {
     String? cursor,
-  }) async => (
-    [
-      const Song(
-        id: 'hot',
-        title: '榜单歌曲',
-        artist: '歌手',
-        source: 'fixture',
-        duration: Duration(seconds: 123),
-      ),
-    ],
-    null,
-  );
+  }) async {
+    chartRequests.add((providerId, '${ref['id']}'));
+    return (
+      [
+        const Song(
+          id: 'hot',
+          title: '榜单歌曲',
+          artist: '歌手',
+          source: 'fixture',
+          duration: Duration(seconds: 123),
+        ),
+      ],
+      null,
+    );
+  }
 
   @override
   Future<(List<Song>, String?)> playlistSongs(
@@ -286,7 +290,14 @@ void main() {
     expect(find.byTooltip('切换推荐平台'), findsNothing);
     expect(music.requests.last, ('mix', '全部'));
     expect(find.text('QQ音乐'), findsOneWidget);
-    expect(find.text('QQ音乐 · 热歌榜'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'QQ音乐 · 热歌榜'), findsOneWidget);
+    expect(music.chartRequests, [('mix', 'hot')]);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'QQ音乐 · 热歌榜'))
+          .selected,
+      isTrue,
+    );
     await tester.tap(find.text('精选').last);
     await tester.pumpAndSettle();
     expect(music.requests.last, ('mix', 'featured'));
@@ -297,6 +308,35 @@ void main() {
     expect(music.requests.last, ('wy', '全部'));
     expect(find.text('QQ音乐 · 热歌榜'), findsNothing);
     expect(find.text('热歌榜'), findsOneWidget);
+    expect(music.chartRequests, [('mix', 'hot')]);
+  });
+
+  testWidgets('聚合榜单自动加载第一项的歌曲', (tester) async {
+    final music = FakeMusic();
+    addTearDown(music.dispose);
+    const mix = CeruProvider(
+      id: 'mix',
+      name: '聚合',
+      protocols: ['music.search@1', 'music.list@1', 'music.playlist@1'],
+    );
+    music.searchProviders = [mix];
+    music.recommendationProviders = [mix];
+    music.selectedProvider = 'mix';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Recommendations(music: music, openSources: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('榜单歌曲'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('榜单歌曲'), findsOneWidget);
+    expect(music.chartRequests, [('mix', 'hot')]);
   });
 
   testWidgets('切换平台后旧聚合请求不会覆盖新内容', (tester) async {

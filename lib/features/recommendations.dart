@@ -172,6 +172,9 @@ class _RecommendationsState extends State<Recommendations> {
         charts = result;
         chartLoading = false;
       });
+      if (id == 'mix' && result.isNotEmpty && selectedChart == null) {
+        unawaited(selectChart(result.first));
+      }
     } catch (_) {
       if (mounted && ticket == providerGeneration) {
         setState(() {
