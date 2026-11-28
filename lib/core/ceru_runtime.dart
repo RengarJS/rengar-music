@@ -1,0 +1,226 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_js/flutter_js.dart';
+
+/// A separate isolate per search: plugin state and secrets stay local to the operation.
+class CeruRuntime {
+  const CeruRuntime({this.testResponse});
+
+  // Deterministic offline testing only; production uses the default null value.
+  final Map<String, dynamic>? testResponse;
+
+  Future<List<Map<String, dynamic>>> search({
+    required String script,
+    required String providerId,
+    required String query,
+  }) async {
+    final polyfills = await rootBundle.loadString('assets/ceru/polyfills.js');
+    final host = await rootBundle.loadString('assets/ceru/host.js');
+    final port = ReceivePort();
+    final isolate = await Isolate.spawn(_worker, [
+      port.sendPort,
+      polyfills,
+      host,
+      script,
+      providerId,
+      query,
+      testResponse,
+    ]);
+    try {
+      final message = await port.first.timeout(const Duration(seconds: 45));
+      if (message is! Map || message['ok'] != true) {
+        throw FormatException(
+          '插件搜索失败（${message is Map ? message['stage'] ?? 'unknown' : 'unknown'}）',
+        );
+      }
+      return (message['items'] as List)
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    } finally {
+      isolate.kill(priority: Isolate.immediate);
+      port.close();
+    }
+  }
+}
+
+Future<void> _worker(List<dynamic> input) async {
+  final SendPort send = input[0] as SendPort;
+  JavascriptRuntime? runtime;
+  var stage = 'create';
+  var activeRequests = 0;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    runtime = getJavascriptRuntime(xhr: false);
+    runtime.onMessage('ceruRandom', (args) {
+      final count = (args['count'] as num).toInt().clamp(0, 65536);
+      final random = Random.secure();
+      return List<int>.generate(count, (_) => random.nextInt(256));
+    });
+    runtime.onMessage('ceruHttp', (args) async {
+      try {
+        if (input[6] != null) return input[6];
+        if (activeRequests >= 8) return {'error': '网络请求过多'};
+        activeRequests++;
+        try {
+        return await _fetch(client, Map<String, dynamic>.from(args as Map));
+        } finally {
+          activeRequests--;
+        }
+      } catch (_) {
+        return {'error': '网络请求失败或地址不可用'};
+      }
+    });
+    void evaluate(String code) {
+      final value = runtime!.evaluate(code);
+      if (value.isError) {
+        throw const FormatException('插件初始化失败');
+      }
+    }
+
+    evaluate(
+      "globalThis.crypto = {getRandomValues: function(a) { const r=sendMessage('ceruRandom', JSON.stringify({count:a.length})); for(let i=0;i<a.length;i++) a[i]=r[i]; return a; }}; globalThis.window=globalThis;",
+    );
+    stage = 'polyfills';
+    evaluate(input[1] as String);
+    stage = 'host';
+    evaluate(input[2] as String);
+    stage = 'plugin';
+    evaluate(input[3] as String);
+    stage = 'activate';
+    final started = runtime.evaluate('__startPlugin()');
+    final ready = await runtime.handlePromise(
+      started,
+      timeout: const Duration(seconds: 20),
+    );
+    if (ready.isError) throw const FormatException('插件初始化失败');
+    final query = jsonEncode(input[5]);
+    final provider = jsonEncode(input[4]);
+    stage = 'search';
+    final pending = runtime.evaluate(
+      '(async () => JSON.stringify(await __search($provider, $query)))()',
+    );
+    final result = await runtime.handlePromise(
+      pending,
+      timeout: const Duration(seconds: 30),
+    );
+    if (result.isError) throw const FormatException('插件搜索失败');
+    final firstDecode = jsonDecode(result.stringResult);
+    final decoded = firstDecode is String
+        ? jsonDecode(firstDecode)
+        : firstDecode;
+    if (decoded is! Map || decoded['items'] is! List) {
+      throw const FormatException('搜索结果无效');
+    }
+    send.send({'ok': true, 'items': decoded['items']});
+  } catch (error) {
+    send.send({'ok': false, 'stage': '$stage: ${error.runtimeType}'});
+  } finally {
+    client.close(force: true);
+    runtime?.dispose();
+  }
+}
+
+Future<Map<String, dynamic>> _fetch(
+  HttpClient client,
+  Map<String, dynamic> input,
+) async {
+  var url = Uri.parse(input['url'] as String);
+  final originalHost = url.host;
+  var method = (input['method'] as String? ?? 'GET').toUpperCase();
+  if (!['GET', 'POST'].contains(method)) {
+    throw const FormatException('Unsupported method');
+  }
+  for (var redirect = 0; redirect <= 4; redirect++) {
+    await _checkAddress(url);
+    final request = await client
+        .openUrl(method, url)
+        .timeout(const Duration(seconds: 12));
+    request.followRedirects = false;
+    final requestHeaders = input['headers'];
+    if (requestHeaders is Map && url.host == originalHost && redirect == 0) {
+      for (final entry in requestHeaders.entries) {
+        final key = entry.key.toString();
+        if (!RegExp(
+          r'^(host|connection|content-length|transfer-encoding|proxy-.*|upgrade)$',
+          caseSensitive: false,
+        ).hasMatch(key)) {
+          request.headers.set(key, entry.value.toString());
+        }
+      }
+    }
+    if (method == 'POST' && input['body'] != null) request.write(input['body']);
+    final response = await request.close().timeout(
+      Duration(
+        milliseconds: (input['timeoutMs'] as num? ?? 15000).toInt().clamp(
+          1000,
+          20000,
+        ),
+      ),
+    );
+    if (response.isRedirect && response.headers.value('location') != null) {
+      url = url.resolve(response.headers.value('location')!);
+      await response.drain<void>();
+      method = 'GET';
+      continue;
+    }
+    final data = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(const Duration(seconds: 20))) {
+      data.add(chunk);
+      if (data.length > 2 * 1024 * 1024) {
+        throw const FormatException('Response too large');
+      }
+    }
+    final headers = <String, String>{};
+    response.headers.forEach(
+      (name, values) => headers[name.toLowerCase()] = values.join(', '),
+    );
+    return {
+      'status': response.statusCode,
+      'headers': headers,
+      'body': utf8.decode(data.takeBytes(), allowMalformed: true),
+      'url': url.toString(),
+    };
+  }
+  throw const FormatException('Too many redirects');
+}
+
+Future<void> _checkAddress(Uri uri) async {
+  if (uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.host.toLowerCase() == 'localhost' ||
+      uri.host.endsWith('.local')) {
+    throw const FormatException('Unsupported URL');
+  }
+  final addresses = await InternetAddress.lookup(uri.host)
+      .timeout(const Duration(seconds: 5));
+  if (addresses.isEmpty || addresses.any(_isPrivate)) {
+    throw const FormatException('Private address');
+  }
+}
+
+bool _isPrivate(InternetAddress address) {
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
+    return true;
+  }
+  final bytes = address.rawAddress;
+  if (address.type == InternetAddressType.IPv4) {
+    return bytes[0] == 0 ||
+        bytes[0] == 10 ||
+        bytes[0] == 127 ||
+        bytes[0] >= 224 ||
+        (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+        (bytes[0] == 192 && bytes[1] == 168) ||
+        (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127);
+  }
+  return (bytes[0] & 0xfe) == 0xfc ||
+      address.address == '::' ||
+      address.address.toLowerCase().startsWith('::ffff:');
+}

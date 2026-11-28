@@ -49,3 +49,4 @@ app.*.map.json
 
 lx-music-source.js
 /cr3-music-source.js
+/tool/ceru_host/node_modules/

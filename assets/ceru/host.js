@@ -1,0 +1,60 @@
+// The host exposes only the capabilities used by the selected search provider.
+// Plugin output and credentials are intentionally not logged.
+var console = {log(){}, info(){}, warn(){}, error(){}, debug(){}};
+var exports = {};
+var __providers = Object.create(null);
+var __noop = () => () => {};
+function __operation() {
+  return {id: 'search-' + Date.now(), deadlineAt: Date.now() + 30000,
+    signal: new AbortController().signal, userIntent: 'user'};
+}
+async function __http(request) {
+  const result = await sendMessage('ceruHttp', JSON.stringify({
+    url: request.url, method: request.method || 'GET', headers: request.headers || {},
+    body: request.body == null ? null : String(request.body),
+    timeoutMs: Math.min(Number(request.timeoutMs) || 15000, 20000)
+  }));
+  if (!result || result.error) throw new Error(result && result.error || '网络请求失败');
+  return result;
+}
+function __client(options = {}) {
+  return {
+    async request(address, input = {}) {
+      const url = new URL(address, options.baseURL);
+      if (url.pathname.endsWith('/script')) throw new Error('自动更新未启用');
+      for (const [key, value] of Object.entries(input.query || {})) {
+        url.searchParams.delete(key);
+        for (const item of Array.isArray(value) ? value : [value]) if (item != null) url.searchParams.append(key, String(item));
+      }
+      const response = await __http({url: url.href, method: input.method || 'GET', headers: {...options.headers, ...input.headers}, body: input.json !== undefined ? JSON.stringify(input.json) : input.body, timeoutMs: input.timeoutMs});
+      let data = response.body;
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) {} }
+      if (input.throwHttpErrors !== false && (response.status < 200 || response.status >= 300)) throw new Error('HTTP ' + response.status);
+      return {status: response.status, headers: response.headers, data};
+    },
+    async get(address, input) { return (await this.request(address, {...input, method:'GET'})).data; },
+    async post(address, input) { return (await this.request(address, {...input, method:'POST'})).data; }
+  };
+}
+async function __startPlugin() {
+  const manifest = exports.manifest;
+  const ctx = {
+    config: {get: async () => manifest.config || {}},
+    plugin: {id: manifest.id, version: manifest.version, manifest},
+    permissions: {query: async () => ({status:'granted'}), request: async () => ({status:'granted'})},
+    http: {request: __http, create: __client},
+    providers: {register: (id, impl) => { __providers[id] = impl; return () => delete __providers[id]; }},
+    effects: {add: () => {}},
+    actions: {register: __noop}, lyricConverters: {register: __noop}, playlistImporters: {register: __noop},
+    log: console,
+    ui: {toast: async () => {}, pluginUpdate: {request: async () => {}}, playlistImport: {open: async () => {}}},
+    playback: {failure: (value) => ({failure: value})}
+  };
+  await exports.activate(ctx);
+  return Object.keys(__providers);
+}
+async function __search(providerId, query) {
+  const provider = __providers[providerId];
+  if (!provider || !provider.tracks || typeof provider.tracks.search !== 'function') throw new Error('该平台不支持搜索');
+  return await provider.tracks.search({query, limit: 20}, __operation());
+}

@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "abort-controller": "3.0.0",
+    "browserify": "17.0.1",
+    "buffer": "6.0.3",
+    "crypto-browserify": "3.12.1",
+    "pako": "3.0.3",
+    "text-encoding": "0.7.0",
+    "whatwg-url": "11.0.0"
+  }
+}

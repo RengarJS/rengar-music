@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
 
 class Song {
   const Song({
@@ -35,6 +35,30 @@ class Song {
     url: json['url'] as String?,
     raw: Map<String, dynamic>.unmodifiable(json),
   );
+
+  factory Song.fromCeru(Map<String, dynamic> json) {
+    final ref = json['ref'] is Map
+        ? Map<String, dynamic>.from(json['ref'] as Map)
+        : <String, dynamic>{};
+    final metadata = json['metadata'] is Map
+        ? Map<String, dynamic>.from(json['metadata'] as Map)
+        : <String, dynamic>{};
+    final album = metadata['album'] is Map
+        ? Map<String, dynamic>.from(metadata['album'] as Map)
+        : <String, dynamic>{};
+    final artists = metadata['artists'] is List
+        ? (metadata['artists'] as List).whereType<String>().join('、')
+        : '';
+    return Song(
+      id: '${ref['id'] ?? ''}',
+      title: '${json['title'] ?? ''}',
+      artist: artists.isEmpty ? '${json['subtitle'] ?? ''}' : artists,
+      source: '${ref['providerId'] ?? ''}',
+      album: '${album['title'] ?? ''}',
+      cover: metadata['artworkUrl'] as String?,
+      raw: json,
+    );
+  }
 }
 
 class MusicSource {
@@ -68,16 +92,17 @@ class MusicSource {
 }
 
 class MusicController extends ChangeNotifier {
-  MusicController({AudioPlayer? player, http.Client? client})
+  MusicController({AudioPlayer? player, CeruRuntime? runtime})
     : player = player ?? AudioPlayer(),
-      _client = client ?? http.Client();
+      runtime = runtime ?? CeruRuntime();
   final AudioPlayer player;
-  final http.Client _client;
+  final CeruRuntime runtime;
   SharedPreferences? _prefs;
   List<MusicSource> sources = [];
   List<Song> results = [];
   List<Song> queue = [];
-  String endpoint = '';
+  List<CeruProvider> searchProviders = [];
+  String? selectedProvider;
   String? error;
   bool searching = false;
   bool hasSearched = false;
@@ -88,7 +113,6 @@ class MusicController extends ChangeNotifier {
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
     if (_disposed) return;
-    endpoint = _prefs!.getString('search_endpoint') ?? '';
     try {
       sources = (_prefs!.getStringList('sources') ?? [])
           .map(
@@ -99,6 +123,8 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
+    await _loadProviders();
+    if (_disposed) return;
     player.currentIndexStream.listen((index) {
       if (index != null && index >= 0 && index < queue.length) {
         current = queue[index];
@@ -108,23 +134,39 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setEndpoint(String value) async {
-    final trimmed = value.trim();
-    final uri = Uri.tryParse(trimmed);
-    if (trimmed.isNotEmpty &&
-        (uri == null ||
-            uri.scheme != 'https' ||
-            uri.host.isEmpty ||
-            uri.userInfo.isNotEmpty)) {
-      throw const FormatException('请输入有效的 HTTPS 搜索服务地址');
+  Future<void> _loadProviders() async {
+    searchProviders = [];
+    selectedProvider = null;
+    final active = sources
+        .where((source) => source.pluginId.isNotEmpty)
+        .firstOrNull;
+    if (active == null) return;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final script = await File('${dir.path}/sources/${active.id}.js')
+          .readAsString();
+      searchProviders = CeruManifest.parse(script).providers
+          .where((provider) => provider.canSearch)
+          .toList();
+      selectedProvider =
+          searchProviders
+              .where((provider) => provider.id == 'kg')
+              .firstOrNull
+              ?.id ??
+          searchProviders.firstOrNull?.id;
+    } catch (_) {
+      searchProviders = [];
     }
-    endpoint = trimmed;
+  }
+
+  void selectProvider(String id) {
+    if (!searchProviders.any((provider) => provider.id == id)) return;
+    selectedProvider = id;
     _searchGeneration++;
-    searching = false;
     results = [];
+    searching = false;
     error = null;
     hasSearched = false;
-    await _prefs?.setString('search_endpoint', endpoint);
     notifyListeners();
   }
 
@@ -133,8 +175,11 @@ class MusicController extends ChangeNotifier {
     if (query.isEmpty) return;
     final generation = ++_searchGeneration;
     hasSearched = true;
-    if (endpoint.isEmpty) {
-      error = '请先在设置中配置搜索服务';
+    final available = sources
+        .where((source) => source.pluginId.isNotEmpty)
+        .toList();
+    if (available.isEmpty) {
+      error = '请先导入澜音插件';
       results = [];
       searching = false;
       notifyListeners();
@@ -144,28 +189,28 @@ class MusicController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final base = Uri.parse(endpoint);
-      final uri = base.replace(
-        queryParameters: {...base.queryParameters, 'q': query},
+      final dir = await getApplicationSupportDirectory();
+      final script = await File('${dir.path}/sources/${available.first.id}.js')
+          .readAsString();
+      final manifest = CeruManifest.parse(script);
+      final searchable = manifest.providers.where((p) => p.canSearch).toList();
+      if (searchable.isEmpty) throw const FormatException('插件未提供搜索能力');
+      final provider =
+          searchable.where((p) => p.id == selectedProvider).firstOrNull ??
+          searchable.first;
+      final data = await runtime.search(
+        script: script,
+        providerId: provider.id,
+        query: query,
       );
-      final response = await _client
-          .get(uri)
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) {
-        throw const FormatException('搜索服务返回错误，请稍后重试');
-      }
-      final data = jsonDecode(utf8.decode(response.bodyBytes));
-      if (data is! Map || data['songs'] is! List) {
-        throw const FormatException('搜索结果格式不正确');
-      }
-      final found = (data['songs'] as List)
-          .map((item) => Song.fromJson(Map<String, dynamic>.from(item as Map)))
+      final found = data
+          .map(Song.fromCeru)
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
           .toList();
       if (generation == _searchGeneration) results = found;
     } catch (_) {
       if (generation == _searchGeneration) {
-        error = '搜索失败，请检查服务地址或网络后重试';
+        error = '插件搜索失败，请检查网络后重试';
         results = [];
       }
     } finally {
@@ -217,6 +262,7 @@ class MusicController extends ChangeNotifier {
       ),
     ];
     await _saveSources();
+    await _loadProviders();
     notifyListeners();
   }
 
@@ -226,6 +272,12 @@ class MusicController extends ChangeNotifier {
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
+    _searchGeneration++;
+    results = [];
+    searching = false;
+    error = null;
+    hasSearched = false;
+    await _loadProviders();
     notifyListeners();
   }
 
@@ -261,7 +313,6 @@ class MusicController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _searchGeneration++;
-    _client.close();
     player.dispose();
     super.dispose();
   }

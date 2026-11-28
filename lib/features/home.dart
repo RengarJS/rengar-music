@@ -11,6 +11,7 @@ class MusicHome extends StatefulWidget {
 
 class _MusicHomeState extends State<MusicHome> {
   int tab = 0;
+  bool _networkConfirmed = false;
   final search = TextEditingController();
   MusicController get music => widget.controller;
   @override
@@ -28,6 +29,7 @@ class _MusicHomeState extends State<MusicHome> {
   Future<void> importSource() async {
     try {
       await music.importSource();
+      _networkConfirmed = false;
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
@@ -36,6 +38,10 @@ class _MusicHomeState extends State<MusicHome> {
   }
 
   Future<void> play(Song song) async {
+    if (song.url == null) {
+      message('插件播放功能还在开发中');
+      return;
+    }
     try {
       await music.play(song);
     } catch (_) {
@@ -43,40 +49,30 @@ class _MusicHomeState extends State<MusicHome> {
     }
   }
 
-  Future<void> configureSearch() async {
-    final input = TextEditingController(text: music.endpoint);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('搜索服务'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            hintText: 'https://example.com/search',
-            helperText: '配置可授权使用的 HTTPS 搜索接口',
-          ),
+  Future<void> runSearch(String text) async {
+    if (text.trim().isEmpty) return;
+    if (music.searchProviders.isNotEmpty && !_networkConfirmed) {
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('允许插件联网搜索？'),
+          content: const Text('插件会连接第三方服务，可能发送搜索词以及音源中配置的凭据。请只运行你信任的插件。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('继续搜索'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    if (value == null) return;
-    try {
-      await music.setEndpoint(value);
-      message('搜索服务已保存');
-    } on FormatException catch (e) {
-      message(e.message);
+      );
+      if (allowed != true || !mounted) return;
+      _networkConfirmed = true;
     }
+    await music.search(text);
   }
 
   @override
@@ -173,12 +169,12 @@ class _MusicHomeState extends State<MusicHome> {
         TextField(
           controller: search,
           textInputAction: TextInputAction.search,
-          onSubmitted: music.search,
+          onSubmitted: runSearch,
           decoration: InputDecoration(
             hintText: '搜索歌曲或歌手',
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: IconButton(
-              onPressed: () => music.search(search.text),
+              onPressed: () => runSearch(search.text),
               icon: const Icon(Icons.arrow_forward_rounded),
             ),
             filled: true,
@@ -190,6 +186,27 @@ class _MusicHomeState extends State<MusicHome> {
             ),
           ),
         ),
+        if (music.searchProviders.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            initialValue: music.selectedProvider,
+            decoration: const InputDecoration(
+              labelText: '搜索平台',
+              border: OutlineInputBorder(),
+            ),
+            items: music.searchProviders
+                .map(
+                  (provider) => DropdownMenuItem(
+                    value: provider.id,
+                    child: Text(provider.name),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value != null) music.selectProvider(value);
+            },
+          ),
+        ],
         const SizedBox(height: 28),
         if (music.searching)
           const Center(
@@ -202,18 +219,18 @@ class _MusicHomeState extends State<MusicHome> {
           empty(
             Icons.cloud_off_outlined,
             music.error!,
-            '在设置中配置搜索接口后，即可开始搜索。',
-            action: music.endpoint.isEmpty
-                ? () => setState(() => tab = 2)
+            music.sources.isEmpty ? '请先导入可搜索的澜音插件。' : '请检查网络后重试，或选择其他平台。',
+            action: music.sources.isEmpty
+                ? () => setState(() => tab = 1)
                 : null,
-            actionLabel: '前往设置',
+            actionLabel: '前往音源',
           )
         else if (music.results.isEmpty)
           empty(
             Icons.multitrack_audio_rounded,
             '从一首歌开始',
-            music.endpoint.isEmpty
-                ? '先配置搜索服务，再寻找你喜欢的音乐。'
+            music.sources.isEmpty
+                ? '先导入澜音插件，再寻找你喜欢的音乐。'
                 : music.hasSearched
                 ? '没有找到匹配的歌曲，请尝试其他关键词。'
                 : '输入歌曲名或歌手，开始搜索。',
@@ -263,7 +280,7 @@ class _MusicHomeState extends State<MusicHome> {
         ),
         const SizedBox(height: 18),
         Text(
-          '支持导入澜音 Ceru v3 插件，文件保存在本机。插件运行环境正在开发，暂不能通过插件搜索或播放。',
+          '支持澜音 Ceru v3 插件。搜索将由插件提供，插件播放功能仍在开发。',
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             height: 1.5,
@@ -285,7 +302,7 @@ class _MusicHomeState extends State<MusicHome> {
                     if (source.version.isNotEmpty) source.version,
                     if (source.author.isNotEmpty) source.author,
                     if (source.providers.isNotEmpty) source.providers.join('、'),
-                    if (source.pluginId.isEmpty) '旧格式，不受支持' else '运行环境开发中',
+                    if (source.pluginId.isEmpty) '旧格式，不受支持' else '可用于搜索',
                   ].join(' · '),
                 ),
                 trailing: IconButton(
@@ -309,7 +326,10 @@ class _MusicHomeState extends State<MusicHome> {
                         ],
                       ),
                     );
-                    if (confirmed == true) await music.removeSource(source);
+                    if (confirmed == true) {
+                      await music.removeSource(source);
+                      _networkConfirmed = false;
+                    }
                   },
                 ),
               ),
@@ -325,25 +345,6 @@ class _MusicHomeState extends State<MusicHome> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '服务',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.travel_explore_rounded),
-            title: const Text('搜索服务'),
-            subtitle: Text(
-              music.endpoint.isEmpty
-                  ? '尚未配置'
-                  : Uri.tryParse(music.endpoint)?.host ?? '已配置',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: configureSearch,
-          ),
-        ),
-        const SizedBox(height: 28),
         const Text(
           '关于',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
