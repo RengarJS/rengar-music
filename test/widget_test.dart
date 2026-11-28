@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/main.dart';
@@ -46,6 +47,42 @@ class SearchTestController extends MusicController {
 }
 
 void main() {
+  testWidgets('页面框架随播放状态显示卡片，并支持隐藏', (tester) async {
+    final controller = SearchTestController();
+    Widget page({bool showPlayer = true}) => MaterialApp(
+      home: MusicPageScaffold(
+        music: controller,
+        showPlayer: showPlayer,
+        body: const Text('页面内容'),
+      ),
+    );
+
+    await tester.pumpWidget(page());
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+
+    controller.current = const Song(
+      id: '1',
+      title: '共享播放',
+      artist: '歌手',
+      source: 'test',
+    );
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.text('共享播放'), findsOneWidget);
+
+    await tester.pumpWidget(page(showPlayer: false));
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    await tester.pumpWidget(page());
+    expect(find.text('共享播放'), findsOneWidget);
+
+    controller.current = null;
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('播放卡片随页面显示，设置及其子页面隐藏', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = SearchTestController()
@@ -102,6 +139,14 @@ void main() {
   });
 
   testWidgets('歌单详情提供播放卡片，全屏播放页支持下滑关闭', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 34);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
     final controller = SearchTestController()
       ..current = const Song(
         id: '1',
@@ -123,7 +168,12 @@ void main() {
     await tester.tap(find.text('测试播放'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsOneWidget);
-    await tester.drag(find.text('测试播放').last, const Offset(0, 160));
+    expect(tester.getTopLeft(find.byType(BottomSheet)).dy, 0);
+    expect(tester.getSize(find.byType(BottomSheet)).height, 600);
+    final dragIndicator = find.byKey(const ValueKey('player_drag_indicator'));
+    expect(tester.getTopLeft(dragIndicator).dy, greaterThan(44));
+    expect(find.text('下滑关闭'), findsNothing);
+    await tester.drag(dragIndicator, const Offset(0, 160));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsNothing);
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
@@ -197,7 +247,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.selectedProvider, 'wy');
 
-    for (final tab in ['推荐', '歌单', '我的']) {
+    for (final tab in ['发现', '歌单', '我的']) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
@@ -214,7 +264,7 @@ void main() {
       expect(find.text('搜索音乐'), findsNothing);
       expect(find.byType(AppBar), findsNothing);
       expect(find.text('取消'), findsOneWidget);
-      expect(controller.searches, hasLength(['推荐', '歌单', '我的'].indexOf(tab)));
+      expect(controller.searches, hasLength(['发现', '歌单', '我的'].indexOf(tab)));
       await tester.enterText(find.byType(TextField), '$tab歌曲');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
@@ -262,7 +312,7 @@ void main() {
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();
-    for (final tab in ['推荐', '歌单', '我的']) {
+    for (final tab in ['发现', '歌单', '我的']) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),

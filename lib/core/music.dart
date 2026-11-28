@@ -586,10 +586,10 @@ class MusicController extends ChangeNotifier {
       }
       final url = Uri.tryParse(address ?? '');
       if (url == null ||
-          url.scheme != 'https' ||
+          (url.scheme != 'https' && url.scheme != 'http') ||
           url.host.isEmpty ||
           url.userInfo.isNotEmpty) {
-        throw const FormatException('音源没有返回有效的 HTTPS 播放地址');
+        throw const FormatException('音源没有返回有效的 HTTP 或 HTTPS 播放地址');
       }
       if (generation != _playGeneration || _disposed) return;
       await player.setAudioSource(

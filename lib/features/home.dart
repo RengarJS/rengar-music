@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
@@ -63,7 +64,7 @@ class _MusicHomeState extends State<MusicHome> {
                 NavigationDestination(
                   icon: Icon(Icons.explore_outlined),
                   selectedIcon: Icon(Icons.explore_rounded),
-                  label: '推荐',
+                  label: '发现',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.library_music_outlined),
@@ -92,17 +93,11 @@ class _MusicHomeState extends State<MusicHome> {
   }) {
     Widget buildPage(BuildContext routeContext) => ListenableBuilder(
       listenable: music,
-      builder: (routeContext, _) => Scaffold(
+      builder: (routeContext, _) => MusicPageScaffold(
+        music: music,
+        showPlayer: showPlayer,
         appBar: showAppBar ? AppBar(title: Text(title)) : null,
         body: SafeArea(child: content()),
-        bottomNavigationBar: !showPlayer || music.current == null
-            ? null
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: MusicMiniPlayer(music: music),
-                ),
-              ),
       ),
     );
 

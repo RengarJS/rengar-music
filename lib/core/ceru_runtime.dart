@@ -171,17 +171,7 @@ Future<void> _worker(List<dynamic> input) async {
         if (activeRequests >= 8) return {'error': '网络请求过多'};
         activeRequests++;
         try {
-          return await _fetch(
-            client,
-            Map<String, dynamic>.from(args as Map),
-            allowHttp: const {
-              'playlistCategories',
-              'playlistList',
-              'playlistGet',
-              'chartList',
-              'chartTracks',
-            }.contains(input[7]),
-          );
+          return await _fetch(client, Map<String, dynamic>.from(args as Map));
         } finally {
           activeRequests--;
         }
@@ -254,9 +244,8 @@ Future<void> _worker(List<dynamic> input) async {
 
 Future<Map<String, dynamic>> _fetch(
   HttpClient client,
-  Map<String, dynamic> input, {
-  required bool allowHttp,
-}) async {
+  Map<String, dynamic> input,
+) async {
   var url = Uri.parse(input['url'] as String);
   final originalHost = url.host;
   var method = (input['method'] as String? ?? 'GET').toUpperCase();
@@ -264,7 +253,7 @@ Future<Map<String, dynamic>> _fetch(
     throw const FormatException('Unsupported method');
   }
   for (var redirect = 0; redirect <= 4; redirect++) {
-    await _checkAddress(url, allowHttp: allowHttp);
+    await _checkAddress(url);
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 12));
@@ -317,8 +306,8 @@ Future<Map<String, dynamic>> _fetch(
   throw const FormatException('Too many redirects');
 }
 
-Future<void> _checkAddress(Uri uri, {required bool allowHttp}) async {
-  if ((uri.scheme != 'https' && !(allowHttp && uri.scheme == 'http')) ||
+Future<void> _checkAddress(Uri uri) async {
+  if ((uri.scheme != 'https' && uri.scheme != 'http') ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
       uri.host.toLowerCase() == 'localhost' ||

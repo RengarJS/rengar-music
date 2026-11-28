@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/music_page_scaffold.dart';
 
 class Recommendations extends StatefulWidget {
   const Recommendations({
@@ -173,7 +173,7 @@ class _RecommendationsState extends State<Recommendations> {
         charts = result;
         chartLoading = false;
       });
-      if (id == 'mix' && result.isNotEmpty && selectedChart == null) {
+      if (result.isNotEmpty && selectedChart == null) {
         unawaited(selectChart(result.first));
       }
     } catch (_) {
@@ -795,16 +795,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
       listenable: widget.music,
-      builder: (context, _) => Scaffold(
+      builder: (context, _) => MusicPageScaffold(
+        music: widget.music,
         appBar: AppBar(title: const Text('歌单详情')),
-        bottomNavigationBar: widget.music.current == null
-            ? null
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: MusicMiniPlayer(music: widget.music),
-                ),
-              ),
         body: SafeArea(
           child: CustomScrollView(
             slivers: [

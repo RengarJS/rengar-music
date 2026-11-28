@@ -30,14 +30,19 @@ class MusicMiniPlayer extends StatelessWidget {
         context: context,
         isScrollControlled: true,
         enableDrag: false,
-        useSafeArea: true,
+        useSafeArea: false,
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(),
-        builder: (sheetContext) => SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height,
-          child: ListenableBuilder(
-            listenable: music,
-            builder: (context, _) => _PlayerSheet(music: music, cover: cover),
+        builder: (sheetContext) => MediaQuery(
+          data: MediaQuery.of(sheetContext).copyWith(
+            padding: MediaQueryData.fromView(View.of(context)).padding,
+          ),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height,
+            child: ListenableBuilder(
+              listenable: music,
+              builder: (context, _) => _PlayerSheet(music: music, cover: cover),
+            ),
           ),
         ),
       ),
@@ -54,7 +59,7 @@ class MusicMiniPlayer extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -135,17 +140,34 @@ class _PlayerSheetState extends State<_PlayerSheet> {
       child: SingleChildScrollView(
         controller: scrollController,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(30, 20, 30, 48),
+          padding: const EdgeInsets.fromLTRB(30, 8, 30, 48),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  tooltip: '关闭播放页',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                ),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Semantics(
+                    label: '下滑关闭播放页',
+                    child: Container(
+                      key: const ValueKey('player_drag_indicator'),
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: '关闭播放页',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                    ),
+                  ),
+                ],
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 16),

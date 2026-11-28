@@ -16,6 +16,8 @@ exports.activate = async ctx => {
     resolve: async (ref, quality, operation) => {
       if (!operation.signal || ref.data.token !== 'original' || quality !== undefined) throw new Error('bad arguments');
       if (ref.id === 'bad') return ctx.playback.failure({code:'NOT_FOUND', message:'secret'});
+      if (ref.id === 'http') return {ok:true, url:'http://example.com/song.mp3', requestHeaders:{'Referer':'https://example.com/'}};
+      if (ref.id === 'invalid') return {ok:true, url:'file:///tmp/song.mp3'};
       return {ok:true, url:'https://example.com/' + ref.id + '.mp3', requestHeaders:{'X-Test':'value'}};
     }
   }});
@@ -162,6 +164,14 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     expect(controller.playbackError, '歌曲不存在或当前地区无法播放');
     expect(controller.failedQueueIndex, 1);
+    final http = song('http');
+    await controller.play(http);
+    expect(controller.current, http);
+    expect(player.loaded.last.uri.toString(), 'http://example.com/song.mp3');
+    expect(player.loaded.last.headers, {'Referer': 'https://example.com/'});
+    await controller.play(song('invalid'));
+    expect(controller.playbackError, '音源没有返回有效的 HTTP 或 HTTPS 播放地址');
+    expect(controller.current, http);
     controller.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

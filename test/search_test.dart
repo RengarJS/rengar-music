@@ -74,7 +74,7 @@ exports.activate = async ctx => {
           testResponse: {
             'status': 200,
             'headers': <String, String>{},
-            'body': '{"code":0,"url":"https://example.com/song.mp3"}',
+            'body': '{"code":0,"url":"http://example.com/song.mp3"}',
           },
         ).resolve(
           script: await file.readAsString(),
@@ -82,6 +82,6 @@ exports.activate = async ctx => {
           resource: Map<String, dynamic>.from(results.single['ref'] as Map),
         );
     expect(resolved['ok'], isTrue);
-    expect(resolved['url'], 'https://example.com/song.mp3');
+    expect(resolved['url'], 'http://example.com/song.mp3');
   });
 }

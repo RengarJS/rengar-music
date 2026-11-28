@@ -147,6 +147,22 @@ class SlowMixMusic extends FakeMusic {
       : super.recommendationPlaylists(providerId, ref, cursor: cursor);
 }
 
+class MultipleChartsMusic extends FakeMusic {
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCharts(
+    String providerId,
+  ) async => [
+    {
+      'title': '热歌榜',
+      'ref': {'id': 'hot', 'providerId': providerId},
+    },
+    {
+      'title': '新歌榜',
+      'ref': {'id': 'new', 'providerId': providerId},
+    },
+  ];
+}
+
 class PagedChartMusic extends FakeMusic {
   final cursors = <String?>[];
 
@@ -307,8 +323,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(music.requests.last, ('wy', '全部'));
     expect(find.text('QQ音乐 · 热歌榜'), findsNothing);
-    expect(find.text('热歌榜'), findsOneWidget);
-    expect(music.chartRequests, [('mix', 'hot')]);
+    expect(find.widgetWithText(ChoiceChip, '热歌榜'), findsOneWidget);
+    expect(music.chartRequests, [('mix', 'hot'), ('wy', 'hot')]);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '热歌榜'))
+          .selected,
+      isTrue,
+    );
+  });
+
+  testWidgets('普通平台默认加载首个榜单，仍可切换其他榜单', (tester) async {
+    final music = MultipleChartsMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Recommendations(music: music, openSources: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(music.chartRequests, [('fixture', 'hot')]);
+    await tester.scrollUntilVisible(
+      find.text('榜单歌曲'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('榜单歌曲'), findsOneWidget);
+    final first = find.widgetWithText(ChoiceChip, '热歌榜');
+    expect(tester.widget<ChoiceChip>(first).selected, isTrue);
+
+    final second = find.widgetWithText(ChoiceChip, '新歌榜');
+    await tester.ensureVisible(second);
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(music.chartRequests, [('fixture', 'hot'), ('fixture', 'new')]);
+    expect(tester.widget<ChoiceChip>(second).selected, isTrue);
   });
 
   testWidgets('聚合榜单自动加载第一项的歌曲', (tester) async {
@@ -395,9 +446,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('第一张歌单'), findsOneWidget);
-    await tester.ensureVisible(find.text('热歌榜'));
-    await tester.tap(find.text('热歌榜'));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('榜单歌曲'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('榜单歌曲'), findsOneWidget);
     expect(find.text('2:03'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -437,10 +490,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('热歌榜'));
-    await tester.tap(find.text('热歌榜'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('加载更多榜单歌曲'));
+    await tester.scrollUntilVisible(
+      find.text('加载更多榜单歌曲'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('加载更多榜单歌曲'));
     await tester.pumpAndSettle();
     expect(music.cursors, [null, 'page2']);
@@ -469,9 +523,6 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('热歌榜'));
-    await tester.tap(find.text('热歌榜'));
     await tester.pumpAndSettle();
     expect(find.text('第一张歌单'), findsOneWidget);
     await tester.scrollUntilVisible(
