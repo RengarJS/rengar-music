@@ -69,7 +69,7 @@ Future<void> _worker(List<dynamic> input) async {
         if (activeRequests >= 8) return {'error': '网络请求过多'};
         activeRequests++;
         try {
-        return await _fetch(client, Map<String, dynamic>.from(args as Map));
+          return await _fetch(client, Map<String, dynamic>.from(args as Map));
         } finally {
           activeRequests--;
         }
