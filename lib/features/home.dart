@@ -84,7 +84,7 @@ class _MusicHomeState extends State<MusicHome> {
         body: SafeArea(
           child: IndexedStack(
             index: tab,
-            children: [searchPage(), sourcePage(), settingsPage()],
+            children: [recommendPage(), playlistPage(), profilePage()],
           ),
         ),
         bottomNavigationBar: Column(
@@ -96,16 +96,19 @@ class _MusicHomeState extends State<MusicHome> {
               onDestinationSelected: (value) => setState(() => tab = value),
               destinations: const [
                 NavigationDestination(
-                  icon: Icon(Icons.search_rounded),
-                  label: '搜索',
+                  icon: Icon(Icons.explore_outlined),
+                  selectedIcon: Icon(Icons.explore_rounded),
+                  label: '推荐',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.graphic_eq_rounded),
-                  label: '音源',
+                  icon: Icon(Icons.library_music_outlined),
+                  selectedIcon: Icon(Icons.library_music_rounded),
+                  label: '歌单',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.tune_rounded),
-                  label: '设置',
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: '我的',
                 ),
               ],
             ),
@@ -115,6 +118,201 @@ class _MusicHomeState extends State<MusicHome> {
       );
     },
   );
+  void openPage(String title, Widget Function() content) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => ListenableBuilder(
+          listenable: music,
+          builder: (routeContext, _) => Scaffold(
+            appBar: AppBar(title: Text(title)),
+            body: SafeArea(child: content()),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void openSearch() => openPage('搜索', searchPage);
+
+  Widget searchEntry() {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest.withValues(alpha: .55),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: openSearch,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '搜索歌曲或歌手',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_rounded,
+                size: 19,
+                color: scheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget mainPage({
+    required String eyebrow,
+    required String title,
+    required String subtitle,
+    required Widget child,
+    bool showSettings = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          sliver: SliverList.list(
+            children: [
+              if (showSettings)
+                Row(
+                  children: [
+                    Expanded(child: searchEntry()),
+                    const SizedBox(width: 10),
+                    IconButton(
+                      tooltip: '设置',
+                      onPressed: () => openPage('设置', settingsPage),
+                      icon: const Icon(Icons.settings_outlined),
+                      style: IconButton.styleFrom(
+                        backgroundColor: scheme.surfaceContainerHighest
+                            .withValues(alpha: .55),
+                        minimumSize: const Size(54, 54),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                searchEntry(),
+              const SizedBox(height: 36),
+              Text(
+                eyebrow,
+                style: TextStyle(
+                  letterSpacing: 2.4,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(subtitle, style: TextStyle(color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 30),
+              child,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget recommendPage() => mainPage(
+    eyebrow: 'DISCOVER',
+    title: '发现好音乐',
+    subtitle: '让喜欢的声音，陪伴每一天。',
+    child: Builder(
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        return Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [scheme.primaryContainer, scheme.secondaryContainer],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: scheme.primary, size: 30),
+              const SizedBox(height: 28),
+              Text(
+                '从喜欢的声音开始',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '搜索歌曲或歌手，发现属于你的音乐。',
+                style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.tonalIcon(
+                onPressed: openSearch,
+                icon: const Icon(Icons.search_rounded),
+                label: const Text('去搜索'),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+
+  Widget playlistPage() => mainPage(
+    eyebrow: 'YOUR LIBRARY',
+    title: '歌单',
+    subtitle: '收藏喜欢的旋律，留住每一刻心情。',
+    child: empty(Icons.queue_music_rounded, '歌单功能正在准备中', '以后可以在这里整理你喜欢的音乐。'),
+  );
+
+  Widget profilePage() => mainPage(
+    eyebrow: 'YOUR MUSIC',
+    title: '我的',
+    subtitle: '你的音乐空间，由你做主。',
+    showSettings: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '音乐工具',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 8,
+            ),
+            leading: const CircleAvatar(child: Icon(Icons.graphic_eq_rounded)),
+            title: const Text('音源管理'),
+            subtitle: const Text('导入和管理你的音乐音源'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage('音源管理', sourcePage),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget page({
     required String eyebrow,
     required String title,
@@ -160,9 +358,9 @@ class _MusicHomeState extends State<MusicHome> {
     ],
   );
   Widget searchPage() => page(
-    eyebrow: 'RENGAR MUSIC',
-    title: '发现好音乐',
-    subtitle: '让喜欢的声音，陪伴每一天。',
+    eyebrow: 'SEARCH',
+    title: '搜索音乐',
+    subtitle: '找到你想听的声音。',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -221,7 +419,7 @@ class _MusicHomeState extends State<MusicHome> {
             music.error!,
             music.sources.isEmpty ? '请先导入可搜索的澜音插件。' : '请检查网络后重试，或选择其他平台。',
             action: music.sources.isEmpty
-                ? () => setState(() => tab = 1)
+                ? () => openPage('音源管理', sourcePage)
                 : null,
             actionLabel: '前往音源',
           )
