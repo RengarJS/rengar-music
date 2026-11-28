@@ -64,3 +64,29 @@ async function __resolve(providerId, resource, quality) {
   if (!provider || !provider.tracks || typeof provider.tracks.resolve !== 'function') throw new Error('该平台不支持播放');
   return await provider.tracks.resolve(resource, quality == null ? undefined : quality, __operation());
 }
+
+async function __playlistCategories(providerId) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.playlists?.categories !== 'function') throw new Error('该平台不支持歌单分类');
+  return await provider.playlists.categories(__operation());
+}
+async function __playlistList(providerId, resource, cursor) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.playlists?.list !== 'function') throw new Error('该平台不支持歌单列表');
+  return await provider.playlists.list(resource, cursor || undefined, __operation());
+}
+async function __playlistGet(providerId, resource, cursor) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.playlists?.get !== 'function') throw new Error('该平台不支持歌单详情');
+  return await provider.playlists.get(resource, cursor || undefined, __operation());
+}
+async function __chartList(providerId) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.charts?.list !== 'function') throw new Error('该平台不支持排行榜');
+  return await provider.charts.list(__operation());
+}
+async function __chartTracks(providerId, resource, cursor) {
+  const provider = __providers[providerId];
+  if (!provider || typeof provider.charts?.getTracks !== 'function') throw new Error('该平台不支持榜单歌曲');
+  return await provider.charts.getTracks(resource, cursor || undefined, __operation());
+}

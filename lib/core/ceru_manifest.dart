@@ -105,4 +105,7 @@ class CeruProvider {
   final List<String> protocols;
   bool get canSearch => protocols.contains('music.search@1');
   bool get canResolve => protocols.contains('music.resolve@1');
+  bool get canListPlaylists =>
+      protocols.contains('music.list@1') &&
+      protocols.contains('music.playlist@1');
 }

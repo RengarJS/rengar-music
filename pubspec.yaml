@@ -64,6 +64,7 @@ flutter:
   assets:
     - assets/ceru/polyfills.js
     - assets/ceru/host.js
+    - assets/platform_icons/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

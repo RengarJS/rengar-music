@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/recommendations.dart';
 
 class MusicHome extends StatefulWidget {
   const MusicHome({super.key, required this.controller});
@@ -11,7 +13,6 @@ class MusicHome extends StatefulWidget {
 
 class _MusicHomeState extends State<MusicHome> {
   int tab = 0;
-  bool _networkConfirmed = false;
   final search = TextEditingController();
   MusicController get music => widget.controller;
   @override
@@ -29,7 +30,6 @@ class _MusicHomeState extends State<MusicHome> {
   Future<void> importSource() async {
     try {
       await music.importSource();
-      _networkConfirmed = false;
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
@@ -41,27 +41,6 @@ class _MusicHomeState extends State<MusicHome> {
 
   Future<void> runSearch(String text) async {
     if (text.trim().isEmpty) return;
-    if (music.searchProviders.isNotEmpty && !_networkConfirmed) {
-      final allowed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('允许插件联网搜索？'),
-          content: const Text('插件会连接第三方服务，可能发送搜索词以及音源中配置的凭据。请只运行你信任的插件。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('继续搜索'),
-            ),
-          ],
-        ),
-      );
-      if (allowed != true || !mounted) return;
-      _networkConfirmed = true;
-    }
     await music.search(text);
   }
 
@@ -132,34 +111,111 @@ class _MusicHomeState extends State<MusicHome> {
 
   void openSearch() => openPage('搜索', searchPage);
 
+  void submitHomeSearch(String value) {
+    if (value.trim().isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    openSearch();
+    runSearch(value);
+  }
+
+  Widget platformIcon(String? id, {double size = 22}) {
+    final asset = switch (id) {
+      'tx' ||
+      'wy' ||
+      'kg' ||
+      'kw' ||
+      'mg' ||
+      'qs' => 'assets/platform_icons/$id.png',
+      _ => null,
+    };
+    return SizedBox.square(
+      dimension: size + 8,
+      child: Center(
+        child: asset == null
+            ? Icon(
+                Icons.graphic_eq_rounded,
+                size: size,
+                color: Theme.of(context).colorScheme.primary,
+              )
+            : Image.asset(
+                asset,
+                width: size,
+                height: size,
+                excludeFromSemantics: true,
+              ),
+      ),
+    );
+  }
+
+  Widget platformOption(CeruProvider provider) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      platformIcon(provider.id),
+      const SizedBox(width: 10),
+      Flexible(child: Text(provider.name, overflow: TextOverflow.ellipsis)),
+    ],
+  );
+
   Widget searchEntry() {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHighest.withValues(alpha: .55),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: openSearch,
+    final selected = music.searchProviders
+        .where((provider) => provider.id == music.selectedProvider)
+        .firstOrNull;
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: .55),
         borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
-          child: Row(
-            children: [
-              Icon(Icons.search_rounded, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '搜索歌曲或歌手',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
-                ),
+      ),
+      child: Row(
+        children: [
+          PopupMenuButton<String>(
+            tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
+            enabled: music.searchProviders.isNotEmpty,
+            initialValue: selected?.id,
+            onSelected: music.selectProvider,
+            itemBuilder: (_) => music.searchProviders
+                .map(
+                  (provider) => PopupMenuItem(
+                    value: provider.id,
+                    child: platformOption(provider),
+                  ),
+                )
+                .toList(),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 5),
+              child: Row(
+                children: [
+                  platformIcon(selected?.id),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 17,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
               ),
-              Icon(
-                Icons.arrow_forward_rounded,
-                size: 19,
-                color: scheme.primary,
-              ),
-            ],
+            ),
           ),
-        ),
+          Container(width: 1, height: 22, color: scheme.outlineVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: search,
+              textInputAction: TextInputAction.search,
+              onSubmitted: submitHomeSearch,
+              decoration: const InputDecoration(
+                hintText: '搜索歌曲或歌手',
+                border: InputBorder.none,
+                isDense: true,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '搜索',
+            onPressed: () => submitHomeSearch(search.text),
+            icon: Icon(Icons.search_rounded, color: scheme.primary),
+          ),
+        ],
       ),
     );
   }
@@ -227,49 +283,10 @@ class _MusicHomeState extends State<MusicHome> {
     );
   }
 
-  Widget recommendPage() => mainPage(
-    eyebrow: 'DISCOVER',
-    title: '发现好音乐',
-    subtitle: '让喜欢的声音，陪伴每一天。',
-    child: Builder(
-      builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [scheme.primaryContainer, scheme.secondaryContainer],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.auto_awesome_rounded, color: scheme.primary, size: 30),
-              const SizedBox(height: 28),
-              Text(
-                '从喜欢的声音开始',
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '搜索歌曲或歌手，发现属于你的音乐。',
-                style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.tonalIcon(
-                onPressed: openSearch,
-                icon: const Icon(Icons.search_rounded),
-                label: const Text('去搜索'),
-              ),
-            ],
-          ),
-        );
-      },
-    ),
+  Widget recommendPage() => Recommendations(
+    music: music,
+    searchBar: searchEntry(),
+    openSources: () => openPage('音源管理', sourcePage),
   );
 
   Widget playlistPage() => mainPage(
@@ -394,7 +411,7 @@ class _MusicHomeState extends State<MusicHome> {
                 .map(
                   (provider) => DropdownMenuItem(
                     value: provider.id,
-                    child: Text(provider.name),
+                    child: platformOption(provider),
                   ),
                 )
                 .toList(),
@@ -548,7 +565,6 @@ class _MusicHomeState extends State<MusicHome> {
                     );
                     if (confirmed == true) {
                       await music.removeSource(source);
-                      _networkConfirmed = false;
                     }
                   },
                 ),

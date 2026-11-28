@@ -46,6 +46,65 @@ class CeruRuntime {
     quality: quality,
   );
 
+  Future<Map<String, dynamic>> playlistCategories({
+    required String script,
+    required String providerId,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlistCategories',
+    argument: '',
+  );
+
+  Future<Map<String, dynamic>> playlistList({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlistList',
+    argument: resource,
+    quality: cursor,
+  );
+
+  Future<Map<String, dynamic>> playlistGet({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlistGet',
+    argument: resource,
+    quality: cursor,
+  );
+
+  Future<Map<String, dynamic>> chartList({
+    required String script,
+    required String providerId,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'chartList',
+    argument: '',
+  );
+
+  Future<Map<String, dynamic>> chartTracks({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'chartTracks',
+    argument: resource,
+    quality: cursor,
+  );
+
   Future<Map<String, dynamic>> _run({
     required String script,
     required String providerId,
@@ -136,9 +195,19 @@ Future<void> _worker(List<dynamic> input) async {
     final provider = jsonEncode(input[4]);
     final operation = input[7] as String;
     stage = operation;
-    final invocation = operation == 'search'
-        ? '__search($provider, $argument)'
-        : '__resolve($provider, $argument, ${jsonEncode(input[8])})';
+    final invocation = switch (operation) {
+      'search' => '__search($provider, $argument)',
+      'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
+      'playlistCategories' => '__playlistCategories($provider)',
+      'playlistList' =>
+        '__playlistList($provider, $argument, ${jsonEncode(input[8])})',
+      'playlistGet' =>
+        '__playlistGet($provider, $argument, ${jsonEncode(input[8])})',
+      'chartList' => '__chartList($provider)',
+      'chartTracks' =>
+        '__chartTracks($provider, $argument, ${jsonEncode(input[8])})',
+      _ => throw const FormatException('不支持的插件操作'),
+    };
     final pending = runtime.evaluate(
       '(async () => JSON.stringify(await $invocation))()',
     );

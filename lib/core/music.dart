@@ -20,11 +20,13 @@ class Song {
     this.album = '',
     this.cover,
     this.url,
+    this.duration,
     this.raw = const {},
     this.sourceId,
   });
   final String id, title, artist, source, album;
   final String? cover, url;
+  final Duration? duration;
   final Map<String, dynamic> raw;
   final String? sourceId;
 
@@ -59,6 +61,13 @@ class Song {
       source: '${ref['providerId'] ?? ''}',
       album: '${album['title'] ?? ''}',
       cover: metadata['artworkUrl'] as String?,
+      duration: (metadata['durationMs'] ?? json['durationMs']) is num
+          ? Duration(
+              milliseconds:
+                  ((metadata['durationMs'] ?? json['durationMs']) as num)
+                      .toInt(),
+            )
+          : null,
       raw: json,
       sourceId: sourceId,
     );
@@ -95,6 +104,21 @@ class MusicSource {
   );
 }
 
+class PlaylistEntry {
+  PlaylistEntry.fromCeru(Map<String, dynamic> json, this.sourceId)
+    : ref = json['ref'] is Map
+          ? Map<String, dynamic>.from(json['ref'] as Map)
+          : {},
+      title = '${json['title'] ?? ''}',
+      subtitle = '${json['subtitle'] ?? ''}',
+      artwork = json['playlist'] is Map
+          ? (json['playlist'] as Map)['artworkUrl'] as String?
+          : null;
+  final Map<String, dynamic> ref;
+  final String sourceId, title, subtitle;
+  final String? artwork;
+}
+
 class MusicController extends ChangeNotifier {
   MusicController({AudioPlayer? player, CeruRuntime? runtime})
     : player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
@@ -106,6 +130,7 @@ class MusicController extends ChangeNotifier {
   List<Song> results = [];
   List<Song> queue = [];
   List<CeruProvider> searchProviders = [];
+  List<CeruProvider> recommendationProviders = [];
   String? selectedProvider;
   String? error;
   bool searching = false;
@@ -156,6 +181,7 @@ class MusicController extends ChangeNotifier {
 
   Future<void> _loadProviders() async {
     searchProviders = [];
+    recommendationProviders = [];
     selectedProvider = null;
     final active = sources
         .where((source) => source.pluginId.isNotEmpty)
@@ -165,7 +191,11 @@ class MusicController extends ChangeNotifier {
       final dir = await getApplicationSupportDirectory();
       final script = await File('${dir.path}/sources/${active.id}.js')
           .readAsString();
-      searchProviders = CeruManifest.parse(script).providers
+      final providers = CeruManifest.parse(script).providers;
+      recommendationProviders = providers
+          .where((p) => p.canListPlaylists)
+          .toList();
+      searchProviders = providers
           .where((provider) => provider.canSearch)
           .toList();
       selectedProvider =
@@ -177,6 +207,127 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       searchProviders = [];
     }
+  }
+
+  Future<(MusicSource, String)> _recommendationSource() async {
+    final source = sources.where((s) => s.pluginId.isNotEmpty).firstOrNull;
+    if (source == null) throw const FormatException('请先导入澜音插件');
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/sources/${source.id}.js')
+        .readAsString();
+    return (source, script);
+  }
+
+  Future<List<Map<String, dynamic>>> recommendationCategories(
+    String providerId,
+  ) async {
+    final (source, script) = await _recommendationSource();
+    final result = await runtime.playlistCategories(
+      script: script,
+      providerId: providerId,
+    );
+    if (!sources.any((s) => s.id == source.id)) {
+      throw const FormatException('音源已删除');
+    }
+    return _ceruItems(result);
+  }
+
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async {
+    final (source, script) = await _recommendationSource();
+    final result = await runtime.playlistList(
+      script: script,
+      providerId: providerId,
+      resource: ref,
+      cursor: cursor,
+    );
+    if (!sources.any((s) => s.id == source.id)) {
+      throw const FormatException('音源已删除');
+    }
+    return (
+      _ceruItems(result)
+          .map((item) => PlaylistEntry.fromCeru(item, source.id))
+          .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
+          .toList(),
+      result['nextCursor'] as String?,
+    );
+  }
+
+  Future<(List<Song>, String?)> playlistSongs(
+    PlaylistEntry playlist, {
+    String? cursor,
+  }) async {
+    final source = sources.where((s) => s.id == playlist.sourceId).firstOrNull;
+    if (source == null) throw const FormatException('音源已删除');
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/sources/${source.id}.js')
+        .readAsString();
+    final result = await runtime.playlistGet(
+      script: script,
+      providerId: '${playlist.ref['providerId'] ?? ''}',
+      resource: playlist.ref,
+      cursor: cursor,
+    );
+    if (!sources.any((s) => s.id == source.id)) {
+      throw const FormatException('音源已删除');
+    }
+    return (
+      _ceruItems(result)
+          .map((item) => Song.fromCeru(item, sourceId: source.id))
+          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+          .toList(),
+      result['nextCursor'] as String?,
+    );
+  }
+
+  Future<(String, List<Song>)?> recommendationChart(String providerId) async {
+    final (source, script) = await _recommendationSource();
+    final result = await runtime.chartList(
+      script: script,
+      providerId: providerId,
+    );
+    final charts = _ceruItems(result)
+        .where((item) => item['ref'] is Map && item['title'] is String)
+        .toList();
+    if (charts.isEmpty) return null;
+    final chart =
+        charts
+            .where(
+              (item) => RegExp('热歌|热门|热榜').hasMatch(item['title'] as String),
+            )
+            .firstOrNull ??
+        charts.first;
+    final ref = Map<String, dynamic>.from(chart['ref'] as Map);
+    final owner = ref['providerId'] is String
+        ? ref['providerId'] as String
+        : providerId;
+    final page = await runtime.chartTracks(
+      script: script,
+      providerId: owner,
+      resource: ref,
+    );
+    if (!sources.any((s) => s.id == source.id)) {
+      throw const FormatException('音源已删除');
+    }
+    return (
+      chart['title'] as String,
+      _ceruItems(page)
+          .map((item) => Song.fromCeru(item, sourceId: source.id))
+          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+          .take(30)
+          .toList(),
+    );
+  }
+
+  List<Map<String, dynamic>> _ceruItems(Map<String, dynamic> result) {
+    if (result['items'] is! List) throw const FormatException('插件返回的数据无效');
+    return (result['items'] as List)
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
   }
 
   void selectProvider(String id) {

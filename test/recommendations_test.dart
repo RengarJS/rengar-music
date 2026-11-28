@@ -1,0 +1,264 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/recommendations.dart';
+
+const plugin = '''
+exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('fixture', {playlists:{
+    categories: async operation => ({items:[{title:'精选',ref:{id:'featured',providerId:'fixture',kind:'playlist-category'}}]}),
+    list: async (ref, cursor, operation) => ({items:[{title:ref.id,ref:{id:cursor || 'first',providerId:'fixture',kind:'playlist'},playlist:{artworkUrl:'https://example.com/a.jpg'}}],nextCursor:'next'}),
+    get: async (ref, cursor, operation) => ({items:[{title:'歌曲',ref:{id:ref.id,providerId:'fixture',kind:'track'},metadata:{artists:['歌手']}}],nextCursor:cursor || 'more'})
+  }, charts: {
+    list: async operation => ({items:[{title:'热歌榜',ref:{id:'hot',providerId:'fixture',kind:'chart'}}]}),
+    getTracks: async (ref, cursor, operation) => ({items:[{title:'榜单歌曲',ref:{id:ref.id,providerId:'fixture',kind:'track'},metadata:{artists:['歌手'],durationMs:123000}}],nextCursor:cursor})
+  }});
+};
+''';
+
+class FakeMusic extends MusicController {
+  FakeMusic() {
+    sources = [
+      const MusicSource(
+        id: 'source',
+        name: '测试',
+        version: '1',
+        author: '测试',
+        pluginId: 'test.plugin',
+      ),
+    ];
+    recommendationProviders = [
+      const CeruProvider(
+        id: 'fixture',
+        name: '测试平台',
+        protocols: ['music.list@1', 'music.playlist@1'],
+      ),
+    ];
+  }
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCategories(
+    String providerId,
+  ) async => [
+    {
+      'title': '精选',
+      'ref': {'id': 'featured', 'providerId': 'fixture'},
+    },
+  ];
+  @override
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async => (
+    [
+      PlaylistEntry.fromCeru({
+        'title': cursor == null ? '第一张歌单' : '第二张歌单',
+        'ref': {'id': cursor ?? 'first', 'providerId': 'fixture'},
+      }, 'source'),
+    ],
+    cursor == null ? 'next' : null,
+  );
+  @override
+  Future<(String, List<Song>)?> recommendationChart(String providerId) async =>
+      (
+        '热歌榜',
+        [
+          const Song(
+            id: 'hot',
+            title: '榜单歌曲',
+            artist: '歌手',
+            source: 'fixture',
+            duration: Duration(seconds: 123),
+          ),
+        ],
+      );
+
+  @override
+  Future<(List<Song>, String?)> playlistSongs(
+    PlaylistEntry playlist, {
+    String? cursor,
+  }) async => (
+    [
+      Song(
+        id: '1',
+        title: '歌单里的歌曲',
+        artist: '歌手',
+        source: 'fixture',
+        sourceId: playlist.sourceId,
+      ),
+    ],
+    null,
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('歌单协议保留分类、资源引用和分页游标', () async {
+    const runtime = CeruRuntime();
+    final categories = await runtime.playlistCategories(
+      script: plugin,
+      providerId: 'fixture',
+    );
+    final category = Map<String, dynamic>.from(
+      (categories['items'] as List).single['ref'],
+    );
+    final page = await runtime.playlistList(
+      script: plugin,
+      providerId: 'fixture',
+      resource: category,
+      cursor: 'next',
+    );
+    final entry = PlaylistEntry.fromCeru(
+      Map<String, dynamic>.from((page['items'] as List).single),
+      'source',
+    );
+    expect(entry.title, 'featured');
+    expect(entry.ref['id'], 'next');
+    expect(entry.artwork, 'https://example.com/a.jpg');
+    expect(page['nextCursor'], 'next');
+    final detail = await runtime.playlistGet(
+      script: plugin,
+      providerId: 'fixture',
+      resource: entry.ref,
+      cursor: 'page2',
+    );
+    final song = Song.fromCeru(
+      Map<String, dynamic>.from((detail['items'] as List).single),
+      sourceId: entry.sourceId,
+    );
+    expect(song.id, 'next');
+    expect(song.source, 'fixture');
+    expect(song.sourceId, 'source');
+    expect(detail['nextCursor'], 'page2');
+    final charts = await runtime.chartList(
+      script: plugin,
+      providerId: 'fixture',
+    );
+    final chartRef = Map<String, dynamic>.from(
+      (charts['items'] as List).single['ref'],
+    );
+    final tracks = await runtime.chartTracks(
+      script: plugin,
+      providerId: 'fixture',
+      resource: chartRef,
+      cursor: 'more',
+    );
+    final chartSong = Song.fromCeru(
+      Map<String, dynamic>.from((tracks['items'] as List).single),
+    );
+    expect(chartSong.id, 'hot');
+    expect(chartSong.duration, const Duration(seconds: 123));
+    expect(tracks['nextCursor'], 'more');
+  });
+
+  test('实际插件使用模拟 QQ 榜单响应返回热歌榜引用', () async {
+    final file = File('cr3-music-source.js');
+    if (!await file.exists()) return;
+    const runtime = CeruRuntime(
+      testResponse: {
+        'status': 200,
+        'headers': <String, String>{},
+        'body': '{"code":0,"data":{"topList":[{"id":26,"topTitle":"热歌榜","picUrl":"https://example.com/chart.jpg","listenCount":100}]}}',
+      },
+    );
+    final result = await runtime.chartList(
+      script: await file.readAsString(),
+      providerId: 'tx',
+    );
+    final chart = (result['items'] as List).single as Map;
+    expect(chart['title'], '热歌榜');
+    expect((chart['ref'] as Map)['id'], '26');
+    expect((chart['ref'] as Map)['providerId'], 'tx');
+  });
+
+  testWidgets('选择平台后浏览歌单、分页并打开详情', (tester) async {
+    final music = FakeMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Recommendations(
+            music: music,
+            searchBar: const SizedBox.shrink(),
+            openSources: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('开始发现'), findsOneWidget);
+    await tester.ensureVisible(find.text('开始发现'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始发现'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一张歌单'), findsOneWidget);
+    expect(find.text('测试平台 · 热歌榜'), findsOneWidget);
+    expect(find.text('榜单歌曲'), findsOneWidget);
+    expect(find.text('2:03'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('加载更多'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('第二张歌单'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('第一张歌单'),
+      -200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第一张歌单'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单里的歌曲'), findsOneWidget);
+    expect(find.text('播放全部'), findsOneWidget);
+  });
+  testWidgets('小屏大字下歌单和榜单可浏览', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = FakeMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 700),
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: Scaffold(
+            body: Recommendations(
+              music: music,
+              openSources: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.text('开始发现'));
+    await tester.tap(find.text('开始发现'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一张歌单'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('榜单歌曲'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('榜单歌曲'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
