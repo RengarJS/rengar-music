@@ -47,4 +47,4 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-lx-music-source
+lx-music-source.js
