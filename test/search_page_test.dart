@@ -70,7 +70,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('搜索'));
+    await tester.tap(find.byTooltip('搜索'));
     await tester.pumpAndSettle();
     expect(music.queries, ['mix:晴天']);
     expect(tester.takeException(), isNull);
@@ -97,6 +97,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('搜索平台'), findsNothing);
+    expect(find.text('综合'), findsNothing);
     expect(find.text('4:29'), findsOneWidget);
     expect(find.text('6 首歌曲'), findsNothing);
     await tester.tap(find.text('歌手').first);
@@ -106,9 +108,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('来自当前单曲搜索结果'), findsOneWidget);
     expect(find.text('晴天'), findsNWidgets(2));
-    await tester.tap(find.text('网易云'));
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网易云').last);
     await tester.pumpAndSettle();
     expect(music.queries, ['wy:晴天']);
+    expect(find.text('返回综合结果'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();

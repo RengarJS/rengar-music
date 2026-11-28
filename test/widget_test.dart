@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +44,30 @@ class SearchTestController extends MusicController {
 }
 
 void main() {
+  testWidgets('搜索页短距离上移进入并立即退出', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = SearchTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('搜索歌曲或歌手'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final page = find.byType(MusicSearchPage);
+    final enteringTop = tester.getTopLeft(page).dy;
+    await tester.pumpAndSettle();
+    final settledTop = tester.getTopLeft(page).dy;
+    expect(enteringTop, greaterThan(settledTop));
+    expect(enteringTop - settledTop, lessThan(50));
+
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    expect(page, findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('平台图标资源可加载，QQ 和网易云保留多色图层', (tester) async {
     await tester.runAsync(() async {
       for (final id in ['tx', 'wy', 'kg', 'kw', 'mg', 'qs']) {
@@ -72,7 +97,7 @@ void main() {
     });
   });
 
-  testWidgets('三个主页面可直接输入搜索并切换平台', (tester) async {
+  testWidgets('三个主页面点击搜索栏进入搜索页，并可切换平台', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
@@ -92,14 +117,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '$tab歌曲');
-      await tester.tap(find.byTooltip('搜索'));
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(
+        tab == '歌单' ? find.byIcon(Icons.search_rounded) : find.text('搜索歌曲或歌手'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('允许插件联网搜索？'), findsNothing);
-      expect(find.text('搜索音乐'), findsOneWidget);
-      expect(controller.searches.last, ('$tab歌曲', 'wy'));
-      await tester.pageBack();
+      expect(find.text('搜索音乐'), findsNothing);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('取消'), findsOneWidget);
+      expect(controller.searches, hasLength(['推荐', '歌单', '我的'].indexOf(tab)));
+      await tester.enterText(find.byType(TextField), '$tab歌曲');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
+      expect(controller.searches.last, ('$tab歌曲', 'wy'));
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('搜索歌曲或歌手'), findsOneWidget);
     }
 
     expect(find.text('音源管理'), findsNothing);
@@ -119,6 +153,8 @@ void main() {
   testWidgets('未导入音源时搜索给出引导', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const RengarApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜索歌曲或歌手'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '测试歌曲');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -146,7 +182,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('搜索歌曲或歌手'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());

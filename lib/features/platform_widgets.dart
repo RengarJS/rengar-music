@@ -1,6 +1,119 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 
+class MusicSearchBar extends StatelessWidget {
+  const MusicSearchBar({
+    super.key,
+    required this.providers,
+    required this.selectedProvider,
+    required this.onPlatformSelected,
+    this.controller,
+    this.onTap,
+    this.onSubmitted,
+  });
+
+  final List<CeruProvider> providers;
+  final String? selectedProvider;
+  final ValueChanged<String> onPlatformSelected;
+  final TextEditingController? controller;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = providers
+        .where((p) => p.id == selectedProvider)
+        .firstOrNull;
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          PopupMenuButton<String>(
+            tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
+            enabled: providers.isNotEmpty,
+            initialValue: selected?.id,
+            onSelected: onPlatformSelected,
+            itemBuilder: (_) => providers
+                .map(
+                  (provider) => PopupMenuItem(
+                    value: provider.id,
+                    child: PlatformOption(provider: provider),
+                  ),
+                )
+                .toList(),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 5),
+              child: Row(
+                children: [
+                  PlatformIcon(id: selected?.id),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 17,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(width: 1, height: 22, color: scheme.outlineVariant),
+          Expanded(
+            child: controller == null
+                ? InkWell(
+                    onTap: onTap,
+                    borderRadius: const BorderRadius.horizontal(
+                      right: Radius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 10, right: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '搜索歌曲或歌手',
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Icon(Icons.search_rounded, color: scheme.primary),
+                        ],
+                      ),
+                    ),
+                  )
+                : Row(
+                    children: [
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: onSubmitted,
+                          decoration: const InputDecoration(
+                            hintText: '搜索歌曲或歌手',
+                            border: InputBorder.none,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '搜索',
+                        onPressed: () => onSubmitted?.call(controller!.text),
+                        icon: Icon(Icons.search_rounded, color: scheme.primary),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class PlatformIcon extends StatelessWidget {
   const PlatformIcon({super.key, required this.id, this.size = 22});
 

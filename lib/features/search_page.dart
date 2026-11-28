@@ -85,164 +85,32 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: MusicSearchBar(
+                      providers: music.searchProviders,
+                      selectedProvider: music.selectedProvider,
+                      onPlatformSelected: selectPlatform,
                       controller: widget.controller,
-                      textInputAction: TextInputAction.search,
                       onSubmitted: submit,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: '搜索歌曲、歌手或歌单',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: widget.controller.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: '清除',
-                                onPressed: () {
-                                  widget.controller.clear();
-                                  setState(() {});
-                                },
-                                icon: const Icon(Icons.cancel_rounded),
-                              ),
-                        filled: true,
-                        fillColor: scheme.surfaceContainerHighest.withValues(
-                          alpha: .65,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
                     ),
                   ),
                   TextButton(
-                    onPressed: () => submit(widget.controller.text),
-                    child: const Text(
-                      '搜索',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Text(
-                    '搜索平台',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (music.searchProviders.isNotEmpty)
-                    Text(
-                      music.searchProviders
-                              .where((p) => p.id == music.selectedProvider)
-                              .firstOrNull
-                              ?.name ??
-                          '',
-                      style: const TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (music.searchProviders.isEmpty)
+              const SizedBox(height: 26),
+              if (selectedTab != 0 && group == null) ...[
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: widget.openSources,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('添加音源'),
-                  ),
-                )
-              else
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: music.searchProviders.map((provider) {
-                      final selected = provider.id == music.selectedProvider;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          selected: selected,
-                          showCheckmark: false,
-                          avatar: provider.id == 'mix'
-                              ? (selected
-                                    ? const Icon(
-                                        Icons.check_rounded,
-                                        size: 17,
-                                        color: Colors.white,
-                                      )
-                                    : null)
-                              : PlatformIcon(id: provider.id, size: 18),
-                          label: Text(provider.name),
-                          labelStyle: TextStyle(
-                            color: selected ? Colors.white : scheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          selectedColor: accent,
-                          backgroundColor: scheme.surfaceContainerHighest
-                              .withValues(alpha: .55),
-                          side: BorderSide.none,
-                          shape: const StadiumBorder(),
-                          onSelected: (_) => selectPlatform(provider.id),
-                        ),
-                      );
-                    }).toList(),
+                    onPressed: () => setState(() => selectedTab = 0),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('返回综合结果'),
                   ),
                 ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: .55),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: List.generate(
-                    tabs.length,
-                    (index) => Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(11),
-                        onTap: () => setState(() {
-                          selectedTab = index;
-                          group = null;
-                        }),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            color: selectedTab == index
-                                ? scheme.surface
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Text(
-                            tabs[index],
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: selectedTab == index
-                                  ? FontWeight.w800
-                                  : FontWeight.w500,
-                              color: selectedTab == index
-                                  ? scheme.onSurface
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 26),
+                const SizedBox(height: 10),
+              ],
               if (music.playbackError != null) ...[
                 Card(
                   color: scheme.errorContainer,

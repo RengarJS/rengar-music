@@ -83,99 +83,64 @@ class _MusicHomeState extends State<MusicHome> {
       );
     },
   );
-  void openPage(String title, Widget Function() content) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => ListenableBuilder(
-          listenable: music,
-          builder: (routeContext, _) => Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: SafeArea(child: content()),
-            bottomNavigationBar: music.current == null
-                ? null
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: miniPlayer(),
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void openSearch() => openPage('搜索音乐', searchPage);
-
-  Widget searchEntry() {
-    final scheme = Theme.of(context).colorScheme;
-    final selected = music.searchProviders
-        .where((provider) => provider.id == music.selectedProvider)
-        .firstOrNull;
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .55),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          PopupMenuButton<String>(
-            tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
-            enabled: music.searchProviders.isNotEmpty,
-            initialValue: selected?.id,
-            onSelected: music.selectProvider,
-            itemBuilder: (_) => music.searchProviders
-                .map(
-                  (provider) => PopupMenuItem(
-                    value: provider.id,
-                    child: PlatformOption(provider: provider),
-                  ),
-                )
-                .toList(),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12, right: 5),
-              child: Row(
-                children: [
-                  PlatformIcon(id: selected?.id),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 17,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Container(width: 1, height: 22, color: scheme.outlineVariant),
-          Expanded(
-            child: InkWell(
-              onTap: openSearch,
-              borderRadius: const BorderRadius.horizontal(
-                right: Radius.circular(18),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10, right: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '搜索歌曲或歌手',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Icon(Icons.search_rounded, color: scheme.primary),
-                  ],
+  void openPage(
+    String title,
+    Widget Function() content, {
+    bool showAppBar = true,
+    bool slideUp = false,
+  }) {
+    Widget buildPage(BuildContext routeContext) => ListenableBuilder(
+      listenable: music,
+      builder: (routeContext, _) => Scaffold(
+        appBar: showAppBar ? AppBar(title: Text(title)) : null,
+        body: SafeArea(child: content()),
+        bottomNavigationBar: music.current == null
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: miniPlayer(),
                 ),
               ),
-            ),
-          ),
-        ],
       ),
     );
+
+    Navigator.of(context).push(
+      slideUp
+          ? PageRouteBuilder<void>(
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  buildPage(context),
+              transitionDuration: const Duration(milliseconds: 300),
+              reverseTransitionDuration: Duration.zero,
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) =>
+                      SlideTransition(
+                        position:
+                            Tween<Offset>(
+                              begin: const Offset(0, .05),
+                              end: Offset.zero,
+                            ).animate(
+                              CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOutCubic,
+                              ),
+                            ),
+                        child: child,
+                      ),
+            )
+          : MaterialPageRoute<void>(builder: buildPage),
+    );
   }
+
+  void openSearch() =>
+      openPage('搜索音乐', searchPage, showAppBar: false, slideUp: true);
+
+  Widget searchEntry() => MusicSearchBar(
+    providers: music.searchProviders,
+    selectedProvider: music.selectedProvider,
+    onPlatformSelected: music.selectProvider,
+    onTap: openSearch,
+  );
 
   Widget mainPage({
     required String eyebrow,
