@@ -1,4 +1,4 @@
-// The host exposes only the capabilities used by the selected search provider.
+// The host exposes the capabilities used by search and playback providers.
 // Plugin output and credentials are intentionally not logged.
 var console = {log(){}, info(){}, warn(){}, error(){}, debug(){}};
 var exports = {};
@@ -48,7 +48,7 @@ async function __startPlugin() {
     actions: {register: __noop}, lyricConverters: {register: __noop}, playlistImporters: {register: __noop},
     log: console,
     ui: {toast: async () => {}, pluginUpdate: {request: async () => {}}, playlistImport: {open: async () => {}}},
-    playback: {failure: (value) => ({failure: value})}
+    playback: {failure: (error) => ({ok: false, error})}
   };
   await exports.activate(ctx);
   return Object.keys(__providers);
@@ -57,4 +57,10 @@ async function __search(providerId, query) {
   const provider = __providers[providerId];
   if (!provider || !provider.tracks || typeof provider.tracks.search !== 'function') throw new Error('该平台不支持搜索');
   return await provider.tracks.search({query, limit: 20}, __operation());
+}
+
+async function __resolve(providerId, resource, quality) {
+  const provider = __providers[providerId];
+  if (!provider || !provider.tracks || typeof provider.tracks.resolve !== 'function') throw new Error('该平台不支持播放');
+  return await provider.tracks.resolve(resource, quality == null ? undefined : quality, __operation());
 }

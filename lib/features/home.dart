@@ -37,17 +37,7 @@ class _MusicHomeState extends State<MusicHome> {
     }
   }
 
-  Future<void> play(Song song) async {
-    if (song.url == null) {
-      message('插件播放功能还在开发中');
-      return;
-    }
-    try {
-      await music.play(song);
-    } catch (_) {
-      message('无法播放：请检查歌曲地址和网络');
-    }
-  }
+  Future<void> play(Song song) => music.play(song, songs: music.results);
 
   Future<void> runSearch(String text) async {
     if (text.trim().isEmpty) return;
@@ -126,6 +116,14 @@ class _MusicHomeState extends State<MusicHome> {
           builder: (routeContext, _) => Scaffold(
             appBar: AppBar(title: Text(title)),
             body: SafeArea(child: content()),
+            bottomNavigationBar: music.current == null
+                ? null
+                : SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: miniPlayer(),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -406,6 +404,24 @@ class _MusicHomeState extends State<MusicHome> {
           ),
         ],
         const SizedBox(height: 28),
+        if (music.playbackError != null) ...[
+          Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              leading: const Icon(Icons.error_outline_rounded),
+              title: Text(music.playbackError!),
+              trailing:
+                  music.failedQueueIndex >= 0 && music.resolvingSong == null
+                  ? TextButton(
+                      onPressed: () =>
+                          music.playQueueIndex(music.failedQueueIndex),
+                      child: const Text('重试'),
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (music.searching)
           const Center(
             child: Padding(
@@ -453,7 +469,13 @@ class _MusicHomeState extends State<MusicHome> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: const Icon(Icons.play_circle_outline_rounded),
+              trailing: identical(music.resolvingSong, song)
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.play_circle_outline_rounded),
               onTap: () => play(song),
             ),
           ),
@@ -478,7 +500,7 @@ class _MusicHomeState extends State<MusicHome> {
         ),
         const SizedBox(height: 18),
         Text(
-          '支持澜音 Ceru v3 插件。搜索将由插件提供，插件播放功能仍在开发。',
+          '支持澜音 Ceru v3 插件。搜索与播放由插件提供。',
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             height: 1.5,
@@ -613,7 +635,10 @@ class _MusicHomeState extends State<MusicHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => playerSheet(),
+      builder: (_) => ListenableBuilder(
+        listenable: music,
+        builder: (_, _) => playerSheet(),
+      ),
     ),
     child: Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -647,11 +672,11 @@ class _MusicHomeState extends State<MusicHome> {
           StreamBuilder<PlayerState>(
             stream: music.player.playerStateStream,
             builder: (_, snapshot) => IconButton(
-              onPressed: () => snapshot.data?.playing == true
-                  ? music.player.pause()
-                  : music.player.play(),
+              onPressed: music.togglePlayback,
               icon: Icon(
-                snapshot.data?.playing == true
+                snapshot.data?.playing == true &&
+                        snapshot.data?.processingState !=
+                            ProcessingState.completed
                     ? Icons.pause_rounded
                     : Icons.play_arrow_rounded,
               ),
@@ -662,54 +687,95 @@ class _MusicHomeState extends State<MusicHome> {
     ),
   );
   Widget playerSheet() => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(30, 20, 30, 48),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          cover(music.current!, 220),
-          const SizedBox(height: 25),
-          Text(
-            music.current!.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          Text(music.current!.artist),
-          const SizedBox(height: 24),
-          StreamBuilder<Duration>(
-            stream: music.player.positionStream,
-            builder: (_, snapshot) {
-              final duration = music.player.duration ?? Duration.zero;
-              final position = snapshot.data ?? Duration.zero;
-              return Slider(
-                value: position.inMilliseconds.toDouble().clamp(
-                  0,
-                  duration.inMilliseconds.toDouble(),
-                ),
-                max: duration.inMilliseconds > 0
-                    ? duration.inMilliseconds.toDouble()
-                    : 1,
-                onChanged: (value) =>
-                    music.player.seek(Duration(milliseconds: value.round())),
-              );
-            },
-          ),
-          StreamBuilder<PlayerState>(
-            stream: music.player.playerStateStream,
-            builder: (_, snapshot) => IconButton.filled(
-              iconSize: 38,
-              onPressed: () => snapshot.data?.playing == true
-                  ? music.player.pause()
-                  : music.player.play(),
-              icon: Icon(
-                snapshot.data?.playing == true
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-              ),
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(30, 20, 30, 48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            cover(music.current!, 220),
+            const SizedBox(height: 25),
+            Text(
+              music.current!.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            Text(music.current!.artist),
+            const SizedBox(height: 24),
+            StreamBuilder<Duration>(
+              stream: music.player.positionStream,
+              builder: (_, snapshot) {
+                final duration = music.player.duration ?? Duration.zero;
+                final position = snapshot.data ?? Duration.zero;
+                return Slider(
+                  value: position.inMilliseconds.toDouble().clamp(
+                    0,
+                    duration.inMilliseconds.toDouble(),
+                  ),
+                  max: duration.inMilliseconds > 0
+                      ? duration.inMilliseconds.toDouble()
+                      : 1,
+                  onChanged: (value) =>
+                      music.player.seek(Duration(milliseconds: value.round())),
+                );
+              },
+            ),
+            if (music.playbackError != null) ...[
+              Text(
+                music.playbackError!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              TextButton(
+                onPressed: () => music.playQueueIndex(music.failedQueueIndex),
+                child: const Text('重试'),
+              ),
+            ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: '上一首',
+                  onPressed: music.queueIndex > 0 && music.resolvingSong == null
+                      ? () => music.playQueueIndex(music.queueIndex - 1)
+                      : null,
+                  icon: const Icon(Icons.skip_previous_rounded),
+                ),
+                const SizedBox(width: 20),
+                StreamBuilder<PlayerState>(
+                  stream: music.player.playerStateStream,
+                  builder: (_, snapshot) => IconButton.filled(
+                    iconSize: 38,
+                    onPressed: music.togglePlayback,
+                    icon: Icon(
+                      snapshot.data?.playing == true &&
+                              snapshot.data?.processingState !=
+                                  ProcessingState.completed
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                IconButton(
+                  tooltip: '下一首',
+                  onPressed:
+                      music.queueIndex >= 0 &&
+                          music.queueIndex < music.queue.length - 1 &&
+                          music.resolvingSong == null
+                      ? () => music.playQueueIndex(music.queueIndex + 1)
+                      : null,
+                  icon: const Icon(Icons.skip_next_rounded),
+                ),
+              ],
+            ),
+            if (music.resolvingSong != null) ...[
+              const SizedBox(height: 12),
+              const Text('正在获取播放地址…'),
+            ],
+          ],
+        ),
       ),
     ),
   );

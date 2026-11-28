@@ -44,5 +44,19 @@ exports.activate = async ctx => {
       query: '测试',
     );
     expect(results.single['title'], '测试歌曲');
+    final resolved =
+        await const CeruRuntime(
+          testResponse: {
+            'status': 200,
+            'headers': <String, String>{},
+            'body': '{"code":0,"url":"https://example.com/song.mp3"}',
+          },
+        ).resolve(
+          script: await file.readAsString(),
+          providerId: 'kg',
+          resource: Map<String, dynamic>.from(results.single['ref'] as Map),
+        );
+    expect(resolved['ok'], isTrue);
+    expect(resolved['url'], 'https://example.com/song.mp3');
   });
 }

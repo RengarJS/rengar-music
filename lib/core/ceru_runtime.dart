@@ -8,7 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_js/flutter_js.dart';
 
-/// A separate isolate per search: plugin state and secrets stay local to the operation.
+/// A separate isolate per operation: plugin state and secrets stay local to the operation.
 class CeruRuntime {
   const CeruRuntime({this.testResponse});
 
@@ -20,6 +20,39 @@ class CeruRuntime {
     required String providerId,
     required String query,
   }) async {
+    final result = await _run(
+      script: script,
+      providerId: providerId,
+      operation: 'search',
+      argument: query,
+    );
+    if (result['items'] is! List) throw const FormatException('搜索结果无效');
+    return (result['items'] as List)
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'resolve',
+    argument: resource,
+    quality: quality,
+  );
+
+  Future<Map<String, dynamic>> _run({
+    required String script,
+    required String providerId,
+    required String operation,
+    required Object argument,
+    String? quality,
+  }) async {
     final polyfills = await rootBundle.loadString('assets/ceru/polyfills.js');
     final host = await rootBundle.loadString('assets/ceru/host.js');
     final port = ReceivePort();
@@ -29,20 +62,19 @@ class CeruRuntime {
       host,
       script,
       providerId,
-      query,
+      argument,
       testResponse,
+      operation,
+      quality,
     ]);
     try {
       final message = await port.first.timeout(const Duration(seconds: 45));
-      if (message is! Map || message['ok'] != true) {
-        throw FormatException(
-          '插件搜索失败（${message is Map ? message['stage'] ?? 'unknown' : 'unknown'}）',
-        );
+      if (message is! Map ||
+          message['ok'] != true ||
+          message['result'] is! Map) {
+        throw FormatException(operation == 'search' ? '插件搜索失败' : '插件播放地址解析失败');
       }
-      return (message['items'] as List)
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+      return Map<String, dynamic>.from(message['result'] as Map);
     } finally {
       isolate.kill(priority: Isolate.immediate);
       port.close();
@@ -100,25 +132,27 @@ Future<void> _worker(List<dynamic> input) async {
       timeout: const Duration(seconds: 20),
     );
     if (ready.isError) throw const FormatException('插件初始化失败');
-    final query = jsonEncode(input[5]);
+    final argument = jsonEncode(input[5]);
     final provider = jsonEncode(input[4]);
-    stage = 'search';
+    final operation = input[7] as String;
+    stage = operation;
+    final invocation = operation == 'search'
+        ? '__search($provider, $argument)'
+        : '__resolve($provider, $argument, ${jsonEncode(input[8])})';
     final pending = runtime.evaluate(
-      '(async () => JSON.stringify(await __search($provider, $query)))()',
+      '(async () => JSON.stringify(await $invocation))()',
     );
     final result = await runtime.handlePromise(
       pending,
       timeout: const Duration(seconds: 30),
     );
-    if (result.isError) throw const FormatException('插件搜索失败');
+    if (result.isError) throw const FormatException('插件调用失败');
     final firstDecode = jsonDecode(result.stringResult);
     final decoded = firstDecode is String
         ? jsonDecode(firstDecode)
         : firstDecode;
-    if (decoded is! Map || decoded['items'] is! List) {
-      throw const FormatException('搜索结果无效');
-    }
-    send.send({'ok': true, 'items': decoded['items']});
+    if (decoded is! Map) throw const FormatException('插件结果无效');
+    send.send({'ok': true, 'result': decoded});
   } catch (error) {
     send.send({'ok': false, 'stage': '$stage: ${error.runtimeType}'});
   } finally {

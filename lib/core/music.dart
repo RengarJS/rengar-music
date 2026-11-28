@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,10 +21,12 @@ class Song {
     this.cover,
     this.url,
     this.raw = const {},
+    this.sourceId,
   });
   final String id, title, artist, source, album;
   final String? cover, url;
   final Map<String, dynamic> raw;
+  final String? sourceId;
 
   factory Song.fromJson(Map<String, dynamic> json) => Song(
     id: '${json['id'] ?? ''}',
@@ -36,7 +39,7 @@ class Song {
     raw: Map<String, dynamic>.unmodifiable(json),
   );
 
-  factory Song.fromCeru(Map<String, dynamic> json) {
+  factory Song.fromCeru(Map<String, dynamic> json, {String? sourceId}) {
     final ref = json['ref'] is Map
         ? Map<String, dynamic>.from(json['ref'] as Map)
         : <String, dynamic>{};
@@ -57,6 +60,7 @@ class Song {
       album: '${album['title'] ?? ''}',
       cover: metadata['artworkUrl'] as String?,
       raw: json,
+      sourceId: sourceId,
     );
   }
 }
@@ -93,7 +97,7 @@ class MusicSource {
 
 class MusicController extends ChangeNotifier {
   MusicController({AudioPlayer? player, CeruRuntime? runtime})
-    : player = player ?? AudioPlayer(),
+    : player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
       runtime = runtime ?? CeruRuntime();
   final AudioPlayer player;
   final CeruRuntime runtime;
@@ -109,6 +113,13 @@ class MusicController extends ChangeNotifier {
   bool _disposed = false;
   Song? current;
   int _searchGeneration = 0;
+  int _playGeneration = 0;
+  int queueIndex = -1;
+  int failedQueueIndex = -1;
+  Song? resolvingSong;
+  String? playbackError;
+  StreamSubscription<ProcessingState>? _processingSubscription;
+  StreamSubscription<PlayerException>? _errorSubscription;
 
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
@@ -125,9 +136,18 @@ class MusicController extends ChangeNotifier {
     }
     await _loadProviders();
     if (_disposed) return;
-    player.currentIndexStream.listen((index) {
-      if (index != null && index >= 0 && index < queue.length) {
-        current = queue[index];
+    _processingSubscription = player.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed &&
+          resolvingSong == null &&
+          queueIndex >= 0 &&
+          queueIndex < queue.length - 1) {
+        unawaited(playQueueIndex(queueIndex + 1));
+      }
+    });
+    _errorSubscription = player.errorStream.listen((_) {
+      if (!_disposed) {
+        failedQueueIndex = queueIndex;
+        playbackError = '播放失败，请检查网络或重试';
         notifyListeners();
       }
     });
@@ -204,7 +224,7 @@ class MusicController extends ChangeNotifier {
         query: query,
       );
       final found = data
-          .map(Song.fromCeru)
+          .map((item) => Song.fromCeru(item, sourceId: available.first.id))
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
           .toList();
       if (generation == _searchGeneration) results = found;
@@ -286,33 +306,156 @@ class MusicController extends ChangeNotifier {
     sources.map((s) => jsonEncode(s.toJson())).toList(),
   );
 
-  Future<void> play(Song song) async {
-    final url = Uri.tryParse(song.url ?? '');
-    if (url == null || url.scheme != 'https' || url.host.isEmpty) {
-      throw const FormatException('此歌曲没有可用的 HTTPS 播放地址');
-    }
-    await player.setAudioSource(
-      AudioSource.uri(
-        url,
-        tag: MediaItem(
-          id: song.id,
-          title: song.title,
-          artist: song.artist,
-          album: song.album,
-          artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
-        ),
-      ),
-    );
-    queue = [song];
-    current = song;
+  Future<void> play(Song song, {List<Song>? songs}) async {
+    final list = songs != null && songs.contains(song)
+        ? List<Song>.of(songs)
+        : [song];
+    queue = list;
+    queueIndex = -1;
+    await playQueueIndex(list.indexOf(song));
+  }
+
+  Future<void> playQueueIndex(int index) async {
+    if (index < 0 || index >= queue.length) return;
+    final song = queue[index];
+    final generation = ++_playGeneration;
+    failedQueueIndex = index;
+    resolvingSong = song;
+    playbackError = null;
     notifyListeners();
-    await player.play();
+    try {
+      var address = song.url;
+      var headers = <String, String>{};
+      if (address == null) {
+        final source = sources
+            .where((source) => source.id == song.sourceId)
+            .firstOrNull;
+        final ref = song.raw['ref'];
+        if (source == null || ref is! Map || song.source.isEmpty) {
+          throw const FormatException('找不到这首歌曲所属的音源，请重新搜索');
+        }
+        final dir = await getApplicationSupportDirectory();
+        final script = await File('${dir.path}/sources/${source.id}.js')
+            .readAsString();
+        final manifest = CeruManifest.parse(script);
+        if (!manifest.providers.any(
+          (p) => p.id == song.source && p.canResolve,
+        )) {
+          throw const FormatException('该平台不支持播放');
+        }
+        final result = await runtime.resolve(
+          script: script,
+          providerId: song.source,
+          resource: Map<String, dynamic>.from(ref),
+        );
+        if (generation != _playGeneration || _disposed) return;
+        if (!sources.any((item) => item.id == source.id)) {
+          throw const FormatException('音源已被删除，请重新搜索');
+        }
+        if (result['ok'] != true) {
+          final fault = result['error'];
+          final code = fault is Map ? fault['code'] : null;
+          throw FormatException(switch (code) {
+            'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
+            'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
+            'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
+            'UNSUPPORTED' => '音源不支持播放这首歌曲',
+            'PERMISSION_DENIED' => '音源没有播放所需的权限',
+            _ => '获取播放地址失败，请检查音源或网络后重试',
+          });
+        }
+        address = result['url'] is String ? result['url'] as String : null;
+        final rawHeaders = result['requestHeaders'];
+        if (rawHeaders is Map) {
+          for (final entry in rawHeaders.entries) {
+            if (entry.key is! String ||
+                entry.value is! String ||
+                !RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$")
+                    .hasMatch(entry.key as String) ||
+                (entry.value as String).contains(RegExp(r'[\r\n]'))) {
+              throw const FormatException('音源返回了无效的播放请求头');
+            }
+            headers[entry.key as String] = entry.value as String;
+          }
+        }
+      }
+      final url = Uri.tryParse(address ?? '');
+      if (url == null ||
+          url.scheme != 'https' ||
+          url.host.isEmpty ||
+          url.userInfo.isNotEmpty) {
+        throw const FormatException('音源没有返回有效的 HTTPS 播放地址');
+      }
+      if (generation != _playGeneration || _disposed) return;
+      await player.setAudioSource(
+        AudioSource.uri(
+          url,
+          headers: headers.isEmpty ? null : headers,
+          tag: MediaItem(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
+          ),
+        ),
+      );
+      if (generation != _playGeneration || _disposed) return;
+      queueIndex = index;
+      current = song;
+      resolvingSong = null;
+      notifyListeners();
+      unawaited(
+        player.play().catchError((Object _) {
+          if (generation == _playGeneration && !_disposed) {
+            playbackError = '播放失败，请检查网络或重试';
+            notifyListeners();
+          }
+        }),
+      );
+    } catch (error) {
+      if (generation != _playGeneration || _disposed) return;
+      resolvingSong = null;
+      playbackError = error is FormatException
+          ? error.message
+          : '播放失败，请检查网络或重试';
+      notifyListeners();
+    }
+  }
+
+  Future<void> togglePlayback() async {
+    if (player.processingState == ProcessingState.completed) {
+      await player.seek(Duration.zero);
+      unawaited(
+        player.play().catchError((Object _) {
+          if (!_disposed) {
+            failedQueueIndex = queueIndex;
+            playbackError = '播放失败，请检查网络或重试';
+            notifyListeners();
+          }
+        }),
+      );
+    } else if (player.playing) {
+      await player.pause();
+    } else {
+      unawaited(
+        player.play().catchError((Object _) {
+          if (!_disposed) {
+            playbackError = '播放失败，请检查网络或重试';
+            notifyListeners();
+          }
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
     _searchGeneration++;
+    _playGeneration++;
+    _processingSubscription?.cancel();
+    _errorSubscription?.cancel();
     player.dispose();
     super.dispose();
   }
