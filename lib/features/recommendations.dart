@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/mini_player.dart';
 
 class Recommendations extends StatefulWidget {
   const Recommendations({
@@ -796,6 +797,14 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       listenable: widget.music,
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: const Text('歌单详情')),
+        bottomNavigationBar: widget.music.current == null
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: MusicMiniPlayer(music: widget.music),
+                ),
+              ),
         body: SafeArea(
           child: CustomScrollView(
             slivers: [

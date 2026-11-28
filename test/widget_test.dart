@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,6 +46,92 @@ class SearchTestController extends MusicController {
 }
 
 void main() {
+  testWidgets('播放卡片随页面显示，设置及其子页面隐藏', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    await tester.tap(find.text('搜索歌曲或歌手'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭播放页'), findsOneWidget);
+    expect(tester.getSize(find.byType(BottomSheet)).height, 600);
+    await tester.tap(find.byTooltip('关闭播放页'));
+    await tester.pumpAndSettle();
+    expect(find.text('取消'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    await tester.tap(find.text('音源管理'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+
+    controller.sources = [];
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜索歌曲或歌手'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('前往音源'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入本地音源'), findsOneWidget);
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('歌单详情提供播放卡片，全屏播放页支持下滑关闭', (tester) async {
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    final playlist = PlaylistEntry.fromCeru({
+      'ref': {'id': 'playlist', 'providerId': 'test'},
+      'title': '测试歌单',
+    }, 'test');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlaylistDetail(music: controller, playlist: playlist),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭播放页'), findsOneWidget);
+    await tester.drag(find.text('测试播放').last, const Offset(0, 160));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭播放页'), findsNothing);
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('搜索页短距离上移进入并立即退出', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = SearchTestController();
