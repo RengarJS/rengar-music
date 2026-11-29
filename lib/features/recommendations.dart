@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/local_playlists.dart';
 
 class Recommendations extends StatefulWidget {
   const Recommendations({
@@ -906,15 +907,15 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: identical(widget.music.resolvingSong, song)
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.play_circle_outline_rounded),
+                          trailing: IconButton(
+                            tooltip: '添加到歌单',
+                            icon: const Icon(Icons.playlist_add_rounded),
+                            onPressed: () => choosePlaylistForSong(
+                              context,
+                              widget.music,
+                              song,
+                            ),
+                          ),
                           onTap: () => widget.music.play(song, songs: songs),
                         );
                       }),

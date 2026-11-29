@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/lyrics.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 
 class Song {
@@ -25,12 +26,29 @@ class Song {
     this.duration,
     this.raw = const {},
     this.sourceId,
+    this.sourcePluginId,
   });
   final String id, title, artist, source, album;
   final String? cover, url;
   final Duration? duration;
   final Map<String, dynamic> raw;
   final String? sourceId;
+  // Stable plugin identity makes it possible to rebind an imported library.
+  final String? sourcePluginId;
+
+  Song withSourcePluginId(String? pluginId) => Song(
+    id: id,
+    title: title,
+    artist: artist,
+    source: source,
+    album: album,
+    cover: cover,
+    url: url,
+    duration: duration,
+    raw: raw,
+    sourceId: sourceId,
+    sourcePluginId: pluginId,
+  );
 
   factory Song.fromJson(Map<String, dynamic> json) => Song(
     id: '${json['id'] ?? ''}',
@@ -129,6 +147,120 @@ class MusicController extends ChangeNotifier {
   final CeruRuntime runtime;
   SharedPreferences? _prefs;
   List<MusicSource> sources = [];
+  List<LocalPlaylist> _localPlaylists = [LocalPlaylist.favorites];
+  List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
+  Future<void>? _libraryLoading;
+  bool _libraryReadable = true;
+  Future<void> _libraryWrites = Future.value();
+
+  Future<void> _loadLocalLibrary() => _libraryLoading ??= () async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString('local_library');
+    if (stored != null) {
+      try {
+        _localPlaylists = decodeLocalLibrary(stored);
+      } catch (_) {
+        // Never overwrite a library we cannot read, including future versions.
+        _libraryReadable = false;
+      }
+    }
+    if (!_disposed) notifyListeners();
+  }();
+
+  Future<void> _ensureLocalLibraryWritable() async {
+    await _loadLocalLibrary();
+    if (!_libraryReadable) throw const FormatException('无法读取歌单数据');
+  }
+
+  Future<void> _saveLocalLibrary() {
+    final snapshot = encodeLocalLibrary(_localPlaylists);
+    _libraryWrites = _libraryWrites.catchError((Object _) {}).then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setString('local_library', snapshot)) {
+        throw StateError('保存歌单失败');
+      }
+    });
+    return _libraryWrites;
+  }
+
+  Future<void> createLocalPlaylist(String name) async {
+    await _ensureLocalLibraryWritable();
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
+    var id = DateTime.now().microsecondsSinceEpoch.toString();
+    while (_localPlaylists.any((item) => item.id == id)) {
+      id += '0';
+    }
+    _localPlaylists = [
+      ..._localPlaylists,
+      LocalPlaylist(id: id, name: trimmed),
+    ];
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
+  Future<void> renameLocalPlaylist(String id, String name) async {
+    await _ensureLocalLibraryWritable();
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
+    if (id == LocalPlaylist.favoritesId) return;
+    _localPlaylists = _localPlaylists
+        .map((item) => item.id == id ? item.copyWith(name: trimmed) : item)
+        .toList();
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
+  Future<void> deleteLocalPlaylist(String id) async {
+    await _ensureLocalLibraryWritable();
+    if (id == LocalPlaylist.favoritesId) return;
+    _localPlaylists = _localPlaylists.where((item) => item.id != id).toList();
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
+  Future<void> addSongToPlaylist(String id, Song song) async {
+    await _ensureLocalLibraryWritable();
+    final pluginId =
+        song.sourcePluginId ??
+        sources
+            .where((source) => source.id == song.sourceId)
+            .firstOrNull
+            ?.pluginId;
+    final storedSong = song.withSourcePluginId(pluginId);
+    _localPlaylists = _localPlaylists
+        .map(
+          (item) =>
+              item.id == id &&
+                  !item.songs.any((existing) => sameSong(existing, song))
+              ? item.copyWith(songs: [...item.songs, storedSong])
+              : item,
+        )
+        .toList();
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
+  Future<void> removeSongFromPlaylist(String id, Song song) async {
+    await _ensureLocalLibraryWritable();
+    _localPlaylists = _localPlaylists
+        .map(
+          (item) => item.id == id
+              ? item.copyWith(
+                  songs: item.songs
+                      .where((existing) => !sameSong(existing, song))
+                      .toList(),
+                )
+              : item,
+        )
+        .toList();
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
+  bool isFavorite(Song song) =>
+      _localPlaylists.first.songs.any((item) => sameSong(item, song));
+
   List<Song> results = [];
   List<PlaylistEntry> playlistResults = [];
   List<Song> queue = [];
@@ -157,6 +289,8 @@ class MusicController extends ChangeNotifier {
 
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
+    if (_disposed) return;
+    await _loadLocalLibrary();
     if (_disposed) return;
     try {
       sources = (_prefs!.getStringList('sources') ?? [])

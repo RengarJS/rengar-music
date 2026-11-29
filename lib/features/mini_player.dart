@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
 
@@ -413,6 +415,47 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     child: const Text('重试'),
                   ),
                 ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: music.isFavorite(music.current!) ? '取消喜欢' : '喜欢',
+                      icon: Icon(
+                        music.isFavorite(music.current!)
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                      ),
+                      onPressed: () async {
+                        final song = music.current!;
+                        try {
+                          if (music.isFavorite(song)) {
+                            await music.removeSongFromPlaylist(
+                              LocalPlaylist.favoritesId,
+                              song,
+                            );
+                          } else {
+                            await music.addSongToPlaylist(
+                              LocalPlaylist.favoritesId,
+                              song,
+                            );
+                          }
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('保存失败，请重试')),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                    IconButton(
+                      tooltip: '添加到歌单',
+                      icon: const Icon(Icons.playlist_add_rounded),
+                      onPressed: () =>
+                          choosePlaylistForSong(context, music, music.current!),
+                    ),
+                  ],
+                ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

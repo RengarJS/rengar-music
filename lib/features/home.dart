@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/recommendations.dart';
@@ -212,7 +213,7 @@ class _MusicHomeState extends State<MusicHome> {
     eyebrow: 'YOUR LIBRARY',
     title: '歌单',
     subtitle: '收藏喜欢的旋律，留住每一刻心情。',
-    child: empty(Icons.queue_music_rounded, '歌单功能正在准备中', '以后可以在这里整理你喜欢的音乐。'),
+    child: LocalPlaylists(music: music),
   );
 
   Widget profilePage() => mainPage(

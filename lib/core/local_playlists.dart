@@ -1,0 +1,97 @@
+import 'dart:convert';
+
+import 'package:rengar_music/core/music.dart';
+
+/// Versioned, portable representation of the user's locally managed library.
+class LocalPlaylist {
+  const LocalPlaylist({
+    required this.id,
+    required this.name,
+    this.songs = const [],
+  });
+
+  static const favoritesId = 'favorites';
+  static const favorites = LocalPlaylist(id: favoritesId, name: '我喜欢的音乐');
+
+  final String id;
+  final String name;
+  final List<Song> songs;
+  bool get isFavorites => id == favoritesId;
+
+  LocalPlaylist copyWith({String? name, List<Song>? songs}) => LocalPlaylist(
+    id: id,
+    name: name ?? this.name,
+    songs: List.unmodifiable(songs ?? this.songs),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'songs': songs
+        .map(
+          (song) => {
+            'id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'source': song.source,
+            'sourceId': song.sourceId,
+            'sourcePluginId': song.sourcePluginId,
+            'album': song.album,
+            'cover': song.cover,
+            'url': song.url,
+            'durationMs': song.duration?.inMilliseconds,
+            'raw': song.raw,
+          },
+        )
+        .toList(),
+  };
+
+  factory LocalPlaylist.fromJson(Map<String, dynamic> json) => LocalPlaylist(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    songs: List.unmodifiable(
+      (json['songs'] as List).map((item) {
+        final data = Map<String, dynamic>.from(item as Map);
+        return Song(
+          id: data['id'] as String,
+          title: data['title'] as String,
+          artist: data['artist'] as String,
+          source: data['source'] as String,
+          sourceId: data['sourceId'] as String?,
+          sourcePluginId: data['sourcePluginId'] as String?,
+          album: data['album'] as String? ?? '',
+          cover: data['cover'] as String?,
+          url: data['url'] as String?,
+          duration: data['durationMs'] is num
+              ? Duration(milliseconds: (data['durationMs'] as num).toInt())
+              : null,
+          raw: Map<String, dynamic>.from(data['raw'] as Map? ?? {}),
+        );
+      }),
+    ),
+  );
+}
+
+String encodeLocalLibrary(List<LocalPlaylist> playlists) => jsonEncode({
+  'version': 1,
+  'playlists': playlists.map((playlist) => playlist.toJson()).toList(),
+});
+
+List<LocalPlaylist> decodeLocalLibrary(String value) {
+  final data = jsonDecode(value) as Map<String, dynamic>;
+  if (data['version'] != 1) throw const FormatException('不支持的歌单数据版本');
+  final playlists = (data['playlists'] as List)
+      .map(
+        (item) =>
+            LocalPlaylist.fromJson(Map<String, dynamic>.from(item as Map)),
+      )
+      .toList();
+  final favorites = playlists.where((item) => item.isFavorites).firstOrNull;
+  return [
+    (favorites ?? LocalPlaylist.favorites).copyWith(name: '我喜欢的音乐'),
+    ...playlists.where((item) => !item.isFavorites),
+  ];
+}
+
+bool sameSong(Song a, Song b) =>
+    a.id == b.id && a.source == b.source && a.sourceId == b.sourceId;

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
 /// Search uses real provider results; artist and album groupings are derived
@@ -284,19 +285,23 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: identical(music.resolvingSong, song)
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : song.duration == null
-              ? const Icon(Icons.play_arrow_rounded)
-              : Text(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (song.duration != null)
+                Text(
                   '${song.duration!.inMinutes}:${(song.duration!.inSeconds % 60).toString().padLeft(2, '0')}',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
+              IconButton(
+                tooltip: '添加到歌单',
+                icon: const Icon(Icons.playlist_add_rounded),
+                onPressed: () => choosePlaylistForSong(context, music, song),
+              ),
+            ],
+          ),
           onTap: () => music.play(song, songs: queue ?? songs),
         ),
       )
