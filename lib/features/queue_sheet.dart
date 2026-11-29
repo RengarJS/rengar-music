@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/features/queue_add_animation.dart';
 
 String _modeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequential => '顺序播放',
@@ -221,6 +222,7 @@ class QueueSongTile extends StatelessWidget {
     onLongPress: () => _showActions(context),
     onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
+      if (!existed) animateSongIntoQueue(context, music);
       music.addToQueue(song);
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
@@ -229,6 +231,7 @@ class QueueSongTile extends StatelessWidget {
       );
     },
     onDoubleTap: () {
+      animateSongIntoQueue(context, music);
       final index = music.addToQueue(song);
       music.playQueueIndex(index);
     },

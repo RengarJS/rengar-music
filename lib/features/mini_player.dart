@@ -7,6 +7,7 @@ import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/queue_add_animation.dart';
 
 String _formatPlaybackTime(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -178,10 +179,13 @@ class MusicMiniPlayer extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: '播放列表',
-              onPressed: () => showPlaybackQueue(context, music),
-              icon: const Icon(Icons.queue_music_rounded),
+            PlaybackQueueAnimationTarget(
+              music: music,
+              child: IconButton(
+                tooltip: '播放列表',
+                onPressed: () => showPlaybackQueue(context, music),
+                icon: const Icon(Icons.queue_music_rounded),
+              ),
             ),
           ],
         ),
@@ -190,7 +194,10 @@ class MusicMiniPlayer extends StatelessWidget {
     if (music.current == null) {
       if (music.queue.isEmpty) return const SizedBox.shrink();
       return ListTile(
-        leading: const Icon(Icons.queue_music_rounded),
+        leading: PlaybackQueueAnimationTarget(
+          music: music,
+          child: const Icon(Icons.queue_music_rounded),
+        ),
         title: Text(music.playbackError ?? '播放列表'),
         subtitle: const Text('查看播放列表'),
         trailing: music.playbackError != null && music.failedQueueIndex >= 0
@@ -298,10 +305,13 @@ class MusicMiniPlayer extends StatelessWidget {
                     ),
                   ),
                 ),
-              IconButton(
-                tooltip: '播放列表',
-                icon: const Icon(Icons.queue_music_rounded),
-                onPressed: () => showPlaybackQueue(context, music),
+              PlaybackQueueAnimationTarget(
+                music: music,
+                child: IconButton(
+                  tooltip: '播放列表',
+                  icon: const Icon(Icons.queue_music_rounded),
+                  onPressed: () => showPlaybackQueue(context, music),
+                ),
               ),
             ],
           ),

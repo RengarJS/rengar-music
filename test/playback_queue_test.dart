@@ -196,6 +196,132 @@ void main() {
     restored.dispose();
   });
 
+  testWidgets('单击新歌曲时图标飞向播放列表，重复单击不播放动画', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    final a = song('a'), b = song('b');
+    await music.play(a);
+    await music.createLocalPlaylist('测试歌单', initialSong: b);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(
+          music: music,
+          id: music.localPlaylists.last.id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    final flight = find.byKey(const ValueKey('queue_add_flight'));
+    expect(flight, findsOneWidget);
+    final target = tester.getCenter(find.byTooltip('播放列表'));
+    final initialDistance = (tester.getCenter(flight) - target).distance;
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(
+      (tester.getCenter(flight) - target).distance,
+      lessThan(initialDistance),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(flight, findsNothing);
+    expect(music.queue.map((item) => item.id), ['a', 'b']);
+
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(flight, findsNothing);
+
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump();
+    await tester.pump();
+    expect(music.current?.id, 'b');
+    expect(flight, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    expect(flight, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('首次加入空队列时动画指向新出现的播放列表入口', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(
+          music: music,
+          id: music.localPlaylists.last.id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    final flight = find.byKey(const ValueKey('queue_add_flight'));
+    expect(flight, findsOneWidget);
+    expect(find.text('播放列表'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    expect(flight, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('首次双击播放时也显示加入播放列表动画', (tester) async {
+    final player = DelayedFakePlayer()..pending = Completer<void>();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(
+          music: music,
+          id: music.localPlaylists.last.id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump();
+    await tester.pump();
+    expect(music.resolvingSong?.id, 'a');
+    expect(find.byKey(const ValueKey('queue_add_flight')), findsOneWidget);
+    player.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'a');
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('关闭动画时仍可单击加入播放列表', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: LocalPlaylistDetail(
+            music: music,
+            id: music.localPlaylists.last.id,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(music.queue.map((item) => item.id), ['a']);
+    expect(find.byKey(const ValueKey('queue_add_flight')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
   testWidgets('歌单歌曲显示封面，长按振动并提供歌曲操作', (tester) async {
     final feedback = <MethodCall>[];
     final messenger =
