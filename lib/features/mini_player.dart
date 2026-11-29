@@ -145,6 +145,8 @@ class MusicMiniPlayer extends StatelessWidget {
   }
 }
 
+enum _PlayerAction { addToPlaylist, sleepTimer }
+
 class _PlayerSheet extends StatefulWidget {
   const _PlayerSheet({required this.music, required this.cover});
 
@@ -176,7 +178,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   Future<void> showMoreActions() async {
     final song = music.current;
     if (song == null) return;
-    final addToPlaylist = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -192,15 +194,130 @@ class _PlayerSheetState extends State<_PlayerSheet> {
             ListTile(
               leading: const Icon(Icons.playlist_add_rounded),
               title: const Text('添加到歌单'),
-              onTap: () => Navigator.pop(sheetContext, true),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _PlayerAction.addToPlaylist),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bedtime_outlined),
+              title: const Text('定时关闭'),
+              subtitle: music.sleepTimerEnd == null
+                  ? null
+                  : Text('已设置 ${_formatTimerEnd(music.sleepTimerEnd!)} 暂停'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _PlayerAction.sleepTimer),
             ),
           ],
         ),
       ),
     );
-    if (addToPlaylist == true && mounted) {
-      await choosePlaylistForSong(context, music, song);
+    if (!mounted) return;
+    switch (action) {
+      case _PlayerAction.addToPlaylist:
+        await choosePlaylistForSong(context, music, song);
+      case _PlayerAction.sleepTimer:
+        await showSleepTimer();
+      case null:
+        break;
     }
+  }
+
+  String _formatTimerEnd(DateTime time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  Future<void> showSleepTimer() async {
+    final selection = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text(
+                '定时关闭',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                music.sleepTimerEnd == null
+                    ? '到时间后暂停播放'
+                    : '已设置 ${_formatTimerEnd(music.sleepTimerEnd!)} 暂停',
+              ),
+              trailing: music.sleepTimerEnd == null
+                  ? null
+                  : TextButton(
+                      onPressed: () => Navigator.pop(sheetContext, -1),
+                      child: const Text('取消定时'),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final minutes in [10, 20, 30, 60, 90, 120])
+                    ActionChip(
+                      label: Text('$minutes 分钟'),
+                      onPressed: () => Navigator.pop(sheetContext, minutes),
+                    ),
+                  ActionChip(
+                    label: const Text('自定义'),
+                    onPressed: () => Navigator.pop(sheetContext, 0),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    if (selection == -1) {
+      music.cancelSleepTimer();
+      return;
+    }
+    final minutes = selection == 0 ? await _customSleepMinutes() : selection;
+    if (!mounted || minutes == null) return;
+    music.setSleepTimer(Duration(minutes: minutes));
+  }
+
+  Future<int?> _customSleepMinutes() {
+    var input = '';
+    String? error;
+    return showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('自定义定时关闭'),
+          content: TextFormField(
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            onChanged: (value) => input = value,
+            decoration: InputDecoration(
+              labelText: '分钟（1–1440）',
+              errorText: error,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                final minutes = int.tryParse(input.trim());
+                if (minutes == null || minutes < 1 || minutes > 1440) {
+                  setState(() => error = '请输入 1 到 1440 之间的整数');
+                  return;
+                }
+                Navigator.pop(dialogContext, minutes);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override

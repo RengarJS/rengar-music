@@ -252,6 +252,62 @@ void main() {
     music.dispose();
   });
 
+  testWidgets('定时关闭支持快捷、自定义、取消，并在关闭播放页后暂停', (tester) async {
+    final player = FakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+
+    Future<void> openTimer() async {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('定时关闭'));
+      await tester.pumpAndSettle();
+    }
+
+    await openTimer();
+    await tester.tap(find.text('30 分钟'));
+    await tester.pumpAndSettle();
+    expect(music.sleepTimerEnd, isNotNull);
+    await openTimer();
+    await tester.tap(find.text('取消定时'));
+    await tester.pumpAndSettle();
+    expect(music.sleepTimerEnd, isNull);
+
+    await openTimer();
+    await tester.tap(find.text('自定义'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 1 到 1440 之间的整数'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(music.sleepTimerEnd, isNotNull);
+    await tester.tap(find.byTooltip('关闭播放页'));
+    await tester.pumpAndSettle();
+    expect(player.isPlaying, isTrue);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+    expect(player.isPlaying, isFalse);
+    expect(music.sleepTimerEnd, isNull);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
   testWidgets('播放页显示并更新当前进度和总时长', (tester) async {
     final player = TimedFakePlayer();
     final music = MusicController(player: player);

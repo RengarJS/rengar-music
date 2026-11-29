@@ -345,6 +345,8 @@ class MusicController extends ChangeNotifier {
   int? _pendingRemovedIndex;
   Duration _restoredPosition = Duration.zero;
   Timer? _positionSaveTimer;
+  Timer? _sleepTimer;
+  DateTime? sleepTimerEnd;
   Future<void> _queueWrites = Future.value();
 
   Future<void> initialize() async {
@@ -1354,6 +1356,40 @@ class MusicController extends ChangeNotifier {
     }
   }
 
+  void setSleepTimer(Duration duration) {
+    if (duration <= Duration.zero) {
+      throw ArgumentError.value(duration, 'duration');
+    }
+    _sleepTimer?.cancel();
+    sleepTimerEnd = DateTime.now().add(duration);
+    _sleepTimer = Timer(duration, () async {
+      _sleepTimer = null;
+      sleepTimerEnd = null;
+      _playGeneration++;
+      resolvingSong = null;
+      _waitingForNext = false;
+      _pendingRemovedIndex = null;
+      notifyListeners();
+      try {
+        await player.pause();
+        await _saveQueue();
+      } catch (_) {
+        if (!_disposed) {
+          playbackError = '定时暂停失败，请重试';
+          notifyListeners();
+        }
+      }
+    });
+    notifyListeners();
+  }
+
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    sleepTimerEnd = null;
+    notifyListeners();
+  }
+
   Future<void> togglePlayback() async {
     if (_restoredPlayback && queueIndex >= 0) {
       await playQueueIndex(queueIndex, position: _restoredPosition);
@@ -1393,6 +1429,7 @@ class MusicController extends ChangeNotifier {
     _playGeneration++;
     _queueGeneration++;
     _positionSaveTimer?.cancel();
+    _sleepTimer?.cancel();
     _positionSubscription?.cancel();
     _processingSubscription?.cancel();
     _errorSubscription?.cancel();
