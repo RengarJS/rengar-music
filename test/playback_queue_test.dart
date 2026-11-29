@@ -24,6 +24,22 @@ final onlinePlaylist = PlaylistEntry.fromCeru({
   'title': '在线歌单',
 }, 'plugin');
 
+class TimedFakePlayer extends FakePlayer {
+  final durations = StreamController<Duration?>.broadcast();
+
+  @override
+  Duration? get duration => const Duration(minutes: 3, seconds: 45);
+
+  @override
+  Stream<Duration?> get durationStream => durations.stream;
+
+  @override
+  Future<void> dispose() async {
+    await durations.close();
+    await super.dispose();
+  }
+}
+
 class QueueTestController extends MusicController {
   QueueTestController(FakePlayer player) : super(player: player);
   final requests = <String>[];
@@ -97,13 +113,127 @@ void main() {
     music.dispose();
   });
 
+  test('设置次数后每首歌播放指定次数，切歌和恢复时保留正确进度', () async {
+    final player = FakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final songs = [song('a'), song('b')];
+    await music.play(songs.first, songs: songs);
+    music.setPlaybackCount(3);
+    await music.nextTrack(automatic: true);
+    expect(player.seekCount, 1);
+    expect(music.current?.id, 'a');
+    await flush();
+
+    final restoredPlayer = FakePlayer();
+    final restored = MusicController(player: restoredPlayer);
+    await restored.initialize();
+    expect(restored.playbackMode, PlaybackMode.repeatCount);
+    expect(restored.playbackCount, 3);
+    await restored.togglePlayback();
+    await restored.nextTrack(automatic: true);
+    expect(restored.current?.id, 'a');
+    expect(restoredPlayer.seekCount, 1);
+    await restored.nextTrack(automatic: true);
+    expect(restored.current?.id, 'b');
+    await restored.nextTrack(automatic: true);
+    expect(restored.current?.id, 'b');
+    expect(restoredPlayer.seekCount, 2);
+    await restored.previousTrack();
+    await restored.nextTrack(automatic: true);
+    expect(restored.current?.id, 'a');
+    expect(restoredPlayer.seekCount, 3);
+    music.dispose();
+    restored.dispose();
+  });
+
+  testWidgets('播放页提供播放方式、次数设置和标题旁的喜欢按钮', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byTooltip('喜欢')).dy,
+      lessThan(tester.getTopLeft(find.byTooltip('播放方式')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byTooltip('播放方式')).dx,
+      lessThan(tester.getTopLeft(find.byTooltip('上一首')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.byTooltip('播放列表').last).dx,
+      greaterThan(tester.getTopLeft(find.byTooltip('下一首')).dx),
+    );
+    await tester.tap(find.byTooltip('播放方式'));
+    await tester.pumpAndSettle();
+    expect(find.text('随机播放'), findsOneWidget);
+    expect(find.text('顺序播放'), findsOneWidget);
+    expect(find.text('单曲循环'), findsOneWidget);
+    expect(find.text('列表循环'), findsNothing);
+    await tester.tap(find.text('设置次数'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '3');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(music.playbackMode, PlaybackMode.repeatCount);
+    expect(music.playbackCount, 3);
+    await tester.tap(find.byTooltip('喜欢'));
+    await tester.pumpAndSettle();
+    expect(music.isFavorite(music.current!), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
+  testWidgets('播放页显示并更新当前进度和总时长', (tester) async {
+    final player = TimedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    expect(find.text('00:00'), findsOneWidget);
+    expect(find.text('03:45'), findsOneWidget);
+    player.playbackPositions.add(const Duration(minutes: 1, seconds: 7));
+    player.durations.add(const Duration(minutes: 4, seconds: 12));
+    await tester.pumpAndSettle();
+    expect(find.text('01:07'), findsOneWidget);
+    expect(find.text('04:12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
   test('恢复队列、模式和进度，不自动播放并在继续时解析', () async {
     final player = FakePlayer();
     final music = MusicController(player: player);
     await music.initialize();
     final songs = [song('a'), song('b')];
     await music.play(songs[1], songs: songs);
-    music.setPlaybackMode(PlaybackMode.repeatAll);
+    music.setPlaybackMode(PlaybackMode.shuffle);
     player.playbackPositions.add(const Duration(seconds: 23));
     await flush();
     await music.togglePlayback();
@@ -112,7 +242,7 @@ void main() {
     await restored.initialize();
     expect(restored.queue.map((s) => s.id), ['a', 'b']);
     expect(restored.current?.id, 'b');
-    expect(restored.playbackMode, PlaybackMode.repeatAll);
+    expect(restored.playbackMode, PlaybackMode.shuffle);
     expect(restoredPlayer.loaded, isEmpty);
     expect(restoredPlayer.isPlaying, isFalse);
     await restored.togglePlayback();
@@ -120,6 +250,21 @@ void main() {
     expect(restoredPlayer.isPlaying, isTrue);
     music.dispose();
     restored.dispose();
+  });
+
+  test('旧的列表循环模式恢复为顺序播放', () async {
+    SharedPreferences.setMockInitialValues({
+      'playback_queue': jsonEncode({
+        'version': 1,
+        'songs': <Object>[],
+        'index': -1,
+        'mode': 'repeatAll',
+      }),
+    });
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    expect(music.playbackMode, PlaybackMode.sequential);
+    music.dispose();
   });
 
   test('在线歌单预取、失败重试与替换队列时忽略过期结果', () async {
@@ -253,9 +398,9 @@ void main() {
     expect(find.text('歌曲b'), findsOneWidget);
     await tester.tap(find.byTooltip('播放模式'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('列表循环').last);
+    await tester.tap(find.text('随机播放').last);
     await tester.pumpAndSettle();
-    expect(music.playbackMode, PlaybackMode.repeatAll);
+    expect(music.playbackMode, PlaybackMode.shuffle);
     await tester.tap(find.text('清空'));
     await tester.pumpAndSettle();
     expect(find.text('播放列表为空'), findsOneWidget);

@@ -148,7 +148,7 @@ class PlaylistEntry {
   };
 }
 
-enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle }
+enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle, repeatCount }
 
 class MusicController extends ChangeNotifier {
   MusicController({AudioPlayer? player, CeruRuntime? runtime})
@@ -320,6 +320,8 @@ class MusicController extends ChangeNotifier {
   StreamSubscription<PlayerException>? _errorSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   PlaybackMode playbackMode = PlaybackMode.sequential;
+  int playbackCount = 2;
+  int _completedPlaybackCount = 0;
   PlaylistEntry? _queuePlaylist;
   String? queueCursor;
   bool queueLoading = false;
@@ -735,12 +737,16 @@ class MusicController extends ChangeNotifier {
       final index = data['index'] as int? ?? -1;
       queueIndex = index >= 0 && index < queue.length ? index : -1;
       current = queueIndex < 0 ? null : queue[queueIndex];
-      final mode = data['mode'] as String?;
+      final storedMode = data['mode'] as String?;
+      final mode = storedMode == 'repeatAll' ? 'sequential' : storedMode;
       playbackMode =
           PlaybackMode.values
               .where((value) => value.name == mode)
               .firstOrNull ??
           PlaybackMode.sequential;
+      playbackCount = (data['playbackCount'] as int? ?? 2).clamp(2, 999);
+      _completedPlaybackCount = (data['completedPlaybackCount'] as int? ?? 0)
+          .clamp(0, playbackCount - 1);
       _restoredPosition = Duration(
         milliseconds: (data['positionMs'] as int? ?? 0).clamp(0, 1 << 31),
       );
@@ -789,6 +795,8 @@ class MusicController extends ChangeNotifier {
       'index': queueIndex,
       'positionMs': _restoredPosition.inMilliseconds,
       'mode': playbackMode.name,
+      'playbackCount': playbackCount,
+      'completedPlaybackCount': _completedPlaybackCount,
       'playlist': _queuePlaylist?.toJson(),
       'cursor': queueCursor,
       'removedSongs': LocalPlaylist(
@@ -812,11 +820,18 @@ class MusicController extends ChangeNotifier {
 
   void setPlaybackMode(PlaybackMode mode) {
     playbackMode = mode;
+    _completedPlaybackCount = 0;
     _shuffleHistory.clear();
     if (current != null) _shuffleHistory.add(current!);
     _shuffleHistoryIndex = _shuffleHistory.length - 1;
     notifyListeners();
     unawaited(_saveQueue());
+  }
+
+  void setPlaybackCount(int count) {
+    if (count < 2 || count > 999) return;
+    playbackCount = count;
+    setPlaybackMode(PlaybackMode.repeatCount);
   }
 
   Future<void> play(
@@ -1059,6 +1074,15 @@ class MusicController extends ChangeNotifier {
 
   Future<void> nextTrack({bool automatic = false}) async {
     if (queueIndex < 0 || resolvingSong != null) return;
+    if (automatic &&
+        playbackMode == PlaybackMode.repeatCount &&
+        _completedPlaybackCount + 1 < playbackCount) {
+      _completedPlaybackCount++;
+      await player.seek(Duration.zero);
+      unawaited(_saveQueue());
+      unawaited(player.play());
+      return;
+    }
     if (automatic && playbackMode == PlaybackMode.repeatOne) {
       await player.seek(Duration.zero);
       unawaited(player.play());
@@ -1205,6 +1229,9 @@ class MusicController extends ChangeNotifier {
       if (generation != _playGeneration || _disposed) return;
       final actualIndex = queue.indexWhere((item) => sameSong(item, song));
       if (actualIndex < 0) return;
+      if (position == null || current == null || !sameSong(current!, song)) {
+        _completedPlaybackCount = 0;
+      }
       queueIndex = actualIndex;
       current = song;
       _restoredPlayback = false;

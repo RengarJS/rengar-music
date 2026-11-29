@@ -7,14 +7,114 @@ String _modeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.repeatAll => '列表循环',
   PlaybackMode.repeatOne => '单曲循环',
   PlaybackMode.shuffle => '随机播放',
+  PlaybackMode.repeatCount => '设置次数',
 };
 
 IconData _modeIcon(PlaybackMode mode) => switch (mode) {
-  PlaybackMode.sequential => Icons.arrow_forward_rounded,
+  PlaybackMode.sequential => Icons.repeat_rounded,
   PlaybackMode.repeatAll => Icons.repeat_rounded,
   PlaybackMode.repeatOne => Icons.repeat_one_rounded,
   PlaybackMode.shuffle => Icons.shuffle_rounded,
+  PlaybackMode.repeatCount => Icons.repeat_one_rounded,
 };
+
+class PlaybackModeMenu extends StatelessWidget {
+  const PlaybackModeMenu({
+    super.key,
+    required this.music,
+    this.iconOnly = false,
+  });
+
+  final MusicController music;
+  final bool iconOnly;
+
+  Future<void> _setCount(BuildContext context) async {
+    var input = '${music.playbackCount}';
+    final count = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        String? error;
+        return StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            title: const Text('设置播放次数'),
+            content: TextFormField(
+              initialValue: input,
+              onChanged: (value) => input = value,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: '每首歌播放次数（2–999）',
+                helperText: '达到次数后自动播放下一首',
+                errorText: error,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () {
+                  final value = int.tryParse(input.trim());
+                  if (value == null || value < 2 || value > 999) {
+                    setState(() => error = '请输入 2 到 999 之间的整数');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, value);
+                },
+                child: const Text('确定'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (count != null) music.setPlaybackCount(count);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<PlaybackMode>(
+    tooltip: iconOnly ? '播放方式' : '播放模式',
+    initialValue: music.playbackMode,
+    onSelected: (mode) {
+      if (mode == PlaybackMode.repeatCount) {
+        _setCount(context);
+      } else {
+        music.setPlaybackMode(mode);
+      }
+    },
+    itemBuilder: (_) =>
+        [
+              PlaybackMode.shuffle,
+              PlaybackMode.sequential,
+              PlaybackMode.repeatOne,
+              PlaybackMode.repeatCount,
+            ]
+            .map(
+              (mode) =>
+                  PopupMenuItem(value: mode, child: Text(_modeLabel(mode))),
+            )
+            .toList(),
+    icon: iconOnly ? Icon(_modeIcon(music.playbackMode)) : null,
+    child: iconOnly
+        ? null
+        : Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(_modeIcon(music.playbackMode)),
+                const SizedBox(width: 8),
+                Text(
+                  music.playbackMode == PlaybackMode.repeatCount
+                      ? '播放 ${music.playbackCount} 次'
+                      : _modeLabel(music.playbackMode),
+                ),
+              ],
+            ),
+          ),
+  );
+}
 
 Future<void> showPlaybackQueue(
   BuildContext context,
@@ -104,34 +204,7 @@ class _QueueSheetState extends State<_QueueSheet> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  PopupMenuButton<PlaybackMode>(
-                    tooltip: '播放模式',
-                    initialValue: music.playbackMode,
-                    onSelected: music.setPlaybackMode,
-                    itemBuilder: (_) => PlaybackMode.values
-                        .map(
-                          (mode) => PopupMenuItem(
-                            value: mode,
-                            child: Text(_modeLabel(mode)),
-                          ),
-                        )
-                        .toList(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_modeIcon(music.playbackMode)),
-                          const SizedBox(width: 8),
-                          Text(_modeLabel(music.playbackMode)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              child: Row(children: [PlaybackModeMenu(music: music)]),
             ),
             if (music.queueLoadError != null)
               TextButton(

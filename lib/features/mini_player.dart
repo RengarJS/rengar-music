@@ -8,6 +8,13 @@ import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 
+String _formatPlaybackTime(Duration value) {
+  final seconds = value.inSeconds.clamp(0, 1 << 31);
+  final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+  final remainder = (seconds % 60).toString().padLeft(2, '0');
+  return '$minutes:$remainder';
+}
+
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({super.key, required this.music});
 
@@ -150,6 +157,10 @@ class _PlayerSheet extends StatefulWidget {
 
 class _PlayerSheetState extends State<_PlayerSheet> {
   final scrollController = ScrollController();
+  late final Stream<Duration> positionStream =
+      widget.music.player.positionStream;
+  late final Stream<Duration?> durationStream =
+      widget.music.player.durationStream;
   Offset? dragStart;
   bool startedAtTop = false;
   bool lyricsExpanded = false;
@@ -301,38 +312,78 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                   onTap: lyricsExpanded
                                       ? () => setLyricsExpanded(false)
                                       : null,
-                                  child: Column(
-                                    crossAxisAlignment: lyricsExpanded
-                                        ? CrossAxisAlignment.start
-                                        : CrossAxisAlignment.center,
+                                  child: Row(
                                     children: [
-                                      AnimatedDefaultTextStyle(
-                                        duration: const Duration(
-                                          milliseconds: 320,
-                                        ),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyLarge!
-                                            .copyWith(
-                                              fontSize: lyricsExpanded
-                                                  ? 16
-                                                  : 25,
-                                              fontWeight: FontWeight.w800,
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            AnimatedDefaultTextStyle(
+                                              duration: const Duration(
+                                                milliseconds: 320,
+                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyLarge!
+                                                  .copyWith(
+                                                    fontSize: lyricsExpanded
+                                                        ? 16
+                                                        : 25,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                              child: Text(
+                                                music.current!.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.start,
+                                              ),
                                             ),
-                                        child: Text(
-                                          music.current!.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: lyricsExpanded
-                                              ? TextAlign.start
-                                              : TextAlign.center,
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              music.current!.artist,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        music.current!.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      IconButton(
+                                        tooltip:
+                                            music.isFavorite(music.current!)
+                                            ? '取消喜欢'
+                                            : '喜欢',
+                                        icon: Icon(
+                                          music.isFavorite(music.current!)
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
+                                        ),
+                                        onPressed: () async {
+                                          final song = music.current!;
+                                          try {
+                                            if (music.isFavorite(song)) {
+                                              await music
+                                                  .removeSongFromPlaylist(
+                                                    LocalPlaylist.favoritesId,
+                                                    song,
+                                                  );
+                                            } else {
+                                              await music.addSongToPlaylist(
+                                                LocalPlaylist.favoritesId,
+                                                song,
+                                              );
+                                            }
+                                          } catch (_) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text('保存失败，请重试'),
+                                                    ),
+                                                  );
+                                            }
+                                          }
+                                        },
                                       ),
                                     ],
                                   ),
@@ -418,22 +469,41 @@ class _PlayerSheetState extends State<_PlayerSheet> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                StreamBuilder<Duration>(
-                  stream: music.player.positionStream,
-                  builder: (_, snapshot) {
-                    final duration = music.player.duration ?? Duration.zero;
-                    final position = snapshot.data ?? Duration.zero;
-                    return Slider(
-                      value: position.inMilliseconds.toDouble().clamp(
-                        0,
-                        duration.inMilliseconds.toDouble(),
-                      ),
-                      max: duration.inMilliseconds > 0
-                          ? duration.inMilliseconds.toDouble()
-                          : 1,
-                      onChanged: (value) => music.player.seek(
-                        Duration(milliseconds: value.round()),
-                      ),
+                StreamBuilder<Duration?>(
+                  stream: durationStream,
+                  initialData: music.player.duration,
+                  builder: (context, durationSnapshot) {
+                    final duration = durationSnapshot.data ?? Duration.zero;
+                    return StreamBuilder<Duration>(
+                      stream: positionStream,
+                      initialData: music.player.position,
+                      builder: (context, positionSnapshot) {
+                        final position = positionSnapshot.data ?? Duration.zero;
+                        return Column(
+                          children: [
+                            Slider(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              value: position.inMilliseconds.toDouble().clamp(
+                                0,
+                                duration.inMilliseconds.toDouble(),
+                              ),
+                              max: duration.inMilliseconds > 0
+                                  ? duration.inMilliseconds.toDouble()
+                                  : 1,
+                              onChanged: (value) => music.player.seek(
+                                Duration(milliseconds: value.round()),
+                              ),
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(_formatPlaybackTime(position)),
+                                Text(_formatPlaybackTime(duration)),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),
@@ -454,55 +524,17 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
-                      tooltip: music.isFavorite(music.current!) ? '取消喜欢' : '喜欢',
-                      icon: Icon(
-                        music.isFavorite(music.current!)
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                      ),
-                      onPressed: () async {
-                        final song = music.current!;
-                        try {
-                          if (music.isFavorite(song)) {
-                            await music.removeSongFromPlaylist(
-                              LocalPlaylist.favoritesId,
-                              song,
-                            );
-                          } else {
-                            await music.addSongToPlaylist(
-                              LocalPlaylist.favoritesId,
-                              song,
-                            );
-                          }
-                        } catch (_) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('保存失败，请重试')),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                    IconButton(
                       tooltip: '添加到歌单',
                       icon: const Icon(Icons.playlist_add_rounded),
                       onPressed: () =>
                           choosePlaylistForSong(context, music, music.current!),
                     ),
-                    IconButton(
-                      tooltip: '播放列表',
-                      icon: const Icon(Icons.queue_music_rounded),
-                      onPressed: () => showPlaybackQueue(
-                        context,
-                        music,
-                        initialIndex: music.queueIndex,
-                      ),
-                    ),
                   ],
                 ),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    PlaybackModeMenu(music: music, iconOnly: true),
                     IconButton(
                       tooltip: '上一首',
                       onPressed:
@@ -511,7 +543,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           : null,
                       icon: const Icon(Icons.skip_previous_rounded),
                     ),
-                    const SizedBox(width: 20),
                     StreamBuilder<PlayerState>(
                       stream: music.player.playerStateStream,
                       builder: (_, snapshot) => IconButton.filled(
@@ -526,7 +557,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 20),
                     IconButton(
                       tooltip: '下一首',
                       onPressed:
@@ -534,6 +564,15 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           ? music.nextTrack
                           : null,
                       icon: const Icon(Icons.skip_next_rounded),
+                    ),
+                    IconButton(
+                      tooltip: '播放列表',
+                      icon: const Icon(Icons.queue_music_rounded),
+                      onPressed: () => showPlaybackQueue(
+                        context,
+                        music,
+                        initialIndex: music.queueIndex,
+                      ),
                     ),
                   ],
                 ),
