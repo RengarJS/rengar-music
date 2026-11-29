@@ -194,7 +194,7 @@ class MusicController extends ChangeNotifier {
     return _libraryWrites;
   }
 
-  Future<void> createLocalPlaylist(String name) async {
+  Future<void> createLocalPlaylist(String name, {Song? initialSong}) async {
     await _ensureLocalLibraryWritable();
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
@@ -204,7 +204,11 @@ class MusicController extends ChangeNotifier {
     }
     _localPlaylists = [
       ..._localPlaylists,
-      LocalPlaylist(id: id, name: trimmed),
+      LocalPlaylist(
+        id: id,
+        name: trimmed,
+        songs: initialSong == null ? [] : [_songForLocalLibrary(initialSong)],
+      ),
     ];
     notifyListeners();
     await _saveLocalLibrary();
@@ -249,15 +253,19 @@ class MusicController extends ChangeNotifier {
     await _saveLocalLibrary();
   }
 
-  Future<void> addSongToPlaylist(String id, Song song) async {
-    await _ensureLocalLibraryWritable();
+  Song _songForLocalLibrary(Song song) {
     final pluginId =
         song.sourcePluginId ??
         sources
             .where((source) => source.id == song.sourceId)
             .firstOrNull
             ?.pluginId;
-    final storedSong = song.withSourcePluginId(pluginId);
+    return song.withSourcePluginId(pluginId);
+  }
+
+  Future<void> addSongToPlaylist(String id, Song song) async {
+    await _ensureLocalLibraryWritable();
+    final storedSong = _songForLocalLibrary(song);
     _localPlaylists = _localPlaylists
         .map(
           (item) =>

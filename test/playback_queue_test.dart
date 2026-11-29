@@ -155,6 +155,7 @@ void main() {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     await music.play(song('a'));
+    await music.createLocalPlaylist('测试歌单');
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -195,6 +196,58 @@ void main() {
     await tester.tap(find.byTooltip('喜欢'));
     await tester.pumpAndSettle();
     expect(music.isFavorite(music.current!), isTrue);
+    expect(
+      tester.getTopLeft(find.byTooltip('更多')).dx,
+      greaterThan(tester.getTopLeft(find.byTooltip('取消喜欢')).dx),
+    );
+    expect(find.text('添加到歌单'), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('更多操作'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('更多操作')).dy,
+      greaterThan(tester.view.physicalSize.height / 2),
+    );
+    await tester.tap(find.text('添加到歌单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试歌单'));
+    await tester.pumpAndSettle();
+    expect(
+      music.localPlaylists
+          .firstWhere((list) => list.name == '测试歌单')
+          .songs
+          .single
+          .id,
+      music.current!.id,
+    );
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加到歌单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新建歌单'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '新歌单');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(
+      music.localPlaylists
+          .firstWhere((list) => list.name == '新歌单')
+          .songs
+          .single
+          .id,
+      music.current!.id,
+    );
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    expect(
+      restored.localPlaylists
+          .firstWhere((list) => list.name == '新歌单')
+          .songs
+          .single
+          .id,
+      music.current!.id,
+    );
+    restored.dispose();
     await tester.pumpWidget(const SizedBox());
     music.dispose();
   });

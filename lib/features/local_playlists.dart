@@ -87,12 +87,37 @@ Future<void> choosePlaylistForSong(
   final id = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       child: ListView(
         shrinkWrap: true,
         children: [
-          const ListTile(
-            title: Text('添加到歌单', style: TextStyle(fontWeight: FontWeight.w800)),
+          ListTile(
+            title: const Text(
+              '添加到歌单',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            trailing: TextButton.icon(
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('新建歌单'),
+              onPressed: () async {
+                final name = await showDialog<String>(
+                  context: sheetContext,
+                  builder: (_) => const _PlaylistNameDialog(),
+                );
+                if (name == null || !sheetContext.mounted) return;
+                final saved = await _run(
+                  sheetContext,
+                  () => music.createLocalPlaylist(name, initialSong: song),
+                );
+                if (!saved || !sheetContext.mounted) return;
+                Navigator.pop(sheetContext);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('已新建歌单并添加歌曲')));
+                }
+              },
+            ),
           ),
           ...music.localPlaylists.map(
             (playlist) => ListTile(
@@ -107,7 +132,7 @@ Future<void> choosePlaylistForSong(
                     ? '已添加'
                     : '${playlist.songs.length} 首歌曲',
               ),
-              onTap: () => Navigator.pop(context, playlist.id),
+              onTap: () => Navigator.pop(sheetContext, playlist.id),
             ),
           ),
         ],

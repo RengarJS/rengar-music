@@ -173,6 +173,36 @@ class _PlayerSheetState extends State<_PlayerSheet> {
 
   MusicController get music => widget.music;
 
+  Future<void> showMoreActions() async {
+    final song = music.current;
+    if (song == null) return;
+    final addToPlaylist = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                '更多操作',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: const Text('添加到歌单'),
+              onTap: () => Navigator.pop(sheetContext, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (addToPlaylist == true && mounted) {
+      await choosePlaylistForSong(context, music, song);
+    }
+  }
+
   @override
   void dispose() {
     scrollController.dispose();
@@ -221,243 +251,264 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                   controller: scrollController,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Semantics(
-                              label: '下滑关闭播放页',
-                              child: Container(
-                                key: const ValueKey('player_drag_indicator'),
-                                width: 36,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: IconButton(
-                                tooltip: '关闭播放页',
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                ),
-                              ),
-                            ),
-                          ],
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - 8).clamp(
+                          0.0,
+                          double.infinity,
                         ),
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 320),
-                          curve: Curves.easeInOutCubic,
-                          height: lyricsExpanded ? 72 : coverSize + 110,
-                          child: Stack(
-                            clipBehavior: Clip.hardEdge,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Stack(
+                            alignment: Alignment.center,
                             children: [
-                              AnimatedPositioned(
-                                key: const ValueKey('player_cover'),
-                                duration: const Duration(milliseconds: 320),
-                                curve: Curves.easeInOutCubic,
-                                top: lyricsExpanded ? 4 : 16,
-                                left: lyricsExpanded
-                                    ? 0
-                                    : (headerWidth - coverSize) / 2,
-                                width: lyricsExpanded ? 56 : coverSize,
-                                height: lyricsExpanded ? 56 : coverSize,
-                                child: GestureDetector(
-                                  onTap: lyricsExpanded
-                                      ? () => setLyricsExpanded(false)
-                                      : null,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 250),
-                                    child: lyricsExpanded
-                                        ? LayoutBuilder(
-                                            key: const ValueKey(
-                                              'compact_cover',
-                                            ),
-                                            builder: (context, box) =>
-                                                widget.cover(
-                                                  context,
-                                                  music.current!,
-                                                  box.maxWidth,
-                                                ),
-                                          )
-                                        : RecordArtwork(
-                                            key: const ValueKey(
-                                              'record_artwork',
-                                            ),
-                                            player: music.player,
-                                            artwork: widget.cover(
-                                              context,
-                                              music.current!,
-                                              coverSize,
-                                            ),
-                                          ),
+                              Semantics(
+                                label: '下滑关闭播放页',
+                                child: Container(
+                                  key: const ValueKey('player_drag_indicator'),
+                                  width: 36,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                    borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),
                               ),
-                              AnimatedPositioned(
-                                duration: const Duration(milliseconds: 320),
-                                curve: Curves.easeInOutCubic,
-                                top: lyricsExpanded ? 7 : coverSize + 41,
-                                left: lyricsExpanded ? 68 : 0,
-                                right: lyricsExpanded ? 48 : 0,
-                                child: GestureDetector(
-                                  onTap: lyricsExpanded
-                                      ? () => setLyricsExpanded(false)
-                                      : null,
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            AnimatedDefaultTextStyle(
-                                              duration: const Duration(
-                                                milliseconds: 320,
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton(
+                                  tooltip: '关闭播放页',
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeInOutCubic,
+                            height: lyricsExpanded ? 72 : coverSize + 110,
+                            child: Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: [
+                                AnimatedPositioned(
+                                  key: const ValueKey('player_cover'),
+                                  duration: const Duration(milliseconds: 320),
+                                  curve: Curves.easeInOutCubic,
+                                  top: lyricsExpanded ? 4 : 16,
+                                  left: lyricsExpanded
+                                      ? 0
+                                      : (headerWidth - coverSize) / 2,
+                                  width: lyricsExpanded ? 56 : coverSize,
+                                  height: lyricsExpanded ? 56 : coverSize,
+                                  child: GestureDetector(
+                                    onTap: lyricsExpanded
+                                        ? () => setLyricsExpanded(false)
+                                        : null,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 250,
+                                      ),
+                                      child: lyricsExpanded
+                                          ? LayoutBuilder(
+                                              key: const ValueKey(
+                                                'compact_cover',
                                               ),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyLarge!
-                                                  .copyWith(
-                                                    fontSize: lyricsExpanded
-                                                        ? 16
-                                                        : 25,
-                                                    fontWeight: FontWeight.w800,
+                                              builder: (context, box) =>
+                                                  widget.cover(
+                                                    context,
+                                                    music.current!,
+                                                    box.maxWidth,
                                                   ),
-                                              child: Text(
-                                                music.current!.title,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.start,
+                                            )
+                                          : RecordArtwork(
+                                              key: const ValueKey(
+                                                'record_artwork',
+                                              ),
+                                              player: music.player,
+                                              artwork: widget.cover(
+                                                context,
+                                                music.current!,
+                                                coverSize,
                                               ),
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              music.current!.artist,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip:
-                                            music.isFavorite(music.current!)
-                                            ? '取消喜欢'
-                                            : '喜欢',
-                                        icon: Icon(
-                                          music.isFavorite(music.current!)
-                                              ? Icons.favorite_rounded
-                                              : Icons.favorite_border_rounded,
-                                        ),
-                                        onPressed: () async {
-                                          final song = music.current!;
-                                          try {
-                                            if (music.isFavorite(song)) {
-                                              await music
-                                                  .removeSongFromPlaylist(
-                                                    LocalPlaylist.favoritesId,
-                                                    song,
-                                                  );
-                                            } else {
-                                              await music.addSongToPlaylist(
-                                                LocalPlaylist.favoritesId,
-                                                song,
-                                              );
-                                            }
-                                          } catch (_) {
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text('保存失败，请重试'),
-                                                    ),
-                                                  );
-                                            }
-                                          }
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (lyricsExpanded)
-                                Positioned(
-                                  right: 0,
-                                  top: 8,
-                                  child: IconButton(
-                                    tooltip: '收起歌词',
-                                    onPressed: () => setLyricsExpanded(false),
-                                    icon: const Icon(
-                                      Icons.close_fullscreen_rounded,
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
-                        Listener(
-                          onPointerDown: (_) => startedAtTop = false,
-                          child: AnimatedContainer(
-                            key: const ValueKey('player_lyrics_area'),
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeInOutCubic,
-                            height: lyricsHeight,
-                            child: music.lyricsLoading
-                                ? const Center(
-                                    child: CircularProgressIndicator(),
-                                  )
-                                : music.lyrics.isNotEmpty
-                                ? lyricsExpanded
-                                      ? LyricsView(
-                                          key: ObjectKey(music.lyrics),
-                                          player: music.player,
-                                          lines: music.lyrics,
-                                        )
-                                      : Semantics(
-                                          button: true,
-                                          label: '展开歌词',
-                                          child: GestureDetector(
-                                            key: const ValueKey(
-                                              'expand_lyrics',
-                                            ),
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () =>
-                                                setLyricsExpanded(true),
-                                            child: SizedBox(
-                                              width: double.infinity,
-                                              child: LyricsPreview(
-                                                player: music.player,
-                                                lines: music.lyrics,
-                                              ),
-                                            ),
-                                          ),
-                                        )
-                                : Center(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
+                                AnimatedPositioned(
+                                  duration: const Duration(milliseconds: 320),
+                                  curve: Curves.easeInOutCubic,
+                                  top: lyricsExpanded ? 7 : coverSize + 41,
+                                  left: lyricsExpanded ? 68 : 0,
+                                  right: lyricsExpanded ? 48 : 0,
+                                  child: GestureDetector(
+                                    onTap: lyricsExpanded
+                                        ? () => setLyricsExpanded(false)
+                                        : null,
+                                    child: Row(
                                       children: [
-                                        Text(music.lyricsError ?? '暂无歌词'),
-                                        if (music.lyricsError == '获取歌词失败，请重试')
-                                          TextButton(
-                                            onPressed: music.loadLyrics,
-                                            child: const Text('重试'),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              AnimatedDefaultTextStyle(
+                                                duration: const Duration(
+                                                  milliseconds: 320,
+                                                ),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodyLarge!
+                                                    .copyWith(
+                                                      fontSize: lyricsExpanded
+                                                          ? 16
+                                                          : 25,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                child: Text(
+                                                  music.current!.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.start,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                music.current!.artist,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ],
                                           ),
+                                        ),
+                                        IconButton(
+                                          tooltip:
+                                              music.isFavorite(music.current!)
+                                              ? '取消喜欢'
+                                              : '喜欢',
+                                          icon: Icon(
+                                            music.isFavorite(music.current!)
+                                                ? Icons.favorite_rounded
+                                                : Icons.favorite_border_rounded,
+                                          ),
+                                          onPressed: () async {
+                                            final song = music.current!;
+                                            try {
+                                              if (music.isFavorite(song)) {
+                                                await music
+                                                    .removeSongFromPlaylist(
+                                                      LocalPlaylist.favoritesId,
+                                                      song,
+                                                    );
+                                              } else {
+                                                await music.addSongToPlaylist(
+                                                  LocalPlaylist.favoritesId,
+                                                  song,
+                                                );
+                                              }
+                                            } catch (_) {
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text('保存失败，请重试'),
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                        ),
+                                        IconButton(
+                                          tooltip: '更多',
+                                          icon: const Icon(
+                                            Icons.more_vert_rounded,
+                                          ),
+                                          onPressed: showMoreActions,
+                                        ),
                                       ],
                                     ),
                                   ),
+                                ),
+                                if (lyricsExpanded)
+                                  Positioned(
+                                    right: 0,
+                                    top: 8,
+                                    child: IconButton(
+                                      tooltip: '收起歌词',
+                                      onPressed: () => setLyricsExpanded(false),
+                                      icon: const Icon(
+                                        Icons.close_fullscreen_rounded,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          Listener(
+                            onPointerDown: (_) => startedAtTop = false,
+                            child: AnimatedContainer(
+                              key: const ValueKey('player_lyrics_area'),
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeInOutCubic,
+                              height: lyricsHeight,
+                              child: music.lyricsLoading
+                                  ? const Center(
+                                      child: CircularProgressIndicator(),
+                                    )
+                                  : music.lyrics.isNotEmpty
+                                  ? lyricsExpanded
+                                        ? LyricsView(
+                                            key: ObjectKey(music.lyrics),
+                                            player: music.player,
+                                            lines: music.lyrics,
+                                          )
+                                        : Semantics(
+                                            button: true,
+                                            label: '展开歌词',
+                                            child: GestureDetector(
+                                              key: const ValueKey(
+                                                'expand_lyrics',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () =>
+                                                  setLyricsExpanded(true),
+                                              child: SizedBox(
+                                                width: double.infinity,
+                                                child: LyricsPreview(
+                                                  player: music.player,
+                                                  lines: music.lyrics,
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                  : Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(music.lyricsError ?? '暂无歌词'),
+                                          if (music.lyricsError == '获取歌词失败，请重试')
+                                            TextButton(
+                                              onPressed: music.loadLyrics,
+                                              child: const Text('重试'),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -465,7 +516,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(30, 0, 30, 8),
+            padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -520,17 +571,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     child: const Text('重试'),
                   ),
                 ],
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: '添加到歌单',
-                      icon: const Icon(Icons.playlist_add_rounded),
-                      onPressed: () =>
-                          choosePlaylistForSong(context, music, music.current!),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
