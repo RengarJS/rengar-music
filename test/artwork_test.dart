@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -5,13 +9,19 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
+class _RealHttpOverrides extends HttpOverrides {}
+
 void main() {
-  test('仅网易云图片域名使用浏览器 User-Agent', () {
-    const headers = {'User-Agent': 'Mozilla/5.0'};
-    expect(artworkRequestHeaders('http://p1.music.126.net/cover.jpg'), headers);
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('仅网易云图片域名使用专用加载器', () {
     expect(
-      artworkRequestHeaders('https://p2.music.126.net/cover.jpg'),
-      headers,
+      artworkImageProvider('http://p1.music.126.net/cover.jpg'),
+      isA<NeteaseArtworkImage>(),
+    );
+    expect(
+      artworkImageProvider('https://p2.music.126.net/cover.jpg'),
+      isA<NeteaseArtworkImage>(),
     );
     for (final url in [
       'https://music-file.y.qq.com/cover.jpg',
@@ -22,11 +32,54 @@ void main() {
       'https://music.126.net.example.com/cover.jpg',
       'file://p1.music.126.net/cover.jpg',
     ]) {
-      expect(artworkRequestHeaders(url), isNull);
+      expect(artworkImageProvider(url), isA<NetworkImage>());
     }
   });
 
-  testWidgets('发现页和播放页将请求头传给图片加载器', (tester) async {
+  test('网易云图片请求只发送浏览器 User-Agent 并成功解码', () async {
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final userAgents = <List<String>?>[];
+      server.listen((request) async {
+        userAgents.add(request.headers[HttpHeaders.userAgentHeader]);
+        request.response.headers.contentType = ContentType('image', 'png');
+        request.response.add(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+          ),
+        );
+        await request.response.close();
+      });
+      final provider = NeteaseArtworkImage(
+        'http://127.0.0.1:${server.port}/cover.png',
+      );
+      final stream = provider.resolve(ImageConfiguration.empty);
+      final completed = Completer<void>();
+      late ImageStreamListener listener;
+      listener = ImageStreamListener(
+        (image, _) {
+          image.dispose();
+          completed.complete();
+        },
+        onError: (Object error, StackTrace? stack) {
+          completed.completeError(error, stack);
+        },
+      );
+      stream.addListener(listener);
+      try {
+        await completed.future.timeout(const Duration(seconds: 5));
+      } finally {
+        stream.removeListener(listener);
+        await provider.evict();
+      }
+      expect(userAgents, [
+        <String>['Mozilla/5.0'],
+      ]);
+    }, _RealHttpOverrides());
+  });
+
+  testWidgets('发现页和播放页使用网易云图片加载器', (tester) async {
     const url = 'http://p1.music.126.net/cover.jpg';
     const song = Song(
       id: '1',
@@ -52,9 +105,7 @@ void main() {
     final images = tester.widgetList<Image>(find.byType(Image)).toList();
     expect(images, hasLength(2));
     for (final image in images) {
-      expect((image.image as NetworkImage).headers, {
-        'User-Agent': 'Mozilla/5.0',
-      });
+      expect(image.image, isA<NeteaseArtworkImage>());
     }
     await tester.pumpAndSettle();
   });

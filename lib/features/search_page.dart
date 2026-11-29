@@ -424,9 +424,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
               size: size * .38,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             )
-          : Image.network(
-              url,
-              headers: artworkRequestHeaders(url),
+          : Image(
+              image: artworkImageProvider(url),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(icon, size: size * .38),
             ),

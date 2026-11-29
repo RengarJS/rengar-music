@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/search_page.dart';
@@ -72,9 +73,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final image = tester.widget<Image>(find.byType(Image).first);
-    expect((image.image as NetworkImage).headers, {
-      'User-Agent': 'Mozilla/5.0',
-    });
+    expect(image.image, isA<NeteaseArtworkImage>());
     await tester.tap(find.byTooltip('搜索'));
     await tester.pumpAndSettle();
     expect(music.queries, ['mix:晴天']);

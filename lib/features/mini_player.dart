@@ -54,9 +54,8 @@ class MusicMiniPlayer extends StatelessWidget {
       color: Theme.of(context).colorScheme.primaryContainer,
       child: song.cover == null
           ? const Icon(Icons.music_note_rounded)
-          : Image.network(
-              song.cover!,
-              headers: artworkRequestHeaders(song.cover!),
+          : Image(
+              image: artworkImageProvider(song.cover!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded),
             ),

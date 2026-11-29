@@ -291,25 +291,6 @@ class _RecommendationsState extends State<Recommendations> {
                   child: widget.searchBar!,
                 ),
               const SizedBox(height: 27),
-              Padding(
-                padding: const EdgeInsets.only(right: 22),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '精选',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 21),
               if (categories.isNotEmpty) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -739,9 +720,8 @@ class Artwork extends StatelessWidget {
       color: Theme.of(context).colorScheme.primaryContainer,
       child: url == null || url!.isEmpty
           ? const Icon(Icons.music_note_rounded, size: 32)
-          : Image.network(
-              url!,
-              headers: artworkRequestHeaders(url!),
+          : Image(
+              image: artworkImageProvider(url!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>
                   const Icon(Icons.music_note_rounded, size: 32),
