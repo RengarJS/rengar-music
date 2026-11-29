@@ -1,3 +1,4 @@
 {
-  "dart.flutterHotReloadOnSave": "allIfDirty"
+  "dart.flutterHotReloadOnSave": "allIfDirty",
+  "cmake.sourceDirectory": "/Users/ashuicoder/RengarJS/rengar_music/windows"
 }
