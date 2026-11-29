@@ -33,18 +33,39 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   MusicController get music => widget.music;
 
   @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onInputChanged);
+    music.loadSearchHistory();
+  }
+
+  @override
+  void didUpdateWidget(covariant MusicSearchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onInputChanged);
+      widget.controller.addListener(_onInputChanged);
+    }
+    if (oldWidget.music != widget.music) music.loadSearchHistory();
+  }
+
+  void _onInputChanged() => setState(() {});
+
+  @override
   void dispose() {
+    widget.controller.removeListener(_onInputChanged);
     searchFocusNode.dispose();
     super.dispose();
   }
 
-  void submit(String value) {
+  void submit(String value, {bool recordHistory = true}) {
     if (value.trim().isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       selectedTab = 0;
       group = null;
     });
+    if (recordHistory) music.addSearchHistory(value);
     music.search(value);
   }
 
@@ -57,7 +78,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
       selectedTab = 0;
       group = null;
     });
-    if (shouldSearch) submit(widget.controller.text);
+    if (shouldSearch) submit(widget.controller.text, recordHistory: false);
   }
 
   void showGroup(int tab, String name) => setState(() {
@@ -140,7 +161,10 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (music.searching)
+              if (widget.controller.text.trim().isEmpty &&
+                  music.searchHistory.isNotEmpty)
+                _history()
+              else if (music.searching)
                 const Padding(
                   padding: EdgeInsets.all(40),
                   child: Center(child: CircularProgressIndicator()),
@@ -258,6 +282,43 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
       ],
     );
   }
+
+  Widget _history() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              '历史搜索',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+          ),
+          TextButton(
+            onPressed: music.clearSearchHistory,
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final keyword in music.searchHistory)
+            InputChip(
+              label: Text(keyword, overflow: TextOverflow.ellipsis),
+              onPressed: () {
+                widget.controller.text = keyword;
+                submit(keyword);
+              },
+              onDeleted: () => music.removeSearchHistory(keyword),
+              deleteButtonTooltipMessage: '删除 $keyword',
+            ),
+        ],
+      ),
+    ],
+  );
 
   Widget _heading(String title, {VoidCallback? onTap}) => Padding(
     padding: const EdgeInsets.only(bottom: 14),

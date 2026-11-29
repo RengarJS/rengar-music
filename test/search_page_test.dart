@@ -4,6 +4,7 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/search_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchPageController extends MusicController {
   final queries = <String>[];
@@ -50,6 +51,71 @@ class SearchPageController extends MusicController {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('搜索历史去重、按最近搜索排序并持久化，最多保留 20 条', () async {
+    final music = SearchPageController();
+    for (var i = 0; i < 21; i++) {
+      await music.addSearchHistory('歌曲 $i');
+    }
+    await music.addSearchHistory(' 歌曲 5 ');
+    await music.addSearchHistory('   ');
+    expect(music.searchHistory.length, 20);
+    expect(music.searchHistory.first, '歌曲 5');
+    expect(music.searchHistory.where((item) => item == '歌曲 5'), hasLength(1));
+    expect(music.searchHistory, isNot(contains('歌曲 0')));
+
+    final restored = SearchPageController();
+    await restored.loadSearchHistory();
+    expect(restored.searchHistory, music.searchHistory);
+    music.dispose();
+    restored.dispose();
+  });
+
+  testWidgets('搜索历史支持重新搜索、删除和清空', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'search_history': ['晴天', '夜曲'],
+    });
+    final music = SearchPageController();
+    final input = TextEditingController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(
+              music: music,
+              controller: input,
+              openSources: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('历史搜索'), findsOneWidget);
+    await tester.tap(find.byTooltip('删除 夜曲'));
+    await tester.pumpAndSettle();
+    expect(find.text('夜曲'), findsNothing);
+    await tester.tap(find.text('晴天'));
+    await tester.pumpAndSettle();
+    expect(input.text, '晴天');
+    expect(music.queries, ['mix:晴天']);
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(find.text('历史搜索'), findsOneWidget);
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(find.text('历史搜索'), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getStringList('search_history'),
+      isEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    input.dispose();
+    music.dispose();
+  });
+
   testWidgets('搜索页在窄屏可显示并提交', (tester) async {
     tester.view.physicalSize = const Size(320, 600);
     tester.view.devicePixelRatio = 1;

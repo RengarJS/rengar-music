@@ -133,8 +133,18 @@ class _RecommendationsState extends State<Recommendations> {
       },
     };
     setState(() => categories = [hot]);
-    unawaited(loadCategory(hot));
-    unawaited(loadCharts(id, ticket));
+    await Future.wait([
+      loadCategory(hot),
+      loadCharts(id, ticket),
+      loadCategories(id, ticket, hot),
+    ]);
+  }
+
+  Future<void> loadCategories(
+    String id,
+    int ticket,
+    Map<String, dynamic> hot,
+  ) async {
     try {
       final items = await widget.music.recommendationCategories(id);
       if (!mounted || ticket != providerGeneration) return;
@@ -177,7 +187,7 @@ class _RecommendationsState extends State<Recommendations> {
         chartLoading = false;
       });
       if (result.isNotEmpty && selectedChart == null) {
-        unawaited(selectChart(result.first));
+        await selectChart(result.first);
       }
     } catch (_) {
       if (mounted && ticket == providerGeneration) {
@@ -279,390 +289,628 @@ class _RecommendationsState extends State<Recommendations> {
         music.recommendationProviders.any(
           (provider) => provider.id == providerId,
         );
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 0, 36),
-          sliver: SliverList.list(
-            children: [
-              if (widget.searchBar != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: widget.searchBar!,
-                ),
-              const SizedBox(height: 27),
-              if (categories.isNotEmpty) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      ...categories.map(
-                        (category) => Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Material(
-                            color: identical(selected, category)
-                                ? accent
-                                : scheme.surfaceContainerHighest.withValues(
-                                    alpha: .65,
-                                  ),
-                            borderRadius: BorderRadius.circular(28),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(28),
-                              onTap: () => loadCategory(category),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 19,
-                                  vertical: 10,
-                                ),
-                                child: Text(
-                                  '${category['title']}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: identical(selected, category)
-                                        ? Colors.white
-                                        : scheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 27),
-              ],
-              if (!available)
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: _status(
-                    context,
-                    Icons.extension_outlined,
-                    active == null ? '连接音源，开启发现' : '当前平台暂无歌单能力',
-                    active == null
-                        ? '导入支持歌单的澜音插件，浏览来自不同平台的音乐。'
-                        : '请通过搜索栏切换平台，或导入支持歌单的插件。',
-                    action: active == null ? widget.openSources : null,
-                    label: active == null ? '管理音源' : null,
-                  ),
-                )
-              else ...[
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          selected == null || selected!['title'] == '推荐'
-                              ? '推荐歌单'
-                              : '${selected!['title']}歌单',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      if (providerId != null)
-                        IconButton(
-                          tooltip: '刷新推荐',
-                          onPressed: () => loadProvider(providerId!),
-                          icon: const Icon(Icons.refresh_rounded, size: 21),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (loading && playlists.isEmpty)
-                  const SizedBox(
-                    height: 160,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (error != null && playlists.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: _status(
-                      context,
-                      Icons.cloud_off_outlined,
-                      '暂时无法加载',
-                      error!,
-                      action: () => selected == null
-                          ? loadProvider(providerId!)
-                          : loadCategory(selected!),
-                      label: '重试',
-                    ),
-                  )
-                else if (playlists.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: _status(
-                      context,
-                      Icons.album_outlined,
-                      '这里暂时没有歌单',
-                      '换一个分类或平台试试看。',
-                    ),
-                  )
-                else ...[
-                  SizedBox(
-                    height: 190 + MediaQuery.textScalerOf(context).scale(42),
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (available) await loadProvider(providerId!);
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0 &&
+              _scrollingTowardEnd(notification) &&
+              notification.metrics.extentAfter < 200 &&
+              chartCursor != null &&
+              selectedChart != null &&
+              !chartSongsLoading &&
+              chartError == null) {
+            unawaited(selectChart(selectedChart!, more: true));
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          physics: const ClampingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 0, 36),
+              sliver: SliverList.list(
+                children: [
+                  if (widget.searchBar != null)
+                    Padding(
                       padding: const EdgeInsets.only(right: 22),
-                      itemCount: playlists.length + (cursor == null ? 0 : 1),
-                      separatorBuilder: (_, _) => const SizedBox(width: 14),
-                      itemBuilder: (context, index) {
-                        if (index == playlists.length) {
-                          return SizedBox(
-                            width: 100,
-                            child: Center(
-                              child: TextButton(
-                                onPressed: loading
-                                    ? null
-                                    : () => loadCategory(selected!, more: true),
-                                child: Text(
-                                  loading
-                                      ? '加载中…'
-                                      : error == null
-                                      ? '加载更多'
-                                      : '重试',
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                        final item = playlists[index];
-                        return SizedBox(
-                          width: 152,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => PlaylistDetail(
-                                  music: music,
-                                  playlist: item,
-                                ),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: 152,
-                                  height: 152,
-                                  child: Artwork(url: item.artwork, radius: 14),
-                                ),
-                                const SizedBox(height: 9),
-                                Text(
-                                  item.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.25,
-                                  ),
-                                ),
-                                if (item.subtitle.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
+                      child: widget.searchBar!,
+                    ),
+                  const SizedBox(height: 27),
+                  if (categories.isNotEmpty) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ...categories.map(
+                            (category) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Material(
+                                color: identical(selected, category)
+                                    ? accent
+                                    : scheme.surfaceContainerHighest.withValues(
+                                        alpha: .65,
+                                      ),
+                                borderRadius: BorderRadius.circular(28),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(28),
+                                  onTap: () => loadCategory(category),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 19,
+                                      vertical: 10,
+                                    ),
                                     child: Text(
-                                      item.subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      '${category['title']}',
                                       style: TextStyle(
-                                        color: scheme.onSurfaceVariant,
-                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: identical(selected, category)
+                                            ? Colors.white
+                                            : scheme.onSurface,
                                       ),
                                     ),
                                   ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 27),
+                  ],
+                  if (!available)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: _status(
+                        context,
+                        Icons.extension_outlined,
+                        active == null ? '连接音源，开启发现' : '当前平台暂无歌单能力',
+                        active == null
+                            ? '导入支持歌单的澜音插件，浏览来自不同平台的音乐。'
+                            : '请通过搜索栏切换平台，或导入支持歌单的插件。',
+                        action: active == null ? widget.openSources : null,
+                        label: active == null ? '管理音源' : null,
+                      ),
+                    )
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              selected == null || selected!['title'] == '推荐'
+                                  ? '推荐歌单'
+                                  : '${selected!['title']}歌单',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (loading && playlists.isEmpty)
+                      const _PlaylistSkeleton()
+                    else if (error != null && playlists.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: _status(
+                          context,
+                          Icons.cloud_off_outlined,
+                          '暂时无法加载',
+                          error!,
+                          action: () => selected == null
+                              ? loadProvider(providerId!)
+                              : loadCategory(selected!),
+                          label: '重试',
+                        ),
+                      )
+                    else if (playlists.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: _status(
+                          context,
+                          Icons.album_outlined,
+                          '这里暂时没有歌单',
+                          '换一个分类或平台试试看。',
+                        ),
+                      )
+                    else ...[
+                      SizedBox(
+                        height:
+                            190 + MediaQuery.textScalerOf(context).scale(42),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.depth == 0 &&
+                                _scrollingTowardEnd(notification) &&
+                                notification.metrics.extentAfter < 100 &&
+                                cursor != null &&
+                                selected != null &&
+                                !loading &&
+                                error == null) {
+                              unawaited(loadCategory(selected!, more: true));
+                            }
+                            return false;
+                          },
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(right: 22),
+                            itemCount:
+                                playlists.length + (cursor == null ? 0 : 1),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, index) {
+                              if (index == playlists.length) {
+                                return SizedBox(
+                                  width: 100,
+                                  child: Center(
+                                    child: error != null
+                                        ? TextButton(
+                                            onPressed: () => loadCategory(
+                                              selected!,
+                                              more: true,
+                                            ),
+                                            child: const Text('重试'),
+                                          )
+                                        : Text(loading ? '加载中…' : '滑动加载更多'),
+                                  ),
+                                );
+                              }
+                              final item = playlists[index];
+                              return SizedBox(
+                                width: 152,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => PlaylistDetail(
+                                        music: music,
+                                        playlist: item,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                        width: 152,
+                                        height: 152,
+                                        child: Artwork(
+                                          url: item.artwork,
+                                          radius: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 9),
+                                      Text(
+                                        item.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                      if (item.subtitle.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 4,
+                                          ),
+                                          child: Text(
+                                            item.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: scheme.onSurfaceVariant,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    if (chartLoading || charts.isNotEmpty) ...[
+                      const Text(
+                        '热门榜单',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (chartLoading)
+                        const _ChartChipsSkeleton()
+                      else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: charts
+                                .map(
+                                  (chart) => Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(chart['title'] as String),
+                                      selected: identical(selectedChart, chart),
+                                      onSelected: (_) => selectChart(chart),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              chartTitle == null
+                                  ? '${currentProvider?.name ?? '平台'}榜单'
+                                  : chartTitle!,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          if (chartSongs.isNotEmpty)
+                            IconButton.filledTonal(
+                              tooltip: '播放榜单',
+                              onPressed: () => music.play(
+                                chartSongs.first,
+                                songs: chartSongs,
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (chartSongs.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${chartSongs.length} 首歌曲',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    if (chartLoading ||
+                        (chartSongsLoading && chartSongs.isEmpty))
+                      const _ChartSongsSkeleton()
+                    else if (chartError != null && chartSongs.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: _status(
+                          context,
+                          Icons.leaderboard_outlined,
+                          chartError!,
+                          '平台可能暂未提供榜单，或网络暂不可用。',
+                          action: () {
+                            if (selectedChart != null) {
+                              selectChart(selectedChart!);
+                            } else {
+                              setState(() {
+                                chartLoading = true;
+                                chartError = null;
+                              });
+                              loadCharts(providerId!, providerGeneration);
+                            }
+                          },
+                          label: '重试',
+                        ),
+                      )
+                    else if (chartSongs.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: _status(
+                          context,
+                          Icons.leaderboard_outlined,
+                          charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
+                          charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
+                        ),
+                      )
+                    else
+                      ...chartSongs.map(
+                        (song) => Padding(
+                          padding: const EdgeInsets.only(right: 22),
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: Artwork(url: song.cover, radius: 9),
+                            ),
+                            title: Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              song.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (identical(music.resolvingSong, song))
+                                  const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                else if (song.duration != null)
+                                  Text(
+                                    _formatDuration(song.duration!),
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                QueueSongActions(music: music, song: song),
                               ],
                             ),
+                            onTap: () => music.play(song, songs: chartSongs),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                if (charts.isNotEmpty) ...[
-                  const Text(
-                    '热门榜单',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: charts
-                          .map(
-                            (chart) => Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(chart['title'] as String),
-                                selected: identical(selectedChart, chart),
-                                onSelected: (_) => selectChart(chart),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: Row(
-                    children: [
-                      Expanded(
+                        ),
+                      ),
+                    if (chartError != null && chartSongs.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
                         child: Text(
-                          chartTitle == null
-                              ? '${currentProvider?.name ?? '平台'}榜单'
-                              : chartTitle!,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          chartError!,
+                          style: TextStyle(color: scheme.error),
                         ),
                       ),
-                      if (chartSongs.isNotEmpty)
-                        IconButton.filledTonal(
-                          tooltip: '播放榜单',
-                          onPressed: () =>
-                              music.play(chartSongs.first, songs: chartSongs),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                        ),
-                    ],
-                  ),
-                ),
-                if (chartSongs.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '${chartSongs.length} 首歌曲',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                if (chartLoading || (chartSongsLoading && chartSongs.isEmpty))
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (chartError != null && chartSongs.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: _status(
-                      context,
-                      Icons.leaderboard_outlined,
-                      chartError!,
-                      '平台可能暂未提供榜单，或网络暂不可用。',
-                      action: () {
-                        if (selectedChart != null) {
-                          selectChart(selectedChart!);
-                        } else {
-                          setState(() {
-                            chartLoading = true;
-                            chartError = null;
-                          });
-                          loadCharts(providerId!, providerGeneration);
-                        }
-                      },
-                      label: '重试',
-                    ),
-                  )
-                else if (chartSongs.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: _status(
-                      context,
-                      Icons.leaderboard_outlined,
-                      charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
-                      charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
-                    ),
-                  )
-                else
-                  ...chartSongs.map(
-                    (song) => Padding(
-                      padding: const EdgeInsets.only(right: 22),
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: SizedBox(
-                          width: 54,
-                          height: 54,
-                          child: Artwork(url: song.cover, radius: 9),
-                        ),
-                        title: Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (identical(music.resolvingSong, song))
-                              const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                    if (chartCursor != null && selectedChart != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: Center(
+                          child: chartError != null
+                              ? TextButton(
+                                  onPressed: () =>
+                                      selectChart(selectedChart!, more: true),
+                                  child: const Text('重试'),
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
+                                  child: Text(
+                                    chartSongsLoading ? '加载中…' : '上拉加载更多',
+                                  ),
                                 ),
-                              )
-                            else if (song.duration != null)
-                              Text(
-                                _formatDuration(song.duration!),
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            QueueSongActions(music: music, song: song),
-                          ],
                         ),
-                        onTap: () => music.play(song, songs: chartSongs),
                       ),
-                    ),
-                  ),
-                if (chartError != null && chartSongs.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: Text(
-                      chartError!,
-                      style: TextStyle(color: scheme.error),
-                    ),
-                  ),
-                if (chartCursor != null && selectedChart != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: TextButton(
-                      onPressed: chartSongsLoading
-                          ? null
-                          : () => selectChart(selectedChart!, more: true),
-                      child: Text(chartSongsLoading ? '加载中…' : '加载更多榜单歌曲'),
-                    ),
-                  ),
-                if (music.playbackError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: TextButton(
-                      onPressed: music.retryPlayback,
-                      child: Text('${music.playbackError} · 重试'),
-                    ),
-                  ),
-              ],
+                    if (music.playbackError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: TextButton(
+                          onPressed: music.retryPlayback,
+                          child: Text('${music.playbackError} · 重试'),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+bool _scrollingTowardEnd(ScrollNotification notification) =>
+    (notification is ScrollUpdateNotification &&
+        (notification.scrollDelta ?? 0) > 0) ||
+    (notification is OverscrollNotification && notification.overscroll > 0);
+
+// A single animated surface keeps the placeholders in each section in sync.
+class _Skeleton extends StatefulWidget {
+  const _Skeleton({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: widget.label,
+      child: ExcludeSemantics(
+        child: AnimatedBuilder(
+          animation: _controller,
+          child: widget.child,
+          builder: (context, child) {
+            final value = MediaQuery.disableAnimationsOf(context)
+                ? .45
+                : _controller.value;
+            return _SkeletonColor(
+              color: Color.lerp(
+                scheme.surfaceContainerHighest,
+                scheme.surfaceContainerLow,
+                value * .65,
+              )!,
+              child: child!,
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SkeletonColor extends InheritedWidget {
+  const _SkeletonColor({required this.color, required super.child});
+  final Color color;
+
+  @override
+  bool updateShouldNotify(_SkeletonColor oldWidget) => color != oldWidget.color;
+}
+
+class _SkeletonBlock extends StatelessWidget {
+  const _SkeletonBlock({this.width, required this.height, this.radius = 6});
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: context
+          .dependOnInheritedWidgetOfExactType<_SkeletonColor>()!
+          .color,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
+}
+
+class _PlaylistSkeleton extends StatelessWidget {
+  const _PlaylistSkeleton();
+
+  @override
+  Widget build(BuildContext context) => _Skeleton(
+    label: '正在加载歌单',
+    child: SizedBox(
+      height: 190 + MediaQuery.textScalerOf(context).scale(42),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(right: 22),
+        itemCount: 4,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (context, index) => const SizedBox(
+          width: 152,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SkeletonBlock(width: 152, height: 152, radius: 14),
+              SizedBox(height: 9),
+              _SkeletonBlock(width: 132, height: 13),
+              SizedBox(height: 7),
+              _SkeletonBlock(width: 92, height: 12),
             ],
           ),
         ),
-      ],
-    );
-  }
+      ),
+    ),
+  );
+}
+
+class _ChartChipsSkeleton extends StatelessWidget {
+  const _ChartChipsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const _Skeleton(
+    label: '正在加载榜单',
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: NeverScrollableScrollPhysics(),
+      child: Row(
+        children: [
+          _SkeletonBlock(width: 88, height: 40, radius: 12),
+          SizedBox(width: 8),
+          _SkeletonBlock(width: 100, height: 40, radius: 12),
+          SizedBox(width: 8),
+          _SkeletonBlock(width: 88, height: 40, radius: 12),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ChartSongsSkeleton extends StatelessWidget {
+  const _ChartSongsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => _Skeleton(
+    label: '正在加载榜单歌曲',
+    child: Padding(
+      padding: const EdgeInsets.only(right: 22),
+      child: Column(
+        children: List.generate(
+          4,
+          (index) => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 9),
+            child: Row(
+              children: [
+                _SkeletonBlock(width: 54, height: 54, radius: 9),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SkeletonBlock(width: 140, height: 14),
+                      SizedBox(height: 9),
+                      _SkeletonBlock(width: 90, height: 12),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 16),
+                _SkeletonBlock(width: 32, height: 12),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 String _formatDuration(Duration duration) =>
@@ -745,14 +993,25 @@ class PlaylistDetail extends StatefulWidget {
 class _PlaylistDetailState extends State<PlaylistDetail> {
   List<Song> songs = [];
   String? cursor, error;
-  bool loading = false;
+  bool loading = false, failedMore = false;
+  int loadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
     load();
   }
 
+  @override
+  void dispose() {
+    loadGeneration++;
+    super.dispose();
+  }
+
   Future<void> load({bool more = false}) async {
+    if (more && (loading || cursor == null)) return;
+    final ticket = ++loadGeneration;
+    final requestedCursor = more ? cursor : null;
     setState(() {
       loading = true;
       error = null;
@@ -760,18 +1019,22 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     try {
       final (items, next) = await widget.music.playlistSongs(
         widget.playlist,
-        cursor: more ? cursor : null,
+        cursor: requestedCursor,
       );
-      if (!mounted) return;
+      if (!mounted || ticket != loadGeneration) return;
+      if (more && next == requestedCursor) {
+        throw const FormatException('歌单分页游标未变化');
+      }
       setState(() {
         songs = more ? [...songs, ...items] : items;
         cursor = next;
         loading = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && ticket == loadGeneration) {
         setState(() {
           error = '歌单加载失败，请检查音源或网络';
+          failedMore = more;
           loading = false;
         });
       }
@@ -787,157 +1050,183 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         music: widget.music,
         appBar: AppBar(title: const Text('歌单详情')),
         body: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
-                sliver: SliverList.list(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          child: RefreshIndicator(
+            onRefresh: load,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.depth == 0 &&
+                    _scrollingTowardEnd(notification) &&
+                    notification.metrics.extentAfter < 200 &&
+                    cursor != null &&
+                    !loading &&
+                    error == null) {
+                  unawaited(load(more: true));
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                physics: const ClampingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
+                    sliver: SliverList.list(
                       children: [
-                        SizedBox(
-                          width: 118,
-                          height: 118,
-                          child: Artwork(url: widget.playlist.artwork),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 118,
+                              height: 118,
+                              child: Artwork(url: widget.playlist.artwork),
+                            ),
+                            const SizedBox(width: 18),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.playlist.title,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    widget.playlist.subtitle,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.playlist.title,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
+                        const SizedBox(height: 28),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '歌曲  ${songs.length}',
                                 style: const TextStyle(
-                                  fontSize: 20,
+                                  fontSize: 19,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                widget.playlist.subtitle,
-                                maxLines: 2,
+                            ),
+                            FilledButton.icon(
+                              onPressed: songs.isEmpty
+                                  ? null
+                                  : () => widget.music.play(
+                                      songs.first,
+                                      songs: songs,
+                                      playlist: widget.playlist,
+                                      cursor: cursor,
+                                    ),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('播放全部'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (loading && songs.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (songs.isEmpty && error == null)
+                          _status(
+                            context,
+                            Icons.music_off_outlined,
+                            '歌单里暂时没有歌曲',
+                            '试试其他歌单吧。',
+                          )
+                        else
+                          ...songs.asMap().entries.map((entry) {
+                            final song = entry.value;
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: SizedBox(
+                                width: 32,
+                                child: Text(
+                                  '${entry.key + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                song.title,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                ),
                               ),
-                            ],
+                              subtitle: Text(
+                                [
+                                  song.artist,
+                                  song.album,
+                                ].where((s) => s.isNotEmpty).join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  QueueSongActions(
+                                    music: widget.music,
+                                    song: song,
+                                  ),
+                                  IconButton(
+                                    tooltip: '添加到歌单',
+                                    icon: const Icon(
+                                      Icons.playlist_add_rounded,
+                                    ),
+                                    onPressed: () => choosePlaylistForSong(
+                                      context,
+                                      widget.music,
+                                      song,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              onTap: () => widget.music.play(
+                                song,
+                                songs: songs,
+                                playlist: widget.playlist,
+                                cursor: cursor,
+                              ),
+                            );
+                          }),
+                        if (widget.music.playbackError != null)
+                          TextButton(
+                            onPressed: widget.music.retryPlayback,
+                            child: Text('${widget.music.playbackError} · 重试'),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '歌曲  ${songs.length}',
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
+                        if (error != null)
+                          TextButton(
+                            onPressed: () => load(more: failedMore),
+                            child: Text('$error · 重试'),
+                          ),
+                        if (cursor != null && error == null)
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Text(loading ? '加载中…' : '上拉加载更多'),
                             ),
                           ),
-                        ),
-                        FilledButton.icon(
-                          onPressed: songs.isEmpty
-                              ? null
-                              : () => widget.music.play(
-                                  songs.first,
-                                  songs: songs,
-                                  playlist: widget.playlist,
-                                  cursor: cursor,
-                                ),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('播放全部'),
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    if (loading && songs.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (songs.isEmpty && error == null)
-                      _status(
-                        context,
-                        Icons.music_off_outlined,
-                        '歌单里暂时没有歌曲',
-                        '试试其他歌单吧。',
-                      )
-                    else
-                      ...songs.asMap().entries.map((entry) {
-                        final song = entry.value;
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: SizedBox(
-                            width: 32,
-                            child: Text(
-                              '${entry.key + 1}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            [
-                              song.artist,
-                              song.album,
-                            ].where((s) => s.isNotEmpty).join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              QueueSongActions(music: widget.music, song: song),
-                              IconButton(
-                                tooltip: '添加到歌单',
-                                icon: const Icon(Icons.playlist_add_rounded),
-                                onPressed: () => choosePlaylistForSong(
-                                  context,
-                                  widget.music,
-                                  song,
-                                ),
-                              ),
-                            ],
-                          ),
-                          onTap: () => widget.music.play(
-                            song,
-                            songs: songs,
-                            playlist: widget.playlist,
-                            cursor: cursor,
-                          ),
-                        );
-                      }),
-                    if (widget.music.playbackError != null)
-                      TextButton(
-                        onPressed: widget.music.retryPlayback,
-                        child: Text('${widget.music.playbackError} · 重试'),
-                      ),
-                    if (error != null)
-                      TextButton(
-                        onPressed: () => load(more: songs.isNotEmpty),
-                        child: Text('$error · 重试'),
-                      ),
-                    if (cursor != null && error == null)
-                      Center(
-                        child: TextButton(
-                          onPressed: loading ? null : () => load(more: true),
-                          child: Text(loading ? '加载中…' : '加载更多歌曲'),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -163,6 +163,52 @@ class MusicController extends ChangeNotifier {
   Future<void>? _libraryLoading;
   bool _libraryReadable = true;
   Future<void> _libraryWrites = Future.value();
+  List<String> _searchHistory = [];
+  List<String> get searchHistory => List.unmodifiable(_searchHistory);
+  Future<void>? _historyLoading;
+  Future<void> _historyWrites = Future.value();
+
+  Future<void> loadSearchHistory() => _historyLoading ??= () async {
+    final prefs = await SharedPreferences.getInstance();
+    _searchHistory = prefs.getStringList('search_history') ?? [];
+    if (!_disposed) notifyListeners();
+  }();
+
+  Future<void> _saveSearchHistory() {
+    final snapshot = List<String>.of(_searchHistory);
+    _historyWrites = _historyWrites.catchError((Object _) {}).then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('search_history', snapshot);
+    });
+    return _historyWrites;
+  }
+
+  Future<void> addSearchHistory(String keyword) async {
+    final query = keyword.trim();
+    if (query.isEmpty) return;
+    await loadSearchHistory();
+    _searchHistory.remove(query);
+    _searchHistory.insert(0, query);
+    if (_searchHistory.length > 20) {
+      _searchHistory = _searchHistory.sublist(0, 20);
+    }
+    if (!_disposed) notifyListeners();
+    await _saveSearchHistory();
+  }
+
+  Future<void> removeSearchHistory(String keyword) async {
+    await loadSearchHistory();
+    _searchHistory.remove(keyword);
+    if (!_disposed) notifyListeners();
+    await _saveSearchHistory();
+  }
+
+  Future<void> clearSearchHistory() async {
+    await loadSearchHistory();
+    _searchHistory.clear();
+    if (!_disposed) notifyListeners();
+    await _saveSearchHistory();
+  }
 
   Future<void> _loadLocalLibrary() => _libraryLoading ??= () async {
     final prefs = await SharedPreferences.getInstance();
