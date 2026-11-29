@@ -3,6 +3,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
+import 'package:rengar_music/features/record_artwork.dart';
 
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({super.key, required this.music});
@@ -113,6 +114,13 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   final scrollController = ScrollController();
   Offset? dragStart;
   bool startedAtTop = false;
+  bool lyricsExpanded = false;
+
+  void setLyricsExpanded(bool expanded) {
+    if (lyricsExpanded == expanded) return;
+    setState(() => lyricsExpanded = expanded);
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+  }
 
   MusicController get music => widget.music;
 
@@ -145,12 +153,21 @@ class _PlayerSheetState extends State<_PlayerSheet> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final coverSize = (constraints.maxHeight * 0.38).clamp(
+                final maxCoverSize = (constraints.maxWidth - 60).clamp(
                   100.0,
-                  220.0,
+                  330.0,
                 );
-                final lyricsHeight = (constraints.maxHeight - coverSize - 180)
-                    .clamp(100.0, 260.0);
+                final coverSize = (constraints.maxHeight - 248).clamp(
+                  100.0,
+                  maxCoverSize,
+                );
+                final lyricsHeight = lyricsExpanded
+                    ? (constraints.maxHeight - 148).clamp(
+                        100.0,
+                        double.infinity,
+                      )
+                    : 82.0;
+                final headerWidth = constraints.maxWidth - 60;
                 return SingleChildScrollView(
                   controller: scrollController,
                   child: Padding(
@@ -187,40 +204,154 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                             ),
                           ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: widget.cover(
-                            context,
-                            music.current!,
-                            coverSize,
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeInOutCubic,
+                          height: lyricsExpanded ? 72 : coverSize + 110,
+                          child: Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              AnimatedPositioned(
+                                key: const ValueKey('player_cover'),
+                                duration: const Duration(milliseconds: 320),
+                                curve: Curves.easeInOutCubic,
+                                top: lyricsExpanded ? 4 : 16,
+                                left: lyricsExpanded
+                                    ? 0
+                                    : (headerWidth - coverSize) / 2,
+                                width: lyricsExpanded ? 56 : coverSize,
+                                height: lyricsExpanded ? 56 : coverSize,
+                                child: GestureDetector(
+                                  onTap: lyricsExpanded
+                                      ? () => setLyricsExpanded(false)
+                                      : null,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 250),
+                                    child: lyricsExpanded
+                                        ? LayoutBuilder(
+                                            key: const ValueKey(
+                                              'compact_cover',
+                                            ),
+                                            builder: (context, box) =>
+                                                widget.cover(
+                                                  context,
+                                                  music.current!,
+                                                  box.maxWidth,
+                                                ),
+                                          )
+                                        : RecordArtwork(
+                                            key: const ValueKey(
+                                              'record_artwork',
+                                            ),
+                                            player: music.player,
+                                            artwork: widget.cover(
+                                              context,
+                                              music.current!,
+                                              coverSize,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              AnimatedPositioned(
+                                duration: const Duration(milliseconds: 320),
+                                curve: Curves.easeInOutCubic,
+                                top: lyricsExpanded ? 7 : coverSize + 41,
+                                left: lyricsExpanded ? 68 : 0,
+                                right: lyricsExpanded ? 48 : 0,
+                                child: GestureDetector(
+                                  onTap: lyricsExpanded
+                                      ? () => setLyricsExpanded(false)
+                                      : null,
+                                  child: Column(
+                                    crossAxisAlignment: lyricsExpanded
+                                        ? CrossAxisAlignment.start
+                                        : CrossAxisAlignment.center,
+                                    children: [
+                                      AnimatedDefaultTextStyle(
+                                        duration: const Duration(
+                                          milliseconds: 320,
+                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyLarge!
+                                            .copyWith(
+                                              fontSize: lyricsExpanded
+                                                  ? 16
+                                                  : 25,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                        child: Text(
+                                          music.current!.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: lyricsExpanded
+                                              ? TextAlign.start
+                                              : TextAlign.center,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        music.current!.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (lyricsExpanded)
+                                Positioned(
+                                  right: 0,
+                                  top: 8,
+                                  child: IconButton(
+                                    tooltip: '收起歌词',
+                                    onPressed: () => setLyricsExpanded(false),
+                                    icon: const Icon(
+                                      Icons.close_fullscreen_rounded,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 25),
-                        Text(
-                          music.current!.title,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 25,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(music.current!.artist),
-                        const SizedBox(height: 24),
                         Listener(
                           onPointerDown: (_) => startedAtTop = false,
-                          child: SizedBox(
+                          child: AnimatedContainer(
+                            key: const ValueKey('player_lyrics_area'),
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeInOutCubic,
                             height: lyricsHeight,
                             child: music.lyricsLoading
                                 ? const Center(
                                     child: CircularProgressIndicator(),
                                   )
                                 : music.lyrics.isNotEmpty
-                                ? LyricsView(
-                                    key: ObjectKey(music.lyrics),
-                                    player: music.player,
-                                    lines: music.lyrics,
-                                  )
+                                ? lyricsExpanded
+                                      ? LyricsView(
+                                          key: ObjectKey(music.lyrics),
+                                          player: music.player,
+                                          lines: music.lyrics,
+                                        )
+                                      : Semantics(
+                                          button: true,
+                                          label: '展开歌词',
+                                          child: GestureDetector(
+                                            key: const ValueKey(
+                                              'expand_lyrics',
+                                            ),
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () =>
+                                                setLyricsExpanded(true),
+                                            child: SizedBox(
+                                              width: double.infinity,
+                                              child: LyricsPreview(
+                                                player: music.player,
+                                                lines: music.lyrics,
+                                              ),
+                                            ),
+                                          ),
+                                        )
                                 : Center(
                                     child: Column(
                                       mainAxisAlignment:

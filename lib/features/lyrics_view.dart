@@ -5,6 +5,50 @@ import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
+class LyricsPreview extends StatelessWidget {
+  const LyricsPreview({super.key, required this.player, required this.lines});
+
+  final AudioPlayer player;
+  final List<LyricLine> lines;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Duration>(
+    stream: player.positionStream,
+    initialData: player.position,
+    builder: (context, snapshot) {
+      final position = snapshot.data ?? Duration.zero;
+      var index = 0;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].time > position) break;
+        index = i;
+      }
+      final colors = Theme.of(context).colorScheme;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = index; i < lines.length && i < index + 2; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == index ? 8 : 0),
+              child: Text(
+                lines[i].content.split('\n').first,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: i == index
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
 class LyricsView extends StatefulWidget {
   const LyricsView({super.key, required this.player, required this.lines});
 

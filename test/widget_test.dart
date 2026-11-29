@@ -234,6 +234,74 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('歌词预览两行，展开后可通过按钮或封面恢复', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 34);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      )
+      ..lyrics = List.generate(
+        10,
+        (index) => LyricLine(
+          time: Duration(seconds: index + 1),
+          content: '歌词 $index',
+        ),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: MusicMiniPlayer(music: controller)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    final area = find.byKey(const ValueKey('player_lyrics_area'));
+    final cover = find.byKey(const ValueKey('player_cover'));
+    final previewHeight = tester.getSize(area).height;
+    final coverBefore = tester.getRect(cover);
+    expect(coverBefore.width, greaterThan(250));
+    expect(find.text('歌词 0'), findsOneWidget);
+    expect(find.text('歌词 1'), findsOneWidget);
+    expect(find.text('歌词 2'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('expand_lyrics')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.getSize(area).height, greaterThan(previewHeight));
+    expect(tester.getSize(cover).width, lessThan(coverBefore.width));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(area).height, greaterThan(previewHeight * 3));
+    expect(tester.getRect(cover).left, lessThan(coverBefore.left));
+    expect(
+      tester.getRect(find.byTooltip('下一首')).bottom,
+      lessThanOrEqualTo(818),
+    );
+    await tester.tap(find.byTooltip('收起歌词'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(area).height, previewHeight);
+    expect(find.text('歌词 2'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('expand_lyrics')));
+    await tester.pumpAndSettle();
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(area).height, previewHeight);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('搜索页短距离上移进入并立即退出', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = SearchTestController();
