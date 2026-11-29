@@ -77,6 +77,20 @@ void main() {
     await tester.tap(find.byTooltip('搜索'));
     await tester.pumpAndSettle();
     expect(music.queries, ['mix:晴天']);
+    expect(find.byTooltip('清空搜索'), findsOneWidget);
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(input.text, isEmpty);
+    expect(find.byTooltip('清空搜索'), findsNothing);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(music.queries, ['mix:晴天']);
+    await tester.enterText(find.byType(TextField), '新歌曲');
+    await tester.pump();
+    expect(find.byTooltip('清空搜索'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();

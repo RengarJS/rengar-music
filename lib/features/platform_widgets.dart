@@ -8,16 +8,20 @@ class MusicSearchBar extends StatelessWidget {
     required this.selectedProvider,
     required this.onPlatformSelected,
     this.controller,
+    this.focusNode,
     this.onTap,
     this.onSubmitted,
+    this.autofocus = false,
   });
 
   final List<CeruProvider> providers;
   final String? selectedProvider;
   final ValueChanged<String> onPlatformSelected;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final VoidCallback? onTap;
   final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +95,8 @@ class MusicSearchBar extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: controller,
+                          focusNode: focusNode,
+                          autofocus: autofocus,
                           textInputAction: TextInputAction.search,
                           onSubmitted: onSubmitted,
                           decoration: const InputDecoration(
@@ -99,6 +105,23 @@ class MusicSearchBar extends StatelessWidget {
                             isDense: true,
                           ),
                         ),
+                      ),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller!,
+                        builder: (context, value, _) => value.text.isEmpty
+                            ? const SizedBox.shrink()
+                            : IconButton(
+                                tooltip: '清空搜索',
+                                onPressed: () {
+                                  controller!.clear();
+                                  focusNode?.requestFocus();
+                                },
+                                icon: Icon(
+                                  Icons.cancel_rounded,
+                                  color: scheme.onSurfaceVariant,
+                                  size: 20,
+                                ),
+                              ),
                       ),
                       IconButton(
                         tooltip: '搜索',

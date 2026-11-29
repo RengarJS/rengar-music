@@ -384,11 +384,26 @@ void main() {
       expect(find.text('搜索音乐'), findsNothing);
       expect(find.byType(AppBar), findsNothing);
       expect(find.text('取消'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(controller.searches, hasLength(['发现', '歌单', '我的'].indexOf(tab)));
       await tester.enterText(find.byType(TextField), '$tab歌曲');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(controller.searches.last, ('$tab歌曲', 'wy'));
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isFalse,
+      );
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.text('搜索歌曲或歌手'), findsOneWidget);

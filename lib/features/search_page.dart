@@ -27,9 +27,16 @@ class MusicSearchPage extends StatefulWidget {
 class _MusicSearchPageState extends State<MusicSearchPage> {
   static const accent = Color(0xffff334b);
   static const tabs = ['综合', '单曲', '歌手', '专辑', '歌单'];
+  final FocusNode searchFocusNode = FocusNode();
   int selectedTab = 0;
   String? group;
   MusicController get music => widget.music;
+
+  @override
+  void dispose() {
+    searchFocusNode.dispose();
+    super.dispose();
+  }
 
   void submit(String value) {
     if (value.trim().isEmpty) return;
@@ -93,6 +100,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                       selectedProvider: music.selectedProvider,
                       onPlatformSelected: selectPlatform,
                       controller: widget.controller,
+                      focusNode: searchFocusNode,
+                      autofocus: true,
                       onSubmitted: submit,
                     ),
                   ),
