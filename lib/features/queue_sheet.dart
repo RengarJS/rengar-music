@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
@@ -222,7 +224,7 @@ class QueueSongTile extends StatelessWidget {
     onLongPress: () => _showActions(context),
     onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
-      animateSongIntoQueue(context, music, song);
+      animateSongToPlayer(context, music, song);
       music.addToQueue(song);
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
@@ -231,7 +233,12 @@ class QueueSongTile extends StatelessWidget {
       );
     },
     onDoubleTap: () {
-      animateSongIntoQueue(context, music, song);
+      animateSongToPlayer(
+        context,
+        music,
+        song,
+        destination: SongFlightDestination.playback,
+      );
       final index = music.addToQueue(song);
       music.playQueueIndex(index);
     },
@@ -314,10 +321,10 @@ class _QueueSheetState extends State<_QueueSheet> {
                           song: song,
                           child: ListTile(
                             selected: selected || index == widget.initialIndex,
-                            leading: Icon(
-                              selected
-                                  ? Icons.graphic_eq_rounded
-                                  : Icons.music_note_rounded,
+                            leading: _QueueArtwork(
+                              cover: song.cover,
+                              selected: selected,
+                              music: music,
                             ),
                             title: Text(
                               song.title,
@@ -342,6 +349,145 @@ class _QueueSheetState extends State<_QueueSheet> {
           ],
         );
       },
+    ),
+  );
+}
+
+class _QueueArtwork extends StatelessWidget {
+  const _QueueArtwork({
+    required this.cover,
+    required this.selected,
+    required this.music,
+  });
+
+  final String? cover;
+  final bool selected;
+  final MusicController music;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const fallback = Center(child: Icon(Icons.music_note_rounded));
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: ColoredBox(
+              color: scheme.primaryContainer,
+              child: cover == null || cover!.isEmpty
+                  ? fallback
+                  : Image(
+                      image: artworkImageProvider(cover!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    ),
+            ),
+          ),
+          if (selected)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: StreamBuilder<PlayerState>(
+                  stream: music.player.playerStateStream,
+                  initialData: PlayerState(
+                    music.player.playing,
+                    music.player.processingState,
+                  ),
+                  builder: (context, snapshot) => _PlayingIndicator(
+                    playing:
+                        snapshot.data?.playing == true &&
+                        snapshot.data?.processingState == ProcessingState.ready,
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlayingIndicator extends StatefulWidget {
+  const _PlayingIndicator({required this.playing, required this.color});
+
+  final bool playing;
+  final Color color;
+
+  @override
+  State<_PlayingIndicator> createState() => _PlayingIndicatorState();
+}
+
+class _PlayingIndicatorState extends State<_PlayingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlayingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateAnimation();
+  }
+
+  void _updateAnimation() {
+    if (widget.playing && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.playing ? '正在播放' : '已暂停',
+    child: SizedBox(
+      key: const ValueKey('queue_playing_indicator'),
+      width: 14,
+      height: 14,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: List.generate(3, (index) {
+            final phase = (_controller.value + index / 3) % 1;
+            final height = 4.0 + 8.0 * (1 - (2 * phase - 1).abs());
+            return Container(
+              width: 2,
+              height: height,
+              margin: const EdgeInsets.symmetric(horizontal: 1),
+              decoration: BoxDecoration(
+                color: widget.color,
+                borderRadius: BorderRadius.circular(1),
+              ),
+            );
+          }),
+        ),
+      ),
     ),
   );
 }

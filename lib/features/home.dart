@@ -5,6 +5,7 @@ import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
@@ -145,70 +146,6 @@ class _MusicHomeState extends State<MusicHome> {
     onTap: openSearch,
   );
 
-  Widget mainPage({
-    required String eyebrow,
-    required String title,
-    required String subtitle,
-    required Widget child,
-    bool showSettings = false,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-          sliver: SliverList.list(
-            children: [
-              if (showSettings)
-                Row(
-                  children: [
-                    Expanded(child: searchEntry()),
-                    const SizedBox(width: 10),
-                    IconButton(
-                      tooltip: '设置',
-                      onPressed: () =>
-                          openPage('设置', settingsPage, showPlayer: false),
-                      icon: const Icon(Icons.settings_outlined),
-                      style: IconButton.styleFrom(
-                        backgroundColor: scheme.surfaceContainerHighest
-                            .withValues(alpha: .55),
-                        minimumSize: const Size(54, 54),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                searchEntry(),
-              const SizedBox(height: 36),
-              Text(
-                eyebrow,
-                style: TextStyle(
-                  letterSpacing: 2.4,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.primary,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(subtitle, style: TextStyle(color: scheme.onSurfaceVariant)),
-              const SizedBox(height: 30),
-              child,
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget recommendPage() => Recommendations(
     music: music,
     searchBar: searchEntry(),
@@ -230,13 +167,110 @@ class _MusicHomeState extends State<MusicHome> {
     ],
   );
 
-  Widget profilePage() => mainPage(
-    eyebrow: 'YOUR MUSIC',
-    title: '我的',
-    subtitle: '你的音乐空间，由你做主。',
-    showSettings: true,
-    child: const SizedBox.shrink(),
+  Widget profilePage() => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        sliver: SliverList.list(
+          children: [
+            Row(
+              children: [
+                Expanded(child: searchEntry()),
+                const SizedBox(width: 10),
+                IconButton(
+                  tooltip: '设置',
+                  onPressed: () =>
+                      openPage('设置', settingsPage, showPlayer: false),
+                  icon: const Icon(Icons.settings_outlined),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: .55),
+                    minimumSize: const Size(54, 54),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 30),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.history_rounded)),
+                title: const Text('最近播放'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  music.loadRecentPlays();
+                  openPage('最近播放', recentPlaysPage);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
+
+  Widget recentPlaysPage() {
+    final songs = music.recentPlays;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '歌曲  ${songs.length}',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: songs.isEmpty
+                  ? null
+                  : () => music.play(songs.first, songs: songs),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('播放全部'),
+            ),
+          ],
+        ),
+        if (songs.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
+          )
+        else
+          ...songs.map(
+            (song) => QueueSongTile(
+              music: music,
+              song: song,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: Artwork(url: song.cover, radius: 9),
+                ),
+                title: Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  [
+                    song.artist,
+                    song.album,
+                  ].where((value) => value.isNotEmpty).join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget page({
     required String eyebrow,

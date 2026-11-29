@@ -5,26 +5,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 
-/// Marks a visible playback queue entry point as the destination for a song.
-class PlaybackQueueAnimationTarget extends StatefulWidget {
-  const PlaybackQueueAnimationTarget({
+enum SongFlightDestination { queue, playback }
+
+/// Marks a visible player control as the destination for a song.
+class PlaybackAnimationTarget extends StatefulWidget {
+  const PlaybackAnimationTarget({
     super.key,
     required this.music,
     required this.child,
+    this.destination = SongFlightDestination.queue,
   });
 
   final MusicController music;
   final Widget child;
+  final SongFlightDestination destination;
 
   @override
-  State<PlaybackQueueAnimationTarget> createState() =>
-      _PlaybackQueueAnimationTargetState();
+  State<PlaybackAnimationTarget> createState() =>
+      _PlaybackAnimationTargetState();
 }
 
-class _PlaybackQueueAnimationTargetState
-    extends State<PlaybackQueueAnimationTarget> {
+class _PlaybackAnimationTargetState extends State<PlaybackAnimationTarget> {
   static final _targets =
-      <MusicController, Set<_PlaybackQueueAnimationTargetState>>{};
+      <MusicController, Set<_PlaybackAnimationTargetState>>{};
 
   void _register() => _targets.putIfAbsent(widget.music, () => {}).add(this);
 
@@ -41,7 +44,7 @@ class _PlaybackQueueAnimationTargetState
   }
 
   @override
-  void didUpdateWidget(PlaybackQueueAnimationTarget oldWidget) {
+  void didUpdateWidget(PlaybackAnimationTarget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.music != widget.music) {
       _unregister(oldWidget.music);
@@ -61,11 +64,12 @@ class _PlaybackQueueAnimationTargetState
 
 /// Captures the row position before insertion and animates after the player
 /// has rebuilt, including when the queue was previously empty.
-void animateSongIntoQueue(
+void animateSongToPlayer(
   BuildContext context,
   MusicController music,
-  Song song,
-) {
+  Song song, {
+  SongFlightDestination destination = SongFlightDestination.queue,
+}) {
   if (MediaQuery.disableAnimationsOf(context)) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   final row = context.findRenderObject();
@@ -84,16 +88,17 @@ void animateSongIntoQueue(
   final scheme = Theme.of(context).colorScheme;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!context.mounted || !overlay.mounted) return;
-    final targets = _PlaybackQueueAnimationTargetState._targets[music];
+    final targets = _PlaybackAnimationTargetState._targets[music];
     if (targets == null) return;
     for (final target in targets.toList().reversed) {
       if (!target.mounted ||
+          target.widget.destination != destination ||
           ModalRoute.of(target.context)?.isCurrent == false) {
         continue;
       }
       final box = target.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final destination = box.localToGlobal(
+      final targetPosition = box.localToGlobal(
         box.size.center(Offset.zero),
         ancestor: overlayBox,
       );
@@ -101,7 +106,7 @@ void animateSongIntoQueue(
       entry = OverlayEntry(
         builder: (_) => _QueueFlight(
           origin: origin,
-          destination: destination,
+          destination: targetPosition,
           scheme: scheme,
           song: song,
           onComplete: () {

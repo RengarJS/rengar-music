@@ -53,6 +53,19 @@ class SpeedFakePlayer extends FakePlayer {
   }
 }
 
+class QueueIndicatorPlayer extends FakePlayer {
+  final playerStates = StreamController<PlayerState>.broadcast();
+
+  @override
+  Stream<PlayerState> get playerStateStream => playerStates.stream;
+
+  @override
+  Future<void> dispose() async {
+    await playerStates.close();
+    await super.dispose();
+  }
+}
+
 class TimedFakePlayer extends FakePlayer {
   final durations = StreamController<Duration?>.broadcast();
 
@@ -196,7 +209,7 @@ void main() {
     restored.dispose();
   });
 
-  testWidgets('单击和双击歌曲时封面飞向播放列表', (tester) async {
+  testWidgets('单击飞向播放列表，双击飞向播放按钮', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     final a = song('a');
@@ -243,7 +256,9 @@ void main() {
       (tester.getCenter(flight) - target).distance,
       lessThan(initialDistance),
     );
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 280));
+    expect((tester.getCenter(flight) - target).distance, lessThan(3));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump();
     expect(flight, findsNothing);
     expect(music.queue.map((item) => item.id), ['a', 'b']);
@@ -268,7 +283,13 @@ void main() {
       tester.widget<Image>(cover).image,
       const NetworkImage('https://example.com/cover.jpg'),
     );
-    await tester.pump(const Duration(milliseconds: 700));
+    final playbackTarget = tester.getCenter(
+      find.byKey(const ValueKey('mini_playback_animation_target')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect((tester.getCenter(flight) - playbackTarget).distance, lessThan(3));
+    expect((tester.getCenter(flight) - target).distance, greaterThan(30));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump();
     expect(flight, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -300,7 +321,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('首次双击播放时也显示加入播放列表动画', (tester) async {
+  testWidgets('首次双击播放时封面飞向加载中的播放按钮', (tester) async {
     final player = DelayedFakePlayer()..pending = Completer<void>();
     final music = MusicController(player: player);
     await music.initialize();
@@ -328,6 +349,11 @@ void main() {
       ),
       findsNothing,
     );
+    final playbackTarget = tester.getCenter(
+      find.byKey(const ValueKey('mini_playback_animation_target')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect((tester.getCenter(flight) - playbackTarget).distance, lessThan(3));
     player.pending!.complete();
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');
@@ -1104,6 +1130,52 @@ void main() {
       (jsonDecode(prefs.getString('playback_queue')!) as Map)['positionMs'],
       12000,
     );
+    music.dispose();
+  });
+
+  testWidgets('播放列表的播放标记随播放状态跳动和暂停', (tester) async {
+    final player = QueueIndicatorPlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPlaybackQueue(context, music),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final bars = find.descendant(
+      of: find.byKey(const ValueKey('queue_playing_indicator')),
+      matching: find.byType(Container),
+    );
+    double barHeight() => tester.getSize(bars.first).height;
+    final initialHeight = barHeight();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(barHeight(), isNot(initialHeight));
+
+    player.playerStates.add(PlayerState(false, ProcessingState.ready));
+    await tester.pump();
+    final pausedHeight = barHeight();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(barHeight(), pausedHeight);
+
+    player.playerStates.add(PlayerState(true, ProcessingState.ready));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(barHeight(), isNot(pausedHeight));
+
+    await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });
 

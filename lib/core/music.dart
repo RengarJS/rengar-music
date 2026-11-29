@@ -167,6 +167,57 @@ class MusicController extends ChangeNotifier {
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   Future<void>? _historyLoading;
   Future<void> _historyWrites = Future.value();
+  List<Song> _recentPlays = [];
+  List<Song> get recentPlays => List.unmodifiable(_recentPlays);
+  Future<void>? _recentPlaysLoading;
+  Future<void> _recentPlaysWrites = Future.value();
+  bool _recentPlaysReadable = true;
+
+  Future<void> loadRecentPlays() => _recentPlaysLoading ??= () async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString('recent_plays');
+    if (stored != null) {
+      try {
+        final data = jsonDecode(stored) as Map<String, dynamic>;
+        if (data['version'] != 1) throw const FormatException();
+        _recentPlays = _uniqueSongs(
+          LocalPlaylist.fromJson({
+            'id': 'recent',
+            'name': '',
+            'songs': data['songs'],
+          }).songs,
+        ).take(100).toList();
+      } catch (_) {
+        _recentPlaysReadable = false;
+      }
+    }
+    if (!_disposed) notifyListeners();
+  }();
+
+  Future<void> _recordRecentPlay(Song song) async {
+    await loadRecentPlays();
+    if (_disposed) return;
+    _recentPlays.removeWhere((item) => sameSong(item, song));
+    _recentPlays.insert(0, _songForLocalLibrary(song));
+    if (_recentPlays.length > 100) _recentPlays = _recentPlays.sublist(0, 100);
+    notifyListeners();
+    if (!_recentPlaysReadable) return;
+    final snapshot = jsonEncode({
+      'version': 1,
+      'songs': LocalPlaylist(
+        id: 'recent',
+        name: '',
+        songs: _recentPlays,
+      ).toJson()['songs'],
+    });
+    _recentPlaysWrites = _recentPlaysWrites.catchError((Object _) {}).then((
+      _,
+    ) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('recent_plays', snapshot);
+    });
+    await _recentPlaysWrites;
+  }
 
   Future<void> loadSearchHistory() => _historyLoading ??= () async {
     final prefs = await SharedPreferences.getInstance();
@@ -399,6 +450,8 @@ class MusicController extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     if (_disposed) return;
     await _loadLocalLibrary();
+    if (_disposed) return;
+    await loadRecentPlays();
     if (_disposed) return;
     try {
       sources = (_prefs!.getStringList('sources') ?? [])
@@ -1317,6 +1370,7 @@ class MusicController extends ChangeNotifier {
           }
         }),
       );
+      unawaited(_recordRecentPlay(song).catchError((Object _) {}));
     } catch (error) {
       if (generation != _playGeneration || _disposed) return;
       resolvingSong = null;

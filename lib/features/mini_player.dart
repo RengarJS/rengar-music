@@ -165,21 +165,26 @@ class MusicMiniPlayer extends StatelessWidget {
               ),
             ),
             _FavoriteButton(music: music, mini: true, song: resolvingSong),
-            const SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    semanticsLabel: 'Loading',
+            PlaybackAnimationTarget(
+              key: const ValueKey('mini_playback_animation_target'),
+              music: music,
+              destination: SongFlightDestination.playback,
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      semanticsLabel: 'Loading',
+                    ),
                   ),
                 ),
               ),
             ),
-            PlaybackQueueAnimationTarget(
+            PlaybackAnimationTarget(
               music: music,
               child: IconButton(
                 tooltip: '播放列表',
@@ -194,17 +199,21 @@ class MusicMiniPlayer extends StatelessWidget {
     if (music.current == null) {
       if (music.queue.isEmpty) return const SizedBox.shrink();
       return ListTile(
-        leading: PlaybackQueueAnimationTarget(
+        leading: PlaybackAnimationTarget(
           music: music,
           child: const Icon(Icons.queue_music_rounded),
         ),
         title: Text(music.playbackError ?? '播放列表'),
         subtitle: const Text('查看播放列表'),
         trailing: music.playbackError != null && music.failedQueueIndex >= 0
-            ? IconButton(
-                tooltip: '重试播放',
-                onPressed: music.retryPlayback,
-                icon: const Icon(Icons.refresh_rounded),
+            ? PlaybackAnimationTarget(
+                music: music,
+                destination: SongFlightDestination.playback,
+                child: IconButton(
+                  tooltip: '重试播放',
+                  onPressed: music.retryPlayback,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
               )
             : null,
         onTap: () => showPlaybackQueue(context, music),
@@ -285,27 +294,32 @@ class MusicMiniPlayer extends StatelessWidget {
                 ),
               ),
               _FavoriteButton(music: music, mini: true),
-              if (music.playbackError != null && music.failedQueueIndex >= 0)
-                IconButton(
-                  tooltip: '重试播放',
-                  onPressed: music.retryPlayback,
-                  icon: const Icon(Icons.refresh_rounded),
-                )
-              else
-                StreamBuilder<PlayerState>(
-                  stream: music.player.playerStateStream,
-                  builder: (_, snapshot) => IconButton(
-                    onPressed: music.togglePlayback,
-                    icon: Icon(
-                      snapshot.data?.playing == true &&
-                              snapshot.data?.processingState !=
-                                  ProcessingState.completed
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                  ),
-                ),
-              PlaybackQueueAnimationTarget(
+              PlaybackAnimationTarget(
+                key: const ValueKey('mini_playback_animation_target'),
+                music: music,
+                destination: SongFlightDestination.playback,
+                child:
+                    music.playbackError != null && music.failedQueueIndex >= 0
+                    ? IconButton(
+                        tooltip: '重试播放',
+                        onPressed: music.retryPlayback,
+                        icon: const Icon(Icons.refresh_rounded),
+                      )
+                    : StreamBuilder<PlayerState>(
+                        stream: music.player.playerStateStream,
+                        builder: (_, snapshot) => IconButton(
+                          onPressed: music.togglePlayback,
+                          icon: Icon(
+                            snapshot.data?.playing == true &&
+                                    snapshot.data?.processingState !=
+                                        ProcessingState.completed
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                        ),
+                      ),
+              ),
+              PlaybackAnimationTarget(
                 music: music,
                 child: IconButton(
                   tooltip: '播放列表',
