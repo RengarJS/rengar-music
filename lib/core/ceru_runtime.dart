@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -168,6 +169,7 @@ Future<void> _worker(List<dynamic> input) async {
   JavascriptRuntime? runtime;
   var stage = 'create';
   var activeRequests = 0;
+  final waitingRequests = Queue<Completer<void>>();
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
     runtime = getJavascriptRuntime(xhr: false);
@@ -178,13 +180,27 @@ Future<void> _worker(List<dynamic> input) async {
     });
     runtime.onMessage('ceruHttp', (args) async {
       try {
-        if (input[6] != null) return input[6];
-        if (activeRequests >= 8) return {'error': '网络请求过多'};
-        activeRequests++;
+        if (activeRequests >= 8) {
+          if (waitingRequests.length >= 64) return {'error': '网络请求过多'};
+          final ready = Completer<void>();
+          waitingRequests.addLast(ready);
+          await ready.future;
+        } else {
+          activeRequests++;
+        }
         try {
+          if (input[6] != null) {
+            // Yield so tests also exercise concurrent requests and the queue.
+            await Future<void>.delayed(Duration.zero);
+            return input[6];
+          }
           return await _fetch(client, Map<String, dynamic>.from(args as Map));
         } finally {
-          activeRequests--;
+          if (waitingRequests.isEmpty) {
+            activeRequests--;
+          } else {
+            waitingRequests.removeFirst().complete();
+          }
         }
       } catch (_) {
         return {'error': '网络请求失败或地址不可用'};

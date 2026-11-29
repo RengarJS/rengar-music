@@ -3,6 +3,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/recommendations.dart' show Artwork;
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   try {
@@ -374,36 +375,31 @@ class LocalPlaylistDetail extends StatelessWidget {
                 )
               else
                 ...songs.map(
-                  (song) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  (song) => QueueSongTile(
+                    music: music,
+                    song: song,
+                    localPlaylistId: id,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Artwork(url: song.cover, radius: 9),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        [
+                          song.artist,
+                          song.album,
+                        ].where((value) => value.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    subtitle: Text(
-                      [
-                        song.artist,
-                        song.album,
-                      ].where((value) => value.isNotEmpty).join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        QueueSongActions(music: music, song: song),
-                        IconButton(
-                          tooltip: '从歌单移除',
-                          icon: const Icon(Icons.remove_circle_outline_rounded),
-                          onPressed: () => _run(
-                            context,
-                            () => music.removeSongFromPlaylist(id, song),
-                          ),
-                        ),
-                      ],
-                    ),
-                    onTap: () => music.play(song, songs: songs),
                   ),
                 ),
             ],

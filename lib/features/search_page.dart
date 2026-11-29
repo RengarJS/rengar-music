@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
-import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
@@ -226,10 +225,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  ..._songRows(
-                    music.results.take(6).toList(),
-                    queue: music.results,
-                  ),
+                  ..._songRows(music.results.take(6).toList()),
                 ],
                 if (artists.isNotEmpty) ...[
                   const SizedBox(height: 26),
@@ -337,43 +333,36 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     ),
   );
 
-  List<Widget> _songRows(List<Song> songs, {List<Song>? queue}) => songs
+  List<Widget> _songRows(List<Song> songs) => songs
       .map(
-        (song) => ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: _artwork(song.cover, 52),
-          title: Text(
-            song.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          subtitle: Text(
-            song.artist.isEmpty
-                ? song.source
-                : '${song.artist} · ${song.source}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (song.duration != null)
-                Text(
-                  '${song.duration!.inMinutes}:${(song.duration!.inSeconds % 60).toString().padLeft(2, '0')}',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+        (song) => QueueSongTile(
+          music: music,
+          song: song,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: _artwork(song.cover, 52),
+            title: Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              song.artist.isEmpty
+                  ? song.source
+                  : '${song.artist} · ${song.source}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: song.duration == null
+                ? null
+                : Text(
+                    '${song.duration!.inMinutes}:${(song.duration!.inSeconds % 60).toString().padLeft(2, '0')}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              IconButton(
-                tooltip: '添加到歌单',
-                icon: const Icon(Icons.playlist_add_rounded),
-                onPressed: () => choosePlaylistForSong(context, music, song),
-              ),
-              QueueSongActions(music: music, song: song),
-            ],
           ),
-          onTap: () => music.play(song, songs: queue ?? songs),
         ),
       )
       .toList();

@@ -50,6 +50,15 @@ class SearchPageController extends MusicController {
   }
 }
 
+class InteractionSearchController extends SearchPageController {
+  final playedIndices = <int>[];
+
+  @override
+  Future<void> playQueueIndex(int index, {Duration? position}) async {
+    playedIndices.add(index);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -111,6 +120,39 @@ void main() {
       (await SharedPreferences.getInstance()).getStringList('search_history'),
       isEmpty,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    input.dispose();
+    music.dispose();
+  });
+
+  testWidgets('搜索结果单击入队、双击播放', (tester) async {
+    final music = InteractionSearchController();
+    final input = TextEditingController(text: '晴天');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(
+              music: music,
+              controller: input,
+              openSources: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = find.text('晴天').last;
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(music.queue.map((song) => song.title), ['晴天']);
+    expect(music.playedIndices, isEmpty);
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(music.playedIndices, [0]);
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();

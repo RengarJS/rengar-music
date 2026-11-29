@@ -6,6 +6,37 @@ import 'dart:io';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('插件并发请求超过上限时排队，搜索结果不会丢失', () async {
+    const plugin = '''
+exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('fixture', {tracks:{search: async request => {
+    const responses = await Promise.all(Array.from({length: 20}, (_, i) =>
+      ctx.http.request({url: 'https://example.com/song/' + i})));
+    return {items: responses.map((response, i) => ({
+      ref: {id: String(i), providerId: 'fixture', kind: 'track'},
+      title: request.query + i
+    }))};
+  }}});
+};
+''';
+    const runtime = CeruRuntime(
+      testResponse: {
+        'status': 200,
+        'headers': <String, String>{},
+        'body': '{}',
+      },
+    );
+    final items = await runtime.search(
+      script: plugin,
+      providerId: 'fixture',
+      query: '歌曲',
+    );
+    expect(items, hasLength(20));
+    expect(items.last['title'], '歌曲19');
+  });
+
   test('插件搜索返回标准化歌曲，并保留资源引用', () async {
     const plugin = '''
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};

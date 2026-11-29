@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -127,36 +128,115 @@ Future<void> showPlaybackQueue(
   builder: (_) => _QueueSheet(music: music, initialIndex: initialIndex),
 );
 
-class QueueSongActions extends StatelessWidget {
-  const QueueSongActions({super.key, required this.music, required this.song});
+/// A song row adds to the existing queue on a single tap and plays on a double tap.
+class QueueSongTile extends StatelessWidget {
+  const QueueSongTile({
+    super.key,
+    required this.music,
+    required this.song,
+    required this.child,
+    this.localPlaylistId,
+  });
+
   final MusicController music;
   final Song song;
+  final Widget child;
+  final String? localPlaylistId;
+
+  Future<void> _showActions(BuildContext context) async {
+    HapticFeedback.mediumImpact();
+    final action = await showModalBottomSheet<_SongAction>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.play_arrow_rounded),
+                title: const Text('播放'),
+                onTap: () => Navigator.pop(sheetContext, _SongAction.play),
+              ),
+              ListTile(
+                leading: const Icon(Icons.playlist_play_rounded),
+                title: const Text('下一首播放'),
+                onTap: () => Navigator.pop(sheetContext, _SongAction.playNext),
+              ),
+              ListTile(
+                leading: const Icon(Icons.favorite_border_rounded),
+                title: const Text('添加到我喜欢'),
+                onTap: () => Navigator.pop(sheetContext, _SongAction.favorite),
+              ),
+              if (localPlaylistId != null)
+                ListTile(
+                  leading: const Icon(Icons.remove_circle_outline_rounded),
+                  title: const Text('从歌单移除'),
+                  onTap: () => Navigator.pop(sheetContext, _SongAction.remove),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    try {
+      switch (action) {
+        case _SongAction.play:
+          await music.playQueueIndex(music.addToQueue(song));
+        case _SongAction.playNext:
+          final index = music.addToQueue(song, next: true);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  index == music.queueIndex ? '歌曲正在播放' : '已设为下一首播放',
+                ),
+              ),
+            );
+          }
+        case _SongAction.favorite:
+          final existed = music.isFavorite(song);
+          await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(existed ? '歌曲已在我喜欢的音乐中' : '已添加到我喜欢的音乐')),
+            );
+          }
+        case _SongAction.remove:
+          await music.removeSongFromPlaylist(localPlaylistId!, song);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('操作失败，请重试')));
+      }
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<bool>(
-    tooltip: '播放列表操作',
-    onSelected: (next) {
+  Widget build(BuildContext context) => InkWell(
+    enableFeedback: false,
+    onLongPress: () => _showActions(context),
+    onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
-      final index = music.addToQueue(song, next: next);
-      if (next && index == music.queueIndex) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('歌曲正在播放')));
-        return;
-      }
-      if (existed && !next) {
-        showPlaybackQueue(context, music, initialIndex: index);
-      } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(next ? '已设为下一首播放' : '已加入播放列表')));
-      }
+      music.addToQueue(song);
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表')),
+      );
     },
-    itemBuilder: (_) => const [
-      PopupMenuItem(value: false, child: Text('加入播放列表')),
-      PopupMenuItem(value: true, child: Text('下一首播放')),
-    ],
+    onDoubleTap: () {
+      final index = music.addToQueue(song);
+      music.playQueueIndex(index);
+    },
+    child: child,
   );
 }
+
+enum _SongAction { play, playNext, favorite, remove }
 
 class _QueueSheet extends StatefulWidget {
   const _QueueSheet({required this.music, this.initialIndex});
@@ -226,29 +306,32 @@ class _QueueSheetState extends State<_QueueSheet> {
                       itemBuilder: (context, index) {
                         final song = music.queue[index];
                         final selected = index == music.queueIndex;
-                        return ListTile(
-                          selected: selected || index == widget.initialIndex,
-                          leading: Icon(
-                            selected
-                                ? Icons.graphic_eq_rounded
-                                : Icons.music_note_rounded,
+                        return QueueSongTile(
+                          music: music,
+                          song: song,
+                          child: ListTile(
+                            selected: selected || index == widget.initialIndex,
+                            leading: Icon(
+                              selected
+                                  ? Icons.graphic_eq_rounded
+                                  : Icons.music_note_rounded,
+                            ),
+                            title: Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              song.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: IconButton(
+                              tooltip: '从播放列表移除',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => music.removeQueueIndex(index),
+                            ),
                           ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: IconButton(
-                            tooltip: '从播放列表移除',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => music.removeQueueIndex(index),
-                          ),
-                          onTap: () => music.playQueueIndex(index),
                         );
                       },
                     ),

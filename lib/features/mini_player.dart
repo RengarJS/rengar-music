@@ -15,6 +15,73 @@ String _formatPlaybackTime(Duration value) {
   return '$minutes:$remainder';
 }
 
+class _FavoriteButton extends StatelessWidget {
+  const _FavoriteButton({required this.music, this.mini = false, this.song});
+
+  final MusicController music;
+  final bool mini;
+  final Song? song;
+
+  @override
+  Widget build(BuildContext context) {
+    final song = this.song ?? music.current!;
+    final favorite = music.isFavorite(song);
+    return IconButton(
+      tooltip: mini
+          ? (favorite ? '从我喜欢的音乐移除' : '添加到我喜欢的音乐')
+          : (favorite ? '取消喜欢' : '喜欢'),
+      icon: Icon(
+        favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+      ),
+      onPressed: () async {
+        try {
+          if (favorite) {
+            await music.removeSongFromPlaylist(LocalPlaylist.favoritesId, song);
+          } else {
+            await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
+          }
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+          }
+        }
+      },
+    );
+  }
+}
+
+class _TrackSwipeDetector extends StatefulWidget {
+  const _TrackSwipeDetector({required this.music, required this.child});
+
+  final MusicController music;
+  final Widget child;
+
+  @override
+  State<_TrackSwipeDetector> createState() => _TrackSwipeDetectorState();
+}
+
+class _TrackSwipeDetectorState extends State<_TrackSwipeDetector> {
+  double _distance = 0;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onHorizontalDragStart: (_) => _distance = 0,
+    onHorizontalDragUpdate: (details) => _distance += details.primaryDelta ?? 0,
+    onHorizontalDragEnd: (details) {
+      final velocity = details.primaryVelocity ?? 0;
+      if (_distance.abs() < 50 && velocity.abs() < 300) return;
+      final direction = _distance.abs() >= 50 ? _distance : velocity;
+      if (direction < 0) {
+        widget.music.nextTrack();
+      } else {
+        widget.music.previousTrack();
+      }
+    },
+    child: widget.child,
+  );
+}
+
 class _SleepTimerCountdown extends StatelessWidget {
   const _SleepTimerCountdown({required this.end});
 
@@ -63,59 +130,9 @@ class MusicMiniPlayer extends StatelessWidget {
   );
   @override
   Widget build(BuildContext context) {
-    if (music.current == null) {
-      if (music.queue.isEmpty) return const SizedBox.shrink();
-      return ListTile(
-        leading: const Icon(Icons.queue_music_rounded),
-        title: Text(
-          music.resolvingSong?.title ?? music.playbackError ?? '播放列表',
-        ),
-        subtitle: Text(music.resolvingSong == null ? '查看播放列表' : '正在获取播放地址…'),
-        onTap: () => showPlaybackQueue(context, music),
-      );
-    }
-    return InkWell(
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        enableDrag: false,
-        useSafeArea: false,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(),
-        builder: (sheetContext) => MediaQuery(
-          data: MediaQuery.of(sheetContext).copyWith(
-            padding: MediaQueryData.fromView(View.of(context)).padding,
-          ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(sheetContext).height,
-            child: ListenableBuilder(
-              listenable: music,
-              builder: (context, _) => music.current == null
-                  ? SafeArea(
-                      child: Column(
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: IconButton(
-                              tooltip: '关闭播放器',
-                              onPressed: () => Navigator.of(context).pop(),
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                              ),
-                            ),
-                          ),
-                          const Expanded(
-                            child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
-                          ),
-                        ],
-                      ),
-                    )
-                  : _PlayerSheet(music: music, cover: cover),
-            ),
-          ),
-        ),
-      ),
-      child: Container(
+    final resolvingSong = music.resolvingSong;
+    if (resolvingSong != null) {
+      return Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
@@ -124,7 +141,7 @@ class MusicMiniPlayer extends StatelessWidget {
         ),
         child: Row(
           children: [
-            cover(context, music.current!, 46),
+            cover(context, resolvingSong, 46),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -132,38 +149,162 @@ class MusicMiniPlayer extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    music.current!.title,
+                    resolvingSong.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    music.current!.artist,
+                    resolvingSong.artist,
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
             ),
-            StreamBuilder<PlayerState>(
-              stream: music.player.playerStateStream,
-              builder: (_, snapshot) => IconButton(
-                onPressed: music.togglePlayback,
-                icon: Icon(
-                  snapshot.data?.playing == true &&
-                          snapshot.data?.processingState !=
-                              ProcessingState.completed
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+            _FavoriteButton(music: music, mini: true, song: resolvingSong),
+            const SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    semanticsLabel: 'Loading',
+                  ),
                 ),
               ),
             ),
             IconButton(
               tooltip: '播放列表',
-              icon: const Icon(Icons.queue_music_rounded),
               onPressed: () => showPlaybackQueue(context, music),
+              icon: const Icon(Icons.queue_music_rounded),
             ),
           ],
+        ),
+      );
+    }
+    if (music.current == null) {
+      if (music.queue.isEmpty) return const SizedBox.shrink();
+      return ListTile(
+        leading: const Icon(Icons.queue_music_rounded),
+        title: Text(music.playbackError ?? '播放列表'),
+        subtitle: const Text('查看播放列表'),
+        trailing: music.playbackError != null && music.failedQueueIndex >= 0
+            ? IconButton(
+                tooltip: '重试播放',
+                onPressed: music.retryPlayback,
+                icon: const Icon(Icons.refresh_rounded),
+              )
+            : null,
+        onTap: () => showPlaybackQueue(context, music),
+      );
+    }
+    return _TrackSwipeDetector(
+      music: music,
+      child: InkWell(
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          enableDrag: false,
+          useSafeArea: false,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          shape: const RoundedRectangleBorder(),
+          builder: (sheetContext) => MediaQuery(
+            data: MediaQuery.of(sheetContext).copyWith(
+              padding: MediaQueryData.fromView(View.of(context)).padding,
+            ),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(sheetContext).height,
+              child: ListenableBuilder(
+                listenable: music,
+                builder: (context, _) => music.current == null
+                    ? SafeArea(
+                        child: Column(
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                tooltip: '关闭播放器',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                ),
+                              ),
+                            ),
+                            const Expanded(
+                              child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _PlayerSheet(music: music, cover: cover),
+              ),
+            ),
+          ),
+        ),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              cover(context, music.current!, 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      music.current!.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      music.playbackError ?? music.current!.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              _FavoriteButton(music: music, mini: true),
+              if (music.playbackError != null && music.failedQueueIndex >= 0)
+                IconButton(
+                  tooltip: '重试播放',
+                  onPressed: music.retryPlayback,
+                  icon: const Icon(Icons.refresh_rounded),
+                )
+              else
+                StreamBuilder<PlayerState>(
+                  stream: music.player.playerStateStream,
+                  builder: (_, snapshot) => IconButton(
+                    onPressed: music.togglePlayback,
+                    icon: Icon(
+                      snapshot.data?.playing == true &&
+                              snapshot.data?.processingState !=
+                                  ProcessingState.completed
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                ),
+              IconButton(
+                tooltip: '播放列表',
+                icon: const Icon(Icons.queue_music_rounded),
+                onPressed: () => showPlaybackQueue(context, music),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -602,44 +743,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                             ],
                                           ),
                                         ),
-                                        IconButton(
-                                          tooltip:
-                                              music.isFavorite(music.current!)
-                                              ? '取消喜欢'
-                                              : '喜欢',
-                                          icon: Icon(
-                                            music.isFavorite(music.current!)
-                                                ? Icons.favorite_rounded
-                                                : Icons.favorite_border_rounded,
-                                          ),
-                                          onPressed: () async {
-                                            final song = music.current!;
-                                            try {
-                                              if (music.isFavorite(song)) {
-                                                await music
-                                                    .removeSongFromPlaylist(
-                                                      LocalPlaylist.favoritesId,
-                                                      song,
-                                                    );
-                                              } else {
-                                                await music.addSongToPlaylist(
-                                                  LocalPlaylist.favoritesId,
-                                                  song,
-                                                );
-                                              }
-                                            } catch (_) {
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text('保存失败，请重试'),
-                                                  ),
-                                                );
-                                              }
-                                            }
-                                          },
-                                        ),
+                                        _FavoriteButton(music: music),
                                         IconButton(
                                           tooltip: '更多',
                                           icon: const Icon(
@@ -799,15 +903,36 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     StreamBuilder<PlayerState>(
                       stream: music.player.playerStateStream,
                       builder: (_, snapshot) => IconButton.filled(
+                        key: const ValueKey('player_playback_button'),
                         iconSize: 38,
-                        onPressed: music.togglePlayback,
-                        icon: Icon(
-                          snapshot.data?.playing == true &&
-                                  snapshot.data?.processingState !=
-                                      ProcessingState.completed
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                        ),
+                        onPressed: music.resolvingSong == null
+                            ? music.togglePlayback
+                            : null,
+                        icon: music.resolvingSong != null
+                            ? SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      semanticsLabel: 'Loading',
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                snapshot.data?.playing == true &&
+                                        snapshot.data?.processingState !=
+                                            ProcessingState.completed
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
                       ),
                     ),
                     IconButton(
@@ -829,10 +954,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     ),
                   ],
                 ),
-                if (music.resolvingSong != null) ...[
-                  const SizedBox(height: 12),
-                  const Text('正在获取播放地址…'),
-                ],
               ],
             ),
           ),

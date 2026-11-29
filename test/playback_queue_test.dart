@@ -1,11 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'playback_test.dart' show FakePlayer;
@@ -60,6 +66,26 @@ class TimedFakePlayer extends FakePlayer {
   Future<void> dispose() async {
     await durations.close();
     await super.dispose();
+  }
+}
+
+class DelayedFakePlayer extends FakePlayer {
+  Completer<void>? pending;
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource audioSource, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    await pending?.future;
+    return super.setAudioSource(
+      audioSource,
+      preload: preload,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
   }
 }
 
@@ -168,6 +194,364 @@ void main() {
     expect(restoredPlayer.seekCount, 3);
     music.dispose();
     restored.dispose();
+  });
+
+  testWidgets('歌单歌曲显示封面，长按振动并提供歌曲操作', (tester) async {
+    final feedback = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') feedback.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    final a = song('a'), b = song('b'), c = song('c');
+    await music.play(a, songs: [a, b, c]);
+    await music.createLocalPlaylist('测试歌单', initialSong: c);
+    final playlistId = music.localPlaylists.last.id;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(music: music, id: playlistId),
+      ),
+    );
+
+    final row = find.ancestor(
+      of: find.text('歌曲c'),
+      matching: find.byType(QueueSongTile),
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(Artwork)),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.descendant(of: row, matching: find.byType(ListTile)),
+          )
+          .trailing,
+      isNull,
+    );
+    await tester.longPress(find.text('歌曲c'));
+    await tester.pumpAndSettle();
+    expect(feedback.map((call) => call.arguments), [
+      'HapticFeedbackType.mediumImpact',
+    ]);
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('歌曲c')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('歌手')),
+      findsNothing,
+    );
+    for (final entry in {
+      '播放': Icons.play_arrow_rounded,
+      '下一首播放': Icons.playlist_play_rounded,
+      '添加到我喜欢': Icons.favorite_border_rounded,
+      '从歌单移除': Icons.remove_circle_outline_rounded,
+    }.entries) {
+      final tile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, entry.key),
+      );
+      expect((tile.leading as Icon).icon, entry.value);
+    }
+    await tester.tap(find.text('下一首播放'));
+    await tester.pumpAndSettle();
+    expect(music.queue.map((item) => item.id), ['a', 'c', 'b']);
+    expect(music.current?.id, 'a');
+    await tester.longPress(find.text('歌曲c'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加到我喜欢'));
+    await tester.pumpAndSettle();
+    expect(music.isFavorite(c), isTrue);
+    await tester.longPress(find.text('歌曲c'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放'));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'c');
+    expect(music.queue.map((item) => item.id), ['a', 'c', 'b']);
+    await tester.longPress(
+      find.descendant(of: row, matching: find.text('歌曲c')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从歌单移除'));
+    await tester.pumpAndSettle();
+    expect(music.localPlaylists.last.songs, isEmpty);
+    expect(music.isFavorite(c), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('歌单单击加入队列，双击播放并在播放器显示加载', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final player = DelayedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final a = song('a'), b = song('b'), c = song('c');
+    await music.play(a);
+    await music.addSongToPlaylist(LocalPlaylist.favoritesId, b);
+    await music.addSongToPlaylist(LocalPlaylist.favoritesId, c);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(music: music, id: LocalPlaylist.favoritesId),
+      ),
+    );
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(music.queue.map((song) => song.id), ['a', 'b']);
+    expect(music.current?.id, 'a');
+
+    player.pending = Completer<void>();
+    await tester.tap(find.text('歌曲c'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲c'));
+    await tester.pump();
+    expect(music.queue.map((song) => song.id), ['a', 'b', 'c']);
+    expect(music.current?.id, 'a');
+    expect(music.resolvingSong?.id, 'c');
+    final card = find.byType(MusicMiniPlayer);
+    expect(
+      find.descendant(of: card, matching: find.text('歌曲c')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    final loadingButtons = find.descendant(
+      of: card,
+      matching: find.byType(IconButton),
+    );
+    expect(loadingButtons, findsNWidgets(2));
+    for (final button in tester.widgetList<IconButton>(loadingButtons)) {
+      expect(button.onPressed, isNotNull);
+    }
+    await tester.tap(find.byTooltip('从我喜欢的音乐移除'));
+    await tester.pump();
+    expect(music.isFavorite(c), isFalse);
+    await tester.tap(find.byTooltip('添加到我喜欢的音乐'));
+    await tester.pump();
+    expect(music.isFavorite(c), isTrue);
+    await tester.tap(find.byTooltip('播放列表'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.descendant(of: card, matching: find.text('歌曲c')));
+    await tester.drag(card, const Offset(-120, 0));
+    await tester.pump();
+    expect(music.isFavorite(c), isTrue);
+    expect(music.resolvingSong?.id, 'c');
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('歌曲c'),
+          matching: find.byType(QueueSongTile),
+        ),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    player.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'c');
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == '从我喜欢的音乐移除',
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.byTooltip('播放列表'));
+    await tester.pumpAndSettle();
+    final queueRow = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('歌曲b'),
+    );
+    await tester.tap(queueRow);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(music.current?.id, 'c');
+    await tester.tap(queueRow);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(queueRow);
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('首次播放的加载和失败重试显示在播放卡片', (tester) async {
+    final player = DelayedFakePlayer()..pending = Completer<void>();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final track = song('a');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MusicPageScaffold(
+          music: music,
+          body: QueueSongTile(
+            music: music,
+            song: track,
+            child: const ListTile(title: Text('歌曲a')),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump();
+    expect(music.resolvingSong?.id, 'a');
+    expect(
+      find.descendant(
+        of: find.byType(MusicMiniPlayer),
+        matching: find.text('歌曲a'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('加载'), findsNothing);
+    final loadingButtons = find.descendant(
+      of: find.byType(MusicMiniPlayer),
+      matching: find.byType(IconButton),
+    );
+    expect(loadingButtons, findsNWidgets(2));
+    for (final button in tester.widgetList<IconButton>(loadingButtons)) {
+      expect(button.onPressed, isNotNull);
+    }
+    expect(
+      find.descendant(
+        of: find.byType(MusicMiniPlayer),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    player.pending!.completeError(StateError('failed'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('重试播放'), findsOneWidget);
+    player.pending = null;
+    await tester.tap(find.byTooltip('重试播放'));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'a');
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('播放卡片可收藏当前歌曲并左右滑动切歌', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c')];
+    await music.play(songs[1], songs: songs);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('添加到我喜欢的音乐'));
+    await tester.pumpAndSettle();
+    expect(music.isFavorite(songs[1]), isTrue);
+    expect(find.byTooltip('从我喜欢的音乐移除'), findsOneWidget);
+    await tester.drag(find.text('歌曲b'), const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'c');
+    expect(find.byTooltip('添加到我喜欢的音乐'), findsOneWidget);
+    await tester.drag(find.text('歌曲c'), const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    await tester.tap(find.byTooltip('从我喜欢的音乐移除'));
+    await tester.pumpAndSettle();
+    expect(music.isFavorite(songs[1]), isFalse);
+    await tester.tap(find.text('歌曲b'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭播放页'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('播放页加载时中央按钮显示进度并在完成后恢复', (tester) async {
+    final player = DelayedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final songs = [song('a'), song('b')];
+    await music.play(songs.first, songs: songs);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('player_playback_button'));
+    final originalSize = tester.getSize(button);
+    expect(tester.widget<IconButton>(button).onPressed, isNotNull);
+
+    player.pending = Completer<void>();
+    final switching = music.nextTrack();
+    await tester.pump();
+    expect(tester.widget<IconButton>(button).onPressed, isNull);
+    expect(tester.getSize(button), originalSize);
+    expect(
+      find.descendant(
+        of: button,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(LinearProgressIndicator),
+      ),
+      findsNothing,
+    );
+    await tester.tap(button);
+    expect(music.resolvingSong?.id, 'b');
+
+    player.pending!.complete();
+    await switching;
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    expect(tester.widget<IconButton>(button).onPressed, isNotNull);
+    expect(
+      find.descendant(
+        of: button,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
   });
 
   testWidgets('播放页提供播放方式、次数设置和标题旁的喜欢按钮', (tester) async {
