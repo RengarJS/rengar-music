@@ -23,7 +23,8 @@ class MusicPageScaffold extends StatelessWidget {
     builder: (context, _) => Scaffold(
       appBar: appBar,
       body: body,
-      bottomNavigationBar: !showPlayer || music.current == null
+      bottomNavigationBar:
+          !showPlayer || (music.current == null && music.queue.isEmpty)
           ? null
           : SafeArea(
               child: Padding(

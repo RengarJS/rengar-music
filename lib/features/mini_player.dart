@@ -6,6 +6,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({super.key, required this.music});
@@ -30,7 +31,17 @@ class MusicMiniPlayer extends StatelessWidget {
   );
   @override
   Widget build(BuildContext context) {
-    if (music.current == null) return const SizedBox.shrink();
+    if (music.current == null) {
+      if (music.queue.isEmpty) return const SizedBox.shrink();
+      return ListTile(
+        leading: const Icon(Icons.queue_music_rounded),
+        title: Text(
+          music.resolvingSong?.title ?? music.playbackError ?? '播放列表',
+        ),
+        subtitle: Text(music.resolvingSong == null ? '查看播放列表' : '正在获取播放地址…'),
+        onTap: () => showPlaybackQueue(context, music),
+      );
+    }
     return InkWell(
       onTap: () => showModalBottomSheet<void>(
         context: context,
@@ -47,7 +58,27 @@ class MusicMiniPlayer extends StatelessWidget {
             height: MediaQuery.sizeOf(sheetContext).height,
             child: ListenableBuilder(
               listenable: music,
-              builder: (context, _) => _PlayerSheet(music: music, cover: cover),
+              builder: (context, _) => music.current == null
+                  ? SafeArea(
+                      child: Column(
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: '关闭播放器',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                              ),
+                            ),
+                          ),
+                          const Expanded(
+                            child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                          ),
+                        ],
+                      ),
+                    )
+                  : _PlayerSheet(music: music, cover: cover),
             ),
           ),
         ),
@@ -94,6 +125,11 @@ class MusicMiniPlayer extends StatelessWidget {
                       : Icons.play_arrow_rounded,
                 ),
               ),
+            ),
+            IconButton(
+              tooltip: '播放列表',
+              icon: const Icon(Icons.queue_music_rounded),
+              onPressed: () => showPlaybackQueue(context, music),
             ),
           ],
         ),
@@ -410,8 +446,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () =>
-                        music.playQueueIndex(music.failedQueueIndex),
+                    onPressed: music.retryPlayback,
                     child: const Text('重试'),
                   ),
                 ],
@@ -454,6 +489,15 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                       onPressed: () =>
                           choosePlaylistForSong(context, music, music.current!),
                     ),
+                    IconButton(
+                      tooltip: '播放列表',
+                      icon: const Icon(Icons.queue_music_rounded),
+                      onPressed: () => showPlaybackQueue(
+                        context,
+                        music,
+                        initialIndex: music.queueIndex,
+                      ),
+                    ),
                   ],
                 ),
                 Row(
@@ -462,8 +506,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     IconButton(
                       tooltip: '上一首',
                       onPressed:
-                          music.queueIndex > 0 && music.resolvingSong == null
-                          ? () => music.playQueueIndex(music.queueIndex - 1)
+                          music.queueIndex >= 0 && music.resolvingSong == null
+                          ? music.previousTrack
                           : null,
                       icon: const Icon(Icons.skip_previous_rounded),
                     ),
@@ -486,10 +530,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     IconButton(
                       tooltip: '下一首',
                       onPressed:
-                          music.queueIndex >= 0 &&
-                              music.queueIndex < music.queue.length - 1 &&
-                              music.resolvingSong == null
-                          ? () => music.playQueueIndex(music.queueIndex + 1)
+                          music.queueIndex >= 0 && music.resolvingSong == null
+                          ? music.nextTrack
                           : null,
                       icon: const Icon(Icons.skip_next_rounded),
                     ),

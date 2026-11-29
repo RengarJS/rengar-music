@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -137,7 +138,17 @@ class PlaylistEntry {
   final Map<String, dynamic> ref;
   final String sourceId, title, subtitle;
   final String? artwork;
+
+  Map<String, dynamic> toJson() => {
+    'ref': ref,
+    'title': title,
+    'subtitle': subtitle,
+    'playlist': {'artworkUrl': artwork},
+    'sourceId': sourceId,
+  };
 }
+
+enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle }
 
 class MusicController extends ChangeNotifier {
   MusicController({AudioPlayer? player, CeruRuntime? runtime})
@@ -307,6 +318,24 @@ class MusicController extends ChangeNotifier {
   String? playbackError;
   StreamSubscription<ProcessingState>? _processingSubscription;
   StreamSubscription<PlayerException>? _errorSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  PlaybackMode playbackMode = PlaybackMode.sequential;
+  PlaylistEntry? _queuePlaylist;
+  String? queueCursor;
+  bool queueLoading = false;
+  String? queueLoadError;
+  int _queueGeneration = 0;
+  Future<void>? _queuePageRequest;
+  final List<Song> _shuffleHistory = [];
+  int _shuffleHistoryIndex = -1;
+  final Random _random = Random();
+  final List<Song> _removedRemoteSongs = [];
+  bool _restoredPlayback = false;
+  bool _waitingForNext = false;
+  int? _pendingRemovedIndex;
+  Duration _restoredPosition = Duration.zero;
+  Timer? _positionSaveTimer;
+  Future<void> _queueWrites = Future.value();
 
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
@@ -325,13 +354,21 @@ class MusicController extends ChangeNotifier {
     }
     await _loadProviders();
     if (_disposed) return;
+    _restoreQueue();
     _processingSubscription = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed &&
           resolvingSong == null &&
-          queueIndex >= 0 &&
-          queueIndex < queue.length - 1) {
-        unawaited(playQueueIndex(queueIndex + 1));
+          current != null) {
+        unawaited(nextTrack(automatic: true));
       }
+    });
+    _positionSubscription = player.positionStream.listen((position) {
+      if (_restoredPlayback || current == null) return;
+      _restoredPosition = position;
+      _positionSaveTimer ??= Timer(const Duration(seconds: 2), () {
+        _positionSaveTimer = null;
+        _saveQueue();
+      });
     });
     _errorSubscription = player.errorStream.listen((_) {
       if (!_disposed) {
@@ -673,17 +710,414 @@ class MusicController extends ChangeNotifier {
     sources.map((s) => jsonEncode(s.toJson())).toList(),
   );
 
-  Future<void> play(Song song, {List<Song>? songs}) async {
-    final list = songs != null && songs.contains(song)
-        ? List<Song>.of(songs)
-        : [song];
-    queue = list;
-    queueIndex = -1;
-    await playQueueIndex(list.indexOf(song));
+  List<Song> _uniqueSongs(Iterable<Song> songs) {
+    final result = <Song>[];
+    final seen = <(String, String, String?)>{};
+    for (final song in songs) {
+      if (seen.add((song.id, song.source, song.sourceId))) result.add(song);
+    }
+    return result;
   }
 
-  Future<void> playQueueIndex(int index) async {
+  void _restoreQueue() {
+    final stored = _prefs?.getString('playback_queue');
+    if (stored == null) return;
+    try {
+      final data = jsonDecode(stored) as Map<String, dynamic>;
+      if (data['version'] != 1) return;
+      queue = _uniqueSongs(
+        LocalPlaylist.fromJson({
+          'id': 'queue',
+          'name': '',
+          'songs': data['songs'],
+        }).songs,
+      );
+      final index = data['index'] as int? ?? -1;
+      queueIndex = index >= 0 && index < queue.length ? index : -1;
+      current = queueIndex < 0 ? null : queue[queueIndex];
+      final mode = data['mode'] as String?;
+      playbackMode =
+          PlaybackMode.values
+              .where((value) => value.name == mode)
+              .firstOrNull ??
+          PlaybackMode.sequential;
+      _restoredPosition = Duration(
+        milliseconds: (data['positionMs'] as int? ?? 0).clamp(0, 1 << 31),
+      );
+      _restoredPlayback = current != null;
+      final removed = data['removedSongs'];
+      if (removed is List) {
+        _removedRemoteSongs.addAll(
+          LocalPlaylist.fromJson({
+            'id': 'removed',
+            'name': '',
+            'songs': removed,
+          }).songs,
+        );
+      }
+      final playlist = data['playlist'];
+      if (playlist is Map && playlist['sourceId'] is String) {
+        _queuePlaylist = PlaylistEntry.fromCeru(
+          Map<String, dynamic>.from(playlist),
+          playlist['sourceId'] as String,
+        );
+        queueCursor = data['cursor'] as String?;
+      }
+      if (current != null) {
+        _shuffleHistory.add(current!);
+        _shuffleHistoryIndex = 0;
+      }
+    } catch (_) {
+      queue = [];
+      current = null;
+      queueIndex = -1;
+      _queuePlaylist = null;
+      queueCursor = null;
+    }
+  }
+
+  Future<void> _saveQueue() {
+    final prefs = _prefs;
+    if (prefs == null) return Future.value();
+    final snapshot = jsonEncode({
+      'version': 1,
+      'songs': LocalPlaylist(
+        id: 'queue',
+        name: '',
+        songs: queue,
+      ).toJson()['songs'],
+      'index': queueIndex,
+      'positionMs': _restoredPosition.inMilliseconds,
+      'mode': playbackMode.name,
+      'playlist': _queuePlaylist?.toJson(),
+      'cursor': queueCursor,
+      'removedSongs': LocalPlaylist(
+        id: 'removed',
+        name: '',
+        songs: _removedRemoteSongs,
+      ).toJson()['songs'],
+    });
+    _queueWrites = _queueWrites.catchError((Object _) {}).then((_) async {
+      if (!await prefs.setString('playback_queue', snapshot)) {
+        throw StateError('保存播放列表失败');
+      }
+    });
+    return _queueWrites.catchError((Object _) {
+      if (!_disposed) {
+        playbackError = '保存播放列表失败';
+        notifyListeners();
+      }
+    });
+  }
+
+  void setPlaybackMode(PlaybackMode mode) {
+    playbackMode = mode;
+    _shuffleHistory.clear();
+    if (current != null) _shuffleHistory.add(current!);
+    _shuffleHistoryIndex = _shuffleHistory.length - 1;
+    notifyListeners();
+    unawaited(_saveQueue());
+  }
+
+  Future<void> play(
+    Song song, {
+    List<Song>? songs,
+    PlaylistEntry? playlist,
+    String? cursor,
+  }) async {
+    final list = _uniqueSongs(
+      songs != null && songs.any((item) => sameSong(item, song))
+          ? songs
+          : [song],
+    );
+    final generation = ++_queueGeneration;
+    ++_playGeneration;
+    _queuePageRequest = null;
+    _waitingForNext = false;
+    _pendingRemovedIndex = null;
+    queueLoading = false;
+    queueLoadError = null;
+    _removedRemoteSongs.clear();
+    _queuePlaylist = playlist;
+    queueCursor = playlist == null ? null : cursor;
+    queue = list;
+    queueIndex = -1;
+    current = null;
+    failedQueueIndex = -1;
+    resolvingSong = null;
+    playbackError = null;
+    ++_lyricsGeneration;
+    lyrics = [];
+    lyricsLoading = false;
+    lyricsError = null;
+    _restoredPlayback = false;
+    _restoredPosition = Duration.zero;
+    _shuffleHistory.clear();
+    _shuffleHistoryIndex = -1;
+    notifyListeners();
+    await player.stop();
+    if (_disposed || generation != _queueGeneration) return;
+    final index = list.indexWhere((item) => sameSong(item, song));
+    await playQueueIndex(index);
+  }
+
+  int addToQueue(Song song, {bool next = false}) {
+    var index = queue.indexWhere((item) => sameSong(item, song));
+    if (index >= 0 && (!next || index == queueIndex)) return index;
+    final failedSong = failedQueueIndex >= 0 && failedQueueIndex < queue.length
+        ? queue[failedQueueIndex]
+        : null;
+    final updated = List<Song>.of(queue);
+    if (index >= 0) {
+      updated.removeAt(index);
+      if (index < queueIndex) queueIndex--;
+    }
+    index = next && queueIndex >= 0 ? queueIndex + 1 : updated.length;
+    updated.insert(index, song);
+    queue = updated;
+    if (failedSong != null) {
+      failedQueueIndex = queue.indexWhere((item) => sameSong(item, failedSong));
+    }
+    _removedRemoteSongs.removeWhere((item) => sameSong(item, song));
+    notifyListeners();
+    unawaited(_saveQueue());
+    return index;
+  }
+
+  Future<void> removeQueueIndex(int index) async {
     if (index < 0 || index >= queue.length) return;
+    final removed = queue[index];
+    if (_pendingRemovedIndex != null && index < _pendingRemovedIndex!) {
+      _pendingRemovedIndex = _pendingRemovedIndex! - 1;
+    }
+    if (_queuePlaylist != null) _removedRemoteSongs.add(removed);
+    final wasCurrent = index == queueIndex;
+    final wasResolving =
+        resolvingSong != null && sameSong(removed, resolvingSong!);
+    if (wasCurrent || wasResolving) {
+      ++_playGeneration;
+      resolvingSong = null;
+      playbackError = null;
+      failedQueueIndex = -1;
+    } else if (failedQueueIndex == index) {
+      failedQueueIndex = -1;
+      playbackError = null;
+    } else if (failedQueueIndex > index) {
+      failedQueueIndex--;
+    }
+    queue = List<Song>.of(queue)..removeAt(index);
+    final removedBeforeHistory = _shuffleHistory
+        .take(_shuffleHistoryIndex + 1)
+        .where((song) => sameSong(song, removed))
+        .length;
+    _shuffleHistory.removeWhere((song) => sameSong(song, removed));
+    _shuffleHistoryIndex -= removedBeforeHistory;
+    _shuffleHistoryIndex = _shuffleHistoryIndex.clamp(
+      -1,
+      _shuffleHistory.length - 1,
+    );
+    if (wasCurrent) {
+      final generation = _playGeneration;
+      final queueGeneration = _queueGeneration;
+      current = null;
+      queueIndex = -1;
+      _restoredPosition = Duration.zero;
+      _restoredPlayback = false;
+      await player.stop();
+      if (_disposed ||
+          generation != _playGeneration ||
+          queueGeneration != _queueGeneration) {
+        return;
+      }
+      if (index < queue.length) {
+        await playQueueIndex(index);
+      } else if (queueCursor != null) {
+        _pendingRemovedIndex = index;
+        await retryQueueLoading();
+        if (current == null &&
+            generation == _playGeneration &&
+            queueGeneration == _queueGeneration &&
+            queueLoadError == null) {
+          if (index < queue.length) {
+            _pendingRemovedIndex = null;
+            await playQueueIndex(index);
+          } else if (queueCursor != null) {
+            await recoverQueueLoading();
+          } else {
+            _pendingRemovedIndex = null;
+          }
+        }
+      }
+    } else if (index < queueIndex) {
+      queueIndex--;
+    }
+    if (!_disposed) {
+      notifyListeners();
+      unawaited(_prefetchQueue());
+    }
+    await _saveQueue();
+  }
+
+  Future<void> clearQueue() async {
+    ++_queueGeneration;
+    ++_playGeneration;
+    ++_lyricsGeneration;
+    _queuePageRequest = null;
+    _waitingForNext = false;
+    _pendingRemovedIndex = null;
+    queue = [];
+    current = null;
+    queueIndex = -1;
+    failedQueueIndex = -1;
+    resolvingSong = null;
+    playbackError = null;
+    lyrics = [];
+    lyricsLoading = false;
+    _queuePlaylist = null;
+    queueCursor = null;
+    queueLoading = false;
+    queueLoadError = null;
+    _restoredPlayback = false;
+    _restoredPosition = Duration.zero;
+    _shuffleHistory.clear();
+    _shuffleHistoryIndex = -1;
+    _removedRemoteSongs.clear();
+    notifyListeners();
+    await player.stop();
+    await _saveQueue();
+  }
+
+  Future<void> retryQueueLoading() async {
+    if (queueCursor == null || _queuePlaylist == null) return;
+    if (_queuePageRequest != null) return _queuePageRequest;
+    final generation = _queueGeneration;
+    final cursor = queueCursor!;
+    final playlist = _queuePlaylist!;
+    queueLoading = true;
+    queueLoadError = null;
+    notifyListeners();
+    final request = () async {
+      try {
+        final (songs, next) = await playlistSongs(playlist, cursor: cursor);
+        if (_disposed || generation != _queueGeneration) return;
+        if (next == cursor) throw const FormatException('歌单分页游标未变化');
+        final additions = songs.where(
+          (song) => !_removedRemoteSongs.any((item) => sameSong(item, song)),
+        );
+        queue = _uniqueSongs([...queue, ...additions]);
+        queueCursor = next;
+        await _saveQueue();
+      } catch (_) {
+        if (!_disposed && generation == _queueGeneration) {
+          queueLoadError = '加载更多歌曲失败，请重试';
+        }
+      } finally {
+        if (!_disposed && generation == _queueGeneration) {
+          queueLoading = false;
+          _queuePageRequest = null;
+          notifyListeners();
+        }
+      }
+    }();
+    _queuePageRequest = request;
+    return request;
+  }
+
+  Future<void> recoverQueueLoading() async {
+    await retryQueueLoading();
+    final pendingIndex = _pendingRemovedIndex;
+    if (!_disposed &&
+        queueLoadError == null &&
+        pendingIndex != null &&
+        current == null) {
+      if (pendingIndex < queue.length) {
+        _pendingRemovedIndex = null;
+        await playQueueIndex(pendingIndex);
+      } else if (queueCursor != null) {
+        await recoverQueueLoading();
+      } else {
+        _pendingRemovedIndex = null;
+      }
+      return;
+    }
+    if (_waitingForNext && queueLoadError == null && !_disposed) {
+      await nextTrack(automatic: true);
+    }
+  }
+
+  Future<void> _prefetchQueue() async {
+    while (!_disposed &&
+        queueIndex >= 0 &&
+        queueCursor != null &&
+        queueLoadError == null &&
+        queue.length - queueIndex - 1 <= 3) {
+      final generation = _queueGeneration;
+      await retryQueueLoading();
+      if (generation != _queueGeneration) return;
+    }
+  }
+
+  Future<void> nextTrack({bool automatic = false}) async {
+    if (queueIndex < 0 || resolvingSong != null) return;
+    if (automatic && playbackMode == PlaybackMode.repeatOne) {
+      await player.seek(Duration.zero);
+      unawaited(player.play());
+      return;
+    }
+    if (queueIndex >= queue.length - 1 && queueCursor != null) {
+      if (automatic) _waitingForNext = true;
+      if (queueLoadError != null) return;
+      final generation = _queueGeneration;
+      final playGeneration = _playGeneration;
+      await retryQueueLoading();
+      if (_disposed ||
+          generation != _queueGeneration ||
+          playGeneration != _playGeneration ||
+          queueLoadError != null) {
+        return;
+      }
+      if (queueIndex >= queue.length - 1 && queueCursor != null) {
+        return nextTrack(automatic: automatic);
+      }
+    }
+    _waitingForNext = false;
+    int next;
+    if (playbackMode == PlaybackMode.shuffle && queue.length > 1) {
+      if (_shuffleHistoryIndex + 1 < _shuffleHistory.length) {
+        final song = _shuffleHistory[++_shuffleHistoryIndex];
+        next = queue.indexWhere((item) => sameSong(item, song));
+      } else {
+        next = _random.nextInt(queue.length - 1);
+        if (next >= queueIndex) next++;
+      }
+    } else {
+      next = queueIndex + 1;
+      if (next >= queue.length && playbackMode == PlaybackMode.repeatAll) {
+        next = 0;
+      }
+    }
+    if (next >= 0 && next < queue.length) await playQueueIndex(next);
+  }
+
+  Future<void> previousTrack() async {
+    if (queueIndex < 0 || resolvingSong != null) return;
+    if (playbackMode == PlaybackMode.shuffle) {
+      if (_shuffleHistoryIndex <= 0) return;
+      final previous = _shuffleHistory[--_shuffleHistoryIndex];
+      final index = queue.indexWhere((song) => sameSong(song, previous));
+      if (index >= 0) await playQueueIndex(index);
+      return;
+    }
+    final index = queueIndex > 0
+        ? queueIndex - 1
+        : (playbackMode == PlaybackMode.repeatAll ? queue.length - 1 : -1);
+    if (index >= 0) await playQueueIndex(index);
+  }
+
+  Future<void> playQueueIndex(int index, {Duration? position}) async {
+    if (index < 0 || index >= queue.length) return;
+    _pendingRemovedIndex = null;
+    _waitingForNext = false;
     final song = queue[index];
     final generation = ++_playGeneration;
     failedQueueIndex = index;
@@ -766,13 +1200,32 @@ class MusicController extends ChangeNotifier {
             artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
           ),
         ),
+        initialPosition: position,
       );
       if (generation != _playGeneration || _disposed) return;
-      queueIndex = index;
+      final actualIndex = queue.indexWhere((item) => sameSong(item, song));
+      if (actualIndex < 0) return;
+      queueIndex = actualIndex;
       current = song;
+      _restoredPlayback = false;
+      _restoredPosition = position ?? Duration.zero;
       resolvingSong = null;
+      if (_shuffleHistoryIndex < 0 ||
+          _shuffleHistoryIndex >= _shuffleHistory.length ||
+          !sameSong(_shuffleHistory[_shuffleHistoryIndex], song)) {
+        if (_shuffleHistoryIndex + 1 < _shuffleHistory.length) {
+          _shuffleHistory.removeRange(
+            _shuffleHistoryIndex + 1,
+            _shuffleHistory.length,
+          );
+        }
+        _shuffleHistory.add(song);
+        _shuffleHistoryIndex = _shuffleHistory.length - 1;
+      }
       unawaited(loadLyrics());
       notifyListeners();
+      unawaited(_saveQueue());
+      unawaited(_prefetchQueue());
       unawaited(
         player.play().catchError((Object _) {
           if (generation == _playGeneration && !_disposed) {
@@ -788,7 +1241,18 @@ class MusicController extends ChangeNotifier {
           ? error.message
           : '播放失败，请检查网络或重试';
       notifyListeners();
+      unawaited(_saveQueue());
     }
+  }
+
+  Future<void> retryPlayback() async {
+    if (failedQueueIndex < 0 || failedQueueIndex >= queue.length) return;
+    await playQueueIndex(
+      failedQueueIndex,
+      position: _restoredPlayback && failedQueueIndex == queueIndex
+          ? _restoredPosition
+          : null,
+    );
   }
 
   Future<void> loadLyrics() async {
@@ -856,6 +1320,10 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> togglePlayback() async {
+    if (_restoredPlayback && queueIndex >= 0) {
+      await playQueueIndex(queueIndex, position: _restoredPosition);
+      return;
+    }
     if (player.processingState == ProcessingState.completed) {
       await player.seek(Duration.zero);
       unawaited(
@@ -869,6 +1337,7 @@ class MusicController extends ChangeNotifier {
       );
     } else if (player.playing) {
       await player.pause();
+      await _saveQueue();
     } else {
       unawaited(
         player.play().catchError((Object _) {
@@ -883,9 +1352,13 @@ class MusicController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_positionSaveTimer != null) unawaited(_saveQueue());
     _disposed = true;
     _searchGeneration++;
     _playGeneration++;
+    _queueGeneration++;
+    _positionSaveTimer?.cancel();
+    _positionSubscription?.cancel();
     _processingSubscription?.cancel();
     _errorSubscription?.cancel();
     player.dispose();

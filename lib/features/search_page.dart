@@ -3,6 +3,7 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/local_playlists.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
 /// Search uses real provider results; artist and album groupings are derived
@@ -122,8 +123,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                         music.failedQueueIndex >= 0 &&
                             music.resolvingSong == null
                         ? TextButton(
-                            onPressed: () =>
-                                music.playQueueIndex(music.failedQueueIndex),
+                            onPressed: music.retryPlayback,
                             child: const Text('重试'),
                           )
                         : null,
@@ -300,6 +300,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                 icon: const Icon(Icons.playlist_add_rounded),
                 onPressed: () => choosePlaylistForSong(context, music, song),
               ),
+              QueueSongActions(music: music, song: song),
             ],
           ),
           onTap: () => music.play(song, songs: queue ?? songs),

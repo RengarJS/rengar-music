@@ -27,15 +27,19 @@ exports.activate = async ctx => {
 class FakePlayer extends AudioPlayer {
   final states = StreamController<ProcessingState>.broadcast();
   final errors = StreamController<PlayerException>.broadcast();
+  final playbackPositions = StreamController<Duration>.broadcast();
   final loaded = <UriAudioSource>[];
   bool isPlaying = false;
   ProcessingState state = ProcessingState.ready;
   int seekCount = 0;
+  Duration? lastInitialPosition;
 
   @override
   Stream<ProcessingState> get processingStateStream => states.stream;
   @override
   Stream<PlayerException> get errorStream => errors.stream;
+  @override
+  Stream<Duration> get positionStream => playbackPositions.stream;
   @override
   ProcessingState get processingState => state;
   @override
@@ -48,6 +52,7 @@ class FakePlayer extends AudioPlayer {
     Duration? initialPosition,
   }) async {
     loaded.add(audioSource as UriAudioSource);
+    lastInitialPosition = initialPosition;
     return const Duration(seconds: 60);
   }
 
@@ -62,6 +67,11 @@ class FakePlayer extends AudioPlayer {
   }
 
   @override
+  Future<void> stop() async {
+    isPlaying = false;
+  }
+
+  @override
   Future<void> seek(Duration? position, {int? index}) async {
     seekCount++;
   }
@@ -70,6 +80,7 @@ class FakePlayer extends AudioPlayer {
   Future<void> dispose() async {
     await states.close();
     await errors.close();
+    await playbackPositions.close();
     await super.dispose();
   }
 }
@@ -171,7 +182,8 @@ void main() {
     expect(player.loaded.last.headers, {'Referer': 'https://example.com/'});
     await controller.play(song('invalid'));
     expect(controller.playbackError, '音源没有返回有效的 HTTP 或 HTTPS 播放地址');
-    expect(controller.current, http);
+    expect(controller.current, isNull);
+    expect(controller.queue.single.id, 'invalid');
     controller.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

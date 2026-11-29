@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 
@@ -363,13 +364,19 @@ class LocalPlaylistDetail extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: IconButton(
-                      tooltip: '从歌单移除',
-                      icon: const Icon(Icons.remove_circle_outline_rounded),
-                      onPressed: () => _run(
-                        context,
-                        () => music.removeSongFromPlaylist(id, song),
-                      ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        QueueSongActions(music: music, song: song),
+                        IconButton(
+                          tooltip: '从歌单移除',
+                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                          onPressed: () => _run(
+                            context,
+                            () => music.removeSongFromPlaylist(id, song),
+                          ),
+                        ),
+                      ],
                     ),
                     onTap: () => music.play(song, songs: songs),
                   ),

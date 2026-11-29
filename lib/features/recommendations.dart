@@ -5,6 +5,7 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/local_playlists.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 
 class Recommendations extends StatefulWidget {
   const Recommendations({
@@ -623,22 +624,27 @@ class _RecommendationsState extends State<Recommendations> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: identical(music.resolvingSong, song)
-                            ? const SizedBox(
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (identical(music.resolvingSong, song))
+                              const SizedBox(
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
                               )
-                            : song.duration == null
-                            ? const Icon(Icons.play_arrow_rounded)
-                            : Text(
+                            else if (song.duration != null)
+                              Text(
                                 _formatDuration(song.duration!),
                                 style: TextStyle(
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
+                            QueueSongActions(music: music, song: song),
+                          ],
+                        ),
                         onTap: () => music.play(song, songs: chartSongs),
                       ),
                     ),
@@ -665,8 +671,7 @@ class _RecommendationsState extends State<Recommendations> {
                   Padding(
                     padding: const EdgeInsets.only(right: 22),
                     child: TextButton(
-                      onPressed: () =>
-                          music.playQueueIndex(music.failedQueueIndex),
+                      onPressed: music.retryPlayback,
                       child: Text('${music.playbackError} · 重试'),
                     ),
                   ),
@@ -862,6 +867,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                               : () => widget.music.play(
                                   songs.first,
                                   songs: songs,
+                                  playlist: widget.playlist,
+                                  cursor: cursor,
                                 ),
                           icon: const Icon(Icons.play_arrow_rounded),
                           label: const Text('播放全部'),
@@ -907,23 +914,32 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: IconButton(
-                            tooltip: '添加到歌单',
-                            icon: const Icon(Icons.playlist_add_rounded),
-                            onPressed: () => choosePlaylistForSong(
-                              context,
-                              widget.music,
-                              song,
-                            ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              QueueSongActions(music: widget.music, song: song),
+                              IconButton(
+                                tooltip: '添加到歌单',
+                                icon: const Icon(Icons.playlist_add_rounded),
+                                onPressed: () => choosePlaylistForSong(
+                                  context,
+                                  widget.music,
+                                  song,
+                                ),
+                              ),
+                            ],
                           ),
-                          onTap: () => widget.music.play(song, songs: songs),
+                          onTap: () => widget.music.play(
+                            song,
+                            songs: songs,
+                            playlist: widget.playlist,
+                            cursor: cursor,
+                          ),
                         );
                       }),
                     if (widget.music.playbackError != null)
                       TextButton(
-                        onPressed: () => widget.music.playQueueIndex(
-                          widget.music.failedQueueIndex,
-                        ),
+                        onPressed: widget.music.retryPlayback,
                         child: Text('${widget.music.playbackError} · 重试'),
                       ),
                     if (error != null)
