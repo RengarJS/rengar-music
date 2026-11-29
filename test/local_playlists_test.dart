@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -117,7 +118,14 @@ void main() {
     final music = MusicController();
     await music.initialize();
     await music.createLocalPlaylist('测试歌单');
-    await tester.pumpWidget(MaterialApp(home: MusicHome(controller: music)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MusicHome(
+          controller: music,
+          themeController: AppThemeController(),
+        ),
+      ),
+    );
     await tester.tap(find.text('歌单'));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('测试歌单'));
@@ -158,7 +166,14 @@ void main() {
   testWidgets('歌单页面支持创建、编辑和删除，喜欢歌单没有操作菜单', (tester) async {
     final music = MusicController();
     await music.initialize();
-    await tester.pumpWidget(MaterialApp(home: MusicHome(controller: music)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MusicHome(
+          controller: music,
+          themeController: AppThemeController(),
+        ),
+      ),
+    );
     await tester.tap(find.text('歌单'));
     await tester.pumpAndSettle();
     expect(find.text('我喜欢的音乐'), findsOneWidget);

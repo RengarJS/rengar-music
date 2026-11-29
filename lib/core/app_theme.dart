@@ -1,0 +1,74 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum AppThemeColor {
+  lavender('薰衣草', Color(0xff7563b8)),
+  ocean('海洋蓝', Color(0xff3979b9)),
+  mint('薄荷绿', Color(0xff388b78)),
+  coral('珊瑚橙', Color(0xffc96b50)),
+  rose('玫瑰粉', Color(0xffb85f83)),
+  amber('琥珀金', Color(0xffa77a32));
+
+  const AppThemeColor(this.label, this.seed);
+  final String label;
+  final Color seed;
+}
+
+class AppThemeController extends ChangeNotifier {
+  static const preferenceKey = 'theme_color';
+  static const modePreferenceKey = 'theme_mode';
+  AppThemeColor _color = AppThemeColor.lavender;
+  ThemeMode _mode = ThemeMode.system;
+  bool _colorChanged = false;
+  bool _modeChanged = false;
+  bool _disposed = false;
+
+  AppThemeColor get color => _color;
+  ThemeMode get mode => _mode;
+
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_disposed) return;
+    if (!_colorChanged) {
+      final saved = prefs.getString(preferenceKey);
+      _color = AppThemeColor.values.firstWhere(
+        (color) => color.name == saved,
+        orElse: () => AppThemeColor.lavender,
+      );
+    }
+    if (!_modeChanged) {
+      final saved = prefs.getString(modePreferenceKey);
+      _mode = ThemeMode.values.firstWhere(
+        (mode) => mode.name == saved,
+        orElse: () => ThemeMode.system,
+      );
+    }
+    notifyListeners();
+  }
+
+  Future<void> select(AppThemeColor color) async {
+    _colorChanged = true;
+    if (_color != color) {
+      _color = color;
+      notifyListeners();
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(preferenceKey, color.name);
+  }
+
+  Future<void> selectMode(ThemeMode mode) async {
+    _modeChanged = true;
+    if (_mode != mode) {
+      _mode = mode;
+      notifyListeners();
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(modePreferenceKey, mode.name);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

@@ -32,7 +32,6 @@ class _RecommendationsState extends State<Recommendations> {
   bool loading = false, chartLoading = false, chartSongsLoading = false;
   String? error, chartError;
   int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
-  static const accent = Color(0xffff334b);
 
   @override
   void initState() {
@@ -330,7 +329,7 @@ class _RecommendationsState extends State<Recommendations> {
                               padding: const EdgeInsets.only(right: 8),
                               child: Material(
                                 color: identical(selected, category)
-                                    ? accent
+                                    ? scheme.primary
                                     : scheme.surfaceContainerHighest.withValues(
                                         alpha: .65,
                                       ),
@@ -348,7 +347,7 @@ class _RecommendationsState extends State<Recommendations> {
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: identical(selected, category)
-                                            ? Colors.white
+                                            ? scheme.onPrimary
                                             : scheme.onSurface,
                                       ),
                                     ),

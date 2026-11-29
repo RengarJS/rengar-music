@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 
 Future<void> main() async {
@@ -26,32 +27,33 @@ class RengarApp extends StatefulWidget {
 
 class _RengarAppState extends State<RengarApp> {
   late final MusicController controller;
+  final themeController = AppThemeController();
   @override
   void initState() {
     super.initState();
     controller = widget.controller ?? MusicController();
     controller.initialize();
+    themeController.load();
   }
 
   @override
   void dispose() {
     if (widget.controller == null) controller.dispose();
+    themeController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xff7563b8);
     ThemeData theme(Brightness brightness) {
-      final dark = brightness == Brightness.dark;
       final scheme = ColorScheme.fromSeed(
-        seedColor: seed,
+        seedColor: themeController.color.seed,
         brightness: brightness,
-        surface: dark ? const Color(0xff17151d) : const Color(0xfffaf9fc),
       );
       return ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
+        chipTheme: const ChipThemeData(showCheckmark: false),
         scaffoldBackgroundColor: scheme.surface,
         fontFamily: '.AppleSystem',
         navigationBarTheme: NavigationBarThemeData(
@@ -60,12 +62,19 @@ class _RengarAppState extends State<RengarApp> {
       );
     }
 
-    return MaterialApp(
-      title: 'Rengar Music',
-      debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: MusicHome(controller: controller),
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) => MaterialApp(
+        title: 'Rengar Music',
+        debugShowCheckedModeBanner: false,
+        theme: theme(Brightness.light),
+        darkTheme: theme(Brightness.dark),
+        themeMode: themeController.mode,
+        home: MusicHome(
+          controller: controller,
+          themeController: themeController,
+        ),
+      ),
     );
   }
 }

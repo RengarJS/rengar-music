@@ -5,6 +5,7 @@ import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
@@ -48,6 +49,146 @@ class SearchTestController extends MusicController {
 }
 
 void main() {
+  testWidgets('外观默认跟随系统，手动选择后保存并可恢复跟随系统', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final controller = SearchTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<DropdownButton<ThemeMode>>(
+            find.byKey(const ValueKey('theme_mode_dropdown')),
+          )
+          .value,
+      ThemeMode.system,
+    );
+    Brightness brightness() =>
+        Theme.of(tester.element(find.text('外观'))).brightness;
+    expect(brightness(), Brightness.light);
+    await tester.tap(find.byKey(const ValueKey('theme_mode_dropdown')));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.brightness_auto_outlined), findsWidgets);
+    expect(find.byIcon(Icons.light_mode_outlined), findsWidgets);
+    expect(find.byIcon(Icons.dark_mode_outlined), findsWidgets);
+    await tester.tap(find.text('深色模式').last);
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        AppThemeController.modePreferenceKey,
+      ),
+      'dark',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+    await tester.tap(find.byKey(const ValueKey('theme_mode_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('浅色模式').last);
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.light);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.light);
+    await tester.tap(find.byKey(const ValueKey('theme_mode_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跟随系统').last);
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        AppThemeController.modePreferenceKey,
+      ),
+      'system',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('主题色立即应用并在重新启动后保留，深色模式也跟随', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final controller = SearchTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('主题色'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('theme_color_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('海洋蓝').last);
+    await tester.pumpAndSettle();
+    ColorScheme scheme() =>
+        Theme.of(tester.element(find.text('主题色'))).colorScheme;
+    expect(
+      scheme().primary,
+      ColorScheme.fromSeed(seedColor: AppThemeColor.ocean.seed).primary,
+    );
+    expect(
+      tester
+          .widget<DropdownButton<AppThemeColor>>(
+            find.byKey(const ValueKey('theme_color_dropdown')),
+          )
+          .value,
+      AppThemeColor.ocean,
+    );
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        AppThemeController.preferenceKey,
+      ),
+      'ocean',
+    );
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpAndSettle();
+    expect(
+      scheme().primary,
+      ColorScheme.fromSeed(
+        seedColor: AppThemeColor.ocean.seed,
+        brightness: Brightness.dark,
+      ).primary,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(
+      app.theme!.colorScheme.primary,
+      ColorScheme.fromSeed(seedColor: AppThemeColor.ocean.seed).primary,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('页面框架随播放状态显示卡片，并支持隐藏', (tester) async {
     final controller = SearchTestController();
     Widget page({bool showPlayer = true}) => MaterialApp(
@@ -116,6 +257,8 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsNothing);
+    await tester.ensureVisible(find.text('音源管理'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('音源管理'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsNothing);
@@ -412,13 +555,15 @@ void main() {
     expect(find.text('音源管理'), findsNothing);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('关于'), findsOneWidget);
+    expect(find.text('Rengar Music'), findsOneWidget);
+    await tester.ensureVisible(find.text('音源管理'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('音源管理'));
     await tester.pumpAndSettle();
     expect(find.text('导入本地音源'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('关于'), findsOneWidget);
+    expect(find.text('Rengar Music'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

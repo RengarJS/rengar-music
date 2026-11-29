@@ -24,7 +24,6 @@ class MusicSearchPage extends StatefulWidget {
 }
 
 class _MusicSearchPageState extends State<MusicSearchPage> {
-  static const accent = Color(0xffff334b);
   static const tabs = ['综合', '单曲', '歌手', '专辑', '歌单'];
   final FocusNode searchFocusNode = FocusNode();
   int selectedTab = 0;
@@ -507,7 +506,11 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     padding: const EdgeInsets.symmetric(vertical: 40),
     child: Column(
       children: [
-        Icon(icon, size: 42, color: accent.withValues(alpha: .8)),
+        Icon(
+          icon,
+          size: 42,
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: .8),
+        ),
         const SizedBox(height: 16),
         Text(
           title,

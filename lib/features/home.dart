@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
@@ -8,8 +9,13 @@ import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
 class MusicHome extends StatefulWidget {
-  const MusicHome({super.key, required this.controller});
+  const MusicHome({
+    super.key,
+    required this.controller,
+    required this.themeController,
+  });
   final MusicController controller;
+  final AppThemeController themeController;
   @override
   State<MusicHome> createState() => _MusicHomeState();
 }
@@ -355,39 +361,108 @@ class _MusicHomeState extends State<MusicHome> {
       ],
     ),
   );
-  Widget settingsPage() => page(
-    eyebrow: 'PREFERENCES',
-    title: '设置',
-    subtitle: '为你调整恰到好处的聆听体验。',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget settingsPage() => ListenableBuilder(
+    listenable: widget.themeController,
+    builder: (context, _) => ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
-        const Text(
-          '音乐',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        Card(
+          child: ListTile(
+            title: const Text('外观'),
+            trailing: DropdownButtonHideUnderline(
+              child: DropdownButton<ThemeMode>(
+                key: const ValueKey('theme_mode_dropdown'),
+                value: widget.themeController.mode,
+                items: const [
+                  DropdownMenuItem(
+                    value: ThemeMode.system,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.brightness_auto_outlined, size: 18),
+                        SizedBox(width: 8),
+                        Text('跟随系统'),
+                      ],
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: ThemeMode.light,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.light_mode_outlined, size: 18),
+                        SizedBox(width: 8),
+                        Text('浅色模式'),
+                      ],
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: ThemeMode.dark,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.dark_mode_outlined, size: 18),
+                        SizedBox(width: 8),
+                        Text('深色模式'),
+                      ],
+                    ),
+                  ),
+                ],
+                onChanged: (mode) {
+                  if (mode != null) widget.themeController.selectMode(mode);
+                },
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            title: const Text('主题色'),
+            trailing: DropdownButtonHideUnderline(
+              child: DropdownButton<AppThemeColor>(
+                key: const ValueKey('theme_color_dropdown'),
+                value: widget.themeController.color,
+                items: AppThemeColor.values
+                    .map(
+                      (color) => DropdownMenuItem(
+                        value: color,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 7,
+                              backgroundColor: color.seed,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(color.label),
+                          ],
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (color) {
+                  if (color != null) widget.themeController.select(color);
+                },
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         Card(
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: const Icon(Icons.graphic_eq_rounded),
             title: const Text('音源管理'),
-            subtitle: const Text('导入和管理你的音乐音源'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage('音源管理', sourcePage, showPlayer: false),
           ),
         ),
-        const SizedBox(height: 24),
-        const Text(
-          '关于',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         const Card(
           child: ListTile(
             leading: Icon(Icons.favorite_border_rounded),
             title: Text('Rengar Music'),
-            subtitle: Text('iOS 首版开发中'),
           ),
         ),
       ],
