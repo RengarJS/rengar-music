@@ -121,6 +121,8 @@ Future<void> choosePlaylistForSong(
   }
 }
 
+enum _PlaylistAction { first, up, down, last, edit, delete }
+
 class LocalPlaylists extends StatelessWidget {
   const LocalPlaylists({super.key, required this.music});
   final MusicController music;
@@ -145,6 +147,94 @@ class LocalPlaylists extends StatelessWidget {
     );
     if (confirmed == true && context.mounted) {
       await _run(context, () => music.deleteLocalPlaylist(playlist.id));
+    }
+  }
+
+  Future<void> showActions(BuildContext context, LocalPlaylist playlist) async {
+    final index = music.localPlaylists.indexWhere(
+      (item) => item.id == playlist.id,
+    );
+    if (index < 0) return;
+    final isFirst = index == 0;
+    final isLast = index == music.localPlaylists.length - 1;
+    final action = await showModalBottomSheet<_PlaylistAction>(
+      context: context,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .85,
+      ),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(
+                playlist.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.vertical_align_top_rounded),
+              title: const Text('置顶'),
+              enabled: !isFirst,
+              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.first),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_upward_rounded),
+              title: const Text('上移'),
+              enabled: !isFirst,
+              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.up),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_downward_rounded),
+              title: const Text('下移'),
+              enabled: !isLast,
+              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.down),
+            ),
+            ListTile(
+              leading: const Icon(Icons.vertical_align_bottom_rounded),
+              title: const Text('移到最后'),
+              enabled: !isLast,
+              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.last),
+            ),
+            if (!playlist.isFavorites) ...[
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('编辑'),
+                onTap: () => Navigator.pop(sheetContext, _PlaylistAction.edit),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('删除歌单'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _PlaylistAction.delete),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _PlaylistAction.first:
+      case _PlaylistAction.up:
+      case _PlaylistAction.down:
+      case _PlaylistAction.last:
+        final move = switch (action) {
+          _PlaylistAction.first => PlaylistMove.first,
+          _PlaylistAction.up => PlaylistMove.up,
+          _PlaylistAction.down => PlaylistMove.down,
+          _PlaylistAction.last => PlaylistMove.last,
+          _ => throw StateError('无效的歌单操作'),
+        };
+        await _run(context, () => music.moveLocalPlaylist(playlist.id, move));
+      case _PlaylistAction.edit:
+        await editPlaylistName(context, music, playlist: playlist);
+      case _PlaylistAction.delete:
+        await delete(context, playlist);
     }
   }
 
@@ -187,19 +277,12 @@ class LocalPlaylists extends StatelessWidget {
             subtitle: Text('${playlist.songs.length} 首歌曲'),
             trailing: playlist.isFavorites
                 ? const Icon(Icons.chevron_right_rounded)
-                : PopupMenuButton<String>(
+                : IconButton(
                     tooltip: '歌单操作',
-                    onSelected: (value) {
-                      if (value == 'edit') {
-                        editPlaylistName(context, music, playlist: playlist);
-                      }
-                      if (value == 'delete') delete(context, playlist);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('编辑')),
-                      PopupMenuItem(value: 'delete', child: Text('删除')),
-                    ],
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onPressed: () => showActions(context, playlist),
                   ),
+            onLongPress: () => showActions(context, playlist),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>

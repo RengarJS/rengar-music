@@ -70,6 +70,78 @@ void main() {
     restored.dispose();
   });
 
+  test('排序操作持久化并保留喜欢歌单及歌曲状态', () async {
+    final music = MusicController();
+    await music.initialize();
+    await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
+    await music.createLocalPlaylist('第一');
+    final first = music.localPlaylists.last.id;
+    await music.createLocalPlaylist('第二');
+    final second = music.localPlaylists.last.id;
+    await music.moveLocalPlaylist(second, PlaylistMove.first);
+    expect(music.localPlaylists.map((item) => item.name), [
+      '第二',
+      '我喜欢的音乐',
+      '第一',
+    ]);
+    await music.moveLocalPlaylist(second, PlaylistMove.down);
+    expect(music.localPlaylists.map((item) => item.name), [
+      '我喜欢的音乐',
+      '第二',
+      '第一',
+    ]);
+    await music.moveLocalPlaylist(first, PlaylistMove.up);
+    expect(music.localPlaylists.map((item) => item.name), [
+      '我喜欢的音乐',
+      '第一',
+      '第二',
+    ]);
+    await music.moveLocalPlaylist(LocalPlaylist.favoritesId, PlaylistMove.last);
+    await music.moveLocalPlaylist(LocalPlaylist.favoritesId, PlaylistMove.down);
+    expect(music.isFavorite(song), isTrue);
+    final restored = MusicController();
+    await restored.initialize();
+    expect(restored.localPlaylists.map((item) => item.name), [
+      '第一',
+      '第二',
+      '我喜欢的音乐',
+    ]);
+    expect(restored.isFavorite(song), isTrue);
+    await restored.deleteLocalPlaylist(LocalPlaylist.favoritesId);
+    expect(restored.localPlaylists, hasLength(3));
+    music.dispose();
+    restored.dispose();
+  });
+
+  testWidgets('长按显示带图标的操作，并可调整排序', (tester) async {
+    final music = MusicController();
+    await music.initialize();
+    await music.createLocalPlaylist('测试歌单');
+    await tester.pumpWidget(MaterialApp(home: MusicHome(controller: music)));
+    await tester.tap(find.text('歌单'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('测试歌单'));
+    await tester.pumpAndSettle();
+    expect(find.text('置顶'), findsOneWidget);
+    expect(find.text('上移'), findsOneWidget);
+    expect(find.text('下移'), findsOneWidget);
+    expect(find.text('移到最后'), findsOneWidget);
+    expect(find.text('编辑'), findsOneWidget);
+    expect(find.text('删除歌单'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.vertical_align_top_rounded), findsOneWidget);
+    await tester.tap(find.text('置顶'));
+    await tester.pumpAndSettle();
+    expect(music.localPlaylists.first.name, '测试歌单');
+    await tester.longPress(find.text('我喜欢的音乐'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑'), findsNothing);
+    expect(find.text('删除歌单'), findsNothing);
+    expect(find.text('上移'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
   test('未知版本的数据不会被覆盖', () async {
     const futureLibrary = '{"version":2,"playlists":[]}';
     SharedPreferences.setMockInitialValues({'local_library': futureLibrary});
@@ -107,9 +179,9 @@ void main() {
     expect(find.text('旅行途中'), findsOneWidget);
     await tester.tap(find.byTooltip('歌单操作'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('删除'));
+    await tester.tap(find.text('删除歌单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('删除').last);
+    await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(find.text('旅行途中'), findsNothing);
     expect(find.text('我喜欢的音乐'), findsOneWidget);

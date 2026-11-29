@@ -219,6 +219,25 @@ class MusicController extends ChangeNotifier {
     await _saveLocalLibrary();
   }
 
+  Future<void> moveLocalPlaylist(String id, PlaylistMove move) async {
+    await _ensureLocalLibraryWritable();
+    final index = _localPlaylists.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    final destination = switch (move) {
+      PlaylistMove.first => 0,
+      PlaylistMove.up => (index - 1).clamp(0, _localPlaylists.length - 1),
+      PlaylistMove.down => (index + 1).clamp(0, _localPlaylists.length - 1),
+      PlaylistMove.last => _localPlaylists.length - 1,
+    };
+    if (destination == index) return;
+    final reordered = List<LocalPlaylist>.of(_localPlaylists);
+    final playlist = reordered.removeAt(index);
+    reordered.insert(destination, playlist);
+    _localPlaylists = reordered;
+    notifyListeners();
+    await _saveLocalLibrary();
+  }
+
   Future<void> addSongToPlaylist(String id, Song song) async {
     await _ensureLocalLibraryWritable();
     final pluginId =
@@ -258,8 +277,10 @@ class MusicController extends ChangeNotifier {
     await _saveLocalLibrary();
   }
 
-  bool isFavorite(Song song) =>
-      _localPlaylists.first.songs.any((item) => sameSong(item, song));
+  bool isFavorite(Song song) => _localPlaylists
+      .firstWhere((item) => item.isFavorites)
+      .songs
+      .any((item) => sameSong(item, song));
 
   List<Song> results = [];
   List<PlaylistEntry> playlistResults = [];

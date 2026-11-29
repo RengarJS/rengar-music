@@ -209,11 +209,19 @@ class _MusicHomeState extends State<MusicHome> {
     openSources: () => openPage('音源管理', sourcePage),
   );
 
-  Widget playlistPage() => mainPage(
-    eyebrow: 'YOUR LIBRARY',
-    title: '歌单',
-    subtitle: '收藏喜欢的旋律，留住每一刻心情。',
-    child: LocalPlaylists(music: music),
+  Widget playlistPage() => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        sliver: SliverList.list(
+          children: [
+            searchEntry(),
+            const SizedBox(height: 30),
+            LocalPlaylists(music: music),
+          ],
+        ),
+      ),
+    ],
   );
 
   Widget profilePage() => mainPage(

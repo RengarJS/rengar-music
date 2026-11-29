@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:rengar_music/core/music.dart';
 
+enum PlaylistMove { first, up, down, last }
+
 /// Versioned, portable representation of the user's locally managed library.
 class LocalPlaylist {
   const LocalPlaylist({
@@ -86,11 +88,18 @@ List<LocalPlaylist> decodeLocalLibrary(String value) {
             LocalPlaylist.fromJson(Map<String, dynamic>.from(item as Map)),
       )
       .toList();
-  final favorites = playlists.where((item) => item.isFavorites).firstOrNull;
-  return [
-    (favorites ?? LocalPlaylist.favorites).copyWith(name: '我喜欢的音乐'),
-    ...playlists.where((item) => !item.isFavorites),
-  ];
+  var foundFavorites = false;
+  final result = <LocalPlaylist>[];
+  for (final playlist in playlists) {
+    if (!playlist.isFavorites) {
+      result.add(playlist);
+    } else if (!foundFavorites) {
+      foundFavorites = true;
+      result.add(playlist.copyWith(name: '我喜欢的音乐'));
+    }
+  }
+  if (!foundFavorites) result.insert(0, LocalPlaylist.favorites);
+  return result;
 }
 
 bool sameSong(Song a, Song b) =>
