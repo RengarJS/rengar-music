@@ -56,9 +56,7 @@ class _RecommendationsState extends State<Recommendations> {
   }
 
   void syncSelection() {
-    final active = widget.music.sources
-        .where((s) => s.pluginId.isNotEmpty)
-        .firstOrNull;
+    final active = widget.music.selectedSource;
     final selectedId = widget.music.selectedProvider;
     if (sourceId == active?.id && providerId == selectedId) return;
     sourceId = active?.id;
@@ -268,9 +266,7 @@ class _RecommendationsState extends State<Recommendations> {
   @override
   Widget build(BuildContext context) {
     final music = widget.music;
-    final active = music.sources
-        .where((s) => s.pluginId.isNotEmpty)
-        .firstOrNull;
+    final active = music.selectedSource;
     final scheme = Theme.of(context).colorScheme;
     final currentProvider = music.searchProviders
         .where((provider) => provider.id == music.selectedProvider)

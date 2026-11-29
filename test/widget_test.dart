@@ -49,7 +49,57 @@ class SearchTestController extends MusicController {
   }
 }
 
+class MultipleSourcesTestController extends SearchTestController {
+  @override
+  Future<void> initialize() async {
+    sources = [
+      const MusicSource(
+        id: 'first',
+        name: '音源一',
+        version: '',
+        author: '',
+        pluginId: 'first',
+      ),
+      const MusicSource(
+        id: 'second',
+        name: '音源二',
+        version: '',
+        author: '',
+        pluginId: 'second',
+      ),
+    ];
+    notifyListeners();
+  }
+}
+
 void main() {
+  testWidgets('音源管理可以选择当前音源', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = MultipleSourcesTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('音源管理'));
+    await tester.tap(find.text('音源管理'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('当前音源'), findsOneWidget);
+    expect(find.textContaining('点击切换'), findsOneWidget);
+    await tester.tap(find.text('音源二'));
+    await tester.pumpAndSettle();
+    expect(controller.selectedSource?.id, 'second');
+    final selected = tester.widget<ListTile>(
+      find.ancestor(of: find.text('音源二'), matching: find.byType(ListTile)),
+    );
+    expect(selected.selected, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('外观默认跟随系统，手动选择后保存并可恢复跟随系统', (tester) async {
     tester.view.physicalSize = const Size(320, 600);
     tester.view.devicePixelRatio = 1;

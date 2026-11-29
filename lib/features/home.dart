@@ -281,21 +281,17 @@ class _MusicHomeState extends State<MusicHome> {
           child: Text('导入本地音源'),
         ),
       ),
-      const SizedBox(height: 18),
-      Text(
-        '支持澜音 Ceru v3 插件。搜索与播放由插件提供。',
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          height: 1.5,
-        ),
-      ),
       const SizedBox(height: 24),
       if (music.sources.isEmpty)
-        empty(Icons.library_music_outlined, '还没有音源', '选择设备中的 .js 文件，添加你的音源。')
+        empty(Icons.library_music_outlined, '还没有音源')
       else
         ...music.sources.map(
           (source) => Card(
             child: ListTile(
+              selected: music.selectedSource?.id == source.id,
+              onTap: source.pluginId.isEmpty
+                  ? null
+                  : () => music.selectSource(source),
               leading: const CircleAvatar(
                 child: Icon(Icons.graphic_eq_rounded),
               ),
@@ -305,6 +301,8 @@ class _MusicHomeState extends State<MusicHome> {
                   if (source.version.isNotEmpty) source.version,
                   if (source.author.isNotEmpty) source.author,
                   if (source.providers.isNotEmpty) source.providers.join('、'),
+                  if (source.pluginId.isNotEmpty)
+                    music.selectedSource?.id == source.id ? '当前音源' : '点击切换',
                   if (source.pluginId.isEmpty) '旧格式，不受支持' else '可用于搜索',
                 ].join(' · '),
               ),
@@ -448,8 +446,7 @@ class _MusicHomeState extends State<MusicHome> {
   );
   Widget empty(
     IconData icon,
-    String title,
-    String detail, {
+    String title, {
     VoidCallback? action,
     String? actionLabel,
   }) => Padding(
@@ -466,15 +463,6 @@ class _MusicHomeState extends State<MusicHome> {
           title,
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          detail,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            height: 1.5,
-          ),
         ),
         if (action != null)
           TextButton(onPressed: action, child: Text(actionLabel!)),

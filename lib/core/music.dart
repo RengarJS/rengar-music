@@ -158,6 +158,19 @@ class MusicController extends ChangeNotifier {
   final CeruRuntime runtime;
   SharedPreferences? _prefs;
   List<MusicSource> sources = [];
+  static const selectedSourcePreferenceKey = 'selected_source_id';
+  String? _selectedSourceId;
+  int _providerLoadGeneration = 0;
+  Future<void> _sourceSelectionWrites = Future.value();
+
+  MusicSource? get selectedSource =>
+      sources
+          .where(
+            (source) =>
+                source.pluginId.isNotEmpty && source.id == _selectedSourceId,
+          )
+          .firstOrNull ??
+      sources.where((source) => source.pluginId.isNotEmpty).firstOrNull;
   List<LocalPlaylist> _localPlaylists = [LocalPlaylist.favorites];
   List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
   Future<void>? _libraryLoading;
@@ -463,6 +476,7 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
+    _selectedSourceId = _prefs!.getString(selectedSourcePreferenceKey);
     await _loadProviders();
     if (_disposed) return;
     _restoreQueue();
@@ -492,18 +506,18 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _loadProviders() async {
+    final generation = ++_providerLoadGeneration;
     searchProviders = [];
     recommendationProviders = [];
     selectedProvider = null;
-    final active = sources
-        .where((source) => source.pluginId.isNotEmpty)
-        .firstOrNull;
+    final active = selectedSource;
     if (active == null) return;
     try {
       final dir = await getApplicationSupportDirectory();
       final script = await File('${dir.path}/sources/${active.id}.js')
           .readAsString();
       final providers = CeruManifest.parse(script).providers;
+      if (_disposed || generation != _providerLoadGeneration) return;
       recommendationProviders = providers
           .where((p) => p.canListPlaylists)
           .toList();
@@ -517,12 +531,12 @@ class MusicController extends ChangeNotifier {
               ?.id ??
           searchProviders.firstOrNull?.id;
     } catch (_) {
-      searchProviders = [];
+      if (generation == _providerLoadGeneration) searchProviders = [];
     }
   }
 
   Future<(MusicSource, String)> _recommendationSource() async {
-    final source = sources.where((s) => s.pluginId.isNotEmpty).firstOrNull;
+    final source = selectedSource;
     if (source == null) throw const FormatException('请先导入澜音插件');
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/sources/${source.id}.js')
@@ -659,15 +673,50 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _clearSearch() {
+    _searchGeneration++;
+    results = [];
+    playlistResults = [];
+    searching = false;
+    playlistSearching = false;
+    error = null;
+    hasSearched = false;
+  }
+
+  Future<void> _saveSelectedSource() {
+    final id = _selectedSourceId;
+    _sourceSelectionWrites = _sourceSelectionWrites.then((_) async {
+      if (id == null) {
+        await _prefs?.remove(selectedSourcePreferenceKey);
+      } else {
+        await _prefs?.setString(selectedSourcePreferenceKey, id);
+      }
+    });
+    return _sourceSelectionWrites;
+  }
+
+  Future<void> selectSource(MusicSource source) async {
+    if (!sources.any(
+          (item) => item.id == source.id && item.pluginId.isNotEmpty,
+        ) ||
+        selectedSource?.id == source.id) {
+      return;
+    }
+    _selectedSourceId = source.id;
+    _clearSearch();
+    final loading = _loadProviders();
+    notifyListeners();
+    await Future.wait([_saveSelectedSource(), loading]);
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> search(String keyword) async {
     final query = keyword.trim();
     if (query.isEmpty) return;
     final generation = ++_searchGeneration;
     hasSearched = true;
-    final available = sources
-        .where((source) => source.pluginId.isNotEmpty)
-        .toList();
-    if (available.isEmpty) {
+    final source = selectedSource;
+    if (source == null) {
       error = '请先导入澜音插件';
       results = [];
       playlistResults = [];
@@ -684,7 +733,7 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
     try {
       final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/sources/${available.first.id}.js')
+      final script = await File('${dir.path}/sources/${source.id}.js')
           .readAsString();
       final manifest = CeruManifest.parse(script);
       final searchable = manifest.providers.where((p) => p.canSearch).toList();
@@ -702,7 +751,7 @@ class MusicController extends ChangeNotifier {
           );
           if (generation == _searchGeneration && !_disposed) {
             playlistResults = _ceruItems(page)
-                .map((item) => PlaylistEntry.fromCeru(item, available.first.id))
+                .map((item) => PlaylistEntry.fromCeru(item, source.id))
                 .where(
                   (item) => item.title.isNotEmpty && item.ref['id'] != null,
                 )
@@ -725,7 +774,7 @@ class MusicController extends ChangeNotifier {
         );
         if (generation == _searchGeneration && !_disposed) {
           results = data
-              .map((item) => Song.fromCeru(item, sourceId: available.first.id))
+              .map((item) => Song.fromCeru(item, sourceId: source.id))
               .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
               .toList();
         }
@@ -780,6 +829,7 @@ class MusicController extends ChangeNotifier {
     );
     await dir.create(recursive: true);
     await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
+    final hadSource = selectedSource != null;
     sources = [
       ...sources,
       MusicSource(
@@ -795,24 +845,28 @@ class MusicController extends ChangeNotifier {
       ),
     ];
     await _saveSources();
-    await _loadProviders();
+    if (!hadSource) {
+      _selectedSourceId = id;
+      await _saveSelectedSource();
+      await _loadProviders();
+    }
     notifyListeners();
   }
 
   Future<void> removeSource(MusicSource source) async {
+    final wasSelected = selectedSource?.id == source.id;
     final dir = await getApplicationSupportDirectory();
     final file = File('${dir.path}/sources/${source.id}.js');
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
-    _searchGeneration++;
-    results = [];
-    playlistResults = [];
-    searching = false;
-    playlistSearching = false;
-    error = null;
-    hasSearched = false;
-    await _loadProviders();
+    if (wasSelected) {
+      _selectedSourceId = selectedSource?.id;
+      _clearSearch();
+      final loading = _loadProviders();
+      notifyListeners();
+      await Future.wait([_saveSelectedSource(), loading]);
+    }
     notifyListeners();
   }
 
