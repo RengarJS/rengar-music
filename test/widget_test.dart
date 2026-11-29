@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -179,6 +180,57 @@ void main() {
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('播放页在不同屏幕高度下完整显示底部控制', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 34);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      )
+      ..lyrics = List.generate(
+        10,
+        (index) => LyricLine(
+          time: Duration(seconds: index + 1),
+          content: '歌词 $index',
+        ),
+      );
+    for (final height in [852.0, 667.0]) {
+      tester.view.physicalSize = Size(393, height);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(child: MusicMiniPlayer(music: controller)),
+          ),
+        ),
+      );
+      await tester.tap(find.text('测试播放'));
+      await tester.pumpAndSettle();
+      for (final control in [
+        find.byType(Slider),
+        find.byTooltip('上一首'),
+        find.byTooltip('下一首'),
+        find.byIcon(Icons.play_arrow_rounded).last,
+      ]) {
+        final rect = tester.getRect(control);
+        expect(rect.top, greaterThanOrEqualTo(44));
+        expect(rect.bottom, lessThanOrEqualTo(height - 34));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('关闭播放页'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
     controller.dispose();
   });
 
