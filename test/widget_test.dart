@@ -11,6 +11,7 @@ import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
+import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,7 +55,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final controller = SearchTestController();
@@ -131,7 +134,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();
@@ -226,7 +231,9 @@ void main() {
   });
 
   testWidgets('播放卡片随页面显示，设置及其子页面隐藏', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     final controller = SearchTestController()
       ..current = const Song(
         id: '1',
@@ -273,9 +280,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('搜索歌曲或歌手'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('前往音源'));
-    await tester.pumpAndSettle();
-    expect(find.text('导入本地音源'), findsOneWidget);
+    expect(find.text('发现喜欢的音乐'), findsOneWidget);
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -446,7 +451,9 @@ void main() {
   });
 
   testWidgets('搜索页短距离上移进入并立即退出', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();
@@ -499,7 +506,9 @@ void main() {
   });
 
   testWidgets('三个主页面点击搜索栏进入搜索页，并可切换平台', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();
@@ -568,19 +577,22 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('未导入音源时搜索给出引导', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+  testWidgets('未导入音源时搜索短暂提示配置音源', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     await tester.pumpWidget(const RengarApp());
     await tester.pumpAndSettle();
     await tester.tap(find.text('搜索歌曲或歌手'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '测试歌曲');
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(find.text('请先导入澜音插件'), findsOneWidget);
-    await tester.tap(find.text('前往音源'));
-    await tester.pumpAndSettle();
-    expect(find.text('导入本地音源'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('请先配置音源'), findsOneWidget);
+    expect(find.text('请先导入澜音插件'), findsNothing);
+    expect(find.text('前往音源'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('请先配置音源'), findsNothing);
   });
 
   testWidgets('窄屏下三个页面的搜索栏可正常显示', (tester) async {
@@ -588,7 +600,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
     final controller = SearchTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();

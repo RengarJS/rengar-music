@@ -393,6 +393,36 @@ void main() {
     expect(items.map((item) => (item['ref'] as Map)['id']), contains('wy'));
   });
 
+  testWidgets('无音源时发现页只展示静态内容，恢复音源后显示推荐', (tester) async {
+    final music = FakeMusic();
+    final sources = music.sources;
+    music.sources = [];
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final emptyState = find.byKey(const ValueKey('discovery_empty_state'));
+    expect(emptyState, findsOneWidget);
+    expect(find.text('让音乐，陪伴此刻'), findsOneWidget);
+    expect(find.textContaining('音源'), findsNothing);
+    expect(find.textContaining('插件'), findsNothing);
+    expect(
+      find.descendant(of: emptyState, matching: find.byType(InkWell)),
+      findsNothing,
+    );
+
+    music.sources = sources;
+    music.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(emptyState, findsNothing);
+    expect(find.text('第一张歌单'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('发现页加载时显示骨架屏，完成后展示内容', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -402,9 +432,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pump();
@@ -451,9 +479,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(platform: TargetPlatform.iOS),
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -486,9 +512,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -536,9 +560,7 @@ void main() {
     music.selectedProvider = 'mix';
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -577,9 +599,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -614,9 +634,7 @@ void main() {
     music.selectedProvider = 'mix';
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -647,9 +665,7 @@ void main() {
     music.selectedProvider = 'mix';
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pump();
@@ -674,9 +690,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -730,7 +744,6 @@ void main() {
           body: Recommendations(
             music: music,
             searchBar: const SizedBox.shrink(),
-            openSources: () {},
           ),
         ),
       ),
@@ -767,9 +780,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -789,9 +800,7 @@ void main() {
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Recommendations(music: music, openSources: () {}),
-        ),
+        home: Scaffold(body: Recommendations(music: music)),
       ),
     );
     await tester.pumpAndSettle();
@@ -950,9 +959,7 @@ void main() {
             size: Size(320, 700),
             textScaler: TextScaler.linear(1.4),
           ),
-          child: Scaffold(
-            body: Recommendations(music: music, openSources: () {}),
-          ),
+          child: Scaffold(body: Recommendations(music: music)),
         ),
       ),
     );

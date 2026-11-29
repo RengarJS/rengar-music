@@ -1,0 +1,164 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Blocks access to the app until the user has accepted the statement.
+class UsageStatementGate extends StatefulWidget {
+  const UsageStatementGate({
+    super.key,
+    required this.child,
+    required this.onAccepted,
+  });
+
+  static const preferenceKey = 'usage_statement_accepted_v1';
+  final Widget child;
+  final Future<void> Function() onAccepted;
+
+  @override
+  State<UsageStatementGate> createState() => _UsageStatementGateState();
+}
+
+class _UsageStatementGateState extends State<UsageStatementGate> {
+  final _confirmation = TextEditingController();
+  bool? _accepted;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final accepted =
+          preferences.getBool(UsageStatementGate.preferenceKey) ?? false;
+      if (!mounted) return;
+      if (accepted) widget.onAccepted();
+      setState(() {
+        _accepted = accepted;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = '无法读取同意状态，请重试。');
+    }
+  }
+
+  Future<void> _accept() async {
+    if (_saving || _confirmation.text.trim() != '我已阅读并同意') return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!await preferences.setBool(UsageStatementGate.preferenceKey, true)) {
+        throw StateError('Unable to save acceptance');
+      }
+      if (!mounted) return;
+      widget.onAccepted();
+      setState(() => _accepted = true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '无法保存同意状态，请重试。';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _confirmation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_accepted == true) return widget.child;
+    if (_accepted == null) {
+      return Scaffold(
+        body: Center(
+          child: _error == null
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!),
+                    TextButton(onPressed: _load, child: const Text('重试')),
+                  ],
+                ),
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 40,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      '使用声明',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Text('使用前请仔细阅读以下内容：', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 16),
+                    const Text(
+                      '1. 本软件仅提供音乐管理和播放工具，不提供、运营或内置任何音乐接口服务，也不存储或提供音乐资源。\n\n'
+                      '2. 音源及相关服务由用户自行选择和配置，其内容、可用性及安全性由相应第三方负责。使用第三方服务时，请遵守其使用规则并注意保护个人信息。\n\n'
+                      '3. 请尊重音乐作品及相关内容的知识产权，仅在获得合法授权或法律允许的范围内使用本软件，不得利用本软件从事侵权或其他违法活动。\n\n'
+                      '4. 因第三方音源、服务或用户使用行为产生的问题，请与相关方协商处理。请在了解并接受上述内容后继续使用。',
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _confirmation,
+                      enabled: !_saving,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: '请输入“我已阅读并同意”',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed:
+                          !_saving && _confirmation.text.trim() == '我已阅读并同意'
+                          ? _accept
+                          : null,
+                      child: Text(_saving ? '正在保存…' : '同意并继续'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

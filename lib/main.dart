@@ -5,6 +5,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/usage_statement.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +33,6 @@ class _RengarAppState extends State<RengarApp> {
   void initState() {
     super.initState();
     controller = widget.controller ?? MusicController();
-    controller.initialize();
     themeController.load();
   }
 
@@ -70,9 +70,12 @@ class _RengarAppState extends State<RengarApp> {
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
         themeMode: themeController.mode,
-        home: MusicHome(
-          controller: controller,
-          themeController: themeController,
+        home: UsageStatementGate(
+          onAccepted: controller.initialize,
+          child: MusicHome(
+            controller: controller,
+            themeController: themeController,
+          ),
         ),
       ),
     );

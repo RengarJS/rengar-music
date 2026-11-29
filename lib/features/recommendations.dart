@@ -7,15 +7,9 @@ import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 
 class Recommendations extends StatefulWidget {
-  const Recommendations({
-    super.key,
-    required this.music,
-    this.searchBar,
-    required this.openSources,
-  });
+  const Recommendations({super.key, required this.music, this.searchBar});
   final MusicController music;
   final Widget? searchBar;
-  final VoidCallback openSources;
 
   @override
   State<Recommendations> createState() => _RecommendationsState();
@@ -365,16 +359,14 @@ class _RecommendationsState extends State<Recommendations> {
                   if (!available)
                     Padding(
                       padding: const EdgeInsets.only(right: 22),
-                      child: _status(
-                        context,
-                        Icons.extension_outlined,
-                        active == null ? '连接音源，开启发现' : '当前平台暂无歌单能力',
-                        active == null
-                            ? '导入支持歌单的澜音插件，浏览来自不同平台的音乐。'
-                            : '请通过搜索栏切换平台，或导入支持歌单的插件。',
-                        action: active == null ? widget.openSources : null,
-                        label: active == null ? '管理音源' : null,
-                      ),
+                      child: active == null
+                          ? const _DiscoveryEmptyState()
+                          : _status(
+                              context,
+                              Icons.extension_outlined,
+                              '当前平台暂无歌单能力',
+                              '请通过搜索栏切换平台，或导入支持歌单的插件。',
+                            ),
                     )
                   else ...[
                     Padding(
@@ -972,6 +964,93 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
 
 String _formatDuration(Duration duration) =>
     '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
+
+class _DiscoveryEmptyState extends StatelessWidget {
+  const _DiscoveryEmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('discovery_empty_state'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            width: 140,
+            height: 140,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 132,
+                  height: 132,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: .5),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: .14),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: .12),
+                      width: 8,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.music_note_rounded,
+                    size: 40,
+                    color: scheme.primary,
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 10,
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 20,
+                    color: scheme.primary.withValues(alpha: .7),
+                  ),
+                ),
+                Positioned(
+                  left: 4,
+                  bottom: 22,
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 14,
+                    color: scheme.primary.withValues(alpha: .45),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            '让音乐，陪伴此刻',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '留一点时间，给喜欢的旋律。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 Widget _status(
   BuildContext context,

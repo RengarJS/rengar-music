@@ -146,11 +146,8 @@ class _MusicHomeState extends State<MusicHome> {
     onTap: openSearch,
   );
 
-  Widget recommendPage() => Recommendations(
-    music: music,
-    searchBar: searchEntry(),
-    openSources: () => openPage('音源管理', sourcePage),
-  );
+  Widget recommendPage() =>
+      Recommendations(music: music, searchBar: searchEntry());
 
   Widget playlistPage() => CustomScrollView(
     slivers: [
@@ -272,128 +269,75 @@ class _MusicHomeState extends State<MusicHome> {
     );
   }
 
-  Widget page({
-    required String eyebrow,
-    required String title,
-    required String subtitle,
-    required Widget child,
-  }) => CustomScrollView(
-    slivers: [
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-        sliver: SliverList.list(
-          children: [
-            Text(
-              eyebrow,
-              style: TextStyle(
-                letterSpacing: 2.4,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1,
-              ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 14,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 30),
-            child,
-          ],
+  Widget searchPage() => MusicSearchPage(music: music, controller: search);
+  Widget sourcePage() => ListView(
+    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+    children: [
+      FilledButton.icon(
+        onPressed: importSource,
+        icon: const Icon(Icons.add_rounded),
+        label: const Padding(
+          padding: EdgeInsets.symmetric(vertical: 14),
+          child: Text('导入本地音源'),
         ),
       ),
-    ],
-  );
-  Widget searchPage() => MusicSearchPage(
-    music: music,
-    controller: search,
-    openSources: () => openPage('音源管理', sourcePage),
-  );
-  Widget sourcePage() => page(
-    eyebrow: 'YOUR SOURCES',
-    title: '音源管理',
-    subtitle: '你的音源，由你掌控。',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
-          onPressed: importSource,
-          icon: const Icon(Icons.add_rounded),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Text('导入本地音源'),
-          ),
+      const SizedBox(height: 18),
+      Text(
+        '支持澜音 Ceru v3 插件。搜索与播放由插件提供。',
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          height: 1.5,
         ),
-        const SizedBox(height: 18),
-        Text(
-          '支持澜音 Ceru v3 插件。搜索与播放由插件提供。',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: 24),
-        if (music.sources.isEmpty)
-          empty(Icons.library_music_outlined, '还没有音源', '选择设备中的 .js 文件，添加你的音源。')
-        else
-          ...music.sources.map(
-            (source) => Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.graphic_eq_rounded),
-                ),
-                title: Text(source.name),
-                subtitle: Text(
-                  [
-                    if (source.version.isNotEmpty) source.version,
-                    if (source.author.isNotEmpty) source.author,
-                    if (source.providers.isNotEmpty) source.providers.join('、'),
-                    if (source.pluginId.isEmpty) '旧格式，不受支持' else '可用于搜索',
-                  ].join(' · '),
-                ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  tooltip: '删除音源',
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('删除音源？'),
-                        content: Text('将从本机移除「${source.name}」。'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('取消'),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('删除'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await music.removeSource(source);
-                    }
-                  },
-                ),
+      ),
+      const SizedBox(height: 24),
+      if (music.sources.isEmpty)
+        empty(Icons.library_music_outlined, '还没有音源', '选择设备中的 .js 文件，添加你的音源。')
+      else
+        ...music.sources.map(
+          (source) => Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                child: Icon(Icons.graphic_eq_rounded),
+              ),
+              title: Text(source.name),
+              subtitle: Text(
+                [
+                  if (source.version.isNotEmpty) source.version,
+                  if (source.author.isNotEmpty) source.author,
+                  if (source.providers.isNotEmpty) source.providers.join('、'),
+                  if (source.pluginId.isEmpty) '旧格式，不受支持' else '可用于搜索',
+                ].join(' · '),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: '删除音源',
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('删除音源？'),
+                      content: Text('将从本机移除「${source.name}」。'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('删除'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await music.removeSource(source);
+                  }
+                },
               ),
             ),
           ),
-      ],
-    ),
+        ),
+    ],
   );
   Widget settingsPage() => ListenableBuilder(
     listenable: widget.themeController,

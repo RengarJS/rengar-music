@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
@@ -12,12 +14,10 @@ class MusicSearchPage extends StatefulWidget {
     super.key,
     required this.music,
     required this.controller,
-    required this.openSources,
   });
 
   final MusicController music;
   final TextEditingController controller;
-  final VoidCallback openSources;
 
   @override
   State<MusicSearchPage> createState() => _MusicSearchPageState();
@@ -28,6 +28,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   final FocusNode searchFocusNode = FocusNode();
   int selectedTab = 0;
   String? group;
+  OverlayEntry? _toast;
+  Timer? _toastTimer;
   MusicController get music => widget.music;
 
   @override
@@ -51,6 +53,9 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   @override
   void dispose() {
+    _toastTimer?.cancel();
+    _toast?.remove();
+    _toast?.dispose();
     widget.controller.removeListener(_onInputChanged);
     searchFocusNode.dispose();
     super.dispose();
@@ -59,12 +64,57 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   void submit(String value, {bool recordHistory = true}) {
     if (value.trim().isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    if (!music.sources.any((source) => source.pluginId.isNotEmpty)) {
+      _showSourceToast();
+      return;
+    }
     setState(() {
       selectedTab = 0;
       group = null;
     });
     if (recordHistory) music.addSearchHistory(value);
     music.search(value);
+  }
+
+  void _showSourceToast() {
+    _toastTimer?.cancel();
+    _toast?.remove();
+    _toast?.dispose();
+    final scheme = Theme.of(context).colorScheme;
+    _toast = OverlayEntry(
+      builder: (context) => Positioned(
+        bottom: MediaQuery.paddingOf(context).bottom + 110,
+        left: 0,
+        right: 0,
+        child: IgnorePointer(
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              child: Material(
+                color: scheme.inverseSurface,
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 11,
+                  ),
+                  child: Text(
+                    '请先配置音源',
+                    style: TextStyle(color: scheme.onInverseSurface),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context).insert(_toast!);
+    _toastTimer = Timer(const Duration(seconds: 2), () {
+      _toast?.remove();
+      _toast?.dispose();
+      _toast = null;
+    });
   }
 
   void selectPlatform(String id) {
@@ -87,6 +137,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
     final artists = <String, Song>{};
     final albums = <String, Song>{};
     for (final song in music.results) {
@@ -167,20 +218,14 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                   padding: EdgeInsets.all(40),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (music.error != null)
+              else if (music.error != null && hasSource)
                 _empty(
                   Icons.cloud_off_outlined,
                   music.error!,
-                  music.sources.isEmpty ? '先导入可搜索的澜音插件。' : '请检查网络后重试，或选择其他平台。',
-                  action: music.sources.isEmpty ? widget.openSources : null,
+                  '请检查网络后重试，或选择其他平台。',
                 )
-              else if (!music.hasSearched)
-                _empty(
-                  Icons.manage_search_rounded,
-                  '发现喜欢的音乐',
-                  music.sources.isEmpty ? '先导入澜音插件，再开始搜索。' : '输入关键词，探索歌曲与歌单。',
-                  action: music.sources.isEmpty ? widget.openSources : null,
-                )
+              else if (!hasSource || !music.hasSearched)
+                _empty(Icons.manage_search_rounded, '发现喜欢的音乐', '输入关键词，探索歌曲与歌单。')
               else if (group != null) ...[
                 Row(
                   children: [
@@ -497,12 +542,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
       style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
     ),
   );
-  Widget _empty(
-    IconData icon,
-    String title,
-    String detail, {
-    VoidCallback? action,
-  }) => Padding(
+  Widget _empty(IconData icon, String title, String detail) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 40),
     child: Column(
       children: [
@@ -524,8 +564,6 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        if (action != null)
-          TextButton(onPressed: action, child: const Text('前往音源')),
       ],
     ),
   );

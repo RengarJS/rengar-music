@@ -92,11 +92,7 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(
-              music: music,
-              controller: input,
-              openSources: () {},
-            ),
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
           ),
         ),
       ),
@@ -133,11 +129,7 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(
-              music: music,
-              controller: input,
-              openSources: () {},
-            ),
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
           ),
         ),
       ),
@@ -170,11 +162,7 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(
-              music: music,
-              controller: input,
-              openSources: () {},
-            ),
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
           ),
         ),
       ),
@@ -213,11 +201,7 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(
-              music: music,
-              controller: input,
-              openSources: () {},
-            ),
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
           ),
         ),
       ),
