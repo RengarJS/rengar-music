@@ -492,15 +492,71 @@ class _MusicHomeState extends State<MusicHome> {
           ),
         ),
         const SizedBox(height: 8),
-        const Card(
+        Card(
+          clipBehavior: Clip.antiAlias,
           child: ListTile(
-            leading: Icon(Icons.favorite_border_rounded),
-            title: Text('Rengar Music'),
+            leading: const Icon(Icons.info_outline_rounded),
+            title: const Text('关于 rengar-music'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage('关于', aboutPage, showPlayer: false),
           ),
         ),
       ],
     ),
   );
+
+  Widget aboutPage() {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+      children: [
+        Center(
+          child: CircleAvatar(
+            radius: 36,
+            backgroundColor: theme.colorScheme.primaryContainer,
+            foregroundColor: theme.colorScheme.onPrimaryContainer,
+            child: const Icon(Icons.music_note_rounded, size: 36),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Rengar Music',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '一款音乐管理与播放工具',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 32),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('在这里管理音乐、歌单和音源，享受属于你的聆听时光。'),
+          ),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.tonalIcon(
+          onPressed: null,
+          icon: const Icon(Icons.system_update_alt_rounded),
+          label: const Text('版本更新'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '版本更新暂未开放',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget empty(
     IconData icon,
     String title, {

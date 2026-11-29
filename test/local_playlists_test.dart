@@ -128,8 +128,18 @@ void main() {
     );
     await tester.tap(find.text('歌单'));
     await tester.pumpAndSettle();
+    final playlistRect = tester.getRect(find.text('测试歌单'));
     await tester.longPress(find.text('测试歌单'));
     await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      findsNWidgets(6),
+    );
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('置顶')).dy,
+      greaterThan(playlistRect.top),
+    );
     expect(find.text('置顶'), findsOneWidget);
     expect(find.text('上移'), findsOneWidget);
     expect(find.text('下移'), findsOneWidget);

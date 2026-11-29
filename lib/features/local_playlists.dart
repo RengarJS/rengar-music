@@ -184,65 +184,92 @@ class LocalPlaylists extends StatelessWidget {
     if (index < 0) return;
     final isFirst = index == 0;
     final isLast = index == music.localPlaylists.length - 1;
-    final action = await showModalBottomSheet<_PlaylistAction>(
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final card = context.findRenderObject() as RenderBox;
+    final anchor = card.localToGlobal(
+      Offset(card.size.width, card.size.height),
+      ancestor: overlay,
+    );
+    final action = await showMenu<_PlaylistAction>(
       context: context,
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .85,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(anchor, anchor),
+        Offset.zero & overlay.size,
       ),
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              title: Text(
-                playlist.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.vertical_align_top_rounded),
-              title: const Text('置顶'),
-              enabled: !isFirst,
-              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.first),
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_upward_rounded),
-              title: const Text('上移'),
-              enabled: !isFirst,
-              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.up),
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_downward_rounded),
-              title: const Text('下移'),
-              enabled: !isLast,
-              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.down),
-            ),
-            ListTile(
-              leading: const Icon(Icons.vertical_align_bottom_rounded),
-              title: const Text('移到最后'),
-              enabled: !isLast,
-              onTap: () => Navigator.pop(sheetContext, _PlaylistAction.last),
-            ),
-            if (!playlist.isFavorites) ...[
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('编辑'),
-                onTap: () => Navigator.pop(sheetContext, _PlaylistAction.edit),
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline_rounded),
-                title: const Text('删除歌单'),
-                onTap: () =>
-                    Navigator.pop(sheetContext, _PlaylistAction.delete),
-              ),
+      items: [
+        PopupMenuItem(
+          value: _PlaylistAction.first,
+          enabled: !isFirst,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.vertical_align_top_rounded),
+              SizedBox(width: 16),
+              Text('置顶'),
             ],
-          ],
+          ),
         ),
-      ),
+        PopupMenuItem(
+          value: _PlaylistAction.up,
+          enabled: !isFirst,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.arrow_upward_rounded),
+              SizedBox(width: 16),
+              Text('上移'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _PlaylistAction.down,
+          enabled: !isLast,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.arrow_downward_rounded),
+              SizedBox(width: 16),
+              Text('下移'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _PlaylistAction.last,
+          enabled: !isLast,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.vertical_align_bottom_rounded),
+              SizedBox(width: 16),
+              Text('移到最后'),
+            ],
+          ),
+        ),
+        if (!playlist.isFavorites) ...[
+          const PopupMenuItem(
+            value: _PlaylistAction.edit,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.edit_outlined),
+                SizedBox(width: 16),
+                Text('编辑'),
+              ],
+            ),
+          ),
+          const PopupMenuItem(
+            value: _PlaylistAction.delete,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.delete_outline_rounded),
+                SizedBox(width: 16),
+                Text('删除歌单'),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
     if (action == null || !context.mounted) return;
     switch (action) {
@@ -286,34 +313,38 @@ class LocalPlaylists extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       ...music.localPlaylists.map(
-        (playlist) => Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: CircleAvatar(
-              child: Icon(
-                playlist.isFavorites
-                    ? Icons.favorite_rounded
-                    : Icons.queue_music_rounded,
-              ),
-            ),
-            title: Text(
-              playlist.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text('${playlist.songs.length} 首歌曲'),
-            trailing: playlist.isFavorites
-                ? const Icon(Icons.chevron_right_rounded)
-                : IconButton(
-                    tooltip: '歌单操作',
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onPressed: () => showActions(context, playlist),
+        (playlist) => Builder(
+          builder: (cardContext) => GestureDetector(
+            onLongPress: () => showActions(cardContext, playlist),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: CircleAvatar(
+                  child: Icon(
+                    playlist.isFavorites
+                        ? Icons.favorite_rounded
+                        : Icons.queue_music_rounded,
                   ),
-            onLongPress: () => showActions(context, playlist),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    LocalPlaylistDetail(music: music, id: playlist.id),
+                ),
+                title: Text(
+                  playlist.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text('${playlist.songs.length} 首歌曲'),
+                trailing: playlist.isFavorites
+                    ? const Icon(Icons.chevron_right_rounded)
+                    : IconButton(
+                        tooltip: '歌单操作',
+                        icon: const Icon(Icons.more_vert_rounded),
+                        onPressed: () => showActions(cardContext, playlist),
+                      ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        LocalPlaylistDetail(music: music, id: playlist.id),
+                  ),
+                ),
               ),
             ),
           ),
