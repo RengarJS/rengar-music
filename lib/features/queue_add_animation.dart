@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 
 /// Marks a visible playback queue entry point as the destination for a song.
@@ -60,7 +61,11 @@ class _PlaybackQueueAnimationTargetState
 
 /// Captures the row position before insertion and animates after the player
 /// has rebuilt, including when the queue was previously empty.
-void animateSongIntoQueue(BuildContext context, MusicController music) {
+void animateSongIntoQueue(
+  BuildContext context,
+  MusicController music,
+  Song song,
+) {
   if (MediaQuery.disableAnimationsOf(context)) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   final row = context.findRenderObject();
@@ -98,6 +103,7 @@ void animateSongIntoQueue(BuildContext context, MusicController music) {
           origin: origin,
           destination: destination,
           scheme: scheme,
+          song: song,
           onComplete: () {
             entry.remove();
             entry.dispose();
@@ -115,12 +121,14 @@ class _QueueFlight extends StatelessWidget {
     required this.origin,
     required this.destination,
     required this.scheme,
+    required this.song,
     required this.onComplete,
   });
 
   final Offset origin;
   final Offset destination;
   final ColorScheme scheme;
+  final Song song;
   final VoidCallback onComplete;
 
   @override
@@ -147,15 +155,19 @@ class _QueueFlight extends StatelessWidget {
                     key: const ValueKey('queue_add_flight'),
                     color: scheme.primaryContainer,
                     elevation: 4,
-                    shape: const CircleBorder(),
+                    borderRadius: BorderRadius.circular(9),
+                    clipBehavior: Clip.antiAlias,
                     child: SizedBox(
                       width: 36,
                       height: 36,
-                      child: Icon(
-                        Icons.music_note_rounded,
-                        size: 21,
-                        color: scheme.onPrimaryContainer,
-                      ),
+                      child: song.cover == null || song.cover!.isEmpty
+                          ? null
+                          : Image(
+                              image: artworkImageProvider(song.cover!),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.expand(),
+                            ),
                     ),
                   ),
                 ),

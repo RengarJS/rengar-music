@@ -196,10 +196,19 @@ void main() {
     restored.dispose();
   });
 
-  testWidgets('单击新歌曲时图标飞向播放列表，重复单击不播放动画', (tester) async {
+  testWidgets('单击和双击歌曲时封面飞向播放列表', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
-    final a = song('a'), b = song('b');
+    final a = song('a');
+    const b = Song(
+      id: 'b',
+      title: '歌曲b',
+      artist: '歌手',
+      source: 'test',
+      sourceId: 'plugin',
+      url: 'https://example.com/b.mp3',
+      cover: 'https://example.com/cover.jpg',
+    );
     await music.play(a);
     await music.createLocalPlaylist('测试歌单', initialSong: b);
     await tester.pumpWidget(
@@ -215,6 +224,18 @@ void main() {
     await tester.pump();
     final flight = find.byKey(const ValueKey('queue_add_flight'));
     expect(flight, findsOneWidget);
+    var cover = find.descendant(of: flight, matching: find.byType(Image));
+    expect(
+      tester.widget<Image>(cover).image,
+      const NetworkImage('https://example.com/cover.jpg'),
+    );
+    expect(
+      find.descendant(
+        of: flight,
+        matching: find.byIcon(Icons.music_note_rounded),
+      ),
+      findsNothing,
+    );
     final target = tester.getCenter(find.byTooltip('播放列表'));
     final initialDistance = (tester.getCenter(flight) - target).distance;
     await tester.pump(const Duration(milliseconds: 320));
@@ -230,6 +251,9 @@ void main() {
     await tester.tap(find.text('歌曲b'));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
+    expect(flight, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
     expect(flight, findsNothing);
 
     await tester.tap(find.text('歌曲b'));
@@ -239,6 +263,11 @@ void main() {
     await tester.pump();
     expect(music.current?.id, 'b');
     expect(flight, findsOneWidget);
+    cover = find.descendant(of: flight, matching: find.byType(Image));
+    expect(
+      tester.widget<Image>(cover).image,
+      const NetworkImage('https://example.com/cover.jpg'),
+    );
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
     expect(flight, findsNothing);
@@ -290,7 +319,15 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(music.resolvingSong?.id, 'a');
-    expect(find.byKey(const ValueKey('queue_add_flight')), findsOneWidget);
+    final flight = find.byKey(const ValueKey('queue_add_flight'));
+    expect(flight, findsOneWidget);
+    expect(
+      find.descendant(
+        of: flight,
+        matching: find.byIcon(Icons.music_note_rounded),
+      ),
+      findsNothing,
+    );
     player.pending!.complete();
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');

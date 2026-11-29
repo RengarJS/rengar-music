@@ -222,7 +222,7 @@ class QueueSongTile extends StatelessWidget {
     onLongPress: () => _showActions(context),
     onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
-      if (!existed) animateSongIntoQueue(context, music);
+      animateSongIntoQueue(context, music, song);
       music.addToQueue(song);
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
@@ -231,7 +231,7 @@ class QueueSongTile extends StatelessWidget {
       );
     },
     onDoubleTap: () {
-      animateSongIntoQueue(context, music);
+      animateSongIntoQueue(context, music, song);
       final index = music.addToQueue(song);
       music.playQueueIndex(index);
     },
