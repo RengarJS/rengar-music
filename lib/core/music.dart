@@ -803,7 +803,9 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<void> importSource() async {
+  Future<void> importSource({
+    required Future<bool> Function(CeruManifest manifest) confirm,
+  }) async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['js'],
@@ -820,6 +822,10 @@ class MusicController extends ChangeNotifier {
     }
     final script = utf8.decode(bytes);
     final manifest = CeruManifest.parse(script);
+    if (sources.any((source) => source.pluginId == manifest.id)) {
+      throw const FormatException('该插件已导入，请先删除旧版本');
+    }
+    if (!await confirm(manifest) || _disposed) return;
     if (sources.any((source) => source.pluginId == manifest.id)) {
       throw const FormatException('该插件已导入，请先删除旧版本');
     }

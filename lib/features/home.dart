@@ -23,6 +23,7 @@ class MusicHome extends StatefulWidget {
 
 class _MusicHomeState extends State<MusicHome> {
   int tab = 0;
+  bool importingSource = false;
   final search = TextEditingController();
   MusicController get music => widget.controller;
   @override
@@ -38,13 +39,74 @@ class _MusicHomeState extends State<MusicHome> {
   }
 
   Future<void> importSource() async {
+    if (importingSource) return;
+    importingSource = true;
     try {
-      await music.importSource();
+      await music.importSource(
+        confirm: (manifest) async {
+          if (!mounted) return false;
+          return await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('外部音源安全提示'),
+                  content: SingleChildScrollView(
+                    child: Text(
+                      '音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('取消'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('继续导入'),
+                    ),
+                  ],
+                ),
+              ) ??
+              false;
+        },
+      );
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
       message('导入失败，请选择有效的音源文件');
+    } finally {
+      importingSource = false;
     }
+  }
+
+  Future<void> showSourceMenu(MusicSource source, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(position, position),
+        Offset.zero & overlay.size,
+      ),
+      items: const [PopupMenuItem(value: 'delete', child: Text('删除音源'))],
+    );
+    if (!mounted || action != 'delete') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除音源？'),
+        content: Text('将从本机移除「${source.name}」。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await music.removeSource(source);
   }
 
   Future<void> play(Song song) => music.play(song, songs: music.results);
@@ -285,56 +347,51 @@ class _MusicHomeState extends State<MusicHome> {
       if (music.sources.isEmpty)
         empty(Icons.library_music_outlined, '还没有音源')
       else
-        ...music.sources.map(
-          (source) => Card(
-            child: ListTile(
-              selected: music.selectedSource?.id == source.id,
-              onTap: source.pluginId.isEmpty
-                  ? null
-                  : () => music.selectSource(source),
-              leading: const CircleAvatar(
-                child: Icon(Icons.graphic_eq_rounded),
-              ),
-              title: Text(source.name),
-              subtitle: Text(
-                [
-                  if (source.version.isNotEmpty) source.version,
-                  if (source.author.isNotEmpty) source.author,
-                  if (source.providers.isNotEmpty) source.providers.join('、'),
-                  if (source.pluginId.isNotEmpty)
-                    music.selectedSource?.id == source.id ? '当前音源' : '点击切换',
-                  if (source.pluginId.isEmpty) '旧格式，不受支持' else '可用于搜索',
-                ].join(' · '),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline_rounded),
-                tooltip: '删除音源',
-                onPressed: () async {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('删除音源？'),
-                      content: Text('将从本机移除「${source.name}」。'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('取消'),
+        ...music.sources.map((source) {
+          final selected = music.selectedSource?.id == source.id;
+          final scheme = Theme.of(context).colorScheme;
+          final details = [
+            if (source.version.isNotEmpty) source.version,
+            if (source.author.isNotEmpty) source.author,
+          ].join(' · ');
+          return GestureDetector(
+            onLongPressStart: (details) =>
+                showSourceMenu(source, details.globalPosition),
+            child: Card(
+              color: selected ? scheme.primaryContainer : null,
+              shape: selected
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: scheme.primary),
+                    )
+                  : null,
+              child: ListTile(
+                selected: selected,
+                leading: const CircleAvatar(
+                  child: Icon(Icons.graphic_eq_rounded),
+                ),
+                title: Text(source.name),
+                subtitle: details.isEmpty ? null : Text(details),
+                trailing: selected
+                    ? FilledButton.tonalIcon(
+                        onPressed: null,
+                        style: FilledButton.styleFrom(
+                          disabledBackgroundColor: scheme.primary,
+                          disabledForegroundColor: scheme.onPrimary,
                         ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('删除'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirmed == true) {
-                    await music.removeSource(source);
-                  }
-                },
+                        icon: const Icon(Icons.check, size: 18),
+                        label: const Text('已选取'),
+                      )
+                    : OutlinedButton(
+                        onPressed: source.pluginId.isEmpty
+                            ? null
+                            : () => music.selectSource(source),
+                        child: const Text('选取'),
+                      ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
     ],
   );
   Widget settingsPage() => ListenableBuilder(

@@ -56,8 +56,8 @@ class MultipleSourcesTestController extends SearchTestController {
       const MusicSource(
         id: 'first',
         name: '音源一',
-        version: '',
-        author: '',
+        version: '1.0',
+        author: '作者一',
         pluginId: 'first',
       ),
       const MusicSource(
@@ -70,9 +70,70 @@ class MultipleSourcesTestController extends SearchTestController {
     ];
     notifyListeners();
   }
+
+  @override
+  Future<void> removeSource(MusicSource source) async {
+    sources = sources.where((item) => item.id != source.id).toList();
+    notifyListeners();
+  }
+}
+
+class ImportTestController extends SearchTestController {
+  int imported = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> importSource({
+    required Future<bool> Function(CeruManifest manifest) confirm,
+  }) async {
+    final accepted = await confirm(
+      const CeruManifest(
+        id: 'external',
+        name: '外部测试音源',
+        version: '1',
+        author: '',
+        providers: [],
+        actions: [],
+      ),
+    );
+    if (accepted) imported++;
+  }
 }
 
 void main() {
+  testWidgets('导入外部音源前提示安全风险，取消或确认由用户决定', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = ImportTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('音源管理'));
+    await tester.tap(find.text('音源管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导入本地音源'));
+    await tester.pumpAndSettle();
+    expect(find.text('外部音源安全提示'), findsOneWidget);
+    expect(find.textContaining('外部测试音源'), findsOneWidget);
+    expect(find.textContaining('不代表音源安全'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.imported, 0);
+    await tester.tap(find.text('导入本地音源'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续导入'));
+    await tester.pumpAndSettle();
+    expect(controller.imported, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('音源管理可以选择当前音源', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
@@ -87,15 +148,26 @@ void main() {
     await tester.ensureVisible(find.text('音源管理'));
     await tester.tap(find.text('音源管理'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('当前音源'), findsOneWidget);
-    expect(find.textContaining('点击切换'), findsOneWidget);
-    await tester.tap(find.text('音源二'));
+    expect(find.text('1.0 · 作者一'), findsOneWidget);
+    expect(find.text('已选取'), findsOneWidget);
+    expect(find.text('选取'), findsOneWidget);
+    expect(find.byTooltip('删除音源'), findsNothing);
+    await tester.tap(find.text('选取'));
     await tester.pumpAndSettle();
     expect(controller.selectedSource?.id, 'second');
     final selected = tester.widget<ListTile>(
       find.ancestor(of: find.text('音源二'), matching: find.byType(ListTile)),
     );
     expect(selected.selected, isTrue);
+    await tester.longPress(find.text('音源一'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除音源'), findsOneWidget);
+    await tester.tap(find.text('删除音源'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除音源？'), findsOneWidget);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('音源一'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
