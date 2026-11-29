@@ -24,6 +24,29 @@ final onlinePlaylist = PlaylistEntry.fromCeru({
   'title': '在线歌单',
 }, 'plugin');
 
+class SpeedFakePlayer extends FakePlayer {
+  final speeds = StreamController<double>.broadcast();
+  double currentSpeed = 1;
+
+  @override
+  double get speed => currentSpeed;
+
+  @override
+  Stream<double> get speedStream => speeds.stream;
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    currentSpeed = speed;
+    speeds.add(speed);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await speeds.close();
+    await super.dispose();
+  }
+}
+
 class TimedFakePlayer extends FakePlayer {
   final durations = StreamController<Duration?>.broadcast();
 
@@ -252,6 +275,49 @@ void main() {
     music.dispose();
   });
 
+  testWidgets('更多面板可选择倍速并显示当前选择', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final player = SpeedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('倍速播放'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<double>));
+    await tester.pumpAndSettle();
+    expect(find.text('0.25x'), findsOneWidget);
+    expect(find.text('0.75x'), findsOneWidget);
+    expect(find.text('1.75x'), findsOneWidget);
+    await tester.tap(find.text('0.25x'));
+    await tester.pumpAndSettle();
+    expect(player.speed, 0.25);
+    expect(find.text('0.25x'), findsOneWidget);
+    expect(find.text('更多操作'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<double>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1.0x').last);
+    await tester.pumpAndSettle();
+    expect(player.speed, 1);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
   testWidgets('定时关闭支持快捷、自定义、取消，并在关闭播放页后暂停', (tester) async {
     final player = FakePlayer();
     final music = MusicController(player: player);
@@ -273,6 +339,14 @@ void main() {
     Future<void> openTimer() async {
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
+      if (music.sleepTimerEnd != null) {
+        final countdown = find.byKey(const ValueKey('sleep_timer_countdown'));
+        expect(countdown, findsOneWidget);
+        expect(
+          tester.getTopLeft(countdown).dx,
+          greaterThan(tester.getTopLeft(find.text('定时关闭')).dx),
+        );
+      }
       await tester.tap(find.text('定时关闭'));
       await tester.pumpAndSettle();
     }

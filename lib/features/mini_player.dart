@@ -15,6 +15,32 @@ String _formatPlaybackTime(Duration value) {
   return '$minutes:$remainder';
 }
 
+class _SleepTimerCountdown extends StatelessWidget {
+  const _SleepTimerCountdown({required this.end});
+
+  final DateTime end;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<int>(
+    stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+    builder: (context, _) {
+      final milliseconds = end.difference(DateTime.now()).inMilliseconds;
+      final seconds = ((milliseconds + 999) ~/ 1000).clamp(0, 1 << 31);
+      final hours = seconds ~/ 3600;
+      final minutes = ((seconds % 3600) ~/ 60).toString().padLeft(2, '0');
+      final remainder = (seconds % 60).toString().padLeft(2, '0');
+      final value = hours > 0
+          ? '${hours.toString().padLeft(2, '0')}:$minutes:$remainder'
+          : '$minutes:$remainder';
+      return Text(
+        value,
+        key: const ValueKey('sleep_timer_countdown'),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      );
+    },
+  );
+}
+
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({super.key, required this.music});
 
@@ -197,12 +223,80 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               onTap: () =>
                   Navigator.pop(sheetContext, _PlayerAction.addToPlaylist),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.speed_rounded),
+                  const SizedBox(width: 16),
+                  const Text('倍速播放'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: StreamBuilder<double>(
+                      stream: music.player.speedStream,
+                      initialData: music.player.speed,
+                      builder: (context, snapshot) {
+                        final current = snapshot.data ?? 1.0;
+                        final speeds = [
+                          0.25,
+                          0.5,
+                          0.75,
+                          1.0,
+                          1.25,
+                          1.5,
+                          1.75,
+                          2.0,
+                        ];
+                        if (!speeds.contains(current)) {
+                          speeds.add(current);
+                          speeds.sort();
+                        }
+                        return Align(
+                          alignment: Alignment.centerRight,
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<double>(
+                              value: current,
+                              isDense: true,
+                              items: [
+                                for (final speed in speeds)
+                                  DropdownMenuItem(
+                                    value: speed,
+                                    child: Text('${speed}x'),
+                                  ),
+                              ],
+                              onChanged: (speed) async {
+                                if (speed == null) return;
+                                try {
+                                  await music.player.setSpeed(speed);
+                                } catch (_) {
+                                  if (sheetContext.mounted) {
+                                    ScaffoldMessenger.of(sheetContext)
+                                        .showSnackBar(
+                                          const SnackBar(
+                                            content: Text('设置倍速失败，请重试'),
+                                          ),
+                                        );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
             ListTile(
-              leading: const Icon(Icons.bedtime_outlined),
+              leading: const Icon(Icons.power_settings_new_rounded),
               title: const Text('定时关闭'),
-              subtitle: music.sleepTimerEnd == null
-                  ? null
-                  : Text('已设置 ${_formatTimerEnd(music.sleepTimerEnd!)} 暂停'),
+              trailing: ListenableBuilder(
+                listenable: music,
+                builder: (context, _) => music.sleepTimerEnd == null
+                    ? const Text('未设置')
+                    : _SleepTimerCountdown(end: music.sleepTimerEnd!),
+              ),
               onTap: () =>
                   Navigator.pop(sheetContext, _PlayerAction.sleepTimer),
             ),
@@ -221,9 +315,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     }
   }
 
-  String _formatTimerEnd(DateTime time) =>
-      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-
   Future<void> showSleepTimer() async {
     final selection = await showModalBottomSheet<int>(
       context: context,
@@ -232,22 +323,27 @@ class _PlayerSheetState extends State<_PlayerSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              title: const Text(
-                '定时关闭',
-                style: TextStyle(fontWeight: FontWeight.w800),
+            ListenableBuilder(
+              listenable: music,
+              builder: (context, _) => ListTile(
+                title: const Text(
+                  '定时关闭',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: const Text('到时间后暂停播放'),
+                trailing: music.sleepTimerEnd == null
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _SleepTimerCountdown(end: music.sleepTimerEnd!),
+                          TextButton(
+                            onPressed: () => Navigator.pop(sheetContext, -1),
+                            child: const Text('取消定时'),
+                          ),
+                        ],
+                      ),
               ),
-              subtitle: Text(
-                music.sleepTimerEnd == null
-                    ? '到时间后暂停播放'
-                    : '已设置 ${_formatTimerEnd(music.sleepTimerEnd!)} 暂停',
-              ),
-              trailing: music.sleepTimerEnd == null
-                  ? null
-                  : TextButton(
-                      onPressed: () => Navigator.pop(sheetContext, -1),
-                      child: const Text('取消定时'),
-                    ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
