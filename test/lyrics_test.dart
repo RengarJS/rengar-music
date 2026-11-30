@@ -214,6 +214,7 @@ void main() {
     );
     player.positions.add(const Duration(seconds: 1));
     await tester.pump();
+    await tester.pumpAndSettle();
     final first = tester.widget<Text>(find.text('第一句'));
     expect(
       first.style?.color,
@@ -259,6 +260,16 @@ void main() {
       tester.widget<Text>(find.text('歌词 10')).style?.color,
       Theme.of(tester.element(find.text('歌词 10'))).colorScheme.primary,
     );
+
+    player.positions.add(const Duration(seconds: 19));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('歌词 17')).dy, closeTo(top, 1));
+    expect(tester.getBottomLeft(find.text('歌词 19')).dy, lessThan(top + 150));
+
+    await tester.drag(find.byType(LyricsView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.text('歌词 19')).dy, lessThan(top + 150));
 
     player.positions.add(const Duration(seconds: 1));
     await tester.pump();

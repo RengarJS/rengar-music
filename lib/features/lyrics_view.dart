@@ -331,41 +331,47 @@ class _LyricsViewState extends State<LyricsView> {
   Widget build(BuildContext context) => Column(
     children: [
       Expanded(
-        child: ShaderMask(
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.white],
-          ).createShader(rect),
-          blendMode: BlendMode.dstOut,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: const EdgeInsets.only(top: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < widget.lines.length; i++) ...[
-                  AutoScrollTag(
-                    controller: _scrollController,
-                    index: i,
-                    key: ValueKey(i),
-                    child: GestureDetector(
-                      onTap: () => widget.player.seek(widget.lines[i].time),
-                      child: _lyricText(
-                        line: widget.lines[i],
-                        position: _position,
-                        active: i == _index,
-                        activeColor: Theme.of(context).colorScheme.primary,
-                        inactiveColor: Theme.of(context)
-                            .colorScheme
-                            .onSurfaceVariant,
-                        fontSize: 24,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ShaderMask(
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, Colors.white],
+            ).createShader(rect),
+            blendMode: BlendMode.dstOut,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: EdgeInsets.only(
+                top: 10,
+                bottom: constraints.maxHeight * .75,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < widget.lines.length; i++) ...[
+                    AutoScrollTag(
+                      controller: _scrollController,
+                      index: i,
+                      key: ValueKey(i),
+                      child: GestureDetector(
+                        onTap: () => widget.player.seek(widget.lines[i].time),
+                        child: _lyricText(
+                          line: widget.lines[i],
+                          position: _position,
+                          active: i == _index,
+                          activeColor: Theme.of(context).colorScheme.primary,
+                          inactiveColor: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
+                          fontSize: 24,
+                        ),
                       ),
                     ),
-                  ),
-                  if (i != widget.lines.length - 1) const SizedBox(height: 15),
+                    if (i != widget.lines.length - 1)
+                      const SizedBox(height: 15),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
