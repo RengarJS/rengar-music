@@ -1106,6 +1106,24 @@ void main() {
     );
     await tester.tap(find.text('歌曲a'));
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<PlaybackModeMenu>(find.byType(PlaybackModeMenu)).iconSize,
+      30,
+    );
+    for (final label in ['上一首', '下一首', '播放列表']) {
+      final button = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == label,
+      );
+      expect(tester.widget<IconButton>(button.last).iconSize, 30);
+    }
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(const ValueKey('player_playback_button')),
+          )
+          .iconSize,
+      38,
+    );
     final button = find.byKey(const ValueKey('player_playback_button'));
     final originalSize = tester.getSize(button);
     expect(tester.widget<IconButton>(button).onPressed, isNotNull);

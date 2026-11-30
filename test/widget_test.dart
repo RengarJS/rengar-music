@@ -549,7 +549,14 @@ void main() {
     expect(find.text('歌词 1'), findsOneWidget);
     expect(find.text('歌词 2'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('expand_lyrics')));
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    final title = find.descendant(of: playerPage, matching: find.text('测试播放'));
+    expect(find.byIcon(Icons.open_in_full_rounded), findsOneWidget);
+    expect(
+      tester.getCenter(find.byTooltip('展开歌词')).dy,
+      closeTo(tester.getCenter(title).dy, 0.01),
+    );
+    await tester.tap(find.byTooltip('展开歌词'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
     expect(tester.getSize(area).height, greaterThan(previewHeight));
@@ -557,8 +564,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(area).height, greaterThan(previewHeight * 3));
     expect(tester.getRect(cover).left, lessThan(coverBefore.left));
-    final playerPage = find.byKey(const ValueKey('player_page'));
-    final title = find.descendant(of: playerPage, matching: find.text('测试播放'));
     final artist = find.descendant(of: playerPage, matching: find.text('歌手'));
     final coverCenter = tester.getCenter(cover).dy;
     final textCenter =

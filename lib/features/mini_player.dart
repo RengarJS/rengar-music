@@ -970,6 +970,15 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                                       ),
                                                     ),
                                                   ),
+                                                  IconButton(
+                                                    tooltip: '展开歌词',
+                                                    onPressed: () =>
+                                                        setLyricsExpanded(true),
+                                                    icon: const Icon(
+                                                      Icons
+                                                          .open_in_full_rounded,
+                                                    ),
+                                                  ),
                                                 ],
                                               ),
                                               Text(
@@ -1096,9 +1105,14 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    PlaybackModeMenu(music: music, iconOnly: true),
+                    PlaybackModeMenu(
+                      music: music,
+                      iconOnly: true,
+                      iconSize: 30,
+                    ),
                     IconButton(
                       tooltip: '上一首',
+                      iconSize: 30,
                       onPressed: music.canSkipTracks
                           ? music.previousTrack
                           : null,
@@ -1141,11 +1155,13 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     ),
                     IconButton(
                       tooltip: '下一首',
+                      iconSize: 30,
                       onPressed: music.canSkipTracks ? music.nextTrack : null,
                       icon: const Icon(Icons.skip_next_rounded),
                     ),
                     IconButton(
                       tooltip: '播放列表',
+                      iconSize: 30,
                       icon: const Icon(Icons.queue_music_rounded),
                       onPressed: () => showPlaybackQueue(
                         context,

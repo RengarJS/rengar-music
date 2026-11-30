@@ -27,10 +27,12 @@ class PlaybackModeMenu extends StatelessWidget {
     super.key,
     required this.music,
     this.iconOnly = false,
+    this.iconSize,
   });
 
   final MusicController music;
   final bool iconOnly;
+  final double? iconSize;
 
   Future<void> _setCount(BuildContext context) async {
     var input = '${music.playbackCount}';
@@ -79,6 +81,7 @@ class PlaybackModeMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<PlaybackMode>(
     tooltip: iconOnly ? '播放方式' : '播放模式',
+    iconSize: iconSize,
     initialValue: music.playbackMode,
     onSelected: (mode) {
       if (mode == PlaybackMode.repeatCount) {
