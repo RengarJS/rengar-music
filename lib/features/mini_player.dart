@@ -452,12 +452,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(
-              title: Text(
-                '更多操作',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
             ListTile(
               leading: const Icon(Icons.playlist_add_rounded),
               title: const Text('添加到歌单'),

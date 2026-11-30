@@ -1,9 +1,58 @@
 import 'dart:async';
 
-import 'package:amlv/amlv.dart' show LyricLine, LyricLinesBuilder;
+import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
+
+import '../core/lyrics.dart';
+
+Widget _lyricText({
+  required LyricLine line,
+  required Duration position,
+  required bool active,
+  required Color activeColor,
+  required Color inactiveColor,
+  required double fontSize,
+  bool preview = false,
+}) {
+  final content = preview ? line.content.split('\n').first : line.content;
+  final style = TextStyle(
+    color: active ? activeColor : inactiveColor,
+    fontSize: fontSize,
+    fontWeight: FontWeight.w700,
+  );
+  if (!active ||
+      line is! TimedLyricLine ||
+      (preview && line.words.any((word) => word.text.contains('\n')))) {
+    return Text(
+      content,
+      maxLines: preview ? 1 : null,
+      overflow: preview ? TextOverflow.ellipsis : null,
+      style: style,
+    );
+  }
+  final extra = content.substring(
+    line.words.map((word) => word.text).join().length,
+  );
+  return Text.rich(
+    TextSpan(
+      children: [
+        for (final word in line.words)
+          TextSpan(
+            text: word.text,
+            style: TextStyle(
+              color: position >= word.time ? activeColor : inactiveColor,
+            ),
+          ),
+        if (extra.isNotEmpty) TextSpan(text: extra),
+      ],
+    ),
+    maxLines: preview ? 1 : null,
+    overflow: preview ? TextOverflow.ellipsis : null,
+    style: style,
+  );
+}
 
 class LyricsPreview extends StatelessWidget {
   const LyricsPreview({super.key, required this.player, required this.lines});
@@ -30,17 +79,14 @@ class LyricsPreview extends StatelessWidget {
           for (var i = index; i < lines.length && i < index + 2; i++)
             Padding(
               padding: EdgeInsets.only(bottom: i == index ? 8 : 0),
-              child: Text(
-                lines[i].content.split('\n').first,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: i == index
-                      ? colors.onSurface
-                      : colors.onSurfaceVariant,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: _lyricText(
+                line: lines[i],
+                position: position,
+                active: i == index,
+                activeColor: colors.primary,
+                inactiveColor: colors.onSurfaceVariant,
+                fontSize: 20,
+                preview: true,
               ),
             ),
         ],
@@ -63,6 +109,7 @@ class _LyricsViewState extends State<LyricsView> {
   final AutoScrollController _scrollController = AutoScrollController();
   StreamSubscription<Duration>? _positionSubscription;
   int _index = -1;
+  Duration _position = Duration.zero;
 
   @override
   void initState() {
@@ -79,14 +126,21 @@ class _LyricsViewState extends State<LyricsView> {
       if (widget.lines[i].time > position) break;
       index = i;
     }
-    if (index == _index || !mounted) return;
-    setState(() => _index = index);
-    if (index >= 0) {
+    if (!mounted) return;
+    final changedLine = index != _index;
+    if (!changedLine && (index < 0 || widget.lines[index] is! TimedLyricLine)) {
+      return;
+    }
+    setState(() {
+      _index = index;
+      _position = position;
+    });
+    if (changedLine && index >= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _index == index && _scrollController.hasClients) {
           unawaited(
             _scrollController.scrollToIndex(
-              index,
+              (index - 2).clamp(0, widget.lines.length - 1),
               preferPosition: AutoScrollPosition.begin,
             ),
           );
@@ -105,15 +159,45 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      LyricLinesBuilder(
-        controller: _scrollController,
-        currentLyricLine: _index,
-        lines: widget.lines,
-        activeColor: Theme.of(context).colorScheme.onSurface,
-        inactiveColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        onLineChanged: (int index, String _) {
-          widget.player.seek(widget.lines[index].time);
-        },
+      Expanded(
+        child: ShaderMask(
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Colors.white],
+          ).createShader(rect),
+          blendMode: BlendMode.dstOut,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < widget.lines.length; i++) ...[
+                  AutoScrollTag(
+                    controller: _scrollController,
+                    index: i,
+                    key: ValueKey(i),
+                    child: GestureDetector(
+                      onTap: () => widget.player.seek(widget.lines[i].time),
+                      child: _lyricText(
+                        line: widget.lines[i],
+                        position: _position,
+                        active: i == _index,
+                        activeColor: Theme.of(context).colorScheme.primary,
+                        inactiveColor: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant,
+                        fontSize: 24,
+                      ),
+                    ),
+                  ),
+                  if (i != widget.lines.length - 1) const SizedBox(height: 15),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     ],
   );

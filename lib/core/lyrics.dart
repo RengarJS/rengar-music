@@ -1,5 +1,22 @@
 import 'package:amlv/amlv.dart' show LyricLine;
 
+class TimedLyricWord {
+  const TimedLyricWord({required this.text, required this.time});
+
+  final String text;
+  final Duration time;
+}
+
+class TimedLyricLine extends LyricLine {
+  TimedLyricLine({
+    required super.time,
+    required super.content,
+    required this.words,
+  });
+
+  final List<TimedLyricWord> words;
+}
+
 /// Converts Ceru's structured lyric document to the line-based AMLV model.
 List<LyricLine> parseCeruLyrics(Map<String, dynamic> document) {
   final lines = document['lines'];
@@ -50,16 +67,40 @@ List<LyricLine> parseCeruLyrics(Map<String, dynamic> document) {
 
     final translation = alternative('translations', 'translation');
     final romanization = alternative('romanizations', 'romanization');
-    result.add(
-      LyricLine(
-        time: Duration(milliseconds: (start + offset).clamp(0, 1 << 53)),
-        content: [
-          text.trim(),
-          if (translation.isNotEmpty) translation,
-          if (romanization.isNotEmpty) romanization,
-        ].join('\n'),
-      ),
-    );
+    final time = Duration(milliseconds: (start + offset).clamp(0, 1 << 53));
+    final content = [
+      text.trim(),
+      if (translation.isNotEmpty) translation,
+      if (romanization.isNotEmpty) romanization,
+    ].join('\n');
+    final timedWords = <TimedLyricWord>[];
+    for (final word in words) {
+      if (word is! Map ||
+          word['text'] is! String ||
+          word['startTimeMs'] is! num) {
+        timedWords.clear();
+        break;
+      }
+      timedWords.add(
+        TimedLyricWord(
+          text: word['text'] as String,
+          time: Duration(
+            milliseconds: ((word['startTimeMs'] as num).toInt() + offset).clamp(
+              0,
+              1 << 53,
+            ),
+          ),
+        ),
+      );
+    }
+    if (timedWords.isNotEmpty &&
+        timedWords.map((word) => word.text).join() == text.trim()) {
+      result.add(
+        TimedLyricLine(time: time, content: content, words: timedWords),
+      );
+    } else {
+      result.add(LyricLine(time: time, content: content));
+    }
   }
   result.sort((a, b) => a.time.compareTo(b.time));
   return result;

@@ -1112,9 +1112,9 @@ void main() {
     expect(find.text('添加到歌单'), findsNothing);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
-    expect(find.text('更多操作'), findsOneWidget);
+    expect(find.text('更多操作'), findsNothing);
     expect(
-      tester.getTopLeft(find.text('更多操作')).dy,
+      tester.getTopLeft(find.text('添加到歌单')).dy,
       greaterThan(tester.view.physicalSize.height / 2),
     );
     await tester.tap(find.text('添加到歌单'));
@@ -1194,7 +1194,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(player.speed, 0.25);
     expect(find.text('0.25x'), findsOneWidget);
-    expect(find.text('更多操作'), findsOneWidget);
+    expect(find.text('倍速播放'), findsOneWidget);
     await tester.tap(find.byType(DropdownButton<double>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.0x').last);

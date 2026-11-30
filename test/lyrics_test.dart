@@ -91,6 +91,104 @@ void main() {
     });
     expect(lines.map((line) => line.time.inMilliseconds), [500, 1500]);
     expect(lines.map((line) => line.content), ['第一句\ndi yi ju', '第二句\nSecond']);
+    expect(lines.first, isA<TimedLyricLine>());
+    expect(
+      (lines.first as TimedLyricLine).words.map(
+        (word) => word.time.inMilliseconds,
+      ),
+      [500, 700],
+    );
+  });
+
+  test('逐字数据不完整或与歌词不一致时回退为整行歌词', () {
+    final lines = parseCeruLyrics({
+      'lines': [
+        {
+          'startTimeMs': 0,
+          'text': '你好',
+          'words': [
+            {'text': '你', 'startTimeMs': 0},
+            {'text': '好'},
+          ],
+        },
+        {
+          'startTimeMs': 1000,
+          'text': '你好！',
+          'words': [
+            {'text': '你好', 'startTimeMs': 1000},
+          ],
+        },
+      ],
+    });
+    expect(lines, hasLength(2));
+    expect(lines.every((line) => line is! TimedLyricLine), isTrue);
+  });
+
+  testWidgets('逐字歌词随进度和回退更新颜色', (tester) async {
+    final player = LyricsPlayer();
+    final lines = parseCeruLyrics({
+      'lines': [
+        {
+          'startTimeMs': 1000,
+          'text': '你好',
+          'translations': [
+            {'text': 'Hello'},
+          ],
+          'words': [
+            {'text': '你', 'startTimeMs': 1000},
+            {'text': '好', 'startTimeMs': 2000},
+          ],
+        },
+      ],
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 300,
+            child: LyricsView(player: player, lines: lines),
+          ),
+        ),
+      ),
+    );
+    final lyric = find.text('你好\nHello');
+    List<Color?> colors() {
+      final text = tester.widget<Text>(lyric);
+      final spans = text.textSpan! as TextSpan;
+      return spans.children!.take(2).map((span) => span.style?.color).toList();
+    }
+
+    final scheme = Theme.of(tester.element(lyric)).colorScheme;
+    player.positions.add(const Duration(milliseconds: 1500));
+    await tester.pump();
+    await tester.pump();
+    expect(colors(), [scheme.primary, scheme.onSurfaceVariant]);
+    player.positions.add(const Duration(milliseconds: 2200));
+    await tester.pump();
+    await tester.pump();
+    expect(colors(), [scheme.primary, scheme.primary]);
+    player.positions.add(const Duration(milliseconds: 1500));
+    await tester.pump();
+    await tester.pump();
+    expect(colors(), [scheme.primary, scheme.onSurfaceVariant]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LyricsPreview(player: player, lines: lines),
+        ),
+      ),
+    );
+    player.positions.add(const Duration(milliseconds: 1500));
+    await tester.pump();
+    await tester.pump();
+    final preview = tester.widget<Text>(find.text('你好'));
+    final previewSpans = preview.textSpan! as TextSpan;
+    expect(previewSpans.children!.map((span) => span.style?.color), [
+      scheme.primary,
+      scheme.onSurfaceVariant,
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(player.dispose());
   });
 
   testWidgets('歌词随播放进度高亮，点击歌词跳转到对应时间', (tester) async {
@@ -116,10 +214,86 @@ void main() {
     final first = tester.widget<Text>(find.text('第一句'));
     expect(
       first.style?.color,
-      Theme.of(tester.element(find.text('第一句'))).colorScheme.onSurface,
+      Theme.of(tester.element(find.text('第一句'))).colorScheme.primary,
     );
     await tester.tap(find.text('第二句'));
     expect(player.sought, const Duration(seconds: 3));
+    await tester.pumpWidget(const SizedBox());
+    unawaited(player.dispose());
+  });
+
+  testWidgets('歌词自动滚动时保留当前行之前的两句', (tester) async {
+    final player = LyricsPlayer();
+    final lines = List.generate(
+      20,
+      (index) => LyricLine(
+        time: Duration(seconds: index),
+        content: '歌词 $index',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            key: const ValueKey('lyrics_viewport'),
+            height: 300,
+            child: LyricsView(player: player, lines: lines),
+          ),
+        ),
+      ),
+    );
+    player.positions.add(const Duration(seconds: 10));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    final top = tester
+        .getTopLeft(find.byKey(const ValueKey('lyrics_viewport')))
+        .dy;
+    expect(tester.getTopLeft(find.text('歌词 8')).dy, closeTo(top, 1));
+    expect(tester.getTopLeft(find.text('歌词 9')).dy, greaterThan(top));
+    expect(tester.getTopLeft(find.text('歌词 10')).dy, greaterThan(top));
+    expect(
+      tester.widget<Text>(find.text('歌词 10')).style?.color,
+      Theme.of(tester.element(find.text('歌词 10'))).colorScheme.primary,
+    );
+
+    player.positions.add(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('歌词 0')).dy, greaterThanOrEqualTo(top));
+    await tester.pumpWidget(const SizedBox());
+    unawaited(player.dispose());
+  });
+
+  testWidgets('歌词预览的当前行跟随深浅主题色', (tester) async {
+    final player = LyricsPlayer();
+    final lines = [
+      LyricLine(time: Duration.zero, content: '当前歌词'),
+      LyricLine(time: const Duration(seconds: 3), content: '下一句'),
+    ];
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: Colors.deepPurple,
+        brightness: brightness,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: scheme),
+          home: Scaffold(
+            body: LyricsPreview(player: player, lines: lines),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('当前歌词')).style?.color,
+        scheme.primary,
+      );
+      expect(
+        tester.widget<Text>(find.text('下一句')).style?.color,
+        scheme.onSurfaceVariant,
+      );
+    }
     await tester.pumpWidget(const SizedBox());
     unawaited(player.dispose());
   });
