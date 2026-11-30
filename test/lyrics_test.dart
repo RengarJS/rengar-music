@@ -82,7 +82,7 @@ void main() {
         {
           'words': [
             {'startTimeMs': 1000, 'text': '第'},
-            {'startTimeMs': 1200, 'text': '一句'},
+            {'startTimeMs': 1200, 'durationMs': 400, 'text': '一句'},
           ],
           'romanization': 'di yi ju',
         },
@@ -97,6 +97,10 @@ void main() {
         (word) => word.time.inMilliseconds,
       ),
       [500, 700],
+    );
+    expect(
+      (lines.first as TimedLyricLine).words.last.endTime,
+      const Duration(milliseconds: 1100),
     );
   });
 
@@ -136,7 +140,7 @@ void main() {
           ],
           'words': [
             {'text': '你', 'startTimeMs': 1000},
-            {'text': '好', 'startTimeMs': 2000},
+            {'text': '好', 'startTimeMs': 2000, 'endTimeMs': 3000},
           ],
         },
       ],
@@ -151,26 +155,30 @@ void main() {
         ),
       ),
     );
-    final lyric = find.text('你好\nHello');
-    List<Color?> colors() {
-      final text = tester.widget<Text>(lyric);
-      final spans = text.textSpan! as TextSpan;
-      return spans.children!.take(2).map((span) => span.style?.color).toList();
+    final clip = find.byKey(const ValueKey('lyric_highlight_clip'));
+    double filledWidth() {
+      final widget = tester.widget<ClipPath>(clip);
+      return widget.clipper!.getClip(tester.getSize(clip)).getBounds().width;
     }
 
-    final scheme = Theme.of(tester.element(lyric)).colorScheme;
     player.positions.add(const Duration(milliseconds: 1500));
     await tester.pump();
     await tester.pump();
-    expect(colors(), [scheme.primary, scheme.onSurfaceVariant]);
-    player.positions.add(const Duration(milliseconds: 2200));
+    final halfFirst = filledWidth();
+    player.positions.add(const Duration(milliseconds: 2000));
     await tester.pump();
     await tester.pump();
-    expect(colors(), [scheme.primary, scheme.primary]);
+    final fullFirst = filledWidth();
+    expect(halfFirst, greaterThan(0));
+    expect(halfFirst, closeTo(fullFirst / 2, 0.1));
+    player.positions.add(const Duration(milliseconds: 2500));
+    await tester.pump();
+    await tester.pump();
+    expect(filledWidth(), greaterThan(fullFirst));
     player.positions.add(const Duration(milliseconds: 1500));
     await tester.pump();
     await tester.pump();
-    expect(colors(), [scheme.primary, scheme.onSurfaceVariant]);
+    expect(filledWidth(), closeTo(halfFirst, 0.1));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -181,12 +189,7 @@ void main() {
     player.positions.add(const Duration(milliseconds: 1500));
     await tester.pump();
     await tester.pump();
-    final preview = tester.widget<Text>(find.text('你好'));
-    final previewSpans = preview.textSpan! as TextSpan;
-    expect(previewSpans.children!.map((span) => span.style?.color), [
-      scheme.primary,
-      scheme.onSurfaceVariant,
-    ]);
+    expect(filledWidth(), greaterThan(0));
     await tester.pumpWidget(const SizedBox());
     unawaited(player.dispose());
   });

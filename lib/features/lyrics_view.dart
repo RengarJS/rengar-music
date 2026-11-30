@@ -7,6 +7,94 @@ import 'package:scroll_to_index/scroll_to_index.dart';
 
 import '../core/lyrics.dart';
 
+class _LyricFillClipper extends CustomClipper<Path> {
+  _LyricFillClipper({
+    required this.line,
+    required this.content,
+    required this.position,
+    required this.style,
+    required this.direction,
+    required this.textScaler,
+    required this.preview,
+  });
+
+  final TimedLyricLine line;
+  final String content;
+  final Duration position;
+  final TextStyle style;
+  final TextDirection direction;
+  final TextScaler textScaler;
+  final bool preview;
+
+  @override
+  Path getClip(Size size) {
+    final painter = TextPainter(
+      text: TextSpan(text: content, style: style),
+      textDirection: direction,
+      textScaler: textScaler,
+      maxLines: preview ? 1 : null,
+      ellipsis: preview ? '…' : null,
+    )..layout(maxWidth: size.width);
+    final path = Path();
+    var start = 0;
+    for (var i = 0; i < line.words.length; i++) {
+      final word = line.words[i];
+      final end = start + word.text.length;
+      final nextTime = i + 1 < line.words.length
+          ? line.words[i + 1].time
+          : null;
+      final endTime =
+          word.endTime ??
+          nextTime ??
+          (word.time + const Duration(milliseconds: 300));
+      final duration = (endTime - word.time).inMicroseconds;
+      final progress = duration <= 0
+          ? (position >= word.time ? 1.0 : 0.0)
+          : ((position - word.time).inMicroseconds / duration).clamp(0.0, 1.0);
+      if (progress > 0) {
+        final boxes = painter.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: end),
+        );
+        final width = boxes.fold<double>(
+          0,
+          (sum, box) => sum + box.toRect().width,
+        );
+        var remaining = width * progress;
+        for (final box in boxes) {
+          final rect = box.toRect();
+          final filled = remaining.clamp(0.0, rect.width);
+          if (filled > 0) {
+            path.addRect(
+              Rect.fromLTWH(
+                box.direction == TextDirection.rtl
+                    ? rect.right - filled
+                    : rect.left,
+                rect.top,
+                filled,
+                rect.height,
+              ),
+            );
+          }
+          remaining -= filled;
+        }
+      }
+      start = end;
+    }
+    painter.dispose();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_LyricFillClipper oldClipper) =>
+      line != oldClipper.line ||
+      position != oldClipper.position ||
+      content != oldClipper.content ||
+      style != oldClipper.style ||
+      direction != oldClipper.direction ||
+      textScaler != oldClipper.textScaler ||
+      preview != oldClipper.preview;
+}
+
 Widget _lyricText({
   required LyricLine line,
   required Duration position,
@@ -32,43 +120,92 @@ Widget _lyricText({
       style: style,
     );
   }
-  final extra = content.substring(
-    line.words.map((word) => word.text).join().length,
-  );
-  return Text.rich(
-    TextSpan(
-      children: [
-        for (final word in line.words)
-          TextSpan(
-            text: word.text,
-            style: TextStyle(
-              color: position >= word.time ? activeColor : inactiveColor,
+  final wordText = line.words.map((word) => word.text).join();
+  final extra = content.substring(wordText.length);
+  return Builder(
+    builder: (context) {
+      final direction = Directionality.of(context);
+      final textScaler = MediaQuery.textScalerOf(context);
+      return Stack(
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: wordText,
+                  style: TextStyle(color: inactiveColor),
+                ),
+                if (extra.isNotEmpty) TextSpan(text: extra),
+              ],
+            ),
+            maxLines: preview ? 1 : null,
+            overflow: preview ? TextOverflow.ellipsis : null,
+            style: style,
+          ),
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: ClipPath(
+                key: const ValueKey('lyric_highlight_clip'),
+                clipper: _LyricFillClipper(
+                  line: line,
+                  content: content,
+                  position: position,
+                  style: DefaultTextStyle.of(context).style.merge(style),
+                  direction: direction,
+                  textScaler: textScaler,
+                  preview: preview,
+                ),
+                child: Text(
+                  content,
+                  maxLines: preview ? 1 : null,
+                  overflow: preview ? TextOverflow.ellipsis : null,
+                  style: style,
+                ),
+              ),
             ),
           ),
-        if (extra.isNotEmpty) TextSpan(text: extra),
-      ],
-    ),
-    maxLines: preview ? 1 : null,
-    overflow: preview ? TextOverflow.ellipsis : null,
-    style: style,
+        ],
+      );
+    },
   );
 }
 
-class LyricsPreview extends StatelessWidget {
+class LyricsPreview extends StatefulWidget {
   const LyricsPreview({super.key, required this.player, required this.lines});
 
   final AudioPlayer player;
   final List<LyricLine> lines;
 
   @override
+  State<LyricsPreview> createState() => _LyricsPreviewState();
+}
+
+class _LyricsPreviewState extends State<LyricsPreview> {
+  late Stream<Duration> _positions;
+
+  @override
+  void initState() {
+    super.initState();
+    _positions = _lyricPositions(widget.player, widget.lines);
+  }
+
+  @override
+  void didUpdateWidget(LyricsPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player || oldWidget.lines != widget.lines) {
+      _positions = _lyricPositions(widget.player, widget.lines);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => StreamBuilder<Duration>(
-    stream: player.positionStream,
-    initialData: player.position,
+    stream: _positions,
+    initialData: widget.player.position,
     builder: (context, snapshot) {
       final position = snapshot.data ?? Duration.zero;
       var index = 0;
-      for (var i = 0; i < lines.length; i++) {
-        if (lines[i].time > position) break;
+      for (var i = 0; i < widget.lines.length; i++) {
+        if (widget.lines[i].time > position) break;
         index = i;
       }
       final colors = Theme.of(context).colorScheme;
@@ -76,11 +213,11 @@ class LyricsPreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          for (var i = index; i < lines.length && i < index + 2; i++)
+          for (var i = index; i < widget.lines.length && i < index + 2; i++)
             Padding(
               padding: EdgeInsets.only(bottom: i == index ? 8 : 0),
               child: _lyricText(
-                line: lines[i],
+                line: widget.lines[i],
                 position: position,
                 active: i == index,
                 activeColor: colors.primary,
@@ -93,6 +230,25 @@ class LyricsPreview extends StatelessWidget {
       );
     },
   );
+}
+
+Stream<Duration> _lyricPositions(AudioPlayer player, List<LyricLine> lines) {
+  if (!lines.any((line) => line is TimedLyricLine)) {
+    return player.positionStream;
+  }
+  return Stream.multi((events) {
+    final subscription = player.positionStream.listen(
+      events.add,
+      onError: events.addError,
+    );
+    final timer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      if (player.playing) events.add(player.position);
+    });
+    events.onCancel = () {
+      timer.cancel();
+      return subscription.cancel();
+    };
+  });
 }
 
 class LyricsView extends StatefulWidget {
@@ -114,10 +270,25 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   void initState() {
     super.initState();
-    _positionSubscription = widget.player.positionStream.listen(
-      _updatePosition,
-    );
+    _positionSubscription = _lyricPositions(
+      widget.player,
+      widget.lines,
+    ).listen(_updatePosition);
     _updatePosition(widget.player.position);
+  }
+
+  @override
+  void didUpdateWidget(LyricsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player || oldWidget.lines != widget.lines) {
+      _positionSubscription?.cancel();
+      _index = -1;
+      _positionSubscription = _lyricPositions(
+        widget.player,
+        widget.lines,
+      ).listen(_updatePosition);
+      _updatePosition(widget.player.position);
+    }
   }
 
   void _updatePosition(Duration position) {

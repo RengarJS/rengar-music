@@ -1,10 +1,11 @@
 import 'package:amlv/amlv.dart' show LyricLine;
 
 class TimedLyricWord {
-  const TimedLyricWord({required this.text, required this.time});
+  const TimedLyricWord({required this.text, required this.time, this.endTime});
 
   final String text;
   final Duration time;
+  final Duration? endTime;
 }
 
 class TimedLyricLine extends LyricLine {
@@ -81,15 +82,19 @@ List<LyricLine> parseCeruLyrics(Map<String, dynamic> document) {
         timedWords.clear();
         break;
       }
+      final startMs = (word['startTimeMs'] as num).toInt();
+      final endMs = word['endTimeMs'] is num
+          ? (word['endTimeMs'] as num).toInt()
+          : word['durationMs'] is num
+          ? startMs + (word['durationMs'] as num).toInt()
+          : null;
       timedWords.add(
         TimedLyricWord(
           text: word['text'] as String,
-          time: Duration(
-            milliseconds: ((word['startTimeMs'] as num).toInt() + offset).clamp(
-              0,
-              1 << 53,
-            ),
-          ),
+          time: Duration(milliseconds: (startMs + offset).clamp(0, 1 << 53)),
+          endTime: endMs != null && endMs > startMs
+              ? Duration(milliseconds: (endMs + offset).clamp(0, 1 << 53))
+              : null,
         ),
       );
     }
