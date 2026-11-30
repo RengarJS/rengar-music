@@ -1,15 +1,15 @@
 # 项目启动
 
-启动模拟器或连接设备后，在项目根目录运行：
+启动 iOS 模拟器后，在项目根目录运行：
 
 ```bash
-python3 tool/dev.py
+uv run dev
 ```
 
-多个设备可用时，先用 `flutter devices` 查看设备，再指定设备 ID：
+脚本会自动选择已启动的 iOS 模拟器；找不到时会提示先启动模拟器。多个模拟器可用时默认选择第一个，也可以用 `flutter devices` 查看设备后手动指定设备 ID（包括其他设备）：
 
 ```bash
-python3 tool/dev.py -d <设备 ID>
+uv run dev -d <设备 ID>
 ```
 
 该脚本监听 `lib/` 下的 Dart 文件并在修改后自动热重载。在运行脚本的终端中输入 `r`、`R` 或 `q` 并回车，分别执行热重载、热重启或退出。避免同时为同一应用启动多个调试会话。更多说明见 [本地开发与热重载](docs/DEVELOPMENT.md)。

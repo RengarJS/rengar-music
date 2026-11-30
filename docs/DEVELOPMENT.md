@@ -1,15 +1,15 @@
 # 本地开发与热重载
 
-启动 iOS 模拟器后，在项目根目录运行：
+安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并启动 iOS 模拟器后，在项目根目录运行：
 
 ```bash
-python3 tool/dev.py
+uv run dev
 ```
 
-当存在多个设备时，先运行 `flutter devices`，再指定设备：
+脚本会自动查找已启动的 iOS 模拟器；如果没有找到，会提示先启动模拟器。存在多个已启动的 iOS 模拟器时，脚本默认使用 Flutter 列出的第一个。也可以运行 `flutter devices`，然后手动指定模拟器或其他设备：
 
 ```bash
-python3 tool/dev.py -d <设备 ID>
+uv run dev -d <设备 ID>
 ```
 
 脚本保持 Flutter 调试会话运行，并监听 `lib/` 下的 Dart 文件；保存文件或由外部工具修改文件后会自动热重载。终端输入 `r`、`R` 或 `q` 并回车，分别执行热重载、热重启或退出。
