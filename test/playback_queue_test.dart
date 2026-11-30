@@ -53,6 +53,29 @@ class SpeedFakePlayer extends FakePlayer {
   }
 }
 
+class VolumeFakePlayer extends FakePlayer {
+  final volumes = StreamController<double>.broadcast();
+  double currentVolume = 1;
+
+  @override
+  double get volume => currentVolume;
+
+  @override
+  Stream<double> get volumeStream => volumes.stream;
+
+  @override
+  Future<void> setVolume(double volume) async {
+    currentVolume = volume;
+    volumes.add(volume);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await volumes.close();
+    await super.dispose();
+  }
+}
+
 class QueueIndicatorPlayer extends FakePlayer {
   final playerStates = StreamController<PlayerState>.broadcast();
 
@@ -1056,7 +1079,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('播放页提供播放方式、次数设置和标题旁的喜欢按钮', (tester) async {
+  testWidgets('播放页提供播放方式及进度条下方的常用操作', (tester) async {
     tester.view.physicalSize = const Size(320, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1105,19 +1128,44 @@ void main() {
     await tester.tap(find.byTooltip('喜欢'));
     await tester.pumpAndSettle();
     expect(music.isFavorite(music.current!), isTrue);
+    final actions = ['取消喜欢', '下载（暂不可用）', '调节音量', '添加到歌单', '更多'];
+    final actionCenters = actions
+        .map((label) => tester.getCenter(find.byTooltip(label)))
+        .toList();
+    for (var i = 1; i < actionCenters.length; i++) {
+      expect(actionCenters[i].dx, greaterThan(actionCenters[i - 1].dx));
+      expect(actionCenters[i].dy, closeTo(actionCenters[0].dy, 0.01));
+    }
+    final progress = find.byKey(ObjectKey(music.current));
+    final action = find.byTooltip('取消喜欢');
+    final playback = find.byKey(const ValueKey('player_playback_button'));
+    final upperGap =
+        tester.getTopLeft(action).dy - tester.getBottomLeft(progress).dy;
+    final lowerGap =
+        tester.getTopLeft(playback).dy - tester.getBottomLeft(action).dy;
+    expect(upperGap, closeTo(lowerGap, 0.01));
     expect(
-      tester.getTopLeft(find.byTooltip('更多')).dx,
-      greaterThan(tester.getTopLeft(find.byTooltip('取消喜欢')).dx),
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == '下载（暂不可用）',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      actionCenters.first.dy,
+      greaterThan(tester.getBottomLeft(find.byType(Slider)).dy),
     );
     expect(find.text('添加到歌单'), findsNothing);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('更多操作'), findsNothing);
-    expect(
-      tester.getTopLeft(find.text('添加到歌单')).dy,
-      greaterThan(tester.view.physicalSize.height / 2),
-    );
-    await tester.tap(find.text('添加到歌单'));
+    expect(find.text('添加到歌单'), findsNothing);
+    await tester.tapAt(const Offset(10, 100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('添加到歌单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('测试歌单'));
     await tester.pumpAndSettle();
@@ -1129,9 +1177,7 @@ void main() {
           .id,
       music.current!.id,
     );
-    await tester.tap(find.byTooltip('更多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('添加到歌单'));
+    await tester.tap(find.byTooltip('添加到歌单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('新建歌单'));
     await tester.pumpAndSettle();
@@ -1157,6 +1203,56 @@ void main() {
       music.current!.id,
     );
     restored.dispose();
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
+  testWidgets('音量面板显示数值并在静音时切换图标', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    final player = VolumeFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MusicMiniPlayer(music: music)),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('调节音量');
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    final popup = find.byKey(const ValueKey('volume_popup'));
+    final slider = find.byKey(const ValueKey('volume_slider'));
+    expect(
+      tester.getBottomLeft(popup).dy,
+      lessThanOrEqualTo(tester.getTopLeft(button).dy),
+    );
+    expect(find.text('100%'), findsOneWidget);
+
+    tester.widget<Slider>(slider).onChanged!(0.42);
+    await tester.pump();
+    expect(player.volume, closeTo(0.42, 0.001));
+    expect(find.text('42%'), findsOneWidget);
+    await tester.drag(slider, const Offset(-300, 0));
+    await tester.pump();
+    expect(player.volume, 0);
+    expect(find.text('0%'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 100));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('0%'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     music.dispose();
   });

@@ -147,6 +147,102 @@ class _FavoriteButton extends StatelessWidget {
   }
 }
 
+class _VolumeButton extends StatelessWidget {
+  const _VolumeButton({required this.player});
+
+  final AudioPlayer player;
+
+  void _showVolumeControl(BuildContext context) {
+    final box = context.findRenderObject()! as RenderBox;
+    final buttonTopLeft = box.localToGlobal(Offset.zero);
+    final buttonCenterX = buttonTopLeft.dx + box.size.width / 2;
+    var volume = player.volume.clamp(0.0, 1.0);
+
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      barrierLabel: '关闭音量调节',
+      useSafeArea: false,
+      builder: (dialogContext) => LayoutBuilder(
+        builder: (context, constraints) {
+          final width = (constraints.maxWidth - 16).clamp(0.0, 224.0);
+          final left = (buttonCenterX - width / 2).clamp(
+            8.0,
+            constraints.maxWidth - width - 8,
+          );
+          final top = (buttonTopLeft.dy - 68).clamp(
+            8.0,
+            constraints.maxHeight - 68,
+          );
+          return Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                width: width,
+                child: Material(
+                  key: const ValueKey('volume_popup'),
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(16),
+                  child: StatefulBuilder(
+                    builder: (context, setPopupState) => Row(
+                      children: [
+                        Expanded(
+                          child: Slider(
+                            key: const ValueKey('volume_slider'),
+                            value: volume,
+                            semanticFormatterCallback: (value) =>
+                                '音量 ${(value * 100).round()}%',
+                            onChanged: (value) async {
+                              setPopupState(() => volume = value);
+                              try {
+                                await player.setVolume(value);
+                              } catch (_) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('设置音量失败，请重试')),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        ),
+                        SizedBox(
+                          width: 52,
+                          child: Text(
+                            '${(volume * 100).round()}%',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<double>(
+    stream: player.volumeStream,
+    initialData: player.volume,
+    builder: (context, snapshot) => IconButton(
+      tooltip: '调节音量',
+      icon: Icon(
+        (snapshot.data ?? player.volume) <= 0
+            ? Icons.volume_off_rounded
+            : Icons.volume_up_rounded,
+      ),
+      onPressed: () => _showVolumeControl(context),
+    ),
+  );
+}
+
 class _TrackSwipeDetector extends StatefulWidget {
   const _TrackSwipeDetector({required this.music, required this.child});
 
@@ -415,7 +511,7 @@ class MusicMiniPlayer extends StatelessWidget {
   }
 }
 
-enum _PlayerAction { addToPlaylist, sleepTimer }
+enum _PlayerAction { sleepTimer }
 
 class _PlayerSheet extends StatefulWidget {
   const _PlayerSheet({required this.music, required this.cover});
@@ -443,8 +539,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   MusicController get music => widget.music;
 
   Future<void> showMoreActions() async {
-    final song = music.current;
-    if (song == null) return;
     final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
       showDragHandle: true,
@@ -452,12 +546,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.playlist_add_rounded),
-              title: const Text('添加到歌单'),
-              onTap: () =>
-                  Navigator.pop(sheetContext, _PlayerAction.addToPlaylist),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
@@ -541,8 +629,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     );
     if (!mounted) return;
     switch (action) {
-      case _PlayerAction.addToPlaylist:
-        await choosePlaylistForSong(context, music, song);
       case _PlayerAction.sleepTimer:
         await showSleepTimer();
       case null:
@@ -840,14 +926,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                                     ],
                                                   ),
                                                 ),
-                                                _FavoriteButton(music: music),
-                                                IconButton(
-                                                  tooltip: '更多',
-                                                  icon: const Icon(
-                                                    Icons.more_vert_rounded,
-                                                  ),
-                                                  onPressed: showMoreActions,
-                                                ),
                                                 IconButton(
                                                   tooltip: '收起歌词',
                                                   onPressed: () =>
@@ -891,14 +969,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                                             TextAlign.start,
                                                       ),
                                                     ),
-                                                  ),
-                                                  _FavoriteButton(music: music),
-                                                  IconButton(
-                                                    tooltip: '更多',
-                                                    icon: const Icon(
-                                                      Icons.more_vert_rounded,
-                                                    ),
-                                                    onPressed: showMoreActions,
                                                   ),
                                                 ],
                                               ),
@@ -984,6 +1054,30 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                 _PlaybackProgress(
                   key: ObjectKey(music.current),
                   player: music.player,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _FavoriteButton(music: music),
+                    const IconButton(
+                      tooltip: '下载（暂不可用）',
+                      onPressed: null,
+                      icon: Icon(Icons.download_rounded),
+                    ),
+                    _VolumeButton(player: music.player),
+                    IconButton(
+                      tooltip: '添加到歌单',
+                      onPressed: () =>
+                          choosePlaylistForSong(context, music, music.current!),
+                      icon: const Icon(Icons.playlist_add_rounded),
+                    ),
+                    IconButton(
+                      tooltip: '更多',
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: showMoreActions,
+                    ),
+                  ],
                 ),
                 if (music.playbackError != null) ...[
                   Text(

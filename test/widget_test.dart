@@ -564,12 +564,10 @@ void main() {
     final textCenter =
         (tester.getTopLeft(title).dy + tester.getBottomLeft(artist).dy) / 2;
     expect(textCenter, closeTo(coverCenter, 0.01));
-    for (final tooltip in ['喜欢', '更多', '收起歌词']) {
-      expect(
-        tester.getCenter(find.byTooltip(tooltip)).dy,
-        closeTo(coverCenter, 0.01),
-      );
-    }
+    expect(
+      tester.getCenter(find.byTooltip('收起歌词')).dy,
+      closeTo(coverCenter, 0.01),
+    );
     await tester.drag(area, const Offset(0, 160));
     await tester.pumpAndSettle();
     expect(playerPage, findsOneWidget);
