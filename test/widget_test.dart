@@ -557,6 +557,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(area).height, greaterThan(previewHeight * 3));
     expect(tester.getRect(cover).left, lessThan(coverBefore.left));
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    final title = find.descendant(of: playerPage, matching: find.text('测试播放'));
+    final artist = find.descendant(of: playerPage, matching: find.text('歌手'));
+    final coverCenter = tester.getCenter(cover).dy;
+    final textCenter =
+        (tester.getTopLeft(title).dy + tester.getBottomLeft(artist).dy) / 2;
+    expect(textCenter, closeTo(coverCenter, 0.01));
+    for (final tooltip in ['喜欢', '更多', '收起歌词']) {
+      expect(
+        tester.getCenter(find.byTooltip(tooltip)).dy,
+        closeTo(coverCenter, 0.01),
+      );
+    }
+    await tester.drag(area, const Offset(0, 160));
+    await tester.pumpAndSettle();
+    expect(playerPage, findsOneWidget);
+    expect(find.byTooltip('收起歌词'), findsOneWidget);
     expect(
       tester.getRect(find.byTooltip('下一首')).bottom,
       lessThanOrEqualTo(818),

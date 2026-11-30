@@ -431,6 +431,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   final scrollController = ScrollController();
   Offset? dragStart;
   bool startedAtTop = false;
+  int? lyricsPointer;
   bool lyricsExpanded = false;
 
   void setLyricsExpanded(bool expanded) {
@@ -667,7 +668,9 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     onPointerDown: (event) {
       dragStart = event.position;
       startedAtTop =
-          !scrollController.hasClients || scrollController.offset <= 0;
+          event.pointer != lyricsPointer &&
+          (!scrollController.hasClients || scrollController.offset <= 0);
+      lyricsPointer = null;
     },
     onPointerUp: (event) {
       final start = dragStart;
@@ -747,7 +750,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 320),
                             curve: Curves.easeInOutCubic,
-                            height: lyricsExpanded ? 72 : coverSize + 110,
+                            height: lyricsExpanded ? 72 : coverSize + 120,
                             child: Stack(
                               clipBehavior: Clip.hardEdge,
                               children: [
@@ -798,43 +801,113 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                 AnimatedPositioned(
                                   duration: const Duration(milliseconds: 320),
                                   curve: Curves.easeInOutCubic,
-                                  top: lyricsExpanded ? 7 : coverSize + 41,
+                                  top: lyricsExpanded ? 4 : coverSize + 41,
                                   left: lyricsExpanded ? 68 : 0,
-                                  right: lyricsExpanded ? 48 : 0,
+                                  right: 0,
                                   child: GestureDetector(
                                     onTap: lyricsExpanded
                                         ? () => setLyricsExpanded(false)
                                         : null,
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Column(
+                                    child: lyricsExpanded
+                                        ? SizedBox(
+                                            height: 56,
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        music.current!.title,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .bodyLarge!
+                                                            .copyWith(
+                                                              fontSize: 16,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800,
+                                                            ),
+                                                      ),
+                                                      Text(
+                                                        music.current!.artist,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                _FavoriteButton(music: music),
+                                                IconButton(
+                                                  tooltip: '更多',
+                                                  icon: const Icon(
+                                                    Icons.more_vert_rounded,
+                                                  ),
+                                                  onPressed: showMoreActions,
+                                                ),
+                                                IconButton(
+                                                  tooltip: '收起歌词',
+                                                  onPressed: () =>
+                                                      setLyricsExpanded(false),
+                                                  icon: const Icon(
+                                                    Icons
+                                                        .close_fullscreen_rounded,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        : Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              AnimatedDefaultTextStyle(
-                                                duration: const Duration(
-                                                  milliseconds: 320,
-                                                ),
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodyLarge!
-                                                    .copyWith(
-                                                      fontSize: lyricsExpanded
-                                                          ? 16
-                                                          : 25,
-                                                      fontWeight:
-                                                          FontWeight.w800,
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: AnimatedDefaultTextStyle(
+                                                      duration: const Duration(
+                                                        milliseconds: 320,
+                                                      ),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodyLarge!
+                                                          .copyWith(
+                                                            fontSize:
+                                                                lyricsExpanded
+                                                                ? 16
+                                                                : 25,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                      child: Text(
+                                                        music.current!.title,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        textAlign:
+                                                            TextAlign.start,
+                                                      ),
                                                     ),
-                                                child: Text(
-                                                  music.current!.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.start,
-                                                ),
+                                                  ),
+                                                  _FavoriteButton(music: music),
+                                                  IconButton(
+                                                    tooltip: '更多',
+                                                    icon: const Icon(
+                                                      Icons.more_vert_rounded,
+                                                    ),
+                                                    onPressed: showMoreActions,
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(height: 4),
                                               Text(
                                                 music.current!.artist,
                                                 maxLines: 1,
@@ -842,36 +915,14 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                               ),
                                             ],
                                           ),
-                                        ),
-                                        _FavoriteButton(music: music),
-                                        IconButton(
-                                          tooltip: '更多',
-                                          icon: const Icon(
-                                            Icons.more_vert_rounded,
-                                          ),
-                                          onPressed: showMoreActions,
-                                        ),
-                                      ],
-                                    ),
                                   ),
                                 ),
-                                if (lyricsExpanded)
-                                  Positioned(
-                                    right: 0,
-                                    top: 8,
-                                    child: IconButton(
-                                      tooltip: '收起歌词',
-                                      onPressed: () => setLyricsExpanded(false),
-                                      icon: const Icon(
-                                        Icons.close_fullscreen_rounded,
-                                      ),
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
                           Listener(
-                            onPointerDown: (_) => startedAtTop = false,
+                            onPointerDown: (event) =>
+                                lyricsPointer = event.pointer,
                             child: AnimatedContainer(
                               key: const ValueKey('player_lyrics_area'),
                               duration: const Duration(milliseconds: 320),
