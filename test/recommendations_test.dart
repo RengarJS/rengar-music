@@ -134,6 +134,61 @@ class FakeMusic extends MusicController {
   );
 }
 
+class PagedCategoryMusic extends FakeMusic {
+  bool failNext = true;
+  final cursors = <String?>[];
+
+  @override
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async {
+    cursors.add(cursor);
+    if (cursor == 'next' && failNext) {
+      failNext = false;
+      throw Exception('network');
+    }
+    return super.recommendationPlaylists(providerId, ref, cursor: cursor);
+  }
+}
+
+class GridCategoriesMusic extends FakeMusic {
+  final cursors = <String?>[];
+
+  @override
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async {
+    cursors.add(cursor);
+    return (
+      List.generate(
+        cursor == '1' ? 12 : 2,
+        (index) => PlaylistEntry.fromCeru({
+          'title': '${cursor == '1' ? '首页' : '续页'}歌单$index',
+          'ref': {'id': '$cursor-$index', 'providerId': providerId},
+        }, 'source'),
+      ),
+      cursor == '1' ? 'next' : null,
+    );
+  }
+}
+
+class ManyCategoriesMusic extends FakeMusic {
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCategories(
+    String providerId,
+  ) async => List.generate(
+    24,
+    (index) => {
+      'title': '分类$index',
+      'ref': {'id': 'category$index', 'providerId': 'fixture'},
+    },
+  );
+}
+
 class InteractionMusic extends FakeMusic {
   final playedIndices = <int>[];
 
@@ -217,6 +272,19 @@ class MultipleChartsMusic extends FakeMusic {
       'ref': {'id': 'new', 'providerId': providerId},
     },
   ];
+}
+
+class ManyChartsMusic extends FakeMusic {
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCharts(
+    String providerId,
+  ) async => List.generate(
+    24,
+    (index) => {
+      'title': '榜单$index',
+      'ref': {'id': 'chart$index', 'providerId': providerId},
+    },
+  );
 }
 
 class PagedChartMusic extends FakeMusic {
@@ -542,6 +610,77 @@ void main() {
     expect(find.byType(RefreshProgressIndicator), findsNothing);
   });
 
+  testWidgets('更多分类展开后可滚动选择并收起', (tester) async {
+    final music = ManyCategoriesMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('更多分类'), findsOneWidget);
+    final titlePosition = tester.getTopLeft(find.text('热门歌单'));
+    await tester.tap(find.byTooltip('更多分类'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('收起分类'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('热门歌单')), titlePosition);
+
+    await tester.tapAt(const Offset(10, 500));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('更多分类'), findsOneWidget);
+    expect(find.byType(Wrap), findsNothing);
+    await tester.tap(find.byTooltip('更多分类'));
+    await tester.pumpAndSettle();
+
+    final allCategories = find.byType(Wrap).first;
+    final categoryScroll = find
+        .ancestor(of: allCategories, matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.descendant(of: allCategories, matching: find.text('分类23')),
+      200,
+      scrollable: categoryScroll,
+    );
+    await tester.tap(
+      find.descendant(of: allCategories, matching: find.text('分类23')),
+    );
+    await tester.pumpAndSettle();
+    expect(music.requests.last, ('fixture', 'category23'));
+    expect(find.text('分类23歌单'), findsOneWidget);
+    expect(find.byTooltip('更多分类'), findsOneWidget);
+    expect(find.byType(Wrap), findsNothing);
+
+    void expectCategoryVisible(String label) {
+      final category = find.text(label);
+      final strip = find
+          .ancestor(
+            of: category,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is SingleChildScrollView &&
+                  widget.scrollDirection == Axis.horizontal,
+            ),
+          )
+          .first;
+      final itemRect = tester.getRect(category);
+      final stripRect = tester.getRect(strip);
+      expect(itemRect.left, greaterThanOrEqualTo(stripRect.left));
+      expect(itemRect.right, lessThanOrEqualTo(stripRect.right));
+    }
+
+    expectCategoryVisible('分类23');
+    await tester.tap(find.byTooltip('更多分类'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Wrap), matching: find.text('热门')),
+    );
+    await tester.pumpAndSettle();
+    expect(music.requests.last, ('fixture', '全部'));
+    expectCategoryVisible('热门');
+  });
+
   testWidgets('推荐跟随搜索平台，聚合保留平台分类和来源', (tester) async {
     final music = FakeMusic();
     addTearDown(music.dispose);
@@ -591,6 +730,61 @@ void main() {
           .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '热歌榜'))
           .selected,
       isTrue,
+    );
+  });
+
+  testWidgets('更多榜单悬浮展示并滚动到选中的榜单', (tester) async {
+    final music = ManyChartsMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('更多榜单'));
+    await tester.pumpAndSettle();
+    final buttonPosition = tester.getTopLeft(find.byTooltip('更多榜单'));
+    await tester.tap(find.byTooltip('更多榜单'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byTooltip('收起榜单')), buttonPosition);
+    await tester.tapAt(const Offset(10, 20));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('更多榜单'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多榜单'));
+    await tester.pumpAndSettle();
+
+    final menu = find.byType(Wrap).last;
+    final scrollable = find
+        .ancestor(of: menu, matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.descendant(of: menu, matching: find.text('榜单23')),
+      200,
+      scrollable: scrollable,
+    );
+    await tester.tap(find.descendant(of: menu, matching: find.text('榜单23')));
+    await tester.pumpAndSettle();
+    expect(music.chartRequests.last, ('fixture', 'chart23'));
+    expect(find.byTooltip('更多榜单'), findsOneWidget);
+    final selectedChip = find.widgetWithText(ChoiceChip, '榜单23');
+    final strip = find
+        .ancestor(
+          of: selectedChip,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is SingleChildScrollView &&
+                widget.scrollDirection == Axis.horizontal,
+          ),
+        )
+        .first;
+    expect(
+      tester.getRect(selectedChip).left,
+      greaterThanOrEqualTo(tester.getRect(strip).left),
+    );
+    expect(
+      tester.getRect(selectedChip).right,
+      lessThanOrEqualTo(tester.getRect(strip).right),
     );
   });
 
@@ -735,8 +929,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('选择平台后浏览歌单、分页并打开详情', (tester) async {
-    final music = FakeMusic();
+  testWidgets('首页仅展示第一页，横向滑动后可打开歌单详情', (tester) async {
+    final music = PagedCategoryMusic();
     addTearDown(music.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -760,21 +954,122 @@ void main() {
     await tester.ensureVisible(find.byType(ListView));
     await tester.drag(find.byType(ListView), const Offset(-300, 0));
     await tester.pumpAndSettle();
-    expect(find.text('第二张歌单'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('第一张歌单'),
-      -200,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await tester.pumpAndSettle();
+    expect(find.text('第二张歌单'), findsNothing);
+    expect(music.cursors, ['1']);
     await tester.tap(find.text('第一张歌单'));
     await tester.pumpAndSettle();
     expect(find.text('歌单里的歌曲'), findsOneWidget);
     expect(find.text('播放全部'), findsOneWidget);
   });
+  testWidgets('首页和全部歌单的封面与详情页共享转场标签', (tester) async {
+    final music = FakeMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> checkTransition() async {
+      final card = find
+          .ancestor(of: find.text('第一张歌单'), matching: find.byType(InkWell))
+          .first;
+      final source = tester.widget<Hero>(
+        find.descendant(of: card, matching: find.byType(Hero)),
+      );
+      expect(source.transitionOnUserGestures, isTrue);
+      await tester.tap(find.text('第一张歌单'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      final destination = tester.widget<Hero>(
+        find.descendant(
+          of: find.byType(PlaylistDetail),
+          matching: find.byType(Hero),
+        ),
+      );
+      expect(destination.tag, source.tag);
+      expect(destination.transitionOnUserGestures, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('第一张歌单'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await checkTransition();
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+    await checkTransition();
+  });
+
+  testWidgets('查看全部复用分类歌单并支持分页重试和返回', (tester) async {
+    final music = PagedCategoryMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('精选'));
+    await tester.pumpAndSettle();
+    expect(music.requests.last, ('fixture', 'featured'));
+    final requestsBefore = music.cursors.length;
+
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+    expect(find.text('精选歌单'), findsOneWidget);
+    expect(find.text('第一张歌单'), findsOneWidget);
+    expect(music.cursors.length, requestsBefore);
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('加载失败，点击重试'), findsOneWidget);
+    await tester.tap(find.text('加载失败，点击重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('第二张歌单'), findsOneWidget);
+    expect(find.text('没有更多了'), findsOneWidget);
+    expect(music.cursors.where((cursor) => cursor == 'next').length, 2);
+
+    await tester.tap(find.text('第一张歌单'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单里的歌曲'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('第二张歌单'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('精选歌单'), findsOneWidget);
+    expect(find.text('查看全部 ›'), findsOneWidget);
+  });
+
+  testWidgets('全部歌单滚动时提前加载下一页', (tester) async {
+    final music = GridCategoriesMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.4)),
+          child: child!,
+        ),
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -3000),
+    );
+    await tester.pumpAndSettle();
+    expect(music.cursors, ['1', 'next']);
+    expect(find.text('续页歌单0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('榜单支持加载后续歌曲', (tester) async {
     final music = PagedChartMusic();
     addTearDown(music.dispose);
@@ -815,7 +1110,8 @@ void main() {
     );
     await tester.pump();
     expect(music.moreCalls, 1);
-    expect(find.text('加载中…'), findsOneWidget);
+    expect(find.bySemanticsLabel('正在加载更多'), findsOneWidget);
+    expect(find.text('加载中…'), findsNothing);
 
     music.pendingPage.completeError(Exception('网络错误'));
     await tester.pumpAndSettle();

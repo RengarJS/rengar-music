@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
@@ -26,6 +27,7 @@ class MusicSearchPage extends StatefulWidget {
 class _MusicSearchPageState extends State<MusicSearchPage> {
   static const tabs = ['综合', '单曲', '歌手', '专辑', '歌单'];
   final FocusNode searchFocusNode = FocusNode();
+  final Object playlistHeroScope = Object();
   int selectedTab = 0;
   String? group;
   OverlayEntry? _toast;
@@ -470,39 +472,29 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
       separatorBuilder: (_, _) => const SizedBox(width: 14),
       itemBuilder: (context, index) {
         final playlist = playlists[index];
-        return InkWell(
+        final heroTag = (playlistHeroScope, index);
+        return PlaylistCard(
+          width: 128,
+          playlist: playlist,
+          heroTag: heroTag,
+          cover: _artwork(
+            playlist.artwork,
+            128,
+            icon: Icons.queue_music_rounded,
+          ),
+          titleMaxLines: 1,
+          titleHeight: null,
+          coverSpacing: 8,
+          subtitleSpacing: 0,
+          showEmptySubtitle: true,
+          borderRadius: 0,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => PlaylistDetail(music: music, playlist: playlist),
-            ),
-          ),
-          child: SizedBox(
-            width: 128,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _artwork(
-                  playlist.artwork,
-                  128,
-                  icon: Icons.queue_music_rounded,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  playlist.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  playlist.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+              builder: (_) => PlaylistDetail(
+                music: music,
+                playlist: playlist,
+                heroTag: heroTag,
+              ),
             ),
           ),
         );

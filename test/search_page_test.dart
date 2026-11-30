@@ -4,6 +4,7 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/search_page.dart';
+import 'package:rengar_music/features/recommendations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchPageController extends MusicController {
@@ -48,6 +49,14 @@ class SearchPageController extends MusicController {
     hasSearched = true;
     notifyListeners();
   }
+}
+
+class PlaylistSearchController extends SearchPageController {
+  @override
+  Future<(List<Song>, String?)> playlistSongs(
+    PlaylistEntry playlist, {
+    String? cursor,
+  }) async => (<Song>[], null);
 }
 
 class InteractionSearchController extends SearchPageController {
@@ -119,6 +128,54 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();
+  });
+
+  testWidgets('搜索歌单封面与详情页衔接', (tester) async {
+    final music = PlaylistSearchController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('晴天歌单'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final card = find
+        .ancestor(of: find.text('晴天歌单'), matching: find.byType(InkWell))
+        .first;
+    final source = tester.widget<Hero>(
+      find.descendant(of: card, matching: find.byType(Hero)),
+    );
+    await tester.tap(find.text('晴天歌单'));
+    await tester.pumpAndSettle();
+    final destination = tester.widget<Hero>(
+      find.descendant(
+        of: find.byType(PlaylistDetail),
+        matching: find.byType(Hero),
+      ),
+    );
+    expect(destination.tag, source.tag);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('搜索结果单击入队、双击播放', (tester) async {
