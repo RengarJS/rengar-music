@@ -68,6 +68,8 @@ class QueueIndicatorPlayer extends FakePlayer {
 
 class TimedFakePlayer extends FakePlayer {
   final durations = StreamController<Duration?>.broadcast();
+  final bufferedPositions = StreamController<Duration>.broadcast();
+  Duration? soughtPosition;
 
   @override
   Duration? get duration => const Duration(minutes: 3, seconds: 45);
@@ -76,8 +78,19 @@ class TimedFakePlayer extends FakePlayer {
   Stream<Duration?> get durationStream => durations.stream;
 
   @override
+  Stream<Duration> get bufferedPositionStream => bufferedPositions.stream;
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    soughtPosition = position;
+    await super.seek(position, index: index);
+    if (position != null) playbackPositions.add(position);
+  }
+
+  @override
   Future<void> dispose() async {
     await durations.close();
+    await bufferedPositions.close();
     await super.dispose();
   }
 }
@@ -296,7 +309,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('首次加入空队列时动画指向新出现的播放列表入口', (tester) async {
+  testWidgets('首次单击加入队列并可通过提示查看，不显示播放卡片', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
@@ -308,15 +321,112 @@ void main() {
         ),
       ),
     );
+    expect(find.byType(MusicMiniPlayer), findsNothing);
     await tester.tap(find.text('歌曲a'));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
-    final flight = find.byKey(const ValueKey('queue_add_flight'));
-    expect(flight, findsOneWidget);
-    expect(find.text('播放列表'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump();
-    expect(flight, findsNothing);
+    expect(music.queue.map((song) => song.id), ['a']);
+    expect(music.current, isNull);
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    expect(find.byKey(const ValueKey('queue_add_flight')), findsNothing);
+    expect(find.text('已加入播放列表'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('查看'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放列表 (1)'), findsOneWidget);
+    expect(find.text('歌曲a'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('带查看按钮的加入队列提示三秒后消失', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MusicPageScaffold(
+          music: music,
+          body: QueueSongTile(
+            music: music,
+            song: song('a'),
+            child: const Text('加入歌曲'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('加入歌曲'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('已加入播放列表'), findsOneWidget);
+    expect(find.text('查看'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('已加入播放列表'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('已加入播放列表'), findsNothing);
+    expect(find.text('查看'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('加入队列提示在页面跳转后消失', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => MusicPageScaffold(
+                    music: music,
+                    appBar: AppBar(title: const Text('歌曲页面')),
+                    body: Column(
+                      children: [
+                        QueueSongTile(
+                          music: music,
+                          song: song('a'),
+                          child: const Text('加入歌曲'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const Scaffold(body: Text('下一个页面')),
+                            ),
+                          ),
+                          child: const Text('前往下一页'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('打开歌曲页面'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开歌曲页面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入歌曲'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('已加入播放列表'), findsOneWidget);
+    await tester.tap(find.text('前往下一页'));
+    await tester.pumpAndSettle();
+    expect(find.text('已加入播放列表'), findsNothing);
+    Navigator.of(tester.element(find.text('下一个页面'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('已加入播放列表'), findsNothing);
+    await tester.tap(find.text('加入歌曲'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('歌曲已在播放列表中'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('歌曲已在播放列表中'), findsNothing);
+    expect(find.text('打开歌曲页面'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });
@@ -573,11 +683,6 @@ void main() {
       matching: find.text('歌曲b'),
     );
     await tester.tap(queueRow);
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(music.current?.id, 'c');
-    await tester.tap(queueRow);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(queueRow);
     await tester.pumpAndSettle();
     expect(music.current?.id, 'b');
     expect(tester.takeException(), isNull);
@@ -632,9 +737,10 @@ void main() {
     );
     player.pending!.completeError(StateError('failed'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('重试播放'), findsOneWidget);
+    expect(find.byType(MusicMiniPlayer), findsNothing);
+    expect(find.text('播放失败，请检查网络或重试'), findsOneWidget);
     player.pending = null;
-    await tester.tap(find.byTooltip('重试播放'));
+    await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -955,6 +1061,40 @@ void main() {
     music.dispose();
   });
 
+  testWidgets('播放卡片打开和关闭播放页时没有封面过渡', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MusicMiniPlayer),
+        matching: find.byType(ClipOval),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pump();
+    expect(find.byTooltip('关闭播放页'), findsOneWidget);
+    expect(find.byKey(const ValueKey('player_cover_flight')), findsNothing);
+
+    await tester.tap(find.byTooltip('关闭播放页'));
+    await tester.pump();
+    expect(find.byTooltip('关闭播放页'), findsNothing);
+    expect(find.byKey(const ValueKey('player_cover_flight')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
   testWidgets('播放页显示并更新当前进度和总时长', (tester) async {
     final player = TimedFakePlayer();
     final music = MusicController(player: player);
@@ -979,6 +1119,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('01:07'), findsOneWidget);
     expect(find.text('04:12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
+  testWidgets('播放页拖动时实时显示目标进度，松手后定位并显示缓冲进度', (tester) async {
+    final player = TimedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('a'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MusicMiniPlayer(music: music)),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+
+    player.bufferedPositions.add(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Slider>(find.byType(Slider)).secondaryTrackValue,
+      120000,
+    );
+
+    final slider = find.byType(Slider);
+    final rect = tester.getRect(slider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + 24, rect.center.dy),
+    );
+    await gesture.moveTo(Offset(rect.center.dx, rect.center.dy));
+    await tester.pump();
+    final draggedValue = tester.widget<Slider>(slider).value;
+    expect(draggedValue, inInclusiveRange(100000, 125000));
+    expect(tester.widget<Slider>(slider).label, '01:52');
+    expect(
+      SliderTheme.of(tester.element(slider)).showValueIndicator,
+      ShowValueIndicator.onDrag,
+    );
+    expect(find.text('01:52'), findsOneWidget);
+    expect(player.seekCount, 0);
+
+    player.playbackPositions.add(const Duration(seconds: 5));
+    await tester.pump();
+    expect(tester.widget<Slider>(slider).value, draggedValue);
+    expect(find.text('01:52'), findsOneWidget);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(player.seekCount, 1);
+    expect(player.soughtPosition!.inMilliseconds, draggedValue.round());
+    expect(find.text('01:52'), findsOneWidget);
+
+    player.bufferedPositions.add(const Duration(minutes: 10));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).secondaryTrackValue, 225000);
     await tester.pumpWidget(const SizedBox());
     music.dispose();
   });
@@ -1175,6 +1370,58 @@ void main() {
     await tester.pump(const Duration(milliseconds: 90));
     expect(barHeight(), isNot(pausedHeight));
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('播放列表单击播放，长按仅提供播放和删除', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    final tracks = [song('a'), song('b'), song('c')];
+    await music.play(tracks.first, songs: tracks);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPlaybackQueue(context, music),
+              child: const Text('打开列表'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开列表'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump();
+    expect(music.current?.id, 'b');
+    expect(find.text('歌曲已在播放列表中'), findsNothing);
+
+    await tester.longPress(find.text('歌曲c'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放'), findsOneWidget);
+    expect(find.text('删除'), findsOneWidget);
+    expect(find.text('下一首播放'), findsNothing);
+    expect(find.text('添加到我喜欢'), findsNothing);
+    expect(find.text('从歌单移除'), findsNothing);
+    await tester.tap(find.text('播放'));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'c');
+
+    await tester.longPress(find.text('歌曲b'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(music.queue.map((song) => song.id), ['a', 'c']);
+    expect(find.text('歌曲b'), findsNothing);
+    expect(music.current?.id, 'c');
+
+    await tester.tap(find.byTooltip('从播放列表移除').first);
+    await tester.pumpAndSettle();
+    expect(music.queue.map((song) => song.id), ['c']);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });

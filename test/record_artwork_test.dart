@@ -15,7 +15,77 @@ class RecordTestPlayer extends AudioPlayer {
   Stream<PlayerState> get playerStateStream => states.stream;
 }
 
+class SynchronizedTestPlayer extends RecordTestPlayer {
+  bool active = false;
+
+  @override
+  bool get playing => active;
+
+  void setPlaying(bool playing) {
+    active = playing;
+    states.add(PlayerState(playing, ProcessingState.ready));
+  }
+}
+
 void main() {
+  testWidgets('不同位置的封面同步旋转，并在暂停和恢复后保持同步', (tester) async {
+    final player = SynchronizedTestPlayer();
+    var showSecond = false;
+    Widget app() => MaterialApp(
+      home: Column(
+        children: [
+          RotatingArtwork(
+            key: const ValueKey('first'),
+            player: player,
+            child: const SizedBox(width: 40, height: 40),
+          ),
+          if (showSecond)
+            RotatingArtwork(
+              key: const ValueKey('second'),
+              player: player,
+              child: const SizedBox(width: 40, height: 40),
+            ),
+        ],
+      ),
+    );
+    double angle(String key) => tester
+        .widget<RotationTransition>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(RotationTransition),
+          ),
+        )
+        .turns
+        .value;
+
+    await tester.pumpWidget(app());
+    player.setPlaying(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(seconds: 3));
+    showSecond = true;
+    await tester.pumpWidget(app());
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(angle('first'), closeTo(angle('second'), .002));
+
+    player.setPlaying(false);
+    await tester.pump();
+    final paused = angle('first');
+    expect(paused, closeTo(angle('second'), .002));
+    await tester.pump(const Duration(seconds: 2));
+    expect(angle('first'), paused);
+
+    player.setPlaying(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(seconds: 1));
+    expect(angle('first'), greaterThan(paused));
+    expect(angle('first'), closeTo(angle('second'), .002));
+    await tester.pumpWidget(const SizedBox.shrink());
+    unawaited(player.states.close());
+    unawaited(player.dispose());
+  });
+
   testWidgets('唱片跟随播放状态旋转和暂停，唱臂随之移动', (tester) async {
     final player = RecordTestPlayer();
     await tester.pumpWidget(

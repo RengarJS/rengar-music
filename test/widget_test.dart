@@ -373,7 +373,10 @@ void main() {
     await tester.tap(find.text('测试播放'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsOneWidget);
-    expect(tester.getSize(find.byType(BottomSheet)).height, 600);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('player_page'))).height,
+      600,
+    );
     await tester.tap(find.byTooltip('关闭播放页'));
     await tester.pumpAndSettle();
     expect(find.text('取消'), findsOneWidget);
@@ -439,8 +442,9 @@ void main() {
     await tester.tap(find.text('测试播放'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(BottomSheet)).dy, 0);
-    expect(tester.getSize(find.byType(BottomSheet)).height, 600);
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    expect(tester.getTopLeft(playerPage).dy, 0);
+    expect(tester.getSize(playerPage).height, 600);
     final dragIndicator = find.byKey(const ValueKey('player_drag_indicator'));
     expect(tester.getTopLeft(dragIndicator).dy, greaterThan(44));
     expect(find.text('下滑关闭'), findsNothing);

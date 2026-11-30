@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
+import 'package:rengar_music/features/song_item.dart';
 
 String _modeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequential => '顺序播放',
@@ -128,7 +128,15 @@ Future<void> showPlaybackQueue(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _QueueSheet(music: music, initialIndex: initialIndex),
+  builder: (context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .75,
+    child: ScaffoldMessenger(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: _QueueSheet(music: music, initialIndex: initialIndex),
+      ),
+    ),
+  ),
 );
 
 /// A song row adds to the existing queue on a single tap and plays on a double tap.
@@ -146,48 +154,32 @@ class QueueSongTile extends StatelessWidget {
   final Widget child;
   final String? localPlaylistId;
 
-  Future<void> _showActions(BuildContext context) async {
-    HapticFeedback.mediumImpact();
-    final action = await showModalBottomSheet<_SongAction>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.play_arrow_rounded),
-                title: const Text('播放'),
-                onTap: () => Navigator.pop(sheetContext, _SongAction.play),
-              ),
-              ListTile(
-                leading: const Icon(Icons.playlist_play_rounded),
-                title: const Text('下一首播放'),
-                onTap: () => Navigator.pop(sheetContext, _SongAction.playNext),
-              ),
-              ListTile(
-                leading: const Icon(Icons.favorite_border_rounded),
-                title: const Text('添加到我喜欢'),
-                onTap: () => Navigator.pop(sheetContext, _SongAction.favorite),
-              ),
-              if (localPlaylistId != null)
-                ListTile(
-                  leading: const Icon(Icons.remove_circle_outline_rounded),
-                  title: const Text('从歌单移除'),
-                  onTap: () => Navigator.pop(sheetContext, _SongAction.remove),
-                ),
-            ],
-          ),
+  Future<void> _play(BuildContext context, int index) async {
+    await music.playQueueIndex(index);
+    if (!context.mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        music.current != null ||
+        music.playbackError == null) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(music.playbackError!),
+        action: SnackBarAction(
+          label: '重试',
+          onPressed: () => _play(context, index),
         ),
       ),
     );
-    if (!context.mounted || action == null) return;
+  }
+
+  Future<void> _runAction(BuildContext context, _SongAction action) async {
     try {
       switch (action) {
         case _SongAction.play:
-          await music.playQueueIndex(music.addToQueue(song));
+          await _play(context, music.addToQueue(song));
         case _SongAction.playNext:
           final index = music.addToQueue(song, next: true);
           if (context.mounted) {
@@ -219,9 +211,30 @@ class QueueSongTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    enableFeedback: false,
-    onLongPress: () => _showActions(context),
+  Widget build(BuildContext context) => MusicSongItem(
+    actions: [
+      SongItemAction(
+        label: '播放',
+        icon: Icons.play_arrow_rounded,
+        onSelected: () => _runAction(context, _SongAction.play),
+      ),
+      SongItemAction(
+        label: '下一首播放',
+        icon: Icons.playlist_play_rounded,
+        onSelected: () => _runAction(context, _SongAction.playNext),
+      ),
+      SongItemAction(
+        label: '添加到我喜欢',
+        icon: Icons.favorite_border_rounded,
+        onSelected: () => _runAction(context, _SongAction.favorite),
+      ),
+      if (localPlaylistId != null)
+        SongItemAction(
+          label: '从歌单移除',
+          icon: Icons.remove_circle_outline_rounded,
+          onSelected: () => _runAction(context, _SongAction.remove),
+        ),
+    ],
     onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
       animateSongToPlayer(context, music, song);
@@ -229,7 +242,17 @@ class QueueSongTile extends StatelessWidget {
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
-        SnackBar(content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表')),
+        SnackBar(
+          duration: const Duration(seconds: 3),
+          persist: false,
+          content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表'),
+          action: music.current == null && music.resolvingSong == null
+              ? SnackBarAction(
+                  label: '查看',
+                  onPressed: () => showPlaybackQueue(context, music),
+                )
+              : null,
+        ),
       );
     },
     onDoubleTap: () {
@@ -240,7 +263,7 @@ class QueueSongTile extends StatelessWidget {
         destination: SongFlightDestination.playback,
       );
       final index = music.addToQueue(song);
-      music.playQueueIndex(index);
+      _play(context, index);
     },
     child: child,
   );
@@ -316,9 +339,33 @@ class _QueueSheetState extends State<_QueueSheet> {
                       itemBuilder: (context, index) {
                         final song = music.queue[index];
                         final selected = index == music.queueIndex;
-                        return QueueSongTile(
-                          music: music,
-                          song: song,
+                        int currentIndex() => music.queue.indexWhere(
+                          (item) => sameSong(item, song),
+                        );
+                        void playSong() {
+                          final songIndex = currentIndex();
+                          if (songIndex >= 0) music.playQueueIndex(songIndex);
+                        }
+
+                        void removeSong() {
+                          final songIndex = currentIndex();
+                          if (songIndex >= 0) music.removeQueueIndex(songIndex);
+                        }
+
+                        return MusicSongItem(
+                          onTap: playSong,
+                          actions: [
+                            SongItemAction(
+                              label: '播放',
+                              icon: Icons.play_arrow_rounded,
+                              onSelected: playSong,
+                            ),
+                            SongItemAction(
+                              label: '删除',
+                              icon: Icons.remove_circle_outline_rounded,
+                              onSelected: removeSong,
+                            ),
+                          ],
                           child: ListTile(
                             selected: selected || index == widget.initialIndex,
                             leading: _QueueArtwork(
@@ -339,7 +386,7 @@ class _QueueSheetState extends State<_QueueSheet> {
                             trailing: IconButton(
                               tooltip: '从播放列表移除',
                               icon: const Icon(Icons.close_rounded),
-                              onPressed: () => music.removeQueueIndex(index),
+                              onPressed: removeSong,
                             ),
                           ),
                         );

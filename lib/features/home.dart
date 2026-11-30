@@ -23,6 +23,7 @@ class MusicHome extends StatefulWidget {
 
 class _MusicHomeState extends State<MusicHome> {
   int tab = 0;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
   final search = TextEditingController();
   MusicController get music => widget.controller;
@@ -34,7 +35,7 @@ class _MusicHomeState extends State<MusicHome> {
 
   void message(String text) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+      _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(text)));
     }
   }
 
@@ -112,47 +113,57 @@ class _MusicHomeState extends State<MusicHome> {
   Future<void> play(Song song) => music.play(song, songs: music.results);
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: music,
-    builder: (context, _) {
-      final scheme = Theme.of(context).colorScheme;
-      return Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: tab,
-            children: [recommendPage(), playlistPage(), profilePage()],
-          ),
-        ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MusicMiniPlayer(music: music),
-            NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: (value) => setState(() => tab = value),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore_rounded),
-                  label: '发现',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.library_music_outlined),
-                  selectedIcon: Icon(Icons.library_music_rounded),
-                  label: '歌单',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline_rounded),
-                  selectedIcon: Icon(Icons.person_rounded),
-                  label: '我的',
-                ),
-              ],
+  Widget build(BuildContext context) => PageScaffoldMessenger(
+    messengerKey: _messengerKey,
+    child: ListenableBuilder(
+      listenable: music,
+      builder: (context, _) {
+        final scheme = Theme.of(context).colorScheme;
+        return Scaffold(
+          body: SafeArea(
+            child: IndexedStack(
+              index: tab,
+              children: [recommendPage(), playlistPage(), profilePage()],
             ),
-          ],
-        ),
-        backgroundColor: scheme.surface,
-      );
-    },
+          ),
+          bottomNavigationBar: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (music.current != null || music.resolvingSong != null)
+                MusicMiniPlayer(music: music),
+              NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: (value) {
+                  if (value != tab) {
+                    ScaffoldMessenger.of(context).clearSnackBars();
+                    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                  }
+                  setState(() => tab = value);
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.explore_outlined),
+                    selectedIcon: Icon(Icons.explore_rounded),
+                    label: '发现',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.library_music_outlined),
+                    selectedIcon: Icon(Icons.library_music_rounded),
+                    label: '歌单',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded),
+                    selectedIcon: Icon(Icons.person_rounded),
+                    label: '我的',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          backgroundColor: scheme.surface,
+        );
+      },
+    ),
   );
   void openPage(
     String title,

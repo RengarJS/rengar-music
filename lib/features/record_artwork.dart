@@ -2,22 +2,54 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:just_audio/just_audio.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A turntable driven by the existing player's state.
-class RecordArtwork extends StatefulWidget {
-  const RecordArtwork({super.key, required this.player, required this.artwork});
+class _RotationClock {
+  Duration _elapsed = Duration.zero;
+  Duration? _startedAt;
+  bool _playing = false;
 
-  final AudioPlayer player;
-  final Widget artwork;
+  void setPlaying(bool playing) {
+    if (_playing == playing) return;
+    _playing = playing;
+    if (playing) {
+      _startedAt = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    } else {
+      _elapsed +=
+          SchedulerBinding.instance.currentSystemFrameTimeStamp - _startedAt!;
+      _startedAt = null;
+    }
+  }
 
-  @override
-  State<RecordArtwork> createState() => _RecordArtworkState();
+  double get turns =>
+      ((_elapsed +
+                  (_startedAt == null
+                      ? Duration.zero
+                      : SchedulerBinding.instance.currentSystemFrameTimeStamp -
+                            _startedAt!))
+              .inMicroseconds %
+          const Duration(seconds: 18).inMicroseconds) /
+      const Duration(seconds: 18).inMicroseconds;
 }
 
-class _RecordArtworkState extends State<RecordArtwork>
+final _rotationClocks = Expando<_RotationClock>();
+
+/// Rotates artwork in phase with other artwork for the same player.
+class RotatingArtwork extends StatefulWidget {
+  const RotatingArtwork({super.key, required this.player, required this.child});
+
+  final AudioPlayer player;
+  final Widget child;
+
+  @override
+  State<RotatingArtwork> createState() => _RotatingArtworkState();
+}
+
+class _RotatingArtworkState extends State<RotatingArtwork>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rotation;
+  late _RotationClock _clock;
   StreamSubscription<PlayerState>? _subscription;
   bool _playing = false;
 
@@ -32,6 +64,8 @@ class _RecordArtworkState extends State<RecordArtwork>
   }
 
   void _bindPlayer() {
+    _clock = _rotationClocks[widget.player] ??= _RotationClock();
+    _rotation.value = _clock.turns;
     _updatePlaying(
       widget.player.playing &&
           widget.player.processingState == ProcessingState.ready,
@@ -44,18 +78,21 @@ class _RecordArtworkState extends State<RecordArtwork>
   }
 
   void _updatePlaying(bool playing) {
-    if (_playing == playing) return;
+    _clock.setPlaying(playing);
+    if (_playing == playing && (playing ? _rotation.isAnimating : true)) {
+      return;
+    }
     _playing = playing;
+    _rotation.value = _clock.turns;
     if (playing) {
       _rotation.repeat();
     } else {
       _rotation.stop();
     }
-    if (mounted) setState(() {});
   }
 
   @override
-  void didUpdateWidget(covariant RecordArtwork oldWidget) {
+  void didUpdateWidget(covariant RotatingArtwork oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.player != widget.player) {
       _subscription?.cancel();
@@ -69,6 +106,61 @@ class _RecordArtworkState extends State<RecordArtwork>
   void dispose() {
     _subscription?.cancel();
     _rotation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    key: const ValueKey('record_rotation'),
+    turns: _rotation,
+    child: widget.child,
+  );
+}
+
+/// A turntable driven by the existing player's state.
+class RecordArtwork extends StatefulWidget {
+  const RecordArtwork({super.key, required this.player, required this.artwork});
+
+  final AudioPlayer player;
+  final Widget artwork;
+
+  @override
+  State<RecordArtwork> createState() => _RecordArtworkState();
+}
+
+class _RecordArtworkState extends State<RecordArtwork> {
+  StreamSubscription<PlayerState>? _subscription;
+  bool _playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindPlayer();
+  }
+
+  void _bindPlayer() {
+    _playing =
+        widget.player.playing &&
+        widget.player.processingState == ProcessingState.ready;
+    _subscription = widget.player.playerStateStream.listen((state) {
+      final playing =
+          state.playing && state.processingState == ProcessingState.ready;
+      if (_playing != playing && mounted) setState(() => _playing = playing);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant RecordArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player) {
+      _subscription?.cancel();
+      _bindPlayer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
     super.dispose();
   }
 
@@ -95,9 +187,8 @@ class _RecordArtworkState extends State<RecordArtwork>
                   ),
                 ],
               ),
-              child: RotationTransition(
-                key: const ValueKey('record_rotation'),
-                turns: _rotation,
+              child: RotatingArtwork(
+                player: widget.player,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
