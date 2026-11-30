@@ -158,6 +158,177 @@ void main() {
     music.dispose();
   });
 
+  test('外部歌曲切回普通列表，当前歌曲播放完后继续普通列表', () async {
+    final player = FakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final normal = [song('n1'), song('n2')];
+    final playlist = [song('a'), song('b')];
+    await music.play(normal.first, songs: normal);
+    await music.play(playlist.first, songs: playlist, playlist: onlinePlaylist);
+    music.addToQueue(playlist.last);
+    expect(music.queue.map((s) => s.id), ['a', 'b']);
+
+    music.addToQueue(song('external'));
+    expect(music.queue.map((s) => s.id), ['n1', 'n2', 'external']);
+    expect(music.current?.id, 'a');
+    expect(music.queueIndex, -1);
+    expect(player.isPlaying, isTrue);
+    await music.nextTrack(automatic: true);
+    expect(music.current?.id, 'n1');
+    music.dispose();
+  });
+
+  test('歌单歌曲正在解析时切换列表仍能继续当前播放', () async {
+    final player = DelayedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    await music.play(song('normal'));
+    player.pending = Completer<void>();
+    final playing = music.play(
+      song('a'),
+      songs: [song('a')],
+      playlist: onlinePlaylist,
+    );
+    await flush();
+    expect(music.resolvingSong?.id, 'a');
+    music.addToQueue(song('external'));
+    player.pending!.complete();
+    await playing;
+    expect(music.current?.id, 'a');
+    expect(music.queueIndex, -1);
+    expect(music.queue.map((s) => s.id), ['normal', 'external']);
+    expect(music.canSkipTracks, isTrue);
+    player.pending = null;
+    await music.nextTrack();
+    expect(music.current?.id, 'normal');
+    music.dispose();
+  });
+
+  test('外部歌曲已在普通列表时仍通知切换并保存', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
+    var notifications = 0;
+    music.addListener(() => notifications++);
+    expect(music.addToQueue(song('normal')), 0);
+    expect(notifications, greaterThan(0));
+    expect(music.canSkipTracks, isTrue);
+    await flush();
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    expect(restored.queue.map((s) => s.id), ['normal']);
+    expect(restored.current?.id, 'a');
+    expect(restored.canSkipTracks, isTrue);
+    music.dispose();
+    restored.dispose();
+  });
+
+  test('清空歌单队列不会清空独立保存的普通列表', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
+    await music.clearQueue();
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    restored.addToQueue(song('external'));
+    expect(restored.queue.map((s) => s.id), ['normal', 'external']);
+    music.dispose();
+    restored.dispose();
+  });
+
+  test('下一首和立即播放外部歌曲切换到普通列表', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
+    music.addToQueue(song('next'), next: true);
+    expect(music.queue.map((s) => s.id), ['next', 'normal']);
+    await music.nextTrack();
+    expect(music.current?.id, 'next');
+
+    await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
+    final index = music.addToQueue(song('now'));
+    await music.playQueueIndex(index);
+    expect(music.current?.id, 'now');
+    expect(music.queue.map((s) => s.id), ['next', 'normal', 'now']);
+    music.dispose();
+  });
+
+  test('歌单已加载歌曲保持歌单队列，旧分页不会污染普通列表', () async {
+    final music = QueueTestController(FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(
+      song('a'),
+      songs: [song('a')],
+      playlist: onlinePlaylist,
+      cursor: 'p2',
+    );
+    music.notePlaylistSongs(onlinePlaylist, [song('known')]);
+    music.addToQueue(song('known'));
+    expect(music.queue.map((s) => s.id), ['a', 'known']);
+    music.addToQueue(song('from-detail'), playlist: onlinePlaylist);
+    expect(music.queue.map((s) => s.id), ['a', 'known', 'from-detail']);
+    music.addToQueue(song('external'));
+    music.pages['p2']!.complete(([song('stale')], null));
+    await flush();
+    expect(music.queue.map((s) => s.id), ['normal', 'external']);
+    expect(music.queueCursor, isNull);
+    music.dispose();
+  });
+
+  test('本地歌单播放和普通列表分开维护', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(
+      song('a'),
+      songs: [song('a'), song('b')],
+      localPlaylistId: 'local',
+    );
+    music.addToQueue(song('b'));
+    expect(music.queue.map((s) => s.id), ['a', 'b']);
+    music.addToQueue(song('added-in-local'), localPlaylistId: 'local');
+    expect(music.queue.map((s) => s.id), ['a', 'b', 'added-in-local']);
+    music.addToQueue(song('outside'));
+    expect(music.queue.map((s) => s.id), ['normal', 'outside']);
+    music.dispose();
+  });
+
+  test('恢复歌单与普通列表，以及切换后仍在播放的歌曲', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await music.play(song('normal'));
+    await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
+    music.notePlaylistSongs(onlinePlaylist, [song('known')]);
+    await flush();
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    restored.addToQueue(song('known'));
+    expect(restored.queue.map((s) => s.id), ['a', 'known']);
+    restored.addToQueue(song('external'));
+    expect(restored.queue.map((s) => s.id), ['normal', 'external']);
+    expect(restored.current?.id, 'a');
+    await flush();
+    final player = FakePlayer();
+    final again = MusicController(player: player);
+    await again.initialize();
+    expect(again.current?.id, 'a');
+    expect(again.queueIndex, -1);
+    expect(again.queue.map((s) => s.id), ['normal', 'external']);
+    await again.togglePlayback();
+    expect(player.isPlaying, isTrue);
+    expect(again.current?.id, 'a');
+    await again.nextTrack(automatic: true);
+    expect(again.current?.id, 'normal');
+    music.dispose();
+    restored.dispose();
+    again.dispose();
+  });
+
   test('顺序播放手动切歌时首尾衔接，自动播放到末尾时停止', () async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();

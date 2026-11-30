@@ -147,10 +147,12 @@ class QueueSongTile extends StatelessWidget {
     required this.song,
     required this.child,
     this.localPlaylistId,
+    this.playlist,
   });
 
   final MusicController music;
   final Song song;
+  final PlaylistEntry? playlist;
   final Widget child;
   final String? localPlaylistId;
 
@@ -179,9 +181,21 @@ class QueueSongTile extends StatelessWidget {
     try {
       switch (action) {
         case _SongAction.play:
-          await _play(context, music.addToQueue(song));
+          await _play(
+            context,
+            music.addToQueue(
+              song,
+              playlist: playlist,
+              localPlaylistId: localPlaylistId,
+            ),
+          );
         case _SongAction.playNext:
-          final index = music.addToQueue(song, next: true);
+          final index = music.addToQueue(
+            song,
+            next: true,
+            playlist: playlist,
+            localPlaylistId: localPlaylistId,
+          );
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -238,7 +252,11 @@ class QueueSongTile extends StatelessWidget {
     onTap: () {
       final existed = music.queue.any((item) => sameSong(item, song));
       animateSongToPlayer(context, music, song);
-      music.addToQueue(song);
+      music.addToQueue(
+        song,
+        playlist: playlist,
+        localPlaylistId: localPlaylistId,
+      );
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
@@ -262,7 +280,11 @@ class QueueSongTile extends StatelessWidget {
         song,
         destination: SongFlightDestination.playback,
       );
-      final index = music.addToQueue(song);
+      final index = music.addToQueue(
+        song,
+        playlist: playlist,
+        localPlaylistId: localPlaylistId,
+      );
       _play(context, index);
     },
     child: child,

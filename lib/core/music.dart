@@ -420,6 +420,60 @@ class MusicController extends ChangeNotifier {
   int playbackCount = 2;
   int _completedPlaybackCount = 0;
   PlaylistEntry? _queuePlaylist;
+  bool _playlistSession = false;
+  String? _localQueuePlaylistId;
+  List<Song> _normalQueue = [];
+  final Set<(String, String, String?)> _knownPlaylistSongs = {};
+  bool _detachedCurrent = false;
+  int? _detachedPlayGeneration;
+
+  bool get canSkipTracks =>
+      resolvingSong == null &&
+      (queueIndex >= 0 || (_detachedCurrent && queue.isNotEmpty));
+
+  (String, String, String?) _songKey(Song song) =>
+      (song.id, song.source, song.sourceId);
+
+  bool _samePlaylist(PlaylistEntry a, PlaylistEntry b) =>
+      a.sourceId == b.sourceId &&
+      a.ref['id'] == b.ref['id'] &&
+      a.ref['providerId'] == b.ref['providerId'] &&
+      a.ref['pluginId'] == b.ref['pluginId'] &&
+      a.ref['scope'] == b.ref['scope'];
+
+  void notePlaylistSongs(PlaylistEntry playlist, Iterable<Song> songs) {
+    if (_playlistSession &&
+        _queuePlaylist != null &&
+        _samePlaylist(_queuePlaylist!, playlist)) {
+      final before = _knownPlaylistSongs.length;
+      _knownPlaylistSongs.addAll(songs.map(_songKey));
+      if (_knownPlaylistSongs.length != before) unawaited(_saveQueue());
+    }
+  }
+
+  void _switchToNormalQueue() {
+    if (!_playlistSession) return;
+    ++_queueGeneration;
+    _queuePageRequest = null;
+    _waitingForNext = false;
+    _pendingRemovedIndex = null;
+    queueLoading = false;
+    queueLoadError = null;
+    _queuePlaylist = null;
+    _localQueuePlaylistId = null;
+    queueCursor = null;
+    _playlistSession = false;
+    _knownPlaylistSongs.clear();
+    _removedRemoteSongs.clear();
+    queue = List.of(_normalQueue);
+    queueIndex = -1;
+    failedQueueIndex = -1;
+    _detachedCurrent = current != null || resolvingSong != null;
+    _detachedPlayGeneration = resolvingSong == null ? null : _playGeneration;
+    _shuffleHistory.clear();
+    _shuffleHistoryIndex = -1;
+  }
+
   String? queueCursor;
   bool queueLoading = false;
   String? queueLoadError;
@@ -874,9 +928,31 @@ class MusicController extends ChangeNotifier {
           'songs': data['songs'],
         }).songs,
       );
+      final savedNormal = data['normalSongs'];
+      _normalQueue = savedNormal is List
+          ? _uniqueSongs(
+              LocalPlaylist.fromJson({
+                'id': 'normal',
+                'name': '',
+                'songs': savedNormal,
+              }).songs,
+            )
+          : [];
       final index = data['index'] as int? ?? -1;
       queueIndex = index >= 0 && index < queue.length ? index : -1;
       current = queueIndex < 0 ? null : queue[queueIndex];
+      final detached = data['detachedCurrent'];
+      if (queueIndex < 0 && detached is Map) {
+        final songs = LocalPlaylist.fromJson({
+          'id': 'current',
+          'name': '',
+          'songs': [detached],
+        }).songs;
+        if (songs.isNotEmpty) {
+          current = songs.first;
+          _detachedCurrent = true;
+        }
+      }
       final storedMode = data['mode'] as String?;
       final mode = storedMode == 'repeatAll' ? 'sequential' : storedMode;
       playbackMode =
@@ -909,6 +985,31 @@ class MusicController extends ChangeNotifier {
         );
         queueCursor = data['cursor'] as String?;
       }
+      _playlistSession =
+          data['playlistSession'] == true || _queuePlaylist != null;
+      _localQueuePlaylistId = data['localPlaylistId'] as String?;
+      if (_playlistSession) {
+        _knownPlaylistSongs.addAll(queue.map(_songKey));
+        _knownPlaylistSongs.addAll(_removedRemoteSongs.map(_songKey));
+        final known = data['knownPlaylistSongs'];
+        if (known is List) {
+          for (final key in known) {
+            if (key is List &&
+                key.length == 3 &&
+                key[0] is String &&
+                key[1] is String &&
+                (key[2] == null || key[2] is String)) {
+              _knownPlaylistSongs.add((
+                key[0] as String,
+                key[1] as String,
+                key[2] as String?,
+              ));
+            }
+          }
+        }
+      } else {
+        _normalQueue = List.of(queue);
+      }
       if (current != null) {
         _shuffleHistory.add(current!);
         _shuffleHistoryIndex = 0;
@@ -932,6 +1033,25 @@ class MusicController extends ChangeNotifier {
         songs: queue,
       ).toJson()['songs'],
       'index': queueIndex,
+      'normalSongs': LocalPlaylist(
+        id: 'normal',
+        name: '',
+        songs: _playlistSession ? _normalQueue : queue,
+      ).toJson()['songs'],
+      'playlistSession': _playlistSession,
+      'knownPlaylistSongs': _knownPlaylistSongs
+          .map((key) => [key.$1, key.$2, key.$3])
+          .toList(),
+      'localPlaylistId': _localQueuePlaylistId,
+      'detachedCurrent': _detachedCurrent && current != null
+          ? (LocalPlaylist(
+                      id: 'current',
+                      name: '',
+                      songs: [current!],
+                    ).toJson()['songs']
+                    as List)
+                .single
+          : null,
       'positionMs': _restoredPosition.inMilliseconds,
       'mode': playbackMode.name,
       'playbackCount': playbackCount,
@@ -973,7 +1093,10 @@ class MusicController extends ChangeNotifier {
     List<Song>? songs,
     PlaylistEntry? playlist,
     String? cursor,
+    String? localPlaylistId,
   }) async {
+    final newPlaylistSession = playlist != null || localPlaylistId != null;
+    if (newPlaylistSession && !_playlistSession) _normalQueue = List.of(queue);
     final list = _uniqueSongs(
       songs != null && songs.any((item) => sameSong(item, song))
           ? songs
@@ -988,6 +1111,15 @@ class MusicController extends ChangeNotifier {
     queueLoadError = null;
     _removedRemoteSongs.clear();
     _queuePlaylist = playlist;
+    _playlistSession = newPlaylistSession;
+    _localQueuePlaylistId = localPlaylistId;
+    _knownPlaylistSongs
+      ..clear()
+      ..addAll(
+        newPlaylistSession ? list.map(_songKey) : <(String, String, String?)>[],
+      );
+    _detachedCurrent = false;
+    _detachedPlayGeneration = null;
     queueCursor = playlist == null ? null : cursor;
     queue = list;
     queueIndex = -1;
@@ -1010,9 +1142,35 @@ class MusicController extends ChangeNotifier {
     await playQueueIndex(index);
   }
 
-  int addToQueue(Song song, {bool next = false}) {
+  int addToQueue(
+    Song song, {
+    bool next = false,
+    PlaylistEntry? playlist,
+    String? localPlaylistId,
+  }) {
+    var switched = false;
+    if (_playlistSession) {
+      final belongs =
+          _knownPlaylistSongs.contains(_songKey(song)) ||
+          (playlist != null &&
+              _queuePlaylist != null &&
+              _samePlaylist(_queuePlaylist!, playlist)) ||
+          (localPlaylistId != null && localPlaylistId == _localQueuePlaylistId);
+      if (belongs) {
+        _knownPlaylistSongs.add(_songKey(song));
+      } else {
+        _switchToNormalQueue();
+        switched = true;
+      }
+    }
     var index = queue.indexWhere((item) => sameSong(item, song));
-    if (index >= 0 && (!next || index == queueIndex)) return index;
+    if (index >= 0 && (!next || index == queueIndex)) {
+      if (switched) {
+        notifyListeners();
+        unawaited(_saveQueue());
+      }
+      return index;
+    }
     final failedSong = failedQueueIndex >= 0 && failedQueueIndex < queue.length
         ? queue[failedQueueIndex]
         : null;
@@ -1021,7 +1179,9 @@ class MusicController extends ChangeNotifier {
       updated.removeAt(index);
       if (index < queueIndex) queueIndex--;
     }
-    index = next && queueIndex >= 0 ? queueIndex + 1 : updated.length;
+    index = next && (queueIndex >= 0 || _detachedCurrent)
+        ? queueIndex + 1
+        : updated.length;
     updated.insert(index, song);
     queue = updated;
     if (failedSong != null) {
@@ -1108,6 +1268,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> clearQueue() async {
+    final wasPlaylist = _playlistSession;
     ++_queueGeneration;
     ++_playGeneration;
     ++_lyricsGeneration;
@@ -1123,6 +1284,12 @@ class MusicController extends ChangeNotifier {
     lyrics = [];
     lyricsLoading = false;
     _queuePlaylist = null;
+    _playlistSession = wasPlaylist;
+    _localQueuePlaylistId = null;
+    _knownPlaylistSongs.clear();
+    if (!wasPlaylist) _normalQueue = [];
+    _detachedCurrent = false;
+    _detachedPlayGeneration = null;
     queueCursor = null;
     queueLoading = false;
     queueLoadError = null;
@@ -1150,6 +1317,7 @@ class MusicController extends ChangeNotifier {
         final (songs, next) = await playlistSongs(playlist, cursor: cursor);
         if (_disposed || generation != _queueGeneration) return;
         if (next == cursor) throw const FormatException('歌单分页游标未变化');
+        _knownPlaylistSongs.addAll(songs.map(_songKey));
         final additions = songs.where(
           (song) => !_removedRemoteSongs.any((item) => sameSong(item, song)),
         );
@@ -1207,7 +1375,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> nextTrack({bool automatic = false}) async {
-    if (queueIndex < 0 || resolvingSong != null) return;
+    if ((queueIndex < 0 && !_detachedCurrent) || resolvingSong != null) return;
     if (automatic &&
         playbackMode == PlaybackMode.repeatCount &&
         _completedPlaybackCount + 1 < playbackCount) {
@@ -1220,6 +1388,10 @@ class MusicController extends ChangeNotifier {
     if (automatic && playbackMode == PlaybackMode.repeatOne) {
       await player.seek(Duration.zero);
       unawaited(player.play());
+      return;
+    }
+    if (_detachedCurrent) {
+      if (queue.isNotEmpty) await playQueueIndex(0);
       return;
     }
     if (queueIndex >= queue.length - 1 && queueCursor != null) {
@@ -1260,7 +1432,12 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> previousTrack() async {
-    if (queueIndex < 0 || resolvingSong != null) return;
+    if (resolvingSong != null) return;
+    if (_detachedCurrent) {
+      if (queue.isNotEmpty) await playQueueIndex(queue.length - 1);
+      return;
+    }
+    if (queueIndex < 0) return;
     if (playbackMode == PlaybackMode.shuffle) {
       if (_shuffleHistoryIndex <= 0) return;
       final previous = _shuffleHistory[--_shuffleHistoryIndex];
@@ -1296,7 +1473,10 @@ class MusicController extends ChangeNotifier {
     if (index < 0 || index >= queue.length) return;
     _pendingRemovedIndex = null;
     _waitingForNext = false;
-    final song = queue[index];
+    await _playSong(queue[index], index, position: position);
+  }
+
+  Future<void> _playSong(Song song, int index, {Duration? position}) async {
     final generation = ++_playGeneration;
     failedQueueIndex = index;
     resolvingSong = song;
@@ -1381,8 +1561,15 @@ class MusicController extends ChangeNotifier {
         initialPosition: position,
       );
       if (generation != _playGeneration || _disposed) return;
-      final actualIndex = queue.indexWhere((item) => sameSong(item, song));
-      if (actualIndex < 0) return;
+      final isDetached =
+          _detachedCurrent &&
+          (index < 0 || _detachedPlayGeneration == generation);
+      final actualIndex = isDetached
+          ? -1
+          : queue.indexWhere((item) => sameSong(item, song));
+      if (actualIndex < 0 && !isDetached) return;
+      _detachedCurrent = isDetached;
+      _detachedPlayGeneration = null;
       if (position == null || current == null || !sameSong(current!, song)) {
         _completedPlaybackCount = 0;
       }
@@ -1418,6 +1605,11 @@ class MusicController extends ChangeNotifier {
       unawaited(_recordRecentPlay(song).catchError((Object _) {}));
     } catch (error) {
       if (generation != _playGeneration || _disposed) return;
+      if (_detachedCurrent && _detachedPlayGeneration == generation) {
+        current = song;
+        _detachedPlayGeneration = null;
+        failedQueueIndex = -1;
+      }
       resolvingSong = null;
       playbackError = error is FormatException
           ? error.message
@@ -1428,6 +1620,14 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> retryPlayback() async {
+    if (_detachedCurrent && current != null && failedQueueIndex < 0) {
+      await _playSong(
+        current!,
+        -1,
+        position: _restoredPlayback ? _restoredPosition : null,
+      );
+      return;
+    }
     if (failedQueueIndex < 0 || failedQueueIndex >= queue.length) return;
     await playQueueIndex(
       failedQueueIndex,
@@ -1536,6 +1736,10 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> togglePlayback() async {
+    if (_restoredPlayback && _detachedCurrent && current != null) {
+      await _playSong(current!, -1, position: _restoredPosition);
+      return;
+    }
     if (_restoredPlayback && queueIndex >= 0) {
       await playQueueIndex(queueIndex, position: _restoredPosition);
       return;

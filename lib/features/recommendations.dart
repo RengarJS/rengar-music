@@ -274,8 +274,9 @@ class _RecommendationsState extends State<Recommendations> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
           !identical(selected, category) ||
-          !categoryScrollController.hasClients)
+          !categoryScrollController.hasClients) {
         return;
+      }
       final item = GlobalObjectKey(category).currentContext?.findRenderObject();
       if (item == null || !item.attached) return;
       categoryScrollController.position.ensureVisible(
@@ -296,8 +297,9 @@ class _RecommendationsState extends State<Recommendations> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
             !identical(selectedChart, chart) ||
-            !chartScrollController.hasClients)
+            !chartScrollController.hasClients) {
           return;
+        }
         final item = GlobalObjectKey(chart).currentContext?.findRenderObject();
         if (item == null || !item.attached) return;
         chartScrollController.position.ensureVisible(
@@ -1492,6 +1494,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         cursor: requestedCursor,
       );
       if (!mounted || ticket != loadGeneration) return;
+      widget.music.notePlaylistSongs(widget.playlist, items);
       if (more && next == requestedCursor) {
         throw const FormatException('歌单分页游标未变化');
       }
@@ -1627,6 +1630,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             ...songs.map((song) {
                               return QueueSongTile(
                                 music: widget.music,
+                                playlist: widget.playlist,
                                 song: song,
                                 child: ListTile(
                                   contentPadding: EdgeInsets.zero,

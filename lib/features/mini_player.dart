@@ -960,8 +960,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     PlaybackModeMenu(music: music, iconOnly: true),
                     IconButton(
                       tooltip: '上一首',
-                      onPressed:
-                          music.queueIndex >= 0 && music.resolvingSong == null
+                      onPressed: music.canSkipTracks
                           ? music.previousTrack
                           : null,
                       icon: const Icon(Icons.skip_previous_rounded),
@@ -1003,10 +1002,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     ),
                     IconButton(
                       tooltip: '下一首',
-                      onPressed:
-                          music.queueIndex >= 0 && music.resolvingSong == null
-                          ? music.nextTrack
-                          : null,
+                      onPressed: music.canSkipTracks ? music.nextTrack : null,
                       icon: const Icon(Icons.skip_next_rounded),
                     ),
                     IconButton(

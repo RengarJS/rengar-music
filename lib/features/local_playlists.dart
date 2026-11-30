@@ -388,7 +388,11 @@ class LocalPlaylistDetail extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: songs.isEmpty
                         ? null
-                        : () => music.play(songs.first, songs: songs),
+                        : () => music.play(
+                            songs.first,
+                            songs: songs,
+                            localPlaylistId: id,
+                          ),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: const Text('播放全部'),
                   ),
