@@ -87,6 +87,7 @@ class FakePlayer extends AudioPlayer {
 
 class DelayedRuntime extends CeruRuntime {
   final requests = <String, Completer<Map<String, dynamic>>>{};
+  final tokens = <String, CeruCancellationToken?>{};
 
   @override
   Future<Map<String, dynamic>> resolve({
@@ -94,7 +95,12 @@ class DelayedRuntime extends CeruRuntime {
     required String providerId,
     required Map<String, dynamic> resource,
     String? quality,
-  }) => requests.putIfAbsent(resource['id'] as String, Completer.new).future;
+    CeruCancellationToken? cancellationToken,
+  }) {
+    final id = resource['id'] as String;
+    tokens[id] = cancellationToken;
+    return requests.putIfAbsent(id, Completer.new).future;
+  }
 }
 
 void main() {
@@ -121,6 +127,23 @@ void main() {
     );
     expect(failure['ok'], false);
     expect(failure['error']['code'], 'NOT_FOUND');
+  });
+
+  test('取消运行中的音源解析会结束等待', () async {
+    const slowPlugin = '''
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"Test","provides":{"providers":[{"id":"test","name":"Test","protocols":["music.resolve@1"]}]}};
+exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve: async () => new Promise(() => {})}});
+''';
+    final token = CeruCancellationToken();
+    final pending = const CeruRuntime().resolve(
+      script: slowPlugin,
+      providerId: 'test',
+      resource: {'id': '1'},
+      cancellationToken: token,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    token.cancel();
+    await expectLater(pending, throwsA(isA<CeruOperationCancelled>()));
   });
 
   test('搜索结果经插件解析后播放，切歌、重试及播放完成时续播', () async {
@@ -242,6 +265,77 @@ void main() {
     await pendingFirst;
     expect(controller.current, second);
     expect(player.loaded.single.uri.toString(), 'https://example.com/2.mp3');
+    controller.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+    await dir.delete(recursive: true);
+  });
+
+  test('连续跳歌会取消旧解析并以待加载歌曲为导航位置', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-skip-');
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(plugin);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => dir.path,
+        );
+    final player = FakePlayer();
+    final runtime = DelayedRuntime();
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    controller.sources = [
+      const MusicSource(
+        id: 'fixture',
+        name: 'Test',
+        version: '1',
+        author: '',
+        pluginId: 'test.plugin',
+      ),
+    ];
+    Song online(String id) => Song.fromCeru({
+      'ref': {'id': id, 'providerId': 'test', 'kind': 'track'},
+      'title': id,
+    }, sourceId: 'fixture');
+    final first = Song(
+      id: '1',
+      title: '1',
+      artist: '',
+      source: 'test',
+      url: 'https://example.com/1.mp3',
+    );
+    final songs = [first, online('2'), online('3')];
+    await controller.play(first, songs: songs);
+    final secondRequest = controller.nextTrack();
+    while (!runtime.requests.containsKey('2')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(controller.canSkipTracks, isTrue);
+    final thirdRequest = controller.nextTrack();
+    expect(runtime.tokens['2']!.isCancelled, isTrue);
+    while (!runtime.requests.containsKey('3')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(controller.resolvingSong?.id, '3');
+    runtime.requests['3']!.complete({
+      'ok': true,
+      'url': 'https://example.com/3.mp3',
+    });
+    await thirdRequest;
+    runtime.requests['2']!.complete({
+      'ok': true,
+      'url': 'https://example.com/2.mp3',
+    });
+    await secondRequest;
+    expect(controller.current?.id, '3');
+    expect(player.loaded.map((source) => source.uri.path), [
+      '/1.mp3',
+      '/3.mp3',
+    ]);
     controller.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

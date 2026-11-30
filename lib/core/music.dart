@@ -409,6 +409,9 @@ class MusicController extends ChangeNotifier {
   final Map<String, List<LyricLine>> _lyricsCache = {};
   int _searchGeneration = 0;
   int _playGeneration = 0;
+  CeruCancellationToken? _playCancellation;
+  int? _loadingSourceGeneration;
+  Future<void>? _interruptingSourceLoad;
   int queueIndex = -1;
   int failedQueueIndex = -1;
   Song? resolvingSong;
@@ -427,9 +430,34 @@ class MusicController extends ChangeNotifier {
   bool _detachedCurrent = false;
   int? _detachedPlayGeneration;
 
+  int get _navigationIndex {
+    final pending = resolvingSong;
+    if (pending != null) {
+      final index = queue.indexWhere((song) => sameSong(song, pending));
+      if (index >= 0) return index;
+    }
+    return queueIndex;
+  }
+
   bool get canSkipTracks =>
-      resolvingSong == null &&
-      (queueIndex >= 0 || (_detachedCurrent && queue.isNotEmpty));
+      _navigationIndex >= 0 || (_detachedCurrent && queue.isNotEmpty);
+
+  void _cancelPlayRequest() {
+    _playCancellation?.cancel();
+    _playCancellation = null;
+  }
+
+  Future<void>? _interruptSourceLoad() {
+    if (_loadingSourceGeneration == null) return _interruptingSourceLoad;
+    _loadingSourceGeneration = null;
+    return _interruptingSourceLoad ??= (() async {
+      try {
+        await player.stop();
+      } finally {
+        _interruptingSourceLoad = null;
+      }
+    })();
+  }
 
   (String, String, String?) _songKey(Song song) =>
       (song.id, song.source, song.sourceId);
@@ -485,6 +513,10 @@ class MusicController extends ChangeNotifier {
   final List<Song> _removedRemoteSongs = [];
   bool _restoredPlayback = false;
   bool _waitingForNext = false;
+  Future<void>? _manualPageSkip;
+  int _pendingManualNext = 0;
+  int _manualSkipGeneration = 0;
+  int _manualSkipPlayGeneration = 0;
   int? _pendingRemovedIndex;
   Duration _restoredPosition = Duration.zero;
   Timer? _positionSaveTimer;
@@ -1104,6 +1136,7 @@ class MusicController extends ChangeNotifier {
     );
     final generation = ++_queueGeneration;
     ++_playGeneration;
+    _cancelPlayRequest();
     _queuePageRequest = null;
     _waitingForNext = false;
     _pendingRemovedIndex = null;
@@ -1205,6 +1238,7 @@ class MusicController extends ChangeNotifier {
         resolvingSong != null && sameSong(removed, resolvingSong!);
     if (wasCurrent || wasResolving) {
       ++_playGeneration;
+      _cancelPlayRequest();
       resolvingSong = null;
       playbackError = null;
       failedQueueIndex = -1;
@@ -1271,6 +1305,7 @@ class MusicController extends ChangeNotifier {
     final wasPlaylist = _playlistSession;
     ++_queueGeneration;
     ++_playGeneration;
+    _cancelPlayRequest();
     ++_lyricsGeneration;
     _queuePageRequest = null;
     _waitingForNext = false;
@@ -1374,8 +1409,91 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<void> nextTrack({bool automatic = false}) async {
-    if ((queueIndex < 0 && !_detachedCurrent) || resolvingSong != null) return;
+  Future<void> nextTrack({bool automatic = false}) {
+    final pending = _manualPageSkip;
+    if (!automatic && pending != null) {
+      if (_manualSkipPlayGeneration == _playGeneration) {
+        _pendingManualNext++;
+        return pending;
+      }
+      _cancelManualPageSkip();
+    }
+    return _nextTrack(automatic: automatic);
+  }
+
+  void _cancelManualPageSkip() {
+    _manualSkipGeneration++;
+    _pendingManualNext = 0;
+    _manualPageSkip = null;
+  }
+
+  Future<void> _queueManualPageSkips() {
+    final skipGeneration = ++_manualSkipGeneration;
+    final queueGeneration = _queueGeneration;
+    final waitingSong = resolvingSong;
+    Future<void>? interruptedLoad;
+    if (waitingSong != null) {
+      ++_playGeneration;
+      _cancelPlayRequest();
+      interruptedLoad = _interruptSourceLoad();
+    }
+    _manualSkipPlayGeneration = _playGeneration;
+    _pendingManualNext = 1;
+    final request = () async {
+      Future<void>? latestPlayback;
+      try {
+        if (interruptedLoad != null) {
+          await interruptedLoad;
+          if (_disposed ||
+              skipGeneration != _manualSkipGeneration ||
+              queueGeneration != _queueGeneration ||
+              _manualSkipPlayGeneration != _playGeneration) {
+            return;
+          }
+        }
+        while (_pendingManualNext > 0 &&
+            !_disposed &&
+            skipGeneration == _manualSkipGeneration) {
+          while (_navigationIndex >= queue.length - 1 && queueCursor != null) {
+            if (queueLoadError != null) return;
+            await retryQueueLoading();
+            if (_disposed ||
+                skipGeneration != _manualSkipGeneration ||
+                queueGeneration != _queueGeneration ||
+                _manualSkipPlayGeneration != _playGeneration ||
+                queueLoadError != null) {
+              return;
+            }
+          }
+          _pendingManualNext--;
+          latestPlayback = _nextTrack();
+          _manualSkipPlayGeneration = _playGeneration;
+        }
+        if (skipGeneration == _manualSkipGeneration) {
+          _manualPageSkip = null;
+        }
+        if (latestPlayback != null) await latestPlayback;
+      } finally {
+        if (skipGeneration == _manualSkipGeneration) {
+          _pendingManualNext = 0;
+          _manualPageSkip = null;
+          if (waitingSong != null &&
+              identical(resolvingSong, waitingSong) &&
+              _manualSkipPlayGeneration == _playGeneration) {
+            resolvingSong = null;
+            if (!_disposed) notifyListeners();
+          }
+        }
+      }
+    }();
+    _manualPageSkip = request;
+    return request;
+  }
+
+  Future<void> _nextTrack({bool automatic = false}) async {
+    var navigationIndex = _navigationIndex;
+    if (navigationIndex < 0 && !_detachedCurrent) return;
+    if (automatic && resolvingSong != null) return;
     if (automatic &&
         playbackMode == PlaybackMode.repeatCount &&
         _completedPlaybackCount + 1 < playbackCount) {
@@ -1390,13 +1508,14 @@ class MusicController extends ChangeNotifier {
       unawaited(player.play());
       return;
     }
-    if (_detachedCurrent) {
+    if (_detachedCurrent && navigationIndex < 0) {
       if (queue.isNotEmpty) await playQueueIndex(0);
       return;
     }
-    if (queueIndex >= queue.length - 1 && queueCursor != null) {
+    if (navigationIndex >= queue.length - 1 && queueCursor != null) {
       if (automatic) _waitingForNext = true;
       if (queueLoadError != null) return;
+      if (!automatic) return _queueManualPageSkips();
       final generation = _queueGeneration;
       final playGeneration = _playGeneration;
       await retryQueueLoading();
@@ -1406,7 +1525,8 @@ class MusicController extends ChangeNotifier {
           queueLoadError != null) {
         return;
       }
-      if (queueIndex >= queue.length - 1 && queueCursor != null) {
+      navigationIndex = _navigationIndex;
+      if (navigationIndex >= queue.length - 1 && queueCursor != null) {
         return nextTrack(automatic: automatic);
       }
     }
@@ -1418,10 +1538,10 @@ class MusicController extends ChangeNotifier {
         next = queue.indexWhere((item) => sameSong(item, song));
       } else {
         next = _random.nextInt(queue.length - 1);
-        if (next >= queueIndex) next++;
+        if (next >= navigationIndex) next++;
       }
     } else {
-      next = queueIndex + 1;
+      next = navigationIndex + 1;
       if (next >= queue.length &&
           (playbackMode == PlaybackMode.repeatAll ||
               (!automatic && playbackMode == PlaybackMode.sequential))) {
@@ -1432,12 +1552,13 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> previousTrack() async {
-    if (resolvingSong != null) return;
-    if (_detachedCurrent) {
+    _cancelManualPageSkip();
+    final navigationIndex = _navigationIndex;
+    if (_detachedCurrent && navigationIndex < 0) {
       if (queue.isNotEmpty) await playQueueIndex(queue.length - 1);
       return;
     }
-    if (queueIndex < 0) return;
+    if (navigationIndex < 0) return;
     if (playbackMode == PlaybackMode.shuffle) {
       if (_shuffleHistoryIndex <= 0) return;
       final previous = _shuffleHistory[--_shuffleHistoryIndex];
@@ -1445,7 +1566,7 @@ class MusicController extends ChangeNotifier {
       if (index >= 0) await playQueueIndex(index);
       return;
     }
-    if (queueIndex == 0 && playbackMode == PlaybackMode.sequential) {
+    if (navigationIndex == 0 && playbackMode == PlaybackMode.sequential) {
       final generation = _queueGeneration;
       final playGeneration = _playGeneration;
       while (queueCursor != null) {
@@ -1460,8 +1581,8 @@ class MusicController extends ChangeNotifier {
         }
       }
     }
-    final index = queueIndex > 0
-        ? queueIndex - 1
+    final index = navigationIndex > 0
+        ? navigationIndex - 1
         : (playbackMode == PlaybackMode.repeatAll ||
                   playbackMode == PlaybackMode.sequential
               ? queue.length - 1
@@ -1478,11 +1599,31 @@ class MusicController extends ChangeNotifier {
 
   Future<void> _playSong(Song song, int index, {Duration? position}) async {
     final generation = ++_playGeneration;
+    _cancelPlayRequest();
+    final cancellation = CeruCancellationToken();
+    _playCancellation = cancellation;
+    final interruptedLoad = _interruptSourceLoad();
     failedQueueIndex = index;
     resolvingSong = song;
     playbackError = null;
+    if (_shuffleHistoryIndex < 0 ||
+        _shuffleHistoryIndex >= _shuffleHistory.length ||
+        !sameSong(_shuffleHistory[_shuffleHistoryIndex], song)) {
+      if (_shuffleHistoryIndex + 1 < _shuffleHistory.length) {
+        _shuffleHistory.removeRange(
+          _shuffleHistoryIndex + 1,
+          _shuffleHistory.length,
+        );
+      }
+      _shuffleHistory.add(song);
+      _shuffleHistoryIndex = _shuffleHistory.length - 1;
+    }
     notifyListeners();
     try {
+      if (interruptedLoad != null) {
+        await interruptedLoad;
+        if (generation != _playGeneration || _disposed) return;
+      }
       var address = song.url;
       var headers = <String, String>{};
       if (address == null) {
@@ -1496,6 +1637,7 @@ class MusicController extends ChangeNotifier {
         final dir = await getApplicationSupportDirectory();
         final script = await File('${dir.path}/sources/${source.id}.js')
             .readAsString();
+        if (generation != _playGeneration || _disposed) return;
         final manifest = CeruManifest.parse(script);
         if (!manifest.providers.any(
           (p) => p.id == song.source && p.canResolve,
@@ -1506,6 +1648,7 @@ class MusicController extends ChangeNotifier {
           script: script,
           providerId: song.source,
           resource: Map<String, dynamic>.from(ref),
+          cancellationToken: cancellation,
         );
         if (generation != _playGeneration || _disposed) return;
         if (!sources.any((item) => item.id == source.id)) {
@@ -1546,20 +1689,27 @@ class MusicController extends ChangeNotifier {
         throw const FormatException('音源没有返回有效的 HTTP 或 HTTPS 播放地址');
       }
       if (generation != _playGeneration || _disposed) return;
-      await player.setAudioSource(
-        AudioSource.uri(
-          url,
-          headers: headers.isEmpty ? null : headers,
-          tag: MediaItem(
-            id: song.id,
-            title: song.title,
-            artist: song.artist,
-            album: song.album,
-            artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
+      _loadingSourceGeneration = generation;
+      try {
+        await player.setAudioSource(
+          AudioSource.uri(
+            url,
+            headers: headers.isEmpty ? null : headers,
+            tag: MediaItem(
+              id: song.id,
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
+            ),
           ),
-        ),
-        initialPosition: position,
-      );
+          initialPosition: position,
+        );
+      } finally {
+        if (_loadingSourceGeneration == generation) {
+          _loadingSourceGeneration = null;
+        }
+      }
       if (generation != _playGeneration || _disposed) return;
       final isDetached =
           _detachedCurrent &&
@@ -1578,18 +1728,6 @@ class MusicController extends ChangeNotifier {
       _restoredPlayback = false;
       _restoredPosition = position ?? Duration.zero;
       resolvingSong = null;
-      if (_shuffleHistoryIndex < 0 ||
-          _shuffleHistoryIndex >= _shuffleHistory.length ||
-          !sameSong(_shuffleHistory[_shuffleHistoryIndex], song)) {
-        if (_shuffleHistoryIndex + 1 < _shuffleHistory.length) {
-          _shuffleHistory.removeRange(
-            _shuffleHistoryIndex + 1,
-            _shuffleHistory.length,
-          );
-        }
-        _shuffleHistory.add(song);
-        _shuffleHistoryIndex = _shuffleHistory.length - 1;
-      }
       unawaited(loadLyrics());
       notifyListeners();
       unawaited(_saveQueue());
@@ -1616,6 +1754,10 @@ class MusicController extends ChangeNotifier {
           : '播放失败，请检查网络或重试';
       notifyListeners();
       unawaited(_saveQueue());
+    } finally {
+      if (identical(_playCancellation, cancellation)) {
+        _playCancellation = null;
+      }
     }
   }
 
@@ -1711,6 +1853,7 @@ class MusicController extends ChangeNotifier {
       _sleepTimer = null;
       sleepTimerEnd = null;
       _playGeneration++;
+      _cancelPlayRequest();
       resolvingSong = null;
       _waitingForNext = false;
       _pendingRemovedIndex = null;
@@ -1776,6 +1919,7 @@ class MusicController extends ChangeNotifier {
     _disposed = true;
     _searchGeneration++;
     _playGeneration++;
+    _cancelPlayRequest();
     _queueGeneration++;
     _positionSaveTimer?.cancel();
     _sleepTimer?.cancel();

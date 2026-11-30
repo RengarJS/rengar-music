@@ -138,6 +138,38 @@ class DelayedFakePlayer extends FakePlayer {
   }
 }
 
+class RapidSkipPlayer extends FakePlayer {
+  bool delayLoads = false;
+  int stopCalls = 0;
+  final pendingLoads = <Completer<void>>[];
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+    await super.stop();
+  }
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource audioSource, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    if (delayLoads) {
+      final pending = Completer<void>();
+      pendingLoads.add(pending);
+      await pending.future;
+    }
+    return super.setAudioSource(
+      audioSource,
+      preload: preload,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
+  }
+}
+
 class QueueTestController extends MusicController {
   QueueTestController(FakePlayer player) : super(player: player);
   final requests = <String>[];
@@ -383,6 +415,43 @@ void main() {
     music.pages['p3']!.complete(([song('g')], null));
     await previous;
     expect(music.current?.id, 'g');
+    music.dispose();
+  });
+
+  test('等待在线歌单分页时连续点击下一首会依次跳过歌曲', () async {
+    final music = QueueTestController(FakePlayer());
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c'), song('d'), song('e')];
+    await music.play(
+      songs.last,
+      songs: songs,
+      playlist: onlinePlaylist,
+      cursor: 'p2',
+    );
+    final first = music.nextTrack();
+    final second = music.nextTrack();
+    music.pages['p2']!.complete(([song('f'), song('g'), song('h')], null));
+    await Future.wait([first, second]);
+    expect(music.current?.id, 'g');
+    expect(music.playbackError, isNull);
+    music.dispose();
+  });
+
+  test('等待在线歌单分页时点击上一首会取消待处理的下一首', () async {
+    final music = QueueTestController(FakePlayer());
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c'), song('d'), song('e')];
+    await music.play(
+      songs.last,
+      songs: songs,
+      playlist: onlinePlaylist,
+      cursor: 'p2',
+    );
+    final next = music.nextTrack();
+    await music.previousTrack();
+    music.pages['p2']!.complete(([song('f'), song('g')], null));
+    await next;
+    expect(music.current?.id, 'd');
     music.dispose();
   });
 
@@ -1076,6 +1145,51 @@ void main() {
       findsNothing,
     );
     await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('播放页加载时可以连续前后切歌', (tester) async {
+    final player = RapidSkipPlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c')];
+    await music.play(songs.first, songs: songs);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    player.delayLoads = true;
+    final stopsBefore = player.stopCalls;
+    await tester.tap(find.byTooltip('下一首'));
+    await tester.pump();
+    expect(music.resolvingSong?.id, 'b');
+    await tester.tap(find.byTooltip('下一首'));
+    await tester.pump();
+    expect(music.resolvingSong?.id, 'c');
+    expect(player.stopCalls, greaterThan(stopsBefore));
+    await tester.tap(find.byTooltip('上一首'));
+    await tester.pump();
+    expect(music.resolvingSong?.id, 'b');
+    expect(player.pendingLoads, hasLength(3));
+    player.pendingLoads.last.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(music.current?.id, 'b');
+    for (final pending in player.pendingLoads.take(2)) {
+      pending.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    expect(music.playbackError, isNull);
+    await tester.pumpWidget(const SizedBox());
     music.dispose();
   });
 

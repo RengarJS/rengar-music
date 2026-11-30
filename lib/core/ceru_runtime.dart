@@ -9,6 +9,21 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_js/flutter_js.dart';
 
+class CeruOperationCancelled implements Exception {
+  const CeruOperationCancelled();
+}
+
+class CeruCancellationToken {
+  final Completer<void> _cancelled = Completer<void>();
+
+  bool get isCancelled => _cancelled.isCompleted;
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!isCancelled) _cancelled.complete();
+  }
+}
+
 /// A separate isolate per operation: plugin state and secrets stay local to the operation.
 class CeruRuntime {
   const CeruRuntime({this.testResponse});
@@ -50,12 +65,14 @@ class CeruRuntime {
     required String providerId,
     required Map<String, dynamic> resource,
     String? quality,
+    CeruCancellationToken? cancellationToken,
   }) => _run(
     script: script,
     providerId: providerId,
     operation: 'resolve',
     argument: resource,
     quality: quality,
+    cancellationToken: cancellationToken,
   );
 
   Future<Map<String, dynamic>> lyrics({
@@ -134,9 +151,13 @@ class CeruRuntime {
     required String operation,
     required Object argument,
     String? quality,
+    CeruCancellationToken? cancellationToken,
   }) async {
     final polyfills = await rootBundle.loadString('assets/ceru/polyfills.js');
     final host = await rootBundle.loadString('assets/ceru/host.js');
+    if (cancellationToken?.isCancelled ?? false) {
+      throw const CeruOperationCancelled();
+    }
     final port = ReceivePort();
     final isolate = await Isolate.spawn(_worker, [
       port.sendPort,
@@ -150,7 +171,16 @@ class CeruRuntime {
       quality,
     ]);
     try {
-      final message = await port.first.timeout(const Duration(seconds: 45));
+      final message =
+          await (cancellationToken == null
+                  ? port.first
+                  : Future.any([
+                      port.first,
+                      cancellationToken.whenCancelled.then<Object?>(
+                        (_) => throw const CeruOperationCancelled(),
+                      ),
+                    ]))
+              .timeout(const Duration(seconds: 45));
       if (message is! Map ||
           message['ok'] != true ||
           message['result'] is! Map) {
