@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/usage_statement.dart';
@@ -19,26 +21,37 @@ Future<void> main() async {
   runApp(const RengarApp());
 }
 
-class RengarApp extends StatefulWidget {
+class RengarApp extends StatelessWidget {
   const RengarApp({super.key, this.controller});
   final MusicController? controller;
+
   @override
-  State<RengarApp> createState() => _RengarAppState();
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [
+      if (controller != null)
+        musicControllerOverrideProvider.overrideWithValue(controller),
+    ],
+    child: const _RengarAppContent(),
+  );
 }
 
-class _RengarAppState extends State<RengarApp> {
-  late final MusicController controller;
+class _RengarAppContent extends ConsumerStatefulWidget {
+  const _RengarAppContent();
+
+  @override
+  ConsumerState<_RengarAppContent> createState() => _RengarAppContentState();
+}
+
+class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final themeController = AppThemeController();
   @override
   void initState() {
     super.initState();
-    controller = widget.controller ?? MusicController();
     themeController.load();
   }
 
   @override
   void dispose() {
-    if (widget.controller == null) controller.dispose();
     themeController.dispose();
     super.dispose();
   }
@@ -71,11 +84,8 @@ class _RengarAppState extends State<RengarApp> {
         darkTheme: theme(Brightness.dark),
         themeMode: themeController.mode,
         home: UsageStatementGate(
-          onAccepted: controller.initialize,
-          child: MusicHome(
-            controller: controller,
-            themeController: themeController,
-          ),
+          onAccepted: () => ref.read(musicControllerProvider).initialize(),
+          child: MusicHome(themeController: themeController),
         ),
       ),
     );

@@ -315,10 +315,6 @@ class _QueueSheetState extends State<_QueueSheet> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(children: [PlaybackModeMenu(music: music)]),
-            ),
             if (music.queueLoadError != null)
               TextButton(
                 onPressed: music.recoverQueueLoading,
@@ -353,7 +349,7 @@ class _QueueSheetState extends State<_QueueSheet> {
                         }
 
                         return MusicSongItem(
-                          onTap: playSong,
+                          onDoubleTap: playSong,
                           actions: [
                             SongItemAction(
                               label: '播放',
@@ -367,7 +363,7 @@ class _QueueSheetState extends State<_QueueSheet> {
                             ),
                           ],
                           child: ListTile(
-                            selected: selected || index == widget.initialIndex,
+                            selected: selected,
                             leading: _QueueArtwork(
                               cover: song.cover,
                               selected: selected,

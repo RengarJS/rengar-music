@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/local_playlists.dart';
@@ -9,24 +11,19 @@ import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
-class MusicHome extends StatefulWidget {
-  const MusicHome({
-    super.key,
-    required this.controller,
-    required this.themeController,
-  });
-  final MusicController controller;
+class MusicHome extends ConsumerStatefulWidget {
+  const MusicHome({super.key, required this.themeController});
   final AppThemeController themeController;
   @override
-  State<MusicHome> createState() => _MusicHomeState();
+  ConsumerState<MusicHome> createState() => _MusicHomeState();
 }
 
-class _MusicHomeState extends State<MusicHome> {
+class _MusicHomeState extends ConsumerState<MusicHome> {
   int tab = 0;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
   final search = TextEditingController();
-  MusicController get music => widget.controller;
+  MusicController get music => ref.read(musicControllerProvider);
   @override
   void dispose() {
     search.dispose();
@@ -113,58 +110,61 @@ class _MusicHomeState extends State<MusicHome> {
   Future<void> play(Song song) => music.play(song, songs: music.results);
 
   @override
-  Widget build(BuildContext context) => PageScaffoldMessenger(
-    messengerKey: _messengerKey,
-    child: ListenableBuilder(
-      listenable: music,
-      builder: (context, _) {
-        final scheme = Theme.of(context).colorScheme;
-        return Scaffold(
-          body: SafeArea(
-            child: IndexedStack(
-              index: tab,
-              children: [recommendPage(), playlistPage(), profilePage()],
-            ),
-          ),
-          bottomNavigationBar: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (music.current != null || music.resolvingSong != null)
-                MusicMiniPlayer(music: music),
-              NavigationBar(
-                selectedIndex: tab,
-                onDestinationSelected: (value) {
-                  if (value != tab) {
-                    ScaffoldMessenger.of(context).clearSnackBars();
-                    ScaffoldMessenger.of(context).removeCurrentSnackBar();
-                  }
-                  setState(() => tab = value);
-                },
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.explore_outlined),
-                    selectedIcon: Icon(Icons.explore_rounded),
-                    label: '发现',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.library_music_outlined),
-                    selectedIcon: Icon(Icons.library_music_rounded),
-                    label: '歌单',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline_rounded),
-                    selectedIcon: Icon(Icons.person_rounded),
-                    label: '我的',
-                  ),
-                ],
+  Widget build(BuildContext context) {
+    ref.watch(musicControllerProvider);
+    return PageScaffoldMessenger(
+      messengerKey: _messengerKey,
+      child: Builder(
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          return Scaffold(
+            body: SafeArea(
+              child: IndexedStack(
+                index: tab,
+                children: [recommendPage(), playlistPage(), profilePage()],
               ),
-            ],
-          ),
-          backgroundColor: scheme.surface,
-        );
-      },
-    ),
-  );
+            ),
+            bottomNavigationBar: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (music.current != null || music.resolvingSong != null)
+                  MusicMiniPlayer(music: music),
+                NavigationBar(
+                  selectedIndex: tab,
+                  onDestinationSelected: (value) {
+                    if (value != tab) {
+                      ScaffoldMessenger.of(context).clearSnackBars();
+                      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                    }
+                    setState(() => tab = value);
+                  },
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.explore_outlined),
+                      selectedIcon: Icon(Icons.explore_rounded),
+                      label: '发现',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.library_music_outlined),
+                      selectedIcon: Icon(Icons.library_music_rounded),
+                      label: '歌单',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.person_outline_rounded),
+                      selectedIcon: Icon(Icons.person_rounded),
+                      label: '我的',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            backgroundColor: scheme.surface,
+          );
+        },
+      ),
+    );
+  }
+
   void openPage(
     String title,
     Widget Function() content, {
@@ -172,14 +172,16 @@ class _MusicHomeState extends State<MusicHome> {
     bool slideUp = false,
     bool showPlayer = true,
   }) {
-    Widget buildPage(BuildContext routeContext) => ListenableBuilder(
-      listenable: music,
-      builder: (routeContext, _) => MusicPageScaffold(
-        music: music,
-        showPlayer: showPlayer,
-        appBar: showAppBar ? AppBar(title: Text(title)) : null,
-        body: SafeArea(child: content()),
-      ),
+    Widget buildPage(BuildContext routeContext) => Consumer(
+      builder: (routeContext, ref, _) {
+        final music = ref.watch(musicControllerProvider);
+        return MusicPageScaffold(
+          music: music,
+          showPlayer: showPlayer,
+          appBar: showAppBar ? AppBar(title: Text(title)) : null,
+          body: SafeArea(child: content()),
+        );
+      },
     );
 
     Navigator.of(context).push(

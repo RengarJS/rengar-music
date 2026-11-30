@@ -1,0 +1,98 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Persists music data using the existing preference keys and JSON formats.
+class MusicStorage {
+  Future<SharedPreferences>? _preferences;
+  final Map<String, Future<void>> _writes = {};
+
+  Future<SharedPreferences> get _prefs =>
+      _preferences ??= SharedPreferences.getInstance();
+
+  Future<void> initialize() async {
+    await _prefs;
+  }
+
+  Future<String?> readLibrary() async =>
+      (await _prefs).getString('local_library');
+
+  Future<Map<String, dynamic>?> readRecentPlays() => _readJson('recent_plays');
+
+  Future<List<String>> readSearchHistory() async =>
+      (await _prefs).getStringList('search_history') ?? [];
+
+  Future<List<String>> readSources() async =>
+      (await _prefs).getStringList('sources') ?? [];
+
+  Future<String?> readSelectedSource() async =>
+      (await _prefs).getString('selected_source_id');
+
+  Future<Map<String, dynamic>?> readPlaybackQueue() =>
+      _readJson('playback_queue');
+
+  Future<Map<String, dynamic>?> _readJson(String key) async {
+    final value = (await _prefs).getString(key);
+    return value == null ? null : jsonDecode(value) as Map<String, dynamic>;
+  }
+
+  Future<void> saveLibrary(String value) =>
+      _write('local_library', (prefs) async {
+        if (!await prefs.setString('local_library', value)) {
+          throw StateError('保存歌单失败');
+        }
+      });
+
+  Future<void> saveRecentPlays(Map<String, dynamic> value) =>
+      _saveJson('recent_plays', value);
+
+  Future<void> saveSearchHistory(List<String> value) {
+    final snapshot = List<String>.of(value);
+    return _write('search_history', (prefs) async {
+      await prefs.setStringList('search_history', snapshot);
+    });
+  }
+
+  Future<void> saveSources(List<String> value) {
+    final snapshot = List<String>.of(value);
+    return _write('sources', (prefs) async {
+      await prefs.setStringList('sources', snapshot);
+    });
+  }
+
+  Future<void> saveSelectedSource(String? value) =>
+      _write('selected_source_id', (prefs) async {
+        if (value == null) {
+          await prefs.remove('selected_source_id');
+        } else {
+          await prefs.setString('selected_source_id', value);
+        }
+      });
+
+  Future<void> savePlaybackQueue(Map<String, dynamic> value) =>
+      _saveJson('playback_queue', value, checkResult: true);
+
+  Future<void> _saveJson(
+    String key,
+    Map<String, dynamic> value, {
+    bool checkResult = false,
+  }) {
+    final snapshot = jsonEncode(value);
+    return _write(key, (prefs) async {
+      final saved = await prefs.setString(key, snapshot);
+      if (checkResult && !saved) throw StateError('保存播放列表失败');
+    });
+  }
+
+  Future<void> _write(
+    String key,
+    Future<void> Function(SharedPreferences) write,
+  ) {
+    final previous = _writes[key] ?? Future<void>.value();
+    final next = previous.catchError((Object _) {}).then((_) async {
+      await write(await _prefs);
+    });
+    _writes[key] = next;
+    return next;
+  }
+}

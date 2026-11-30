@@ -8,11 +8,11 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/music_storage.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 
 class Song {
@@ -151,17 +151,21 @@ class PlaylistEntry {
 enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle, repeatCount }
 
 class MusicController extends ChangeNotifier {
-  MusicController({AudioPlayer? player, CeruRuntime? runtime})
-    : player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
-      runtime = runtime ?? CeruRuntime();
+  MusicController({
+    AudioPlayer? player,
+    CeruRuntime? runtime,
+    MusicStorage? storage,
+  }) : player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
+       runtime = runtime ?? CeruRuntime(),
+       storage = storage ?? MusicStorage();
   final AudioPlayer player;
   final CeruRuntime runtime;
-  SharedPreferences? _prefs;
+  final MusicStorage storage;
+  bool _storageInitialized = false;
   List<MusicSource> sources = [];
   static const selectedSourcePreferenceKey = 'selected_source_id';
   String? _selectedSourceId;
   int _providerLoadGeneration = 0;
-  Future<void> _sourceSelectionWrites = Future.value();
 
   MusicSource? get selectedSource =>
       sources
@@ -175,23 +179,18 @@ class MusicController extends ChangeNotifier {
   List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
   Future<void>? _libraryLoading;
   bool _libraryReadable = true;
-  Future<void> _libraryWrites = Future.value();
   List<String> _searchHistory = [];
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   Future<void>? _historyLoading;
-  Future<void> _historyWrites = Future.value();
   List<Song> _recentPlays = [];
   List<Song> get recentPlays => List.unmodifiable(_recentPlays);
   Future<void>? _recentPlaysLoading;
-  Future<void> _recentPlaysWrites = Future.value();
   bool _recentPlaysReadable = true;
 
   Future<void> loadRecentPlays() => _recentPlaysLoading ??= () async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString('recent_plays');
-    if (stored != null) {
-      try {
-        final data = jsonDecode(stored) as Map<String, dynamic>;
+    try {
+      final data = await storage.readRecentPlays();
+      if (data != null) {
         if (data['version'] != 1) throw const FormatException();
         _recentPlays = _uniqueSongs(
           LocalPlaylist.fromJson({
@@ -200,9 +199,9 @@ class MusicController extends ChangeNotifier {
             'songs': data['songs'],
           }).songs,
         ).take(100).toList();
-      } catch (_) {
-        _recentPlaysReadable = false;
       }
+    } catch (_) {
+      _recentPlaysReadable = false;
     }
     if (!_disposed) notifyListeners();
   }();
@@ -215,36 +214,24 @@ class MusicController extends ChangeNotifier {
     if (_recentPlays.length > 100) _recentPlays = _recentPlays.sublist(0, 100);
     notifyListeners();
     if (!_recentPlaysReadable) return;
-    final snapshot = jsonEncode({
+    final snapshot = {
       'version': 1,
       'songs': LocalPlaylist(
         id: 'recent',
         name: '',
         songs: _recentPlays,
       ).toJson()['songs'],
-    });
-    _recentPlaysWrites = _recentPlaysWrites.catchError((Object _) {}).then((
-      _,
-    ) async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('recent_plays', snapshot);
-    });
-    await _recentPlaysWrites;
+    };
+    await storage.saveRecentPlays(snapshot);
   }
 
   Future<void> loadSearchHistory() => _historyLoading ??= () async {
-    final prefs = await SharedPreferences.getInstance();
-    _searchHistory = prefs.getStringList('search_history') ?? [];
+    _searchHistory = await storage.readSearchHistory();
     if (!_disposed) notifyListeners();
   }();
 
   Future<void> _saveSearchHistory() {
-    final snapshot = List<String>.of(_searchHistory);
-    _historyWrites = _historyWrites.catchError((Object _) {}).then((_) async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('search_history', snapshot);
-    });
-    return _historyWrites;
+    return storage.saveSearchHistory(_searchHistory);
   }
 
   Future<void> addSearchHistory(String keyword) async {
@@ -275,8 +262,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _loadLocalLibrary() => _libraryLoading ??= () async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString('local_library');
+    final stored = await storage.readLibrary();
     if (stored != null) {
       try {
         _localPlaylists = decodeLocalLibrary(stored);
@@ -294,14 +280,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _saveLocalLibrary() {
-    final snapshot = encodeLocalLibrary(_localPlaylists);
-    _libraryWrites = _libraryWrites.catchError((Object _) {}).then((_) async {
-      final prefs = await SharedPreferences.getInstance();
-      if (!await prefs.setString('local_library', snapshot)) {
-        throw StateError('保存歌单失败');
-      }
-    });
-    return _libraryWrites;
+    return storage.saveLibrary(encodeLocalLibrary(_localPlaylists));
   }
 
   Future<void> createLocalPlaylist(String name, {Song? initialSong}) async {
@@ -457,17 +436,17 @@ class MusicController extends ChangeNotifier {
   Timer? _positionSaveTimer;
   Timer? _sleepTimer;
   DateTime? sleepTimerEnd;
-  Future<void> _queueWrites = Future.value();
 
   Future<void> initialize() async {
-    _prefs = await SharedPreferences.getInstance();
+    await storage.initialize();
+    _storageInitialized = true;
     if (_disposed) return;
     await _loadLocalLibrary();
     if (_disposed) return;
     await loadRecentPlays();
     if (_disposed) return;
     try {
-      sources = (_prefs!.getStringList('sources') ?? [])
+      sources = (await storage.readSources())
           .map(
             (value) =>
                 MusicSource.fromJson(jsonDecode(value) as Map<String, dynamic>),
@@ -476,10 +455,11 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
-    _selectedSourceId = _prefs!.getString(selectedSourcePreferenceKey);
+    _selectedSourceId = await storage.readSelectedSource();
     await _loadProviders();
     if (_disposed) return;
-    _restoreQueue();
+    await _restoreQueue();
+    if (_disposed) return;
     _processingSubscription = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed &&
           resolvingSong == null &&
@@ -684,15 +664,8 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _saveSelectedSource() {
-    final id = _selectedSourceId;
-    _sourceSelectionWrites = _sourceSelectionWrites.then((_) async {
-      if (id == null) {
-        await _prefs?.remove(selectedSourcePreferenceKey);
-      } else {
-        await _prefs?.setString(selectedSourcePreferenceKey, id);
-      }
-    });
-    return _sourceSelectionWrites;
+    if (!_storageInitialized) return Future.value();
+    return storage.saveSelectedSource(_selectedSourceId);
   }
 
   Future<void> selectSource(MusicSource source) async {
@@ -876,10 +849,9 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveSources() async => _prefs?.setStringList(
-    'sources',
-    sources.map((s) => jsonEncode(s.toJson())).toList(),
-  );
+  Future<void> _saveSources() => _storageInitialized
+      ? storage.saveSources(sources.map((s) => jsonEncode(s.toJson())).toList())
+      : Future.value();
 
   List<Song> _uniqueSongs(Iterable<Song> songs) {
     final result = <Song>[];
@@ -890,11 +862,10 @@ class MusicController extends ChangeNotifier {
     return result;
   }
 
-  void _restoreQueue() {
-    final stored = _prefs?.getString('playback_queue');
-    if (stored == null) return;
+  Future<void> _restoreQueue() async {
     try {
-      final data = jsonDecode(stored) as Map<String, dynamic>;
+      final data = await storage.readPlaybackQueue();
+      if (data == null || _disposed) return;
       if (data['version'] != 1) return;
       queue = _uniqueSongs(
         LocalPlaylist.fromJson({
@@ -952,9 +923,8 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _saveQueue() {
-    final prefs = _prefs;
-    if (prefs == null) return Future.value();
-    final snapshot = jsonEncode({
+    if (!_storageInitialized) return Future.value();
+    final snapshot = {
       'version': 1,
       'songs': LocalPlaylist(
         id: 'queue',
@@ -973,13 +943,8 @@ class MusicController extends ChangeNotifier {
         name: '',
         songs: _removedRemoteSongs,
       ).toJson()['songs'],
-    });
-    _queueWrites = _queueWrites.catchError((Object _) {}).then((_) async {
-      if (!await prefs.setString('playback_queue', snapshot)) {
-        throw StateError('保存播放列表失败');
-      }
-    });
-    return _queueWrites.catchError((Object _) {
+    };
+    return storage.savePlaybackQueue(snapshot).catchError((Object _) {
       if (!_disposed) {
         playbackError = '保存播放列表失败';
         notifyListeners();
@@ -1285,7 +1250,9 @@ class MusicController extends ChangeNotifier {
       }
     } else {
       next = queueIndex + 1;
-      if (next >= queue.length && playbackMode == PlaybackMode.repeatAll) {
+      if (next >= queue.length &&
+          (playbackMode == PlaybackMode.repeatAll ||
+              (!automatic && playbackMode == PlaybackMode.sequential))) {
         next = 0;
       }
     }
@@ -1301,9 +1268,27 @@ class MusicController extends ChangeNotifier {
       if (index >= 0) await playQueueIndex(index);
       return;
     }
+    if (queueIndex == 0 && playbackMode == PlaybackMode.sequential) {
+      final generation = _queueGeneration;
+      final playGeneration = _playGeneration;
+      while (queueCursor != null) {
+        if (queueLoadError != null) return;
+        await retryQueueLoading();
+        if (_disposed ||
+            generation != _queueGeneration ||
+            playGeneration != _playGeneration ||
+            playbackMode != PlaybackMode.sequential ||
+            queueLoadError != null) {
+          return;
+        }
+      }
+    }
     final index = queueIndex > 0
         ? queueIndex - 1
-        : (playbackMode == PlaybackMode.repeatAll ? queue.length - 1 : -1);
+        : (playbackMode == PlaybackMode.repeatAll ||
+                  playbackMode == PlaybackMode.sequential
+              ? queue.length - 1
+              : -1);
     if (index >= 0) await playQueueIndex(index);
   }
 

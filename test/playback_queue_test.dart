@@ -158,7 +158,41 @@ void main() {
     music.dispose();
   });
 
-  test('播放模式在自动和手动切歌时保持一致，随机播放可返回历史', () async {
+  test('顺序播放手动切歌时首尾衔接，自动播放到末尾时停止', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c')];
+    await music.play(songs.last, songs: songs);
+    await music.nextTrack(automatic: true);
+    expect(music.current?.id, 'c');
+    await music.nextTrack();
+    expect(music.current?.id, 'a');
+    await music.previousTrack();
+    expect(music.current?.id, 'c');
+    music.dispose();
+  });
+
+  test('顺序播放从第一首切到上一首时加载在线歌单剩余歌曲', () async {
+    final music = QueueTestController(FakePlayer());
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c'), song('d'), song('e')];
+    await music.play(
+      songs.first,
+      songs: songs,
+      playlist: onlinePlaylist,
+      cursor: 'p2',
+    );
+    final previous = music.previousTrack();
+    expect(music.requests, ['p2']);
+    music.pages['p2']!.complete(([song('f')], 'p3'));
+    await flush();
+    music.pages['p3']!.complete(([song('g')], null));
+    await previous;
+    expect(music.current?.id, 'g');
+    music.dispose();
+  });
+
+  test('播放模式的自动切歌和随机播放历史', () async {
     final player = FakePlayer();
     final music = MusicController(player: player);
     await music.initialize();
@@ -682,6 +716,8 @@ void main() {
       of: find.byType(BottomSheet),
       matching: find.text('歌曲b'),
     );
+    await tester.tap(queueRow);
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(queueRow);
     await tester.pumpAndSettle();
     expect(music.current?.id, 'b');
@@ -1382,7 +1418,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('播放列表单击播放，长按仅提供播放和删除', (tester) async {
+  testWidgets('播放列表双击播放，单击无操作，长按提供播放和删除', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     final tracks = [song('a'), song('b'), song('c')];
@@ -1392,7 +1428,8 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showPlaybackQueue(context, music),
+              onPressed: () =>
+                  showPlaybackQueue(context, music, initialIndex: 0),
               child: const Text('打开列表'),
             ),
           ),
@@ -1402,9 +1439,24 @@ void main() {
     await tester.tap(find.text('打开列表'));
     await tester.pumpAndSettle();
 
+    bool isSelected(String title) => tester
+        .widget<ListTile>(
+          find.ancestor(of: find.text(title), matching: find.byType(ListTile)),
+        )
+        .selected;
+    expect(isSelected('歌曲a'), isTrue);
+    expect(isSelected('歌曲b'), isFalse);
+
     await tester.tap(find.text('歌曲b'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'a');
+    await tester.tap(find.text('歌曲b'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲b'));
+    await tester.pumpAndSettle();
     expect(music.current?.id, 'b');
+    expect(isSelected('歌曲a'), isFalse);
+    expect(isSelected('歌曲b'), isTrue);
     expect(find.text('歌曲已在播放列表中'), findsNothing);
 
     await tester.longPress(find.text('歌曲c'));
@@ -1427,6 +1479,7 @@ void main() {
     expect(music.current?.id, 'c');
 
     await tester.tap(find.byTooltip('从播放列表移除').first);
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(music.queue.map((song) => song.id), ['c']);
     expect(tester.takeException(), isNull);
@@ -1434,7 +1487,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('播放列表面板支持查看、切换模式及清空', (tester) async {
+  testWidgets('播放列表面板支持查看及清空', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     final songs = [song('a'), song('b')];
@@ -1453,11 +1506,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('播放列表 (2)'), findsOneWidget);
     expect(find.text('歌曲b'), findsOneWidget);
-    await tester.tap(find.byTooltip('播放模式'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('随机播放').last);
-    await tester.pumpAndSettle();
-    expect(music.playbackMode, PlaybackMode.shuffle);
+    expect(find.byTooltip('播放模式'), findsNothing);
     await tester.tap(find.text('清空'));
     await tester.pumpAndSettle();
     expect(find.text('播放列表为空'), findsOneWidget);

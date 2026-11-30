@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/music.dart';
@@ -44,8 +46,9 @@ void main() {
     final theme = AppThemeController();
     await music.initialize();
     await tester.pumpWidget(
-      MaterialApp(
-        home: MusicHome(controller: music, themeController: theme),
+      ProviderScope(
+        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        child: MaterialApp(home: MusicHome(themeController: theme)),
       ),
     );
     await tester.tap(find.text('我的').last);

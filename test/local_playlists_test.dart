@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -119,10 +121,10 @@ void main() {
     await music.initialize();
     await music.createLocalPlaylist('测试歌单');
     await tester.pumpWidget(
-      MaterialApp(
-        home: MusicHome(
-          controller: music,
-          themeController: AppThemeController(),
+      ProviderScope(
+        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        child: MaterialApp(
+          home: MusicHome(themeController: AppThemeController()),
         ),
       ),
     );
@@ -177,10 +179,10 @@ void main() {
     final music = MusicController();
     await music.initialize();
     await tester.pumpWidget(
-      MaterialApp(
-        home: MusicHome(
-          controller: music,
-          themeController: AppThemeController(),
+      ProviderScope(
+        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        child: MaterialApp(
+          home: MusicHome(themeController: AppThemeController()),
         ),
       ),
     );
