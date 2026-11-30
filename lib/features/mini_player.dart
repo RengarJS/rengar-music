@@ -127,6 +127,7 @@ class _FavoriteButton extends StatelessWidget {
           : (favorite ? '取消喜欢' : '喜欢'),
       icon: Icon(
         favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        color: favorite ? Colors.red : null,
       ),
       onPressed: () async {
         try {
@@ -308,7 +309,6 @@ class MusicMiniPlayer extends StatelessWidget {
           isScrollControlled: true,
           enableDrag: false,
           useSafeArea: false,
-          sheetAnimationStyle: AnimationStyle.noAnimation,
           backgroundColor: Theme.of(context).colorScheme.surface,
           shape: const RoundedRectangleBorder(),
           builder: (sheetContext) => Material(

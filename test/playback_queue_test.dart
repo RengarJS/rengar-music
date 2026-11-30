@@ -1084,11 +1084,19 @@ void main() {
     );
     await tester.tap(find.text('歌曲a'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.byTooltip('关闭播放页'), findsOneWidget);
     expect(find.byKey(const ValueKey('player_cover_flight')), findsNothing);
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    final openingTop = tester.getTopLeft(playerPage).dy;
+    await tester.pumpAndSettle();
+    expect(openingTop, greaterThan(tester.getTopLeft(playerPage).dy));
 
     await tester.tap(find.byTooltip('关闭播放页'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getTopLeft(playerPage).dy, greaterThan(0));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsNothing);
     expect(find.byKey(const ValueKey('player_cover_flight')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
