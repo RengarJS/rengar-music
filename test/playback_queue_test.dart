@@ -14,7 +14,7 @@ import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'playback_test.dart' show FakePlayer;
+import 'playback_test.dart' show FakePlayer, UnavailableAudioCache;
 
 Song song(String id) => Song(
   id: id,
@@ -171,7 +171,8 @@ class RapidSkipPlayer extends FakePlayer {
 }
 
 class QueueTestController extends MusicController {
-  QueueTestController(FakePlayer player) : super(player: player);
+  QueueTestController(FakePlayer player)
+    : super(player: player, audioCache: UnavailableAudioCache());
   final requests = <String>[];
   final pages = <String, Completer<(List<Song>, String?)>>{};
 
@@ -193,7 +194,10 @@ void main() {
 
   test('队列去重、移动、删除当前歌曲及清空不修改原列表', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = song('a'), b = song('b'), c = song('c');
     final playlist = [a, b, c, b];
@@ -215,7 +219,10 @@ void main() {
 
   test('外部歌曲切回普通列表，当前歌曲播放完后继续普通列表', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final normal = [song('n1'), song('n2')];
     final playlist = [song('a'), song('b')];
@@ -236,7 +243,10 @@ void main() {
 
   test('歌单歌曲正在解析时切换列表仍能继续当前播放', () async {
     final player = DelayedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     player.pending = Completer<void>();
@@ -262,7 +272,10 @@ void main() {
 
   test('清空列表保留当前歌曲并继续播放，恢复后仍保留', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs[1], songs: songs);
@@ -271,7 +284,10 @@ void main() {
     expect(music.queueIndex, 0);
     expect(music.current?.id, 'b');
     expect(player.isPlaying, isTrue);
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.queue.map((song) => song.id), ['b']);
     expect(restored.current?.id, 'b');
@@ -281,7 +297,10 @@ void main() {
 
   test('清空列表时保留正在加载的歌曲', () async {
     final player = DelayedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     player.pending = Completer<void>();
     final playing = music.play(song('a'), songs: [song('a'), song('b')]);
@@ -296,7 +315,10 @@ void main() {
   });
 
   test('没有当前歌曲时清空整个列表', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     music.addToQueue(song('a'));
     await music.clearQueueExceptCurrent();
@@ -305,7 +327,10 @@ void main() {
   });
 
   test('外部歌曲已在普通列表时仍通知切换并保存', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
@@ -315,7 +340,10 @@ void main() {
     expect(notifications, greaterThan(0));
     expect(music.canSkipTracks, isTrue);
     await flush();
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.queue.map((s) => s.id), ['normal']);
     expect(restored.current?.id, 'a');
@@ -325,12 +353,18 @@ void main() {
   });
 
   test('清空歌单队列不会清空独立保存的普通列表', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
     await music.clearQueue();
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     restored.addToQueue(song('external'));
     expect(restored.queue.map((s) => s.id), ['normal', 'external']);
@@ -339,7 +373,10 @@ void main() {
   });
 
   test('下一首和立即播放外部歌曲切换到普通列表', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
@@ -380,7 +417,10 @@ void main() {
   });
 
   test('本地歌单播放和普通列表分开维护', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     await music.play(
@@ -398,13 +438,19 @@ void main() {
   });
 
   test('恢复歌单与普通列表，以及切换后仍在播放的歌曲', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('normal'));
     await music.play(song('a'), songs: [song('a')], playlist: onlinePlaylist);
     music.notePlaylistSongs(onlinePlaylist, [song('known')]);
     await flush();
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     restored.addToQueue(song('known'));
     expect(restored.queue.map((s) => s.id), ['a', 'known']);
@@ -413,7 +459,10 @@ void main() {
     expect(restored.current?.id, 'a');
     await flush();
     final player = FakePlayer();
-    final again = MusicController(player: player);
+    final again = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await again.initialize();
     expect(again.current?.id, 'a');
     expect(again.queueIndex, -1);
@@ -429,7 +478,10 @@ void main() {
   });
 
   test('顺序播放手动切歌时首尾衔接，自动播放到末尾时停止', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs.last, songs: songs);
@@ -501,7 +553,10 @@ void main() {
 
   test('播放模式的自动切歌和随机播放历史', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs[2], songs: songs);
@@ -531,7 +586,10 @@ void main() {
 
   test('设置次数后每首歌播放指定次数，切歌和恢复时保留正确进度', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b')];
     await music.play(songs.first, songs: songs);
@@ -542,7 +600,10 @@ void main() {
     await flush();
 
     final restoredPlayer = FakePlayer();
-    final restored = MusicController(player: restoredPlayer);
+    final restored = MusicController(
+      player: restoredPlayer,
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.playbackMode, PlaybackMode.repeatCount);
     expect(restored.playbackCount, 3);
@@ -564,7 +625,10 @@ void main() {
   });
 
   testWidgets('单击飞向播放列表，双击飞向播放按钮', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = song('a');
     const b = Song(
@@ -651,7 +715,10 @@ void main() {
   });
 
   testWidgets('首次单击加入队列并可通过提示查看，不显示播放卡片', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
     await tester.pumpWidget(
@@ -681,7 +748,10 @@ void main() {
   });
 
   testWidgets('带查看按钮的加入队列提示三秒后消失', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await tester.pumpWidget(
       MaterialApp(
@@ -711,7 +781,10 @@ void main() {
   });
 
   testWidgets('加入队列提示在页面跳转后消失', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await tester.pumpWidget(
       MaterialApp(
@@ -774,7 +847,10 @@ void main() {
 
   testWidgets('首次双击播放时封面飞向加载中的播放按钮', (tester) async {
     final player = DelayedFakePlayer()..pending = Completer<void>();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
     await tester.pumpWidget(
@@ -813,7 +889,10 @@ void main() {
   });
 
   testWidgets('关闭动画时仍可单击加入播放列表', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
     await tester.pumpWidget(
@@ -847,7 +926,10 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = song('a'), b = song('b'), c = song('c');
     await music.play(a, songs: [a, b, c]);
@@ -933,7 +1015,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final player = DelayedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = song('a'), b = song('b'), c = song('c');
     await music.play(a);
@@ -1036,7 +1121,10 @@ void main() {
 
   testWidgets('首次播放的加载和失败重试显示在播放卡片', (tester) async {
     final player = DelayedFakePlayer()..pending = Completer<void>();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final track = song('a');
     await tester.pumpWidget(
@@ -1096,7 +1184,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs[1], songs: songs);
@@ -1135,7 +1226,10 @@ void main() {
 
   testWidgets('播放页加载时中央按钮显示进度并在完成后恢复', (tester) async {
     final player = DelayedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b')];
     await music.play(songs.first, songs: songs);
@@ -1213,7 +1307,10 @@ void main() {
 
   testWidgets('播放页加载时可以连续前后切歌', (tester) async {
     final player = RapidSkipPlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs.first, songs: songs);
@@ -1261,7 +1358,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await music.createLocalPlaylist('测试歌单');
@@ -1369,7 +1469,10 @@ void main() {
           .id,
       music.current!.id,
     );
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(
       restored.localPlaylists
@@ -1394,7 +1497,10 @@ void main() {
     addTearDown(tester.view.resetPadding);
     addTearDown(tester.view.resetViewPadding);
     final player = VolumeFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1440,7 +1546,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final player = SpeedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1479,7 +1588,10 @@ void main() {
 
   testWidgets('定时关闭支持快捷、自定义、取消，并在关闭播放页后暂停', (tester) async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1542,7 +1654,10 @@ void main() {
   });
 
   testWidgets('播放卡片打开和关闭播放页时没有封面过渡', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1585,7 +1700,10 @@ void main() {
 
   testWidgets('播放页显示并更新当前进度和总时长', (tester) async {
     final player = TimedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1613,7 +1731,10 @@ void main() {
 
   testWidgets('播放页拖动时实时显示目标进度，松手后定位并显示缓冲进度', (tester) async {
     final player = TimedFakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1668,7 +1789,10 @@ void main() {
 
   test('恢复队列、模式和进度，不自动播放并在继续时解析', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b')];
     await music.play(songs[1], songs: songs);
@@ -1677,7 +1801,10 @@ void main() {
     await flush();
     await music.togglePlayback();
     final restoredPlayer = FakePlayer();
-    final restored = MusicController(player: restoredPlayer);
+    final restored = MusicController(
+      player: restoredPlayer,
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.queue.map((s) => s.id), ['a', 'b']);
     expect(restored.current?.id, 'b');
@@ -1700,7 +1827,10 @@ void main() {
         'mode': 'repeatAll',
       }),
     });
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     expect(music.playbackMode, PlaybackMode.sequential);
     music.dispose();
@@ -1799,7 +1929,10 @@ void main() {
         'mode': 'sequential',
       }),
     });
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.togglePlayback();
     expect(music.queue.single.id, 'missing');
@@ -1818,7 +1951,10 @@ void main() {
 
   testWidgets('播放列表的播放标记随播放状态跳动和暂停', (tester) async {
     final player = QueueIndicatorPlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(
@@ -1863,7 +1999,10 @@ void main() {
   });
 
   testWidgets('播放列表双击播放，单击和长按无操作，支持删除', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final tracks = [song('a'), song('b'), song('c')];
     await music.play(tracks.first, songs: tracks);
@@ -1921,7 +2060,10 @@ void main() {
   });
 
   testWidgets('播放列表面板支持查看及清空', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final songs = [song('a'), song('b')];
     await music.play(songs.first, songs: songs);
@@ -1976,7 +2118,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     await music.play(song('a'));
     await tester.pumpWidget(

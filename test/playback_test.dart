@@ -30,6 +30,12 @@ exports.activate = async ctx => {
 };
 ''';
 
+class UnavailableAudioCache extends AudioCache {
+  @override
+  Future<File> fileFor(List<Object?> identity) =>
+      Future.error(StateError('Cache unavailable in widget tests'));
+}
+
 class FakePlayer extends AudioPlayer {
   final states = StreamController<ProcessingState>.broadcast();
   final errors = StreamController<PlayerException>.broadcast();
@@ -63,7 +69,7 @@ class FakePlayer extends AudioPlayer {
               audioSource.uri,
               headers: audioSource.headers,
               tag: audioSource.tag,
-            ) as UriAudioSource
+            )
           : audioSource as UriAudioSource,
     );
     lastInitialPosition = initialPosition;

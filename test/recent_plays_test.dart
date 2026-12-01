@@ -8,7 +8,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'playback_test.dart' show FakePlayer;
+import 'playback_test.dart' show FakePlayer, UnavailableAudioCache;
 
 Song recentSong(String id, {String? url}) => Song(
   id: id,
@@ -23,7 +23,10 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('播放记录按最近播放去重并持久化，失败的歌曲不记录', () async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = recentSong('a');
     final b = recentSong('b');
@@ -34,7 +37,10 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(music.recentPlays.map((song) => song.id), ['a', 'b']);
 
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.recentPlays.map((song) => song.id), ['a', 'b']);
     expect(restored.recentPlays.first.title, '歌曲a');
@@ -43,7 +49,10 @@ void main() {
   });
 
   testWidgets('我的页面可进入最近播放，展示空状态和已播放歌曲', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     final theme = AppThemeController();
     await music.initialize();
     await tester.pumpWidget(
@@ -71,7 +80,10 @@ void main() {
   });
 
   testWidgets('最近播放标题随滚动缩小并居中，返回顶部后恢复', (tester) async {
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     final theme = AppThemeController();
     await music.initialize();
     for (var i = 0; i < 12; i++) {
@@ -126,7 +138,10 @@ void main() {
 
   test('听歌排行累计次数、按次数及最近播放排序并持久化', () async {
     final player = FakePlayer();
-    final music = MusicController(player: player);
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
     await music.initialize();
     final a = recentSong('a');
     final b = recentSong('b');
@@ -151,7 +166,10 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(music.playRanking.first.count, 3);
 
-    final restored = MusicController(player: FakePlayer());
+    final restored = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     await restored.initialize();
     expect(restored.playRanking.map((entry) => entry.count), [3, 2]);
     expect(restored.playRanking.first.song.title, '歌曲b');
@@ -164,7 +182,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final music = MusicController(player: FakePlayer());
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
     final theme = AppThemeController();
     await music.initialize();
     await tester.pumpWidget(

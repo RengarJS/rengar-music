@@ -2561,6 +2561,17 @@ class MusicController extends ChangeNotifier {
       }
     } catch (error) {
       if (generation != _playGeneration || _disposed) return;
+      if (error is AudioCacheInvalidated) {
+        await _playSong(
+          song,
+          index,
+          position: position,
+          requestedQuality: _currentQuality,
+          startPlaying: startPlaying,
+          preserveQualityAttempts: true,
+        );
+        return;
+      }
       if (await _retryNextQuality(
         song,
         index,

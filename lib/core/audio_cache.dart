@@ -9,6 +9,9 @@ import 'package:crypto/crypto.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// The cache was cleared while an audio source was being prepared.
+class AudioCacheInvalidated implements Exception {}
+
 /// Disposable playback cache, kept separately from the user's downloads.
 class AudioCache {
   AudioCache({Future<Directory> Function()? directory})
@@ -59,6 +62,10 @@ class AudioCache {
     Map<String, String>? headers,
     Object? tag,
   }) async {
+    await _initialize();
+    if (file.parent.path != '${_root.path}/$_generation') {
+      throw AudioCacheInvalidated();
+    }
     final existing = _active[file.path];
     if (existing != null) return existing;
     final source = LockCachingAudioSource(
@@ -72,7 +79,7 @@ class AudioCache {
     subscription = source.downloadProgressStream.listen((progress) {
       if (progress < 1) return;
       unawaited(subscription.cancel());
-      unawaited(_releaseWhenComplete(file));
+      unawaited(_releaseWhenComplete(file).catchError((Object _) {}));
     });
     return source;
   }
