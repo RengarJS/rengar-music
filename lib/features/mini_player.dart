@@ -474,8 +474,9 @@ class _SleepTimerCountdown extends StatelessWidget {
 }
 
 class _MiniPlayerCard extends StatelessWidget {
-  const _MiniPlayerCard({required this.children});
+  const _MiniPlayerCard({required this.coverUrl, required this.children});
 
+  final String? coverUrl;
   final List<Widget> children;
 
   @override
@@ -485,11 +486,14 @@ class _MiniPlayerCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest
-              .withValues(alpha: .78),
-          child: Row(children: children),
+        child: PlayerBackground(
+          coverUrl: coverUrl,
+          opacity: .78,
+          adaptSystemUi: false,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: children),
+          ),
         ),
       ),
     ),
@@ -521,6 +525,7 @@ class MusicMiniPlayer extends StatelessWidget {
     final resolvingSong = music.resolvingSong;
     if (resolvingSong != null) {
       return _MiniPlayerCard(
+        coverUrl: resolvingSong.cover,
         children: [
           ClipOval(child: cover(context, resolvingSong, 46)),
           const SizedBox(width: 12),
@@ -627,6 +632,7 @@ class MusicMiniPlayer extends StatelessWidget {
           ),
         ),
         child: _MiniPlayerCard(
+          coverUrl: music.current!.cover,
           children: [
             RotatingArtwork(
               player: music.player,
@@ -1330,6 +1336,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                             ProcessingState.completed
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
+                                color: Theme.of(context).colorScheme.onPrimary,
                               ),
                       ),
                     ),

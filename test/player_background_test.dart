@@ -3,6 +3,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/features/player_background.dart';
 
 void main() {
+  testWidgets('translucent card uses the same gradient as the player', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: const [
+            PlayerBackground(coverUrl: null, child: Text('播放器')),
+            PlayerBackground(
+              coverUrl: null,
+              opacity: .78,
+              adaptSystemUi: false,
+              child: Text('卡片'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    LinearGradient gradientFor(String label) {
+      final background = find.ancestor(
+        of: find.text(label),
+        matching: find.byKey(const ValueKey('player_background')),
+      );
+      final decoration =
+          tester.widget<AnimatedContainer>(background).decoration!
+              as BoxDecoration;
+      return decoration.gradient! as LinearGradient;
+    }
+
+    final player = gradientFor('播放器');
+    final card = gradientFor('卡片');
+    expect(card.begin, player.begin);
+    expect(card.end, player.end);
+    expect(card.colors, [
+      for (final color in player.colors) color.withValues(alpha: .78),
+    ]);
+  });
+
   testWidgets(
     'uses theme colors when the cover is missing and follows theme changes',
     (tester) async {

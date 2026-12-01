@@ -10,10 +10,14 @@ class PlayerBackground extends StatefulWidget {
     super.key,
     required this.coverUrl,
     required this.child,
+    this.opacity = 1,
+    this.adaptSystemUi = true,
   });
 
   final String? coverUrl;
   final Widget child;
+  final double opacity;
+  final bool adaptSystemUi;
 
   @override
   State<PlayerBackground> createState() => _PlayerBackgroundState();
@@ -183,21 +187,26 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
       ),
       iconTheme: theme.iconTheme.copyWith(color: secondary),
     );
+    final content = AnimatedContainer(
+      key: const ValueKey('player_background'),
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeInOut,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            for (var i = 0; i < 3; i++)
+              background(i).withValues(alpha: widget.opacity),
+          ],
+        ),
+      ),
+      child: Theme(data: playerTheme, child: widget.child),
+    );
+    if (!widget.adaptSystemUi) return content;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: AnimatedContainer(
-        key: const ValueKey('player_background'),
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeInOut,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [background(0), background(1), background(2)],
-          ),
-        ),
-        child: Theme(data: playerTheme, child: widget.child),
-      ),
+      child: content,
     );
   }
 }
