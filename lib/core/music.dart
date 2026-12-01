@@ -923,14 +923,12 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<void> importSource({
-    required Future<bool> Function(CeruManifest manifest) confirm,
-  }) async {
+  Future<(List<int>, CeruManifest)?> _pickSourceFile() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['js'],
     );
-    if (file == null) return;
+    if (file == null) return null;
     final size = await file.length();
     const maxSize = 4 * 1024 * 1024;
     if (size != null && size > maxSize) {
@@ -940,8 +938,29 @@ class MusicController extends ChangeNotifier {
     if (bytes.isEmpty || bytes.length > maxSize) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
-    final script = utf8.decode(bytes);
-    final manifest = CeruManifest.parse(script);
+    return (bytes, CeruManifest.parse(utf8.decode(bytes)));
+  }
+
+  MusicSource _sourceFromManifest(String id, CeruManifest manifest) =>
+      MusicSource(
+        id: id,
+        name: manifest.name,
+        version: manifest.version,
+        author: manifest.author,
+        pluginId: manifest.id,
+        qualities: _manifestQualities(manifest),
+        providers: manifest.providers
+            .where((provider) => provider.canSearch)
+            .map((provider) => provider.name)
+            .toList(),
+      );
+
+  Future<void> importSource({
+    required Future<bool> Function(CeruManifest manifest) confirm,
+  }) async {
+    final picked = await _pickSourceFile();
+    if (picked == null) return;
+    final (bytes, manifest) = picked;
     if (sources.any((source) => source.pluginId == manifest.id)) {
       throw const FormatException('该插件已导入，请先删除旧版本');
     }
@@ -956,21 +975,7 @@ class MusicController extends ChangeNotifier {
     await dir.create(recursive: true);
     await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
     final hadSource = selectedSource != null;
-    sources = [
-      ...sources,
-      MusicSource(
-        id: id,
-        name: manifest.name,
-        version: manifest.version,
-        author: manifest.author,
-        pluginId: manifest.id,
-        qualities: _manifestQualities(manifest),
-        providers: manifest.providers
-            .where((provider) => provider.canSearch)
-            .map((provider) => provider.name)
-            .toList(),
-      ),
-    ];
+    sources = [...sources, _sourceFromManifest(id, manifest)];
     await _saveSources();
     if (!hadSource) {
       _selectedSourceId = id;
@@ -978,6 +983,62 @@ class MusicController extends ChangeNotifier {
       await _loadProviders();
     }
     notifyListeners();
+  }
+
+  Future<bool> updateSource(
+    MusicSource source, {
+    required Future<bool> Function(CeruManifest manifest) confirm,
+  }) async {
+    final picked = await _pickSourceFile();
+    if (picked == null) return false;
+    final (bytes, manifest) = picked;
+    if (source.pluginId.isEmpty || manifest.id != source.pluginId) {
+      throw const FormatException('所选文件与当前音源不匹配');
+    }
+    if (!await confirm(manifest) || _disposed) return false;
+    if (!sources.any(
+      (item) => item.id == source.id && item.pluginId == source.pluginId,
+    )) {
+      throw const FormatException('音源已删除');
+    }
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}/sources',
+    );
+    await dir.create(recursive: true);
+    final temporary = File(
+      '${dir.path}/${source.id}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      if (_disposed ||
+          !sources.any(
+            (item) => item.id == source.id && item.pluginId == source.pluginId,
+          )) {
+        return false;
+      }
+      await temporary.rename('${dir.path}/${source.id}.js');
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+    final updated = _sourceFromManifest(source.id, manifest);
+    sources = [
+      for (final item in sources)
+        if (item.id == source.id) updated else item,
+    ];
+    final quality = _sourceQualities[source.id];
+    if (quality != null && !updated.qualities.contains(quality)) {
+      _sourceQualities.remove(source.id);
+      if (_storageInitialized) {
+        await storage.saveSourceQualities(_sourceQualities);
+      }
+    }
+    await _saveSources();
+    if (selectedSource?.id == source.id) {
+      _clearSearch();
+      await _loadProviders();
+    }
+    if (!_disposed) notifyListeners();
+    return true;
   }
 
   Future<void> removeSource(MusicSource source) async {

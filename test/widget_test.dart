@@ -50,6 +50,17 @@ class SearchTestController extends MusicController {
 }
 
 class MultipleSourcesTestController extends SearchTestController {
+  int updateCalls = 0;
+
+  @override
+  Future<bool> updateSource(
+    MusicSource source, {
+    required Future<bool> Function(CeruManifest manifest) confirm,
+  }) async {
+    updateCalls++;
+    return false;
+  }
+
   @override
   Future<void> initialize() async {
     sources = [
@@ -179,9 +190,28 @@ void main() {
       find.descendant(of: currentCard, matching: find.text('当前')),
       findsOneWidget,
     );
+    final feedback = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') feedback.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     await tester.longPress(find.text('音源一'));
     await tester.pumpAndSettle();
+    expect(feedback.single.arguments, 'HapticFeedbackType.mediumImpact');
+    expect(find.text('更新音源'), findsOneWidget);
+    expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
     expect(find.text('删除音源'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    await tester.tap(find.text('更新音源'));
+    await tester.pumpAndSettle();
+    expect(controller.updateCalls, 1);
+    await tester.longPress(find.text('音源一'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('删除音源'));
     await tester.pumpAndSettle();
     expect(find.text('删除音源？'), findsOneWidget);

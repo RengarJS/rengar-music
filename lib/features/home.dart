@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/mini_player.dart';
@@ -36,37 +38,40 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
+  Future<bool> confirmSource(
+    CeruManifest manifest, {
+    bool updating = false,
+  }) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('外部音源安全提示'),
+            content: SingleChildScrollView(
+              child: Text(
+                '音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(updating ? '继续更新' : '继续导入'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> importSource() async {
     if (importingSource) return;
     importingSource = true;
     try {
-      await music.importSource(
-        confirm: (manifest) async {
-          if (!mounted) return false;
-          return await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('外部音源安全提示'),
-                  content: SingleChildScrollView(
-                    child: Text(
-                      '音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('取消'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('继续导入'),
-                    ),
-                  ],
-                ),
-              ) ??
-              false;
-        },
-      );
+      await music.importSource(confirm: confirmSource);
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
@@ -76,7 +81,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
+  Future<void> updateSource(MusicSource source) async {
+    if (importingSource) return;
+    importingSource = true;
+    try {
+      final updated = await music.updateSource(
+        source,
+        confirm: (manifest) => confirmSource(manifest, updating: true),
+      );
+      if (updated) message('音源已更新');
+    } on FormatException catch (error) {
+      message(error.message);
+    } catch (_) {
+      message('更新失败，请选择有效的音源文件');
+    } finally {
+      importingSource = false;
+    }
+  }
+
   Future<void> showSourceMenu(MusicSource source, Offset position) async {
+    HapticFeedback.mediumImpact();
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final action = await showMenu<String>(
       context: context,
@@ -84,9 +108,35 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         Rect.fromPoints(position, position),
         Offset.zero & overlay.size,
       ),
-      items: const [PopupMenuItem(value: 'delete', child: Text('删除音源'))],
+      items: const [
+        PopupMenuItem(
+          value: 'update',
+          child: Row(
+            children: [
+              Icon(Icons.system_update_alt_rounded),
+              SizedBox(width: 12),
+              Text('更新音源'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(Icons.delete_outline_rounded),
+              SizedBox(width: 12),
+              Text('删除音源'),
+            ],
+          ),
+        ),
+      ],
     );
-    if (!mounted || action != 'delete') return;
+    if (!mounted) return;
+    if (action == 'update') {
+      await updateSource(source);
+      return;
+    }
+    if (action != 'delete') return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
