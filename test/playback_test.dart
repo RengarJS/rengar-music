@@ -1,3 +1,5 @@
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -5,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
@@ -54,7 +57,15 @@ class FakePlayer extends AudioPlayer {
     int? initialIndex,
     Duration? initialPosition,
   }) async {
-    loaded.add(audioSource as UriAudioSource);
+    loaded.add(
+      audioSource is LockCachingAudioSource
+          ? AudioSource.uri(
+              audioSource.uri,
+              headers: audioSource.headers,
+              tag: audioSource.tag,
+            ) as UriAudioSource
+          : audioSource as UriAudioSource,
+    );
     lastInitialPosition = initialPosition;
     return const Duration(seconds: 60);
   }
@@ -145,8 +156,10 @@ class SwitchingPlayer extends FakePlayer {
     int? initialIndex,
     Duration? initialPosition,
   }) async {
-    final quality =
-        (audioSource as UriAudioSource).uri.queryParameters['quality'];
+    final uri = audioSource is LockCachingAudioSource
+        ? audioSource.uri
+        : (audioSource as UriAudioSource).uri;
+    final quality = uri.queryParameters['quality'];
     if (failLoad.contains(quality)) throw Exception('load failed');
     return super.setAudioSource(
       audioSource,
@@ -270,6 +283,43 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await Future<void>.delayed(const Duration(milliseconds: 100));
     token.cancel();
     await expectLater(pending, throwsA(isA<CeruOperationCancelled>()));
+  });
+
+  test('命中歌曲缓存时跳过音源地址请求，清空后重新解析', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-cached-play-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(plugin);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final cache = AudioCache(directory: () async => dir);
+    final file = await cache.fileFor(['fixture', 'test', '1', null]);
+    await file.writeAsString('cached audio');
+    final runtime = QualityRuntime();
+    final controller = MusicController(
+      player: FakePlayer(),
+      runtime: runtime,
+      audioCache: cache,
+    );
+    await controller.initialize();
+    controller.sources = [
+      const MusicSource(id: 'fixture', name: 'Test', version: '', author: ''),
+    ];
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '歌曲',
+    }, sourceId: 'fixture');
+    await controller.play(song);
+    expect(runtime.qualities, isEmpty);
+    expect(controller.playbackError, isNull);
+    await cache.clear();
+    await controller.play(song);
+    expect(runtime.qualities, [null]);
+    controller.dispose();
   });
 
   test('播放时传递平台音质，失效设置回退到平台第二个音质', () async {

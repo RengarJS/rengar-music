@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -240,10 +241,13 @@ class MusicController extends ChangeNotifier {
     AudioPlayer? player,
     CeruRuntime? runtime,
     MusicStorage? storage,
-  }) : player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
+    AudioCache? audioCache,
+  }) : audioCache = audioCache ?? AudioCache(),
+       player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage();
   final AudioPlayer player;
+  final AudioCache audioCache;
   final CeruRuntime runtime;
   final MusicStorage storage;
   late final DownloadManager downloads = DownloadManager(
@@ -2383,6 +2387,7 @@ class MusicController extends ChangeNotifier {
         if (generation != _playGeneration || _disposed) return;
       }
       var address = song.url;
+      File? cacheFile;
       var headers = <String, String>{};
       if (address == null) {
         final source = sources
@@ -2417,68 +2422,105 @@ class MusicController extends ChangeNotifier {
         _currentQuality = quality;
         if (quality != null) _attemptedQualities.add(quality);
         notifyListeners();
-        final result = await runtime.resolve(
-          script: script,
-          providerId: song.source,
-          resource: Map<String, dynamic>.from(ref),
-          quality: quality,
-          cancellationToken: cancellation,
-        );
+        try {
+          cacheFile = await audioCache.fileFor([
+            song.sourceId,
+            song.source,
+            song.id,
+            quality,
+          ]);
+        } catch (_) {
+          // Playback remains available if the cache directory is unavailable.
+        }
         if (generation != _playGeneration || _disposed) return;
-        if (!sources.any((item) => item.id == source.id)) {
-          throw const FormatException('音源已被删除，请重新搜索');
-        }
-        if (result['ok'] != true) {
-          final fault = result['error'];
-          final code = fault is Map ? fault['code'] : null;
-          throw FormatException(switch (code) {
-            'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
-            'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
-            'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
-            'UNSUPPORTED' => '音源不支持播放这首歌曲',
-            'PERMISSION_DENIED' => '音源没有播放所需的权限',
-            _ => '获取播放地址失败，请检查音源或网络后重试',
-          });
-        }
-        address = result['url'] is String ? result['url'] as String : null;
-        final rawHeaders = result['requestHeaders'];
-        if (rawHeaders is Map) {
-          for (final entry in rawHeaders.entries) {
-            if (entry.key is! String ||
-                entry.value is! String ||
-                !RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$")
-                    .hasMatch(entry.key as String) ||
-                (entry.value as String).contains(RegExp(r'[\r\n]'))) {
-              throw const FormatException('音源返回了无效的播放请求头');
+        final cached = cacheFile != null && await cacheFile.exists();
+        if (!cached) {
+          final result = await runtime.resolve(
+            script: script,
+            providerId: song.source,
+            resource: Map<String, dynamic>.from(ref),
+            quality: quality,
+            cancellationToken: cancellation,
+          );
+          if (generation != _playGeneration || _disposed) return;
+          if (!sources.any((item) => item.id == source.id)) {
+            throw const FormatException('音源已被删除，请重新搜索');
+          }
+          if (result['ok'] != true) {
+            final fault = result['error'];
+            final code = fault is Map ? fault['code'] : null;
+            throw FormatException(switch (code) {
+              'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
+              'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
+              'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
+              'UNSUPPORTED' => '音源不支持播放这首歌曲',
+              'PERMISSION_DENIED' => '音源没有播放所需的权限',
+              _ => '获取播放地址失败，请检查音源或网络后重试',
+            });
+          }
+          address = result['url'] is String ? result['url'] as String : null;
+          final rawHeaders = result['requestHeaders'];
+          if (rawHeaders is Map) {
+            for (final entry in rawHeaders.entries) {
+              if (entry.key is! String ||
+                  entry.value is! String ||
+                  !RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$")
+                      .hasMatch(entry.key as String) ||
+                  (entry.value as String).contains(RegExp(r'[\r\n]'))) {
+                throw const FormatException('音源返回了无效的播放请求头');
+              }
+              headers[entry.key as String] = entry.value as String;
             }
-            headers[entry.key as String] = entry.value as String;
           }
         }
+      } else {
+        try {
+          cacheFile = await audioCache.fileFor([
+            song.sourceId,
+            song.source,
+            song.id,
+            song.url,
+          ]);
+        } catch (_) {}
       }
+      if (generation != _playGeneration || _disposed) return;
+      final cached = cacheFile != null && await cacheFile.exists();
       final url = Uri.tryParse(address ?? '');
-      if (url == null ||
-          (url.scheme != 'https' && url.scheme != 'http') ||
-          url.host.isEmpty ||
-          url.userInfo.isNotEmpty) {
+      if (!cached &&
+          (url == null ||
+              (url.scheme != 'https' && url.scheme != 'http') ||
+              url.host.isEmpty ||
+              url.userInfo.isNotEmpty)) {
         throw const FormatException('音源没有返回有效的 HTTP 或 HTTPS 播放地址');
       }
       if (generation != _playGeneration || _disposed) return;
       _loadingSourceGeneration = generation;
       try {
-        await player.setAudioSource(
-          AudioSource.uri(
-            url,
-            headers: headers.isEmpty ? null : headers,
-            tag: MediaItem(
-              id: song.id,
-              title: song.title,
-              artist: song.artist,
-              album: song.album,
-              artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
-            ),
-          ),
-          initialPosition: position,
+        final tag = MediaItem(
+          id: song.id,
+          title: song.title,
+          artist: song.artist,
+          album: song.album,
+          artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
         );
+        final AudioSource audioSource;
+        if (cacheFile != null) {
+          audioSource = await audioCache.source(
+            file: cacheFile,
+            // A cached source serves the file without using this URI.
+            uri: url ?? Uri.parse('https://cache.invalid/'),
+            headers: headers.isEmpty ? null : headers,
+            tag: tag,
+          );
+        } else {
+          audioSource = AudioSource.uri(
+            url!,
+            headers: headers.isEmpty ? null : headers,
+            tag: tag,
+          );
+        }
+        if (generation != _playGeneration || _disposed) return;
+        await player.setAudioSource(audioSource, initialPosition: position);
       } finally {
         if (_loadingSourceGeneration == generation) {
           _loadingSourceGeneration = null;

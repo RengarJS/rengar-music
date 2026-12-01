@@ -33,6 +33,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   int tab = 0;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
+  bool clearingAudioCache = false;
   final search = TextEditingController();
   MusicController get music => ref.read(musicControllerProvider);
 
@@ -824,6 +825,35 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: const Text('音源与音质'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: const Text('清空音乐缓存'),
+            subtitle: const Text('清除播放时缓存的音乐，不影响已下载的歌曲'),
+            trailing: clearingAudioCache
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.delete_outline_rounded),
+            onTap: clearingAudioCache
+                ? null
+                : () async {
+                    setState(() => clearingAudioCache = true);
+                    try {
+                      await music.audioCache.clear();
+                      message('音乐缓存已清空');
+                    } catch (_) {
+                      message('清空音乐缓存失败，请重试');
+                    } finally {
+                      if (mounted) setState(() => clearingAudioCache = false);
+                    }
+                  },
           ),
         ),
         const SizedBox(height: 8),
