@@ -73,6 +73,50 @@ class InteractionSearchController extends SearchPageController {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('搜索结果滚动时搜索栏保持固定且可操作', (tester) async {
+    final music = SearchPageController()
+      ..results = List.generate(
+        30,
+        (index) =>
+            Song(id: '$index', title: '歌曲 $index', artist: '歌手', source: 'wy'),
+      );
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search_tab_1')));
+    await tester.pumpAndSettle();
+
+    final searchField = find.byType(TextField);
+    final initialPosition = tester.getTopLeft(searchField);
+    final initialSongPosition = tester.getTopLeft(find.text('歌曲 0'));
+    final scrollable = find.byKey(const PageStorageKey('music-search'));
+    await tester.drag(scrollable, const Offset(0, -500));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(searchField), initialPosition);
+    expect(find.text('取消'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('歌曲 0')).dy,
+      lessThan(initialSongPosition.dy),
+    );
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    expect(music.queries, ['mix:晴天']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('搜索历史去重、按最近搜索排序并持久化，最多保留 20 条', () async {
     final music = SearchPageController();
     for (var i = 0; i < 21; i++) {
