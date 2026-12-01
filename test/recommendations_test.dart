@@ -1160,6 +1160,10 @@ void main() {
   });
 
   testWidgets('查看全部复用分类歌单并支持分页重试和返回', (tester) async {
+    tester.view.physicalSize = const Size(800, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final music = PagedCategoryMusic();
     addTearDown(music.dispose);
     await tester.pumpWidget(
@@ -1200,6 +1204,10 @@ void main() {
   });
 
   testWidgets('全部歌单分页时显示网格骨架，完成后显示新歌单', (tester) async {
+    tester.view.physicalSize = const Size(800, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final music = SlowPagedCategoryMusic();
     addTearDown(music.dispose);
     await tester.pumpWidget(

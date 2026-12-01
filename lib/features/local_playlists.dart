@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
@@ -369,74 +370,80 @@ class LocalPlaylistDetail extends StatelessWidget {
       final songs = playlist?.songs ?? <Song>[];
       return MusicPageScaffold(
         music: music,
-        appBar: AppBar(title: Text(playlist?.name ?? '歌单')),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '歌曲  ${songs.length}',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: songs.isEmpty
-                        ? null
-                        : () => music.play(
-                            songs.first,
-                            songs: songs,
-                            localPlaylistId: id,
+          child: CustomScrollView(
+            slivers: [
+              CollapsingTitleAppBar(title: playlist?.name ?? '歌单'),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                sliver: SliverList.list(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '歌曲  ${songs.length}',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('播放全部'),
-                  ),
-                ],
-              ),
-              if (songs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(
-                    child: Text(
-                      '还没有歌曲，去搜索并添加喜欢的音乐吧。',
-                      textAlign: TextAlign.center,
+                        ),
+                        FilledButton.icon(
+                          onPressed: songs.isEmpty
+                              ? null
+                              : () => music.play(
+                                  songs.first,
+                                  songs: songs,
+                                  localPlaylistId: id,
+                                ),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('播放全部'),
+                        ),
+                      ],
                     ),
-                  ),
-                )
-              else
-                ...songs.map(
-                  (song) => QueueSongTile(
-                    music: music,
-                    song: song,
-                    localPlaylistId: id,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: Artwork(url: song.cover, radius: 9),
+                    if (songs.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: Text(
+                            '还没有歌曲，去搜索并添加喜欢的音乐吧。',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    else
+                      ...songs.map(
+                        (song) => QueueSongTile(
+                          music: music,
+                          song: song,
+                          localPlaylistId: id,
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: Artwork(url: song.cover, radius: 9),
+                            ),
+                            title: Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              [
+                                song.artist,
+                                song.album,
+                              ].where((value) => value.isNotEmpty).join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
                       ),
-                      title: Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          song.artist,
-                          song.album,
-                        ].where((value) => value.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),

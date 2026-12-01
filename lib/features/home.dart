@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/downloads_page.dart';
+import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -382,7 +383,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   music.loadPlayCounts();
-                  openPage('听歌排行', () => PlayRankingPage(music: music));
+                  openPage(
+                    '听歌排行',
+                    () => PlayRankingPage(music: music),
+                    showAppBar: false,
+                  );
                 },
               ),
             ),
@@ -409,44 +414,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final songs = music.recentPlays;
     return CustomScrollView(
       slivers: [
-        SliverAppBar(
-          primary: false,
-          pinned: true,
-          expandedHeight: 120,
-          flexibleSpace: LayoutBuilder(
-            builder: (context, constraints) {
-              final progress =
-                  ((120 - constraints.maxHeight) / (120 - kToolbarHeight))
-                      .clamp(0.0, 1.0);
-              return Padding(
-                padding: EdgeInsets.only(left: 24 * (1 - progress)),
-                child: Align(
-                  alignment: Alignment.lerp(
-                    Alignment.bottomLeft,
-                    Alignment.center,
-                    progress,
-                  )!,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: 12 * (1 - progress)),
-                    child: Text(
-                      '最近播放',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 30 - 10 * progress,
-                        fontWeight: FontWeight.lerp(
-                          FontWeight.w800,
-                          FontWeight.w500,
-                          progress,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
+        const CollapsingTitleAppBar(title: '最近播放'),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
           sliver: SliverList.list(

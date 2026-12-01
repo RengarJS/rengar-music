@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -1590,7 +1591,6 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
   Widget build(BuildContext context) {
     return MusicPageScaffold(
       music: widget.music,
-      appBar: AppBar(title: Text('${widget.category['title']}歌单')),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -1612,6 +1612,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
+                  CollapsingTitleAppBar(title: '${widget.category['title']}歌单'),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     sliver: SliverGrid(

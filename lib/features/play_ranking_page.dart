@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
 /// A personal chart based on locally recorded playback starts.
@@ -16,6 +17,7 @@ class PlayRankingPage extends StatelessWidget {
     final songs = ranking.map((entry) => entry.song).toList();
     return CustomScrollView(
       slivers: [
+        const CollapsingTitleAppBar(title: '听歌排行'),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
           sliver: SliverToBoxAdapter(
