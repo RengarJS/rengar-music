@@ -59,6 +59,7 @@ class MultipleSourcesTestController extends SearchTestController {
         version: '1.0',
         author: '作者一',
         pluginId: 'first',
+        qualities: ['128k', 'flac'],
       ),
       const MusicSource(
         id: 'second',
@@ -66,6 +67,7 @@ class MultipleSourcesTestController extends SearchTestController {
         version: '',
         author: '',
         pluginId: 'second',
+        qualities: ['320k', 'flac'],
       ),
     ];
     notifyListeners();
@@ -114,8 +116,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('音源管理'));
-    await tester.tap(find.text('音源管理'));
+    await tester.ensureVisible(find.text('音源与音质'));
+    await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('导入本地音源'));
     await tester.pumpAndSettle();
@@ -134,7 +136,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('音源管理可以选择当前音源', (tester) async {
+  testWidgets('音源与音质可以选择当前音源', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
@@ -145,20 +147,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('音源管理'));
-    await tester.tap(find.text('音源管理'));
+    await tester.ensureVisible(find.text('音源与音质'));
+    await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
-    expect(find.text('1.0 · 作者一'), findsOneWidget);
-    expect(find.text('已选取'), findsOneWidget);
-    expect(find.text('选取'), findsOneWidget);
+    expect(find.text('作者一'), findsOneWidget);
+    expect(find.text('1.0'), findsOneWidget);
+    expect(find.text('128k'), findsOneWidget);
+    await tester.tap(find.byTooltip('选择音质').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('flac').last);
+    await tester.pumpAndSettle();
+    expect(controller.qualityForSource(controller.sources.first), 'flac');
+    await tester.tap(find.byTooltip('选择音质').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('flac').last);
+    await tester.pumpAndSettle();
+    expect(controller.qualityForSource(controller.sources.last), 'flac');
+    expect(controller.selectedSource?.id, 'first');
+    expect(find.text('当前'), findsOneWidget);
+    expect(find.text('选取'), findsNothing);
     expect(find.byTooltip('删除音源'), findsNothing);
-    await tester.tap(find.text('选取'));
+    await tester.tap(find.text('音源二'));
     await tester.pumpAndSettle();
     expect(controller.selectedSource?.id, 'second');
-    final selected = tester.widget<ListTile>(
-      find.ancestor(of: find.text('音源二'), matching: find.byType(ListTile)),
+    expect(find.text('当前'), findsOneWidget);
+    final currentCard = find.ancestor(
+      of: find.text('音源二'),
+      matching: find.byType(Card),
     );
-    expect(selected.selected, isTrue);
+    expect(
+      find.descendant(of: currentCard, matching: find.text('当前')),
+      findsOneWidget,
+    );
     await tester.longPress(find.text('音源一'));
     await tester.pumpAndSettle();
     expect(find.text('删除音源'), findsOneWidget);
@@ -168,6 +188,52 @@ void main() {
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(find.text('音源一'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('窄屏长音源标题限制两行，作者和操作位于同一行', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = MultipleSourcesTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    const longName = '这是一个很长很长很长很长很长很长很长很长很长的音源名称';
+    controller.sources = [
+      const MusicSource(
+        id: 'first',
+        name: longName,
+        version: '1.2.3',
+        author: '作者',
+        pluginId: 'first',
+        qualities: ['flac24bit', 'flac'],
+      ),
+    ];
+    controller.notifyListeners();
+    await tester.pump();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('音源与音质'));
+    await tester.tap(find.text('音源与音质'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text(longName)).maxLines, 2);
+    final titleRect = tester.getRect(find.text(longName));
+    final versionRect = tester.getRect(find.text('1.2.3'));
+    expect(versionRect.left, greaterThanOrEqualTo(titleRect.right));
+    expect(versionRect.top, lessThan(tester.getTopLeft(find.text('作者')).dy));
+    final authorCenter = tester.getCenter(find.text('作者'));
+    final qualityCenter = tester.getCenter(find.byTooltip('选择音质'));
+    final sourceCenter = tester.getCenter(find.text('当前'));
+    expect((authorCenter.dy - qualityCenter.dy).abs(), lessThan(2));
+    expect((sourceCenter.dy - qualityCenter.dy).abs(), lessThan(2));
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
@@ -389,9 +455,9 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsNothing);
-    await tester.ensureVisible(find.text('音源管理'));
+    await tester.ensureVisible(find.text('音源与音质'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('音源管理'));
+    await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsNothing);
     await tester.pageBack();
@@ -707,13 +773,13 @@ void main() {
       expect(find.text('搜索歌曲或歌手'), findsOneWidget);
     }
 
-    expect(find.text('音源管理'), findsNothing);
+    expect(find.text('音源与音质'), findsNothing);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.text('关于 rengar-music'), findsOneWidget);
-    await tester.ensureVisible(find.text('音源管理'));
+    await tester.ensureVisible(find.text('音源与音质'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('音源管理'));
+    await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
     expect(find.text('导入本地音源'), findsOneWidget);
     await tester.pageBack();

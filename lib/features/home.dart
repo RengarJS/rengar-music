@@ -363,44 +363,148 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ...music.sources.map((source) {
           final selected = music.selectedSource?.id == source.id;
           final scheme = Theme.of(context).colorScheme;
-          final details = [
-            if (source.version.isNotEmpty) source.version,
-            if (source.author.isNotEmpty) source.author,
-          ].join(' · ');
-          return GestureDetector(
-            onLongPressStart: (details) =>
-                showSourceMenu(source, details.globalPosition),
-            child: Card(
-              color: selected ? scheme.primaryContainer : null,
-              shape: selected
-                  ? RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: scheme.primary),
-                    )
+          final quality = music.qualityForSource(source);
+          return Semantics(
+            selected: selected,
+            child: GestureDetector(
+              onTap: source.pluginId.isNotEmpty && !selected
+                  ? () => music.selectSource(source)
                   : null,
-              child: ListTile(
-                selected: selected,
-                leading: const CircleAvatar(
-                  child: Icon(Icons.graphic_eq_rounded),
-                ),
-                title: Text(source.name),
-                subtitle: details.isEmpty ? null : Text(details),
-                trailing: selected
-                    ? FilledButton.tonalIcon(
-                        onPressed: null,
-                        style: FilledButton.styleFrom(
-                          disabledBackgroundColor: scheme.primary,
-                          disabledForegroundColor: scheme.onPrimary,
-                        ),
-                        icon: const Icon(Icons.check, size: 18),
-                        label: const Text('已选取'),
+              onLongPressStart: (details) =>
+                  showSourceMenu(source, details.globalPosition),
+              child: Card(
+                color: selected ? scheme.primaryContainer : null,
+                shape: selected
+                    ? RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: scheme.primary),
                       )
-                    : OutlinedButton(
-                        onPressed: source.pluginId.isEmpty
-                            ? null
-                            : () => music.selectSource(source),
-                        child: const Text('选取'),
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              source.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          if (source.version.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              constraints: const BoxConstraints(maxWidth: 96),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? scheme.primary.withValues(alpha: 0.12)
+                                    : scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                source.version,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: selected
+                                          ? scheme.primary
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              source.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          if (quality != null)
+                            PopupMenuButton<String>(
+                              tooltip: '选择音质',
+                              initialValue: quality,
+                              onSelected: (value) =>
+                                  music.selectQuality(source, value),
+                              itemBuilder: (context) => source.qualities
+                                  .map(
+                                    (value) => PopupMenuItem(
+                                      value: value,
+                                      child: Text(value),
+                                    ),
+                                  )
+                                  .toList(),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 64,
+                                      ),
+                                      child: Text(
+                                        quality,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const Icon(Icons.arrow_drop_down_rounded),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                '默认音质',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          if (selected)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '当前',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: scheme.primary),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           );
@@ -499,9 +603,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('音源管理'),
+            title: const Text('音源与音质'),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('音源管理', sourcePage, showPlayer: false),
+            onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
           ),
         ),
         const SizedBox(height: 8),

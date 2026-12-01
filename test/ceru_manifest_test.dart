@@ -11,7 +11,7 @@ void main() {
     "engines": {"logicRuntime": "ceru-js@1"},
     "config": {"apiKey": "private-value"},
     "provides": {"providers": [
-      {"id":"tx", "name":"QQ音乐", "protocols":["music.search@1", "music.resolve@1"]}
+      {"id":"tx", "name":"QQ音乐", "protocols":["music.search@1", "music.resolve@1"], "qualities":["128k", "flac", "128k", null]}
     ], "actions": [{"id":"search"}]}
   }; exports.activate = function() {};''';
 
@@ -20,6 +20,7 @@ void main() {
     expect(manifest.name, '有大括号 } 的插件');
     expect(manifest.providers.single.canSearch, isTrue);
     expect(manifest.providers.single.canResolve, isTrue);
+    expect(manifest.providers.single.qualities, ['128k', 'flac']);
     expect(manifest.actions, ['search']);
   });
 

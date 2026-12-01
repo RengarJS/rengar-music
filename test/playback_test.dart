@@ -85,6 +85,22 @@ class FakePlayer extends AudioPlayer {
   }
 }
 
+class QualityRuntime extends CeruRuntime {
+  final qualities = <String?>[];
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
+    qualities.add(quality);
+    return {'ok': true, 'url': 'https://example.com/song.mp3'};
+  }
+}
+
 class DelayedRuntime extends CeruRuntime {
   final requests = <String, Completer<Map<String, dynamic>>>{};
   final tokens = <String, CeruCancellationToken?>{};
@@ -144,6 +160,46 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await Future<void>.delayed(const Duration(milliseconds: 100));
     token.cancel();
     await expectLater(pending, throwsA(isA<CeruOperationCancelled>()));
+  });
+
+  test('播放时传递选中的音质，平台不支持时使用该平台第一个音质', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-quality-play-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = QualityRuntime();
+    final controller = MusicController(player: FakePlayer(), runtime: runtime);
+    await controller.initialize();
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      qualities: ['128k', 'flac', 'hires'],
+    );
+    controller.sources = [source];
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '歌曲',
+    }, sourceId: 'fixture');
+    await controller.selectQuality(source, 'flac');
+    await controller.play(song);
+    await controller.selectQuality(source, 'hires');
+    await controller.play(song);
+    expect(runtime.qualities, ['flac', '128k']);
+    controller.dispose();
   });
 
   test('搜索结果经插件解析后播放，切歌、重试及播放完成时续播', () async {

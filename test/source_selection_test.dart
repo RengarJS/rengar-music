@@ -51,6 +51,47 @@ exports.activate = async ctx => {};
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('旧音源读取声明音质并保存各自的音质选择', () async {
+    final dir = await Directory.systemTemp.createTemp('rengar-quality-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    final fixture = script('quality.plugin', 'test').replaceFirst(
+      '"music.playlist@1"]',
+      '"music.playlist@1", "music.resolve@1"], "qualities":["128k", "flac"]',
+    );
+    await File('${sourceDir.path}/first.js').writeAsString(fixture);
+    const source = MusicSource(
+      id: 'first',
+      name: '音源',
+      version: '',
+      author: '',
+      pluginId: 'quality.plugin',
+    );
+    SharedPreferences.setMockInitialValues({
+      'sources': [jsonEncode(source.toJson())],
+    });
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final music = MusicController();
+    await music.initialize();
+    expect(music.sources.single.qualities, ['128k', 'flac']);
+    expect(music.qualityForSource(music.sources.single), '128k');
+    await music.selectQuality(music.sources.single, 'flac');
+    music.dispose();
+    final restored = MusicController();
+    await restored.initialize();
+    expect(restored.qualityForSource(restored.sources.single), 'flac');
+    await restored.removeSource(restored.sources.single);
+    expect(
+      (await SharedPreferences.getInstance()).getString('source_qualities'),
+      '{}',
+    );
+    restored.dispose();
+  });
+
   test('切换音源后搜索和推荐使用所选插件，重启后恢复，删除后回退', () async {
     final dir = await Directory.systemTemp.createTemp('rengar-sources-');
     addTearDown(() => dir.delete(recursive: true));

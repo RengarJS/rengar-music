@@ -103,10 +103,12 @@ class MusicSource {
     required this.author,
     this.pluginId = '',
     this.providers = const [],
+    this.qualities = const [],
   });
   final String id, name, version, author;
   final String pluginId;
   final List<String> providers;
+  final List<String> qualities;
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -114,6 +116,7 @@ class MusicSource {
     'author': author,
     'pluginId': pluginId,
     'providers': providers,
+    'qualities': qualities,
   };
   factory MusicSource.fromJson(Map<String, dynamic> json) => MusicSource(
     id: json['id'] as String,
@@ -122,6 +125,7 @@ class MusicSource {
     author: json['author'] as String,
     pluginId: json['pluginId'] as String? ?? '',
     providers: (json['providers'] as List? ?? []).whereType<String>().toList(),
+    qualities: (json['qualities'] as List? ?? []).whereType<String>().toList(),
   );
 }
 
@@ -166,6 +170,33 @@ class MusicController extends ChangeNotifier {
   static const selectedSourcePreferenceKey = 'selected_source_id';
   String? _selectedSourceId;
   int _providerLoadGeneration = 0;
+  Map<String, String> _sourceQualities = {};
+
+  String? qualityForSource(MusicSource source) {
+    final selected = _sourceQualities[source.id];
+    return source.qualities.contains(selected)
+        ? selected
+        : source.qualities.firstOrNull;
+  }
+
+  Future<void> selectQuality(MusicSource source, String quality) async {
+    if (!sources.any((item) => item.id == source.id) ||
+        !source.qualities.contains(quality)) {
+      return;
+    }
+    _sourceQualities[source.id] = quality;
+    notifyListeners();
+    if (_storageInitialized) {
+      await storage.saveSourceQualities(_sourceQualities);
+    }
+  }
+
+  static List<String> _manifestQualities(CeruManifest manifest) => manifest
+      .providers
+      .where((provider) => provider.canResolve)
+      .expand((provider) => provider.qualities)
+      .toSet()
+      .toList();
 
   MusicSource? get selectedSource =>
       sources
@@ -541,6 +572,36 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
+    try {
+      final saved = await storage.readSourceQualities() ?? {};
+      _sourceQualities = saved.map(
+        (key, value) => MapEntry(key, value is String ? value : ''),
+      );
+    } catch (_) {
+      _sourceQualities = {};
+    }
+    // Older imports did not store their declared qualities.
+    for (var i = 0; i < sources.length; i++) {
+      final source = sources[i];
+      if (source.qualities.isNotEmpty || source.pluginId.isEmpty) continue;
+      try {
+        final dir = await getApplicationSupportDirectory();
+        final script = await File('${dir.path}/sources/${source.id}.js')
+            .readAsString();
+        final qualities = _manifestQualities(CeruManifest.parse(script));
+        sources[i] = MusicSource(
+          id: source.id,
+          name: source.name,
+          version: source.version,
+          author: source.author,
+          pluginId: source.pluginId,
+          providers: source.providers,
+          qualities: qualities,
+        );
+      } catch (_) {
+        // Keep the source available even if its script cannot be read.
+      }
+    }
     _selectedSourceId = await storage.readSelectedSource();
     await _loadProviders();
     if (_disposed) return;
@@ -903,6 +964,7 @@ class MusicController extends ChangeNotifier {
         version: manifest.version,
         author: manifest.author,
         pluginId: manifest.id,
+        qualities: _manifestQualities(manifest),
         providers: manifest.providers
             .where((provider) => provider.canSearch)
             .map((provider) => provider.name)
@@ -925,6 +987,10 @@ class MusicController extends ChangeNotifier {
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
+    _sourceQualities.remove(source.id);
+    if (_storageInitialized) {
+      await storage.saveSourceQualities(_sourceQualities);
+    }
     if (wasSelected) {
       _selectedSourceId = selectedSource?.id;
       _clearSearch();
@@ -1644,10 +1710,18 @@ class MusicController extends ChangeNotifier {
         )) {
           throw const FormatException('该平台不支持播放');
         }
+        final provider = manifest.providers.firstWhere(
+          (p) => p.id == song.source && p.canResolve,
+        );
+        final preferred = qualityForSource(source);
+        final quality = provider.qualities.contains(preferred)
+            ? preferred
+            : provider.qualities.firstOrNull;
         final result = await runtime.resolve(
           script: script,
           providerId: song.source,
           resource: Map<String, dynamic>.from(ref),
+          quality: quality,
           cancellationToken: cancellation,
         );
         if (generation != _playGeneration || _disposed) return;

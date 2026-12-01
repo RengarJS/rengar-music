@@ -71,6 +71,14 @@ class CeruManifest {
             id: item['id'] as String,
             name: item['name'] as String,
             protocols: (item['protocols'] as List).whereType<String>().toList(),
+            qualities:
+                (item['qualities'] is List
+                        ? item['qualities'] as List
+                        : const [])
+                    .whereType<String>()
+                    .where((quality) => quality.isNotEmpty)
+                    .toSet()
+                    .toList(),
           ),
         );
       }
@@ -100,9 +108,11 @@ class CeruProvider {
     required this.id,
     required this.name,
     required this.protocols,
+    this.qualities = const [],
   });
   final String id, name;
   final List<String> protocols;
+  final List<String> qualities;
   bool get canSearch => protocols.contains('music.search@1');
   bool get canResolve => protocols.contains('music.resolve@1');
   bool get canGetLyrics => protocols.contains('music.lyrics@1');

@@ -45,7 +45,7 @@ class TestPicker extends FilePickerPlatform {
 }
 
 const validPlugin = '''
-exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"测试音源","provides":{"providers":[{"id":"test","name":"测试平台","protocols":["music.search@1"]}]}};
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"测试音源","provides":{"providers":[{"id":"test","name":"测试平台","protocols":["music.search@1","music.resolve@1"],"qualities":["128k","flac"]}]}};
 exports.activate = async ctx => {};
 ''';
 
@@ -105,6 +105,7 @@ void main() {
     );
     expect(confirmations, 2);
     expect(music.sources.single.name, '测试音源');
+    expect(music.qualityForSource(music.sources.single), '128k');
     expect(
       await File('${dir.path}/sources/${music.sources.single.id}.js')
           .readAsString(),
