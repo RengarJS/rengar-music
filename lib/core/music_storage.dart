@@ -40,6 +40,12 @@ class MusicStorage {
   Future<String?> readSelectedSource() async =>
       (await _prefs).getString('selected_source_id');
 
+  Future<Map<String, dynamic>?> readSelectedProviders() =>
+      _readJson('selected_providers');
+
+  Future<void> saveSelectedProviders(Map<String, String> value) =>
+      _saveJson('selected_providers', value);
+
   Future<Map<String, dynamic>?> readPlaybackQueue() =>
       _readJson('playback_queue');
 

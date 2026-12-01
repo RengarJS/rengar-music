@@ -159,7 +159,7 @@ class PlatformIcon extends StatelessWidget {
       child: Center(
         child: asset == null
             ? Icon(
-                Icons.graphic_eq_rounded,
+                id == 'mix' ? Icons.hub_rounded : Icons.graphic_eq_rounded,
                 size: size,
                 color: Theme.of(context).colorScheme.primary,
               )

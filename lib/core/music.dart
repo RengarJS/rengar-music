@@ -297,6 +297,7 @@ class MusicController extends ChangeNotifier {
   String? _selectedSourceId;
   int _providerLoadGeneration = 0;
   Map<String, Map<String, String>> _platformQualities = {};
+  Map<String, String> _selectedProviders = {};
 
   String? qualityForPlatform(MusicSource source, CeruProvider provider) {
     if (!provider.canResolve || provider.qualities.isEmpty) return null;
@@ -952,6 +953,15 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       _platformQualities = {};
     }
+    try {
+      final saved = await storage.readSelectedProviders() ?? {};
+      _selectedProviders = {
+        for (final entry in saved.entries)
+          if (entry.value is String) entry.key: entry.value as String,
+      };
+    } catch (_) {
+      _selectedProviders = {};
+    }
     _selectedSourceId = await storage.readSelectedSource();
     await _loadProviders();
     if (_disposed) return;
@@ -999,12 +1009,23 @@ class MusicController extends ChangeNotifier {
       searchProviders = providers
           .where((provider) => provider.canSearch)
           .toList();
+      final savedProvider = _selectedProviders[active.id];
       selectedProvider =
           searchProviders
-              .where((provider) => provider.id == 'kg')
+              .where((provider) => provider.id == savedProvider)
               .firstOrNull
               ?.id ??
           searchProviders.firstOrNull?.id;
+      if (savedProvider != null && selectedProvider != savedProvider) {
+        _selectedProviders.remove(active.id);
+        if (_storageInitialized) {
+          try {
+            await storage.saveSelectedProviders(_selectedProviders);
+          } catch (_) {
+            // Keep available providers usable if stale preference cleanup fails.
+          }
+        }
+      }
     } catch (_) {
       if (generation == _providerLoadGeneration) searchProviders = [];
     }
@@ -1135,9 +1156,11 @@ class MusicController extends ChangeNotifier {
         .toList();
   }
 
-  void selectProvider(String id) {
+  Future<void> selectProvider(String id) async {
     if (!searchProviders.any((provider) => provider.id == id)) return;
     selectedProvider = id;
+    final source = selectedSource;
+    if (source != null) _selectedProviders[source.id] = id;
     _searchGeneration++;
     results = [];
     playlistResults = [];
@@ -1147,6 +1170,9 @@ class MusicController extends ChangeNotifier {
     hasSearched = false;
     searchQuery = null;
     notifyListeners();
+    if (_storageInitialized && source != null) {
+      await storage.saveSelectedProviders(_selectedProviders);
+    }
   }
 
   void _clearSearch() {
@@ -1481,8 +1507,12 @@ class MusicController extends ChangeNotifier {
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
     _platformQualities.remove(source.id);
+    _selectedProviders.remove(source.id);
     if (_storageInitialized) {
-      await storage.savePlatformQualities(_platformQualities);
+      await Future.wait([
+        storage.savePlatformQualities(_platformQualities),
+        storage.saveSelectedProviders(_selectedProviders),
+      ]);
     }
     if (wasSelected) {
       _selectedSourceId = selectedSource?.id;

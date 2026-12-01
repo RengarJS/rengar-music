@@ -177,6 +177,100 @@ exports.activate = async ctx => {};
     restored.dispose();
   });
 
+  test('平台选择按音源保存，首次和失效时使用第一个搜索平台', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-selected-platform-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    String providersScript(String id, List<String> ids) =>
+        'exports.manifest = ${jsonEncode({
+          'manifestVersion': 3,
+          'engines': {'logicRuntime': 'ceru-js@1'},
+          'id': id,
+          'name': id,
+          'provides': {
+            'providers': [
+              for (final provider in ids) {
+                  'id': provider,
+                  'name': provider,
+                  'protocols': ['music.search@1'],
+                },
+            ],
+          },
+        })};\nexports.activate = async ctx => {};';
+    final firstFile = File('${sourceDir.path}/first.js');
+    final secondFile = File('${sourceDir.path}/second.js');
+    await firstFile.writeAsString(providersScript('first', ['tx', 'kg', 'wy']));
+    await secondFile.writeAsString(providersScript('second', ['mix', 'wy']));
+    const first = MusicSource(
+      id: 'first',
+      name: '一',
+      version: '',
+      author: '',
+      pluginId: 'first',
+    );
+    const second = MusicSource(
+      id: 'second',
+      name: '二',
+      version: '',
+      author: '',
+      pluginId: 'second',
+    );
+    SharedPreferences.setMockInitialValues({
+      'sources': [jsonEncode(first.toJson()), jsonEncode(second.toJson())],
+    });
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final music = MusicController();
+    await music.initialize();
+    expect(music.selectedProvider, 'tx'); // kg does not override the first.
+    await Future.wait([music.selectProvider('kg'), music.selectProvider('wy')]);
+    await music.selectSource(second);
+    expect(music.selectedProvider, 'mix');
+    await music.selectProvider('wy');
+    await music.selectSource(first);
+    expect(music.selectedProvider, 'wy');
+    await music.selectSource(second);
+    expect(music.selectedProvider, 'wy');
+    music.dispose();
+
+    final restored = MusicController();
+    await restored.initialize();
+    expect(restored.selectedSource?.id, 'second');
+    expect(restored.selectedProvider, 'wy');
+    await restored.selectSource(first);
+    expect(restored.selectedProvider, 'wy');
+    restored.dispose();
+
+    await firstFile.writeAsString(providersScript('first', ['tx', 'kg']));
+    final changed = MusicController();
+    await changed.initialize();
+    expect(changed.selectedProvider, 'tx');
+    expect(
+      jsonDecode(
+        (await SharedPreferences.getInstance()).getString(
+          'selected_providers',
+        )!,
+      ),
+      {'second': 'wy'},
+    );
+    await changed.removeSource(second);
+    expect(
+      jsonDecode(
+        (await SharedPreferences.getInstance()).getString(
+          'selected_providers',
+        )!,
+      ),
+      isEmpty,
+    );
+    changed.dispose();
+  });
+
   test('切换音源后搜索和推荐使用所选插件，重启后恢复，删除后回退', () async {
     final dir = await Directory.systemTemp.createTemp('rengar-sources-');
     addTearDown(() => dir.delete(recursive: true));
