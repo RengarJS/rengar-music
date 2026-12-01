@@ -7,6 +7,7 @@ import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/recommendations.dart';
+import 'package:rengar_music/features/playlist_card.dart';
 
 const plugin = '''
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
@@ -153,6 +154,19 @@ class PagedCategoryMusic extends FakeMusic {
   }
 }
 
+class SlowPagedCategoryMusic extends FakeMusic {
+  final pending = Completer<(List<PlaylistEntry>, String?)>();
+
+  @override
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) => cursor == 'next'
+      ? pending.future
+      : super.recommendationPlaylists(providerId, ref, cursor: cursor);
+}
+
 class GridCategoriesMusic extends FakeMusic {
   final cursors = <String?>[];
 
@@ -233,6 +247,24 @@ class SlowDiscoveryMusic extends FakeMusic {
     Map<String, dynamic> ref, {
     String? cursor,
   }) => songsPending.future;
+}
+
+class SlowDiscoveryLayoutMusic extends SlowDiscoveryMusic {
+  final categoriesPending = Completer<List<Map<String, dynamic>>>();
+
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCategories(
+    String providerId,
+  ) => categoriesPending.future;
+}
+
+class SlowCategoriesMusic extends FakeMusic {
+  final categoriesPending = Completer<List<Map<String, dynamic>>>();
+
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCategories(
+    String providerId,
+  ) => categoriesPending.future;
 }
 
 class RefreshMusic extends FakeMusic {
@@ -508,6 +540,10 @@ void main() {
     expect(find.bySemanticsLabel('正在加载榜单'), findsOneWidget);
     expect(find.bySemanticsLabel('正在加载榜单歌曲'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('热门歌单'), findsNothing);
+    expect(find.text('热门榜单'), findsNothing);
+    expect(find.text('测试平台榜单'), findsNothing);
+    expect(find.bySemanticsLabel('正在加载标题'), findsNWidgets(3));
 
     music.playlistsPending.complete((
       [
@@ -539,6 +575,125 @@ void main() {
     expect(find.bySemanticsLabel('正在加载榜单歌曲'), findsNothing);
     expect(find.text('加载完成的歌曲'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('发现页分段加载时内容位置保持稳定（文字缩放 $scale）', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final music = SlowDiscoveryLayoutMusic();
+      addTearDown(music.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(body: Recommendations(music: music)),
+        ),
+      );
+      await tester.pump();
+      final playlistCover = find
+          .byKey(const ValueKey('discovery_playlist_skeleton_cover'))
+          .first;
+      final playlistPosition = tester.getTopLeft(playlistCover);
+      music.categoriesPending.complete([
+        {
+          'title': '精选',
+          'ref': {'id': 'featured', 'providerId': 'fixture'},
+        },
+      ]);
+      await tester.pump();
+      expect(tester.getTopLeft(playlistCover), playlistPosition);
+
+      final chartChips = find.bySemanticsLabel('正在加载榜单');
+      final chartPosition = tester.getTopLeft(chartChips);
+      music.playlistsPending.complete((
+        [
+          PlaylistEntry.fromCeru({
+            'title': '加载完成的歌单',
+            'ref': {'id': 'loaded', 'providerId': 'fixture'},
+          }, 'source'),
+        ],
+        null,
+      ));
+      await tester.pump();
+      final card = find.ancestor(
+        of: find.text('加载完成的歌单'),
+        matching: find.byType(PlaylistCard),
+      );
+      expect(
+        tester.getTopLeft(
+          find.descendant(of: card, matching: find.byType(Artwork)),
+        ),
+        playlistPosition,
+      );
+      expect(tester.getTopLeft(chartChips), chartPosition);
+
+      final songCover = find
+          .byKey(const ValueKey('discovery_chart_skeleton_cover'))
+          .first;
+      final songPosition = tester.getTopLeft(songCover);
+      music.chartsPending.complete([
+        {
+          'title': '热歌榜',
+          'ref': {'id': 'hot', 'providerId': 'fixture'},
+        },
+      ]);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getTopLeft(songCover), songPosition);
+
+      music.songsPending.complete((
+        [
+          const Song(
+            id: '1',
+            title: '加载完成的歌曲',
+            artist: '歌手',
+            source: 'fixture',
+          ),
+        ],
+        null,
+      ));
+      await tester.pumpAndSettle();
+      final songRow = find.ancestor(
+        of: find.text('加载完成的歌曲'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        tester.getTopLeft(
+          find.descendant(of: songRow, matching: find.byType(Artwork)),
+        ),
+        songPosition,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('分类加载时显示骨架，完成后显示分类', (tester) async {
+    final music = SlowCategoriesMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel('正在加载分类'), findsOneWidget);
+    expect(find.text('热门'), findsNothing);
+    music.categoriesPending.complete([
+      {
+        'title': '精选',
+        'ref': {'id': 'featured', 'providerId': 'fixture'},
+      },
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('正在加载分类'), findsNothing);
+    expect(find.text('热门'), findsOneWidget);
+    expect(find.text('精选'), findsOneWidget);
   });
 
   testWidgets('下拉刷新时内容保持原位，指示器随手势移动', (tester) async {
@@ -1044,6 +1199,38 @@ void main() {
     expect(find.text('查看全部 ›'), findsOneWidget);
   });
 
+  testWidgets('全部歌单分页时显示网格骨架，完成后显示新歌单', (tester) async {
+    final music = SlowPagedCategoryMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加载更多'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('正在加载更多歌单'), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
+
+    music.pending.complete((
+      [
+        PlaylistEntry.fromCeru({
+          'title': '新歌单',
+          'ref': {'id': 'new', 'providerId': 'fixture'},
+        }, 'source'),
+      ],
+      null,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('正在加载更多歌单'), findsNothing);
+    expect(find.text('新歌单'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('全部歌单滚动时提前加载下一页', (tester) async {
     final music = GridCategoriesMusic();
     addTearDown(music.dispose);
@@ -1110,7 +1297,8 @@ void main() {
     );
     await tester.pump();
     expect(music.moreCalls, 1);
-    expect(find.bySemanticsLabel('正在加载更多'), findsOneWidget);
+    expect(find.bySemanticsLabel('正在加载榜单歌曲'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('加载中…'), findsNothing);
 
     music.pendingPage.completeError(Exception('网络错误'));

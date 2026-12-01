@@ -460,6 +460,58 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('搜索分类栏加载时显示骨架且仍可切换，完成后高度不变', (tester) async {
+    final music = SearchPageController()
+      ..searching = true
+      ..playlistSearching = true;
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final tabs = find.byKey(const ValueKey('search_tabs'));
+    final initialSize = tester.getSize(tabs);
+    final initialPosition = tester.getTopLeft(tabs);
+    for (var index = 0; index < 5; index++) {
+      expect(
+        find.byKey(ValueKey('search_tab_skeleton_$index')),
+        findsOneWidget,
+      );
+    }
+    final hiddenLabel = find.ancestor(
+      of: find.text('综合'),
+      matching: find.byType(Visibility),
+    );
+    expect(tester.widget<Visibility>(hiddenLabel).visible, isFalse);
+    expect(find.bySemanticsLabel('歌单'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('search_tab_4')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search_skeleton_4')), findsOneWidget);
+
+    music.searching = false;
+    music.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search_tab_skeleton_4')), findsOneWidget);
+    music.playlistSearching = false;
+    music.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search_tab_skeleton_4')), findsNothing);
+    expect(find.text('综合'), findsOneWidget);
+    expect(tester.getSize(tabs), initialSize);
+    expect(tester.getTopLeft(tabs), initialPosition);
+    expect(find.text('晴天歌单'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('各分类展示对应骨架屏，歌单独立加载后切换为网格', (tester) async {
     final music = SearchPageController()
       ..searching = true
@@ -478,6 +530,10 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(
+      find.byKey(const ValueKey('search_overview_playlist_skeleton')),
+      findsOneWidget,
+    );
     for (var tab = 0; tab < 5; tab++) {
       await tester.tap(find.byKey(ValueKey('search_tab_$tab')));
       await tester.pump();

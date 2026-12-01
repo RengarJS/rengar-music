@@ -151,6 +151,18 @@ class _SearchSkeleton extends StatelessWidget {
                     block(65, 20),
                     const SizedBox(height: 20),
                     cards(circle: false, compact: true),
+                    const SizedBox(height: 20),
+                    KeyedSubtree(
+                      key: const ValueKey('search_overview_playlist_skeleton'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          block(65, 20),
+                          const SizedBox(height: 20),
+                          cards(circle: false, compact: true),
+                        ],
+                      ),
+                    ),
                   ],
                 )
               : tab == 1
@@ -583,6 +595,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   Widget _tabBar() {
     final scheme = Theme.of(context).colorScheme;
+    final loading = music.searching || music.playlistSearching;
     return Container(
       key: const ValueKey('search_tabs'),
       padding: const EdgeInsets.all(4),
@@ -622,6 +635,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
               for (var index = 0; index < tabs.length; index++)
                 Expanded(
                   child: Semantics(
+                    label: tabs[index],
                     button: true,
                     selected: selectedTab == index,
                     child: InkWell(
@@ -630,19 +644,44 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 11),
-                        child: Text(
-                          tabs[index],
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: selectedTab == index
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: selectedTab == index
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
-                          ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            ExcludeSemantics(
+                              child: Visibility(
+                                visible: !loading,
+                                maintainSize: true,
+                                maintainAnimation: true,
+                                maintainState: true,
+                                child: Text(
+                                  tabs[index],
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: selectedTab == index
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                    color: selectedTab == index
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (loading)
+                              Container(
+                                key: ValueKey('search_tab_skeleton_$index'),
+                                width: 26,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: scheme.onSurfaceVariant.withValues(
+                                    alpha: .2,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),

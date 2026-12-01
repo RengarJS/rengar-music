@@ -47,7 +47,10 @@ class _RecommendationsState extends State<Recommendations> {
   Map<String, dynamic>? selectedChart;
   List<PlaylistEntry> playlists = [];
   List<Song> chartSongs = [];
-  bool loading = false, chartLoading = false, chartSongsLoading = false;
+  bool loading = false,
+      categoriesLoading = false,
+      chartLoading = false,
+      chartSongsLoading = false;
   final Object playlistHeroScope = Object();
   final MenuController categoryMenu = MenuController();
   final MenuController chartMenu = MenuController();
@@ -100,6 +103,7 @@ class _RecommendationsState extends State<Recommendations> {
     chartGeneration++;
     setState(() {
       loading = false;
+      categoriesLoading = false;
       chartLoading = false;
       chartSongsLoading = false;
       error = null;
@@ -130,6 +134,7 @@ class _RecommendationsState extends State<Recommendations> {
     setState(() {
       providerId = id;
       loading = true;
+      categoriesLoading = true;
       chartLoading = true;
       chartSongsLoading = false;
       error = null;
@@ -178,6 +183,7 @@ class _RecommendationsState extends State<Recommendations> {
           .where((item) => item['ref'] is Map && item['title'] is String)
           .toList();
       setState(() {
+        categoriesLoading = false;
         categories = [
           hot,
           ...valid
@@ -201,7 +207,12 @@ class _RecommendationsState extends State<Recommendations> {
               ),
         ];
       });
-    } catch (_) {} // The default list can still load when categories fail.
+    } catch (_) {
+      // The default list can still load when categories fail.
+      if (mounted && ticket == providerGeneration) {
+        setState(() => categoriesLoading = false);
+      }
+    }
   }
 
   Future<void> loadCharts(String id, int ticket) async {
@@ -409,7 +420,10 @@ class _RecommendationsState extends State<Recommendations> {
                       child: widget.searchBar!,
                     ),
                   const SizedBox(height: 27),
-                  if (categories.isNotEmpty) ...[
+                  if (categoriesLoading) ...[
+                    const _CategoryChipsSkeleton(),
+                    const SizedBox(height: 27),
+                  ] else if (categories.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.only(right: 22),
                       child: LayoutBuilder(
@@ -534,41 +548,46 @@ class _RecommendationsState extends State<Recommendations> {
                             ),
                     )
                   else ...[
-                    Padding(
-                      padding: const EdgeInsets.only(right: 22),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              selected == null || selected!['title'] == '推荐'
-                                  ? '推荐歌单'
-                                  : '${selected!['title']}歌单',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                    if (loading && playlists.isEmpty)
+                      const _SectionHeaderSkeleton(showAction: true)
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                selected == null || selected!['title'] == '推荐'
+                                    ? '推荐歌单'
+                                    : '${selected!['title']}歌单',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed:
-                                selected == null || playlists.isEmpty || loading
-                                ? null
-                                : () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => _CategoryPlaylistsPage(
-                                        music: music,
-                                        providerId: providerId!,
-                                        category: selected!,
-                                        initialPlaylists: playlists,
-                                        initialCursor: cursor,
+                            TextButton(
+                              onPressed:
+                                  selected == null ||
+                                      playlists.isEmpty ||
+                                      loading
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => _CategoryPlaylistsPage(
+                                          music: music,
+                                          providerId: providerId!,
+                                          category: selected!,
+                                          initialPlaylists: playlists,
+                                          initialCursor: cursor,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                            child: const Text('查看全部 ›'),
-                          ),
-                        ],
+                              child: const Text('查看全部 ›'),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 14),
                     if (loading && playlists.isEmpty)
                       const _PlaylistSkeleton()
@@ -630,13 +649,16 @@ class _RecommendationsState extends State<Recommendations> {
                     ],
                     const SizedBox(height: 24),
                     if (chartLoading || charts.isNotEmpty) ...[
-                      const Text(
-                        '热门榜单',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
+                      if (chartLoading)
+                        const _SectionHeaderSkeleton()
+                      else
+                        const Text(
+                          '热门榜单',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 12),
                       if (chartLoading)
                         const _ChartChipsSkeleton()
@@ -747,33 +769,37 @@ class _RecommendationsState extends State<Recommendations> {
                         ),
                       const SizedBox(height: 16),
                     ],
-                    Padding(
-                      padding: const EdgeInsets.only(right: 22),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              chartTitle == null
-                                  ? '${currentProvider?.name ?? '平台'}榜单'
-                                  : chartTitle!,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                    if (chartLoading ||
+                        (chartSongsLoading && chartSongs.isEmpty))
+                      const _SectionHeaderSkeleton(showSongCount: true)
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                chartTitle == null
+                                    ? '${currentProvider?.name ?? '平台'}榜单'
+                                    : chartTitle!,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                          ),
-                          if (chartSongs.isNotEmpty)
-                            IconButton.filledTonal(
-                              tooltip: '播放榜单',
-                              onPressed: () => music.play(
-                                chartSongs.first,
-                                songs: chartSongs,
+                            if (chartSongs.isNotEmpty)
+                              IconButton.filledTonal(
+                                tooltip: '播放榜单',
+                                onPressed: () => music.play(
+                                  chartSongs.first,
+                                  songs: chartSongs,
+                                ),
+                                icon: const Icon(Icons.play_arrow_rounded),
                               ),
-                              icon: const Icon(Icons.play_arrow_rounded),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                     if (chartSongs.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -883,7 +909,7 @@ class _RecommendationsState extends State<Recommendations> {
                                     vertical: 16,
                                   ),
                                   child: chartSongsLoading
-                                      ? const _MoreLoadingIndicator()
+                                      ? const _ChartSongsSkeleton()
                                       : const Text('上拉加载更多'),
                                 ),
                         ),
@@ -912,21 +938,6 @@ bool _scrollingTowardEnd(ScrollNotification notification) =>
         (notification.scrollDelta ?? 0) > 0) ||
     (notification is OverscrollNotification && notification.overscroll > 0);
 
-class _MoreLoadingIndicator extends StatelessWidget {
-  const _MoreLoadingIndicator();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: 24,
-    height: 24,
-    child: CircularProgressIndicator(
-      strokeWidth: 2.5,
-      semanticsLabel: '正在加载更多',
-    ),
-  );
-}
-
-// A single animated surface keeps the placeholders in each section in sync.
 class _Skeleton extends StatefulWidget {
   const _Skeleton({required this.label, required this.child});
 
@@ -1020,6 +1031,158 @@ class _SkeletonBlock extends StatelessWidget {
   );
 }
 
+// The invisible reference uses the same controls as the loaded UI, so text
+// scaling and Material's minimum tap targets produce matching section heights.
+class _SkeletonSizeReference extends StatelessWidget {
+  const _SkeletonSizeReference({required this.reference, required this.child});
+
+  final Widget reference;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      ExcludeSemantics(
+        child: IgnorePointer(child: Opacity(opacity: 0, child: reference)),
+      ),
+      Positioned.fill(child: child),
+    ],
+  );
+}
+
+class _SectionHeaderSkeleton extends StatelessWidget {
+  const _SectionHeaderSkeleton({
+    this.showAction = false,
+    this.showSongCount = false,
+  });
+
+  final bool showAction;
+  final bool showSongCount;
+
+  @override
+  Widget build(BuildContext context) => _Skeleton(
+    label: '正在加载标题',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 22),
+          child: _SkeletonSizeReference(
+            reference: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    ' ',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (showAction)
+                  TextButton(onPressed: () {}, child: const Text('查看全部 ›')),
+                if (showSongCount)
+                  IconButton.filledTonal(
+                    onPressed: () {},
+                    icon: const Icon(Icons.play_arrow_rounded),
+                  ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _SkeletonBlock(width: 120, height: 20),
+                  ),
+                ),
+                if (showAction) const _SkeletonBlock(width: 70, height: 16),
+                if (showSongCount)
+                  const _SkeletonBlock(width: 40, height: 40, radius: 20),
+              ],
+            ),
+          ),
+        ),
+        if (showSongCount) ...[
+          const SizedBox(height: 6),
+          const _SkeletonSizeReference(
+            reference: Text(' ', style: TextStyle(fontSize: 13)),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _SkeletonBlock(width: 64, height: 12),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _CategoryChipsSkeleton extends StatelessWidget {
+  const _CategoryChipsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => _Skeleton(
+    label: '正在加载分类',
+    child: _SkeletonSizeReference(
+      reference: Row(
+        children: [
+          const Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 19, vertical: 10),
+                child: Text(' ', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.keyboard_arrow_down),
+          ),
+        ],
+      ),
+      child: const SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            _SkeletonBlock(width: 76, height: 40, radius: 20),
+            SizedBox(width: 8),
+            _SkeletonBlock(width: 88, height: 40, radius: 20),
+            SizedBox(width: 8),
+            _SkeletonBlock(width: 76, height: 40, radius: 20),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _PlaylistGridSkeletonCard extends StatelessWidget {
+  const _PlaylistGridSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) => _Skeleton(
+    label: '正在加载更多歌单',
+    child: LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SkeletonBlock(height: constraints.maxWidth, radius: 14),
+          const SizedBox(height: 9),
+          const FractionallySizedBox(
+            widthFactor: .8,
+            child: _SkeletonBlock(height: 13),
+          ),
+          const SizedBox(height: 7),
+          const FractionallySizedBox(
+            widthFactor: .55,
+            child: _SkeletonBlock(height: 12),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _PlaylistSkeleton extends StatelessWidget {
   const _PlaylistSkeleton();
 
@@ -1039,7 +1202,12 @@ class _PlaylistSkeleton extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _SkeletonBlock(width: 152, height: 152, radius: 14),
+              _SkeletonBlock(
+                key: ValueKey('discovery_playlist_skeleton_cover'),
+                width: 152,
+                height: 152,
+                radius: 14,
+              ),
               SizedBox(height: 9),
               _SkeletonBlock(width: 132, height: 13),
               SizedBox(height: 7),
@@ -1056,19 +1224,39 @@ class _ChartChipsSkeleton extends StatelessWidget {
   const _ChartChipsSkeleton();
 
   @override
-  Widget build(BuildContext context) => const _Skeleton(
+  Widget build(BuildContext context) => _Skeleton(
     label: '正在加载榜单',
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: NeverScrollableScrollPhysics(),
-      child: Row(
+    child: _SkeletonSizeReference(
+      reference: Row(
         children: [
-          _SkeletonBlock(width: 88, height: 40, radius: 12),
-          SizedBox(width: 8),
-          _SkeletonBlock(width: 100, height: 40, radius: 12),
-          SizedBox(width: 8),
-          _SkeletonBlock(width: 88, height: 40, radius: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ChoiceChip(
+                label: const Text(' '),
+                selected: true,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.keyboard_arrow_down),
+          ),
         ],
+      ),
+      child: const SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            _SkeletonBlock(width: 88, height: 40, radius: 12),
+            SizedBox(width: 8),
+            _SkeletonBlock(width: 100, height: 40, radius: 12),
+            SizedBox(width: 8),
+            _SkeletonBlock(width: 88, height: 40, radius: 12),
+          ],
+        ),
       ),
     ),
   );
@@ -1085,26 +1273,32 @@ class _ChartSongsSkeleton extends StatelessWidget {
       child: Column(
         children: List.generate(
           4,
-          (index) => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 9),
-            child: Row(
-              children: [
-                _SkeletonBlock(width: 54, height: 54, radius: 9),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _SkeletonBlock(width: 140, height: 14),
-                      SizedBox(height: 9),
-                      _SkeletonBlock(width: 90, height: 12),
-                    ],
-                  ),
-                ),
-                SizedBox(width: 16),
-                _SkeletonBlock(width: 32, height: 12),
-              ],
+          (index) => const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: _SkeletonBlock(
+              key: ValueKey('discovery_chart_skeleton_cover'),
+              width: 54,
+              height: 54,
+              radius: 9,
             ),
+            title: _SkeletonSizeReference(
+              reference: Text(
+                ' ',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _SkeletonBlock(width: 140, height: 14),
+              ),
+            ),
+            subtitle: _SkeletonSizeReference(
+              reference: Text(' '),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _SkeletonBlock(width: 90, height: 12),
+              ),
+            ),
+            trailing: _SkeletonBlock(width: 32, height: 12),
           ),
         ),
       ),
@@ -1428,6 +1622,9 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                         mainAxisExtent: cardHeight,
                       ),
                       delegate: SliverChildBuilderDelegate((context, index) {
+                        if (index >= playlists.length) {
+                          return const _PlaylistGridSkeletonCard();
+                        }
                         final item = playlists[index];
                         final heroTag = (playlistHeroScope, index);
                         return PlaylistCard(
@@ -1444,7 +1641,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                             ),
                           ),
                         );
-                      }, childCount: playlists.length),
+                      }, childCount: playlists.length + (loading ? 2 : 0)),
                     ),
                   ),
                   SliverToBoxAdapter(
@@ -1452,7 +1649,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: loading
-                            ? const CircularProgressIndicator()
+                            ? const SizedBox.shrink()
                             : cursor == null
                             ? const Text('没有更多了')
                             : TextButton(
