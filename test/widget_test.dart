@@ -945,6 +945,19 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, '下载'));
     await tester.pumpAndSettle();
     expect(find.text('选择下载音质'), findsOneWidget);
+    final downloadSheet = find.byType(BottomSheet);
+    expect(tester.widget<BottomSheet>(downloadSheet).showDragHandle, isTrue);
+    await tester.dragFrom(
+      tester.getTopLeft(downloadSheet) + const Offset(200, 20),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('选择下载音质'), findsNothing);
+    expect(controller.downloads.selectedSong, isNull);
+    await tester.longPress(find.text('歌单里的歌曲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '下载'));
+    await tester.pumpAndSettle();
     expect(find.text('128k'), findsOneWidget);
     expect(find.text('flac'), findsOneWidget);
     expect(find.text('320k'), findsNothing);

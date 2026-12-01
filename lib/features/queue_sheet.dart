@@ -132,8 +132,9 @@ Future<void> showPlaybackQueue(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
+  showDragHandle: true,
   builder: (context) => SizedBox(
-    height: MediaQuery.sizeOf(context).height * .75,
+    height: MediaQuery.sizeOf(context).height * .75 - kMinInteractiveDimension,
     child: ScaffoldMessenger(
       child: Scaffold(
         backgroundColor: Colors.transparent,

@@ -743,6 +743,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('播放列表 (1)'), findsOneWidget);
     expect(find.text('歌曲a'), findsNWidgets(2));
+    final queueSheet = find.byType(BottomSheet);
+    expect(tester.widget<BottomSheet>(queueSheet).showDragHandle, isTrue);
+    await tester.dragFrom(
+      tester.getTopLeft(queueSheet) + const Offset(200, 20),
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('播放列表 (1)'), findsNothing);
+    expect(music.queue.map((song) => song.id), ['a']);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });

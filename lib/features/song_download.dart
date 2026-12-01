@@ -46,13 +46,20 @@ Future<void> showSongDownload(
     return;
   }
   if (!context.mounted) return;
+  final notifications = GlobalNotifications.maybeOf(context);
+  if (notifications?.atBottom == true && notifications?.inProgress == false) {
+    notifications?.clear();
+  }
   final options = music.downloadQualitiesForSong(song);
   final qualities = options.qualities;
   String? selected = qualities.contains(options.preferred)
       ? options.preferred
       : qualities.firstOrNull;
-  final confirmed = await showDialog<bool>(
+  final confirmed = await showModalBottomSheet<bool>(
     context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogBodyContext, setDialogState) => ListenableBuilder(
         listenable: music.downloads,
@@ -97,34 +104,58 @@ Future<void> showSongDownload(
             );
           }
 
-          return AlertDialog(
-            title: const Text('选择下载音质'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: qualities.isEmpty
-                  ? qualityOption(null)
-                  : SingleChildScrollView(
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(dialogBodyContext).height * .7,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                    child: Text(
+                      '选择下载音质',
+                      style: Theme.of(dialogBodyContext).textTheme.titleLarge,
+                    ),
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (final quality in qualities)
-                            qualityOption(quality),
+                          if (qualities.isEmpty)
+                            qualityOption(null)
+                          else
+                            for (final quality in qualities)
+                              qualityOption(quality),
                         ],
                       ),
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const Text('取消'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: status(selected) == null
+                              ? () => Navigator.pop(dialogContext, true)
+                              : null,
+                          child: const Text('下载'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: status(selected) == null
-                    ? () => Navigator.pop(dialogContext, true)
-                    : null,
-                child: const Text('下载'),
-              ),
-            ],
           );
         },
       ),
