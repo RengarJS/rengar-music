@@ -75,6 +75,30 @@ class CeruRuntime {
     cancellationToken: cancellationToken,
   );
 
+  Future<Map<String, dynamic>> checkUpdate({required String script}) => _run(
+    script: script,
+    providerId: '',
+    operation: 'checkUpdate',
+    argument: '',
+  );
+
+  Future<List<int>> downloadUpdate(String url) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final response = await _fetch(
+        client,
+        {'url': url, 'method': 'GET'},
+        maxBytes: 4 * 1024 * 1024,
+        allowMalformed: false,
+      );
+      if (response['status'] != 200) throw const FormatException('音源更新下载失败');
+      return utf8.encode(response['body'] as String);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<Map<String, dynamic>> lyrics({
     required String script,
     required String providerId,
@@ -253,7 +277,9 @@ Future<void> _worker(List<dynamic> input) async {
     stage = 'plugin';
     evaluate(input[3] as String);
     stage = 'activate';
-    final started = runtime.evaluate('__startPlugin()');
+    final started = runtime.evaluate(
+      input[7] == 'checkUpdate' ? '__startPlugin(true)' : '__startPlugin()',
+    );
     final ready = await runtime.handlePromise(
       started,
       timeout: const Duration(seconds: 20),
@@ -264,6 +290,7 @@ Future<void> _worker(List<dynamic> input) async {
     final operation = input[7] as String;
     stage = operation;
     final invocation = switch (operation) {
+      'checkUpdate' => '__checkUpdate()',
       'search' => '__search($provider, $argument)',
       'playlistSearch' => '__playlistSearch($provider, $argument)',
       'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
@@ -302,8 +329,10 @@ Future<void> _worker(List<dynamic> input) async {
 
 Future<Map<String, dynamic>> _fetch(
   HttpClient client,
-  Map<String, dynamic> input,
-) async {
+  Map<String, dynamic> input, {
+  int maxBytes = 2 * 1024 * 1024,
+  bool allowMalformed = true,
+}) async {
   var url = Uri.parse(input['url'] as String);
   final originalHost = url.host;
   var method = (input['method'] as String? ?? 'GET').toUpperCase();
@@ -346,7 +375,7 @@ Future<Map<String, dynamic>> _fetch(
     final data = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(const Duration(seconds: 20))) {
       data.add(chunk);
-      if (data.length > 2 * 1024 * 1024) {
+      if (data.length > maxBytes) {
         throw const FormatException('Response too large');
       }
     }
@@ -357,7 +386,7 @@ Future<Map<String, dynamic>> _fetch(
     return {
       'status': response.statusCode,
       'headers': headers,
-      'body': utf8.decode(data.takeBytes(), allowMalformed: true),
+      'body': utf8.decode(data.takeBytes(), allowMalformed: allowMalformed),
       'url': url.toString(),
     };
   }

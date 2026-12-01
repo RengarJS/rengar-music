@@ -4,6 +4,11 @@ var console = {log(){}, info(){}, warn(){}, error(){}, debug(){}};
 var exports = {};
 var __providers = Object.create(null);
 var __noop = () => () => {};
+var __checkingUpdate = false;
+var __updateRequest = null;
+var __updatePending = new Set();
+var __updateRequestCount = 0;
+var __updateFailed = false;
 function __operation() {
   return {id: 'search-' + Date.now(), deadlineAt: Date.now() + 30000,
     signal: new AbortController().signal, userIntent: 'user'};
@@ -21,12 +26,18 @@ function __client(options = {}) {
   return {
     async request(address, input = {}) {
       const url = new URL(address, options.baseURL);
-      if (url.pathname.endsWith('/script')) throw new Error('自动更新未启用');
+      if (!__checkingUpdate && url.pathname.endsWith('/script')) throw new Error('自动更新未启用');
       for (const [key, value] of Object.entries(input.query || {})) {
         url.searchParams.delete(key);
         for (const item of Array.isArray(value) ? value : [value]) if (item != null) url.searchParams.append(key, String(item));
       }
-      const response = await __http({url: url.href, method: input.method || 'GET', headers: {...options.headers, ...input.headers}, body: input.json !== undefined ? JSON.stringify(input.json) : input.body, timeoutMs: input.timeoutMs});
+      const pending = __http({url: url.href, method: input.method || 'GET', headers: {...options.headers, ...input.headers}, body: input.json !== undefined ? JSON.stringify(input.json) : input.body, timeoutMs: input.timeoutMs});
+      if (__checkingUpdate) { __updateRequestCount++; __updatePending.add(pending); }
+      let response;
+      try { response = await pending; }
+      catch (error) { if (__checkingUpdate) __updateFailed = true; throw error; }
+      finally { __updatePending.delete(pending); }
+      if (__checkingUpdate && (response.status < 200 || response.status >= 300)) __updateFailed = true;
       let data = response.body;
       if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) {} }
       if (input.throwHttpErrors !== false && (response.status < 200 || response.status >= 300)) throw new Error('HTTP ' + response.status);
@@ -36,7 +47,8 @@ function __client(options = {}) {
     async post(address, input) { return (await this.request(address, {...input, method:'POST'})).data; }
   };
 }
-async function __startPlugin() {
+async function __startPlugin(checkingUpdate = false) {
+  __checkingUpdate = checkingUpdate;
   const manifest = exports.manifest;
   const ctx = {
     config: {get: async () => manifest.config || {}},
@@ -47,11 +59,18 @@ async function __startPlugin() {
     effects: {add: () => {}},
     actions: {register: __noop}, lyricConverters: {register: __noop}, playlistImporters: {register: __noop},
     log: console,
-    ui: {toast: async () => {}, pluginUpdate: {request: async () => {}}, playlistImport: {open: async () => {}}},
+    ui: {toast: async () => {}, pluginUpdate: {request: async (update) => { if (__checkingUpdate) __updateRequest = update; }}, playlistImport: {open: async () => {}}},
     playback: {failure: (error) => ({ok: false, error})}
   };
   await exports.activate(ctx);
   return Object.keys(__providers);
+}
+async function __checkUpdate() {
+  while (__updatePending.size) {
+    await Promise.allSettled(Array.from(__updatePending));
+    await Promise.resolve();
+  }
+  return {update: __updateRequest, requested: __updateRequestCount > 0, failed: __updateFailed};
 }
 async function __search(providerId, query) {
   const provider = __providers[providerId];

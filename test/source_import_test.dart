@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final class MemoryFile extends PlatformFile {
@@ -44,15 +45,33 @@ class TestPicker extends FilePickerPlatform {
   }) async => file;
 }
 
+class UpdateTestRuntime extends CeruRuntime {
+  Map<String, dynamic> result = {
+    'update': null,
+    'requested': true,
+    'failed': false,
+  };
+  String downloadedScript = '';
+  String? downloadedUrl;
+  @override
+  Future<Map<String, dynamic>> checkUpdate({required String script}) async =>
+      result;
+  @override
+  Future<List<int>> downloadUpdate(String url) async {
+    downloadedUrl = url;
+    return utf8.encode(downloadedScript);
+  }
+}
+
 const validPlugin = '''
-exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"测试音源","provides":{"providers":[{"id":"test","name":"测试平台","protocols":["music.search@1","music.resolve@1"],"qualities":["128k","flac"]}]}};
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"测试音源","version":"1.0.0","provides":{"providers":[{"id":"test","name":"测试平台","protocols":["music.search@1","music.resolve@1"],"qualities":["128k","flac"]}]}};
 exports.activate = async ctx => {};
 ''';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('先校验，确认后才写入；取消或文件无效不会导入', () async {
+  test('新音源校验后直接导入，取消选择或无效文件不会导入', () async {
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-import-');
     addTearDown(() => dir.delete(recursive: true));
@@ -68,42 +87,23 @@ void main() {
     final music = MusicController();
     await music.initialize();
     addTearDown(music.dispose);
-
-    var confirmations = 0;
+    Future<bool> unexpected(MusicSource _, _, bool _) async =>
+        throw StateError('unexpected confirmation');
+    expect(
+      await music.importSource(confirmReplacement: unexpected),
+      SourceImportResult.cancelled,
+    );
     picker.file = MemoryFile('不合法的内容');
     await expectLater(
-      music.importSource(
-        confirm: (_) async {
-          confirmations++;
-          return true;
-        },
-      ),
+      music.importSource(confirmReplacement: unexpected),
       throwsFormatException,
     );
-    expect(confirmations, 0);
     expect(music.sources, isEmpty);
-    expect(await Directory('${dir.path}/sources').exists(), isFalse);
-
     picker.file = MemoryFile(validPlugin);
-    await music.importSource(
-      confirm: (manifest) async {
-        confirmations++;
-        expect(manifest.name, '测试音源');
-        expect(await Directory('${dir.path}/sources').exists(), isFalse);
-        return false;
-      },
+    expect(
+      await music.importSource(confirmReplacement: unexpected),
+      SourceImportResult.imported,
     );
-    expect(confirmations, 1);
-    expect(music.sources, isEmpty);
-    expect(await Directory('${dir.path}/sources').exists(), isFalse);
-
-    await music.importSource(
-      confirm: (_) async {
-        confirmations++;
-        return true;
-      },
-    );
-    expect(confirmations, 2);
     expect(music.sources.single.name, '测试音源');
     expect(music.qualityForSource(music.sources.single), '128k');
     expect(
@@ -111,20 +111,14 @@ void main() {
           .readAsString(),
       validPlugin,
     );
-    await expectLater(
-      music.importSource(
-        confirm: (_) async {
-          confirmations++;
-          return true;
-        },
-      ),
-      throwsFormatException,
+    expect(
+      await music.importSource(confirmReplacement: unexpected),
+      SourceImportResult.sameVersion,
     );
-    expect(confirmations, 2);
   });
-  test('更新音源验证标识、保留音源选择和有效音质，并刷新平台', () async {
+  test('导入重复音源时按版本替换，并保留选择和有效音质', () async {
     SharedPreferences.setMockInitialValues({});
-    final dir = await Directory.systemTemp.createTemp('rengar-update-');
+    final dir = await Directory.systemTemp.createTemp('rengar-reimport-');
     addTearDown(() => dir.delete(recursive: true));
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -138,46 +132,155 @@ void main() {
     final music = MusicController();
     await music.initialize();
     addTearDown(music.dispose);
-    await music.importSource(confirm: (_) async => true);
+    expect(
+      await music.importSource(confirmReplacement: (_, _, _) async => true),
+      SourceImportResult.imported,
+    );
     final original = music.sources.single;
     await music.selectQuality(original, 'flac');
     final file = File('${dir.path}/sources/${original.id}.js');
-    picker.file = MemoryFile(
-      validPlugin.replaceFirst('test.plugin', 'another.plugin'),
+    var prompts = 0;
+    Future<bool> confirmOld(MusicSource source, manifest, bool isLower) async {
+      prompts++;
+      expect(source.id, original.id);
+      expect(isLower, isTrue);
+      return false;
+    }
+
+    final newer = validPlugin
+        .replaceFirst('1.0.0', '1.10.0')
+        .replaceFirst('"id":"test","name":"测试平台"', '"id":"new","name":"新平台"');
+    picker.file = MemoryFile(newer);
+    expect(
+      await music.importSource(confirmReplacement: confirmOld),
+      SourceImportResult.replaced,
+    );
+    expect(prompts, 0);
+    expect(music.sources.single.id, original.id);
+    expect(music.selectedSource?.id, original.id);
+    expect(music.qualityForSource(music.sources.single), 'flac');
+    expect(music.searchProviders.single.id, 'new');
+    expect(await file.readAsString(), newer);
+    picker.file = MemoryFile(validPlugin);
+    expect(
+      await music.importSource(confirmReplacement: confirmOld),
+      SourceImportResult.cancelled,
+    );
+    expect(prompts, 1);
+    expect(await file.readAsString(), newer);
+    expect(
+      await music.importSource(
+        confirmReplacement: (_, _, isLower) async {
+          expect(isLower, isTrue);
+          return true;
+        },
+      ),
+      SourceImportResult.replaced,
+    );
+    expect(await file.readAsString(), validPlugin);
+    picker.file = MemoryFile(validPlugin.replaceFirst('1.0.0', 'custom'));
+    expect(
+      await music.importSource(
+        confirmReplacement: (_, _, isLower) async {
+          expect(isLower, isFalse);
+          return false;
+        },
+      ),
+      SourceImportResult.cancelled,
+    );
+    expect(await file.readAsString(), validPlugin);
+    picker.file = MemoryFile(validPlugin.replaceFirst('1.0.0', 'v1.0'));
+    expect(
+      await music.importSource(
+        confirmReplacement: (_, _, _) async => throw StateError('unexpected'),
+      ),
+      SourceImportResult.sameVersion,
+    );
+    final restored = MusicController();
+    await restored.initialize();
+    expect(restored.sources.single.version, '1.0.0');
+    expect(restored.qualityForSource(restored.sources.single), 'flac');
+    restored.dispose();
+  });
+
+  test('版本比较按数值和预发布版本排序', () {
+    expect(compareSourceVersions('v1.10', '1.9.9'), greaterThan(0));
+    expect(compareSourceVersions('1.0.0-beta.2', '1.0.0-beta.11'), lessThan(0));
+    expect(compareSourceVersions('1.0.0', '1.0.0-rc.1'), greaterThan(0));
+    expect(compareSourceVersions('1.0+1', '1.0.0+2'), 0);
+    expect(compareSourceVersions('custom', '1.0'), isNull);
+  });
+  test('在线更新使用插件提供的地址，校验版本和身份并保留当前设置', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-online-update-');
+    addTearDown(() => dir.delete(recursive: true));
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final oldPicker = FilePickerPlatform.instance;
+    final picker = TestPicker()..file = MemoryFile(validPlugin);
+    FilePickerPlatform.instance = picker;
+    addTearDown(() => FilePickerPlatform.instance = oldPicker);
+    final runtime = UpdateTestRuntime();
+    final music = MusicController(runtime: runtime);
+    await music.initialize();
+    addTearDown(music.dispose);
+    await music.importSource(confirmReplacement: (_, _, _) async => true);
+    final original = music.sources.single;
+    await music.selectQuality(original, 'flac');
+    final file = File('${dir.path}/sources/${original.id}.js');
+    expect(
+      await music.updateSource(original, confirm: (_) async => true),
+      SourceUpdateResult.upToDate,
+    );
+    expect(runtime.downloadedUrl, isNull);
+    runtime.result = {
+      'update': {'url': 'https://example.com/update.js', 'version': '2.0'},
+      'requested': true,
+      'failed': false,
+    };
+    runtime.downloadedScript = validPlugin.replaceFirst(
+      '"version":"1.0.0"',
+      '"version":"2.0"',
+    );
+    expect(
+      await music.updateSource(original, confirm: (_) async => false),
+      SourceUpdateResult.cancelled,
+    );
+    expect(await file.readAsString(), validPlugin);
+    runtime.downloadedScript = runtime.downloadedScript.replaceFirst(
+      'test.plugin',
+      'other.plugin',
     );
     await expectLater(
       music.updateSource(original, confirm: (_) async => true),
       throwsFormatException,
     );
     expect(await file.readAsString(), validPlugin);
-    final updatedScript = validPlugin
-        .replaceFirst('"name":"测试音源"', '"name":"更新音源","version":"2.0"')
-        .replaceFirst('"id":"test","name":"测试平台"', '"id":"new","name":"新平台"');
-    picker.file = MemoryFile(updatedScript);
-    expect(
-      await music.updateSource(original, confirm: (_) async => false),
-      isFalse,
+    runtime.downloadedScript = runtime.downloadedScript.replaceFirst(
+      'other.plugin',
+      'test.plugin',
     );
-    expect(await file.readAsString(), validPlugin);
     expect(
       await music.updateSource(original, confirm: (_) async => true),
-      isTrue,
+      SourceUpdateResult.updated,
     );
-    expect(await file.readAsString(), updatedScript);
-    expect(music.sources.single.id, original.id);
-    expect(music.selectedSource?.id, original.id);
-    expect(music.sources.single.name, '更新音源');
+    expect(runtime.downloadedUrl, 'https://example.com/update.js');
     expect(music.sources.single.version, '2.0');
+    expect(music.selectedSource?.id, original.id);
     expect(music.qualityForSource(music.sources.single), 'flac');
-    expect(music.searchProviders.single.id, 'new');
-    final noFlac = updatedScript.replaceFirst('["128k","flac"]', '["320k"]');
-    picker.file = MemoryFile(noFlac);
-    await music.updateSource(music.sources.single, confirm: (_) async => true);
-    expect(music.qualityForSource(music.sources.single), '320k');
-    final restored = MusicController();
-    await restored.initialize();
-    expect(restored.sources.single.version, '2.0');
-    expect(restored.qualityForSource(restored.sources.single), '320k');
-    restored.dispose();
+    expect(await file.readAsString(), runtime.downloadedScript);
+    runtime.result = {'update': null, 'requested': false, 'failed': false};
+    await expectLater(
+      music.updateSource(music.sources.single, confirm: (_) async => true),
+      throwsFormatException,
+    );
+    runtime.result = {'update': null, 'requested': true, 'failed': true};
+    await expectLater(
+      music.updateSource(music.sources.single, confirm: (_) async => true),
+      throwsFormatException,
+    );
   });
 }

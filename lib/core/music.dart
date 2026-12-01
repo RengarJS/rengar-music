@@ -154,6 +154,50 @@ class PlaylistEntry {
 
 enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle, repeatCount }
 
+enum SourceUpdateResult { updated, upToDate, cancelled }
+
+enum SourceImportResult { imported, replaced, sameVersion, cancelled }
+
+// Returns null when either version cannot be ordered reliably.
+int? compareSourceVersions(String left, String right) {
+  final pattern = RegExp(
+    r'^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$',
+  );
+  final a = pattern.firstMatch(left.trim());
+  final b = pattern.firstMatch(right.trim());
+  if (a == null || b == null) return null;
+  final aParts = a[1]!.split('.');
+  final bParts = b[1]!.split('.');
+  final count = max(aParts.length, bParts.length);
+  for (var i = 0; i < count; i++) {
+    final av = i < aParts.length ? BigInt.parse(aParts[i]) : BigInt.zero;
+    final bv = i < bParts.length ? BigInt.parse(bParts[i]) : BigInt.zero;
+    final comparison = av.compareTo(bv);
+    if (comparison != 0) return comparison;
+  }
+  final aPre = a[2];
+  final bPre = b[2];
+  if (aPre == null || bPre == null) {
+    if (aPre == bPre) return 0;
+    return aPre == null ? 1 : -1;
+  }
+  final aIds = aPre.split('.');
+  final bIds = bPre.split('.');
+  for (var i = 0; i < min(aIds.length, bIds.length); i++) {
+    final an = BigInt.tryParse(aIds[i]);
+    final bn = BigInt.tryParse(bIds[i]);
+    final comparison = an != null && bn != null
+        ? an.compareTo(bn)
+        : an != null
+        ? -1
+        : bn != null
+        ? 1
+        : aIds[i].compareTo(bIds[i]);
+    if (comparison != 0) return comparison;
+  }
+  return aIds.length.compareTo(bIds.length);
+}
+
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
@@ -955,18 +999,48 @@ class MusicController extends ChangeNotifier {
             .toList(),
       );
 
-  Future<void> importSource({
-    required Future<bool> Function(CeruManifest manifest) confirm,
+  Future<SourceImportResult> importSource({
+    required Future<bool> Function(
+      MusicSource existing,
+      CeruManifest incoming,
+      bool isLower,
+    )
+    confirmReplacement,
   }) async {
     final picked = await _pickSourceFile();
-    if (picked == null) return;
+    if (picked == null) return SourceImportResult.cancelled;
     final (bytes, manifest) = picked;
-    if (sources.any((source) => source.pluginId == manifest.id)) {
-      throw const FormatException('该插件已导入，请先删除旧版本');
+    final existing = sources
+        .where((source) => source.pluginId == manifest.id)
+        .firstOrNull;
+    if (existing != null) {
+      final comparison = compareSourceVersions(
+        manifest.version,
+        existing.version,
+      );
+      if (comparison == 0 ||
+          (comparison == null &&
+              manifest.version.isNotEmpty &&
+              manifest.version == existing.version)) {
+        return SourceImportResult.sameVersion;
+      }
+      final replaced = await _replaceSource(existing, bytes, manifest, (
+        incoming,
+      ) async {
+        if (comparison != null && comparison > 0) return true;
+        return confirmReplacement(
+          existing,
+          incoming,
+          comparison != null && comparison < 0,
+        );
+      });
+      return replaced
+          ? SourceImportResult.replaced
+          : SourceImportResult.cancelled;
     }
-    if (!await confirm(manifest) || _disposed) return;
+    if (_disposed) return SourceImportResult.cancelled;
     if (sources.any((source) => source.pluginId == manifest.id)) {
-      throw const FormatException('该插件已导入，请先删除旧版本');
+      throw const FormatException('该音源已导入，请重试');
     }
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     final dir = Directory(
@@ -983,15 +1057,52 @@ class MusicController extends ChangeNotifier {
       await _loadProviders();
     }
     notifyListeners();
+    return SourceImportResult.imported;
   }
 
-  Future<bool> updateSource(
+  Future<SourceUpdateResult> updateSource(
     MusicSource source, {
     required Future<bool> Function(CeruManifest manifest) confirm,
   }) async {
-    final picked = await _pickSourceFile();
-    if (picked == null) return false;
-    final (bytes, manifest) = picked;
+    if (source.pluginId.isEmpty) throw const FormatException('该音源不支持在线更新');
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/sources/${source.id}.js')
+        .readAsString();
+    final result = await runtime.checkUpdate(script: script);
+    if (result['failed'] == true) throw const FormatException('检查音源更新失败，请稍后重试');
+    final update = result['update'];
+    if (update == null) {
+      if (result['requested'] != true) {
+        throw const FormatException('该音源未提供在线更新');
+      }
+      return SourceUpdateResult.upToDate;
+    }
+    if (update is! Map ||
+        update['url'] is! String ||
+        update['version'] is! String ||
+        (update['url'] as String).isEmpty ||
+        (update['version'] as String).isEmpty) {
+      throw const FormatException('音源返回的更新信息无效');
+    }
+    if (update['version'] == source.version) return SourceUpdateResult.upToDate;
+    final bytes = await runtime.downloadUpdate(update['url'] as String);
+    if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+      throw const FormatException('音源更新文件大小无效');
+    }
+    final manifest = CeruManifest.parse(utf8.decode(bytes));
+    if (manifest.version != update['version']) {
+      throw const FormatException('音源更新版本与声明不一致');
+    }
+    final applied = await _replaceSource(source, bytes, manifest, confirm);
+    return applied ? SourceUpdateResult.updated : SourceUpdateResult.cancelled;
+  }
+
+  Future<bool> _replaceSource(
+    MusicSource source,
+    List<int> bytes,
+    CeruManifest manifest,
+    Future<bool> Function(CeruManifest manifest) confirm,
+  ) async {
     if (source.pluginId.isEmpty || manifest.id != source.pluginId) {
       throw const FormatException('所选文件与当前音源不匹配');
     }

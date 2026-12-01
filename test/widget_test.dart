@@ -51,14 +51,13 @@ class SearchTestController extends MusicController {
 
 class MultipleSourcesTestController extends SearchTestController {
   int updateCalls = 0;
-
   @override
-  Future<bool> updateSource(
+  Future<SourceUpdateResult> updateSource(
     MusicSource source, {
     required Future<bool> Function(CeruManifest manifest) confirm,
   }) async {
     updateCalls++;
-    return false;
+    return SourceUpdateResult.cancelled;
   }
 
   @override
@@ -97,26 +96,48 @@ class ImportTestController extends SearchTestController {
   @override
   Future<void> initialize() async {}
 
+  bool simulateOlder = false;
+
   @override
-  Future<void> importSource({
-    required Future<bool> Function(CeruManifest manifest) confirm,
+  Future<SourceImportResult> importSource({
+    required Future<bool> Function(
+      MusicSource existing,
+      CeruManifest incoming,
+      bool isLower,
+    )
+    confirmReplacement,
   }) async {
-    final accepted = await confirm(
-      const CeruManifest(
-        id: 'external',
-        name: '外部测试音源',
-        version: '1',
-        author: '',
-        providers: [],
-        actions: [],
-      ),
-    );
-    if (accepted) imported++;
+    if (simulateOlder) {
+      final accepted = await confirmReplacement(
+        const MusicSource(
+          id: 'existing',
+          name: '测试音源',
+          version: '2.0',
+          author: '',
+          pluginId: 'test',
+        ),
+        const CeruManifest(
+          id: 'test',
+          name: '测试音源',
+          version: '1.0',
+          author: '',
+          providers: [],
+          actions: [],
+        ),
+        true,
+      );
+      if (accepted) imported++;
+      return accepted
+          ? SourceImportResult.replaced
+          : SourceImportResult.cancelled;
+    }
+    imported++;
+    return SourceImportResult.imported;
   }
 }
 
 void main() {
-  testWidgets('导入外部音源前提示安全风险，取消或确认由用户决定', (tester) async {
+  testWidgets('导入新音源直接完成，导入旧版本前询问是否替换', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
@@ -132,17 +153,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('导入本地音源'));
     await tester.pumpAndSettle();
-    expect(find.text('外部音源安全提示'), findsOneWidget);
-    expect(find.textContaining('外部测试音源'), findsOneWidget);
-    expect(find.textContaining('不代表音源安全'), findsOneWidget);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-    expect(controller.imported, 0);
+    expect(controller.imported, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+    controller.simulateOlder = true;
     await tester.tap(find.text('导入本地音源'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继续导入'));
+    expect(find.text('导入较旧版本？'), findsOneWidget);
+    expect(find.textContaining('当前版本：2.0'), findsOneWidget);
+    expect(find.textContaining('导入版本：1.0'), findsOneWidget);
+    await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(controller.imported, 1);
+    await tester.tap(find.text('导入本地音源'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('替换'));
+    await tester.pumpAndSettle();
+    expect(controller.imported, 2);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
