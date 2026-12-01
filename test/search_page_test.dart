@@ -265,7 +265,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('搜索平台'), findsNothing);
-    expect(find.text('综合'), findsNothing);
+    expect(find.text('综合'), findsOneWidget);
     expect(find.text('4:29'), findsOneWidget);
     expect(find.text('6 首歌曲'), findsNothing);
     await tester.tap(find.text('歌手').first);
@@ -284,5 +284,138 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();
+  });
+
+  testWidgets('各分类展示对应骨架屏，歌单独立加载后切换为网格', (tester) async {
+    final music = SearchPageController()
+      ..searching = true
+      ..playlistSearching = true;
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var tab = 0; tab < 5; tab++) {
+      await tester.tap(find.byKey(ValueKey('search_tab_$tab')));
+      await tester.pump();
+      expect(find.byKey(ValueKey('search_skeleton_$tab')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    }
+    music.searching = false;
+    music.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search_skeleton_4')), findsOneWidget);
+    music.playlistSearching = false;
+    music.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search_skeleton_4')), findsNothing);
+    expect(find.byKey(const ValueKey('search_result_grid')), findsOneWidget);
+    expect(find.text('晴天歌单'), findsOneWidget);
+
+    for (final tab in [2, 3]) {
+      await tester.tap(find.byKey(ValueKey('search_tab_$tab')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('search_result_grid')), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('歌手卡片使用同组中可用的歌曲封面，没有封面时显示占位图', (tester) async {
+    final music = SearchPageController();
+    music.results = [
+      const Song(id: '1', title: '歌曲一', artist: '周杰伦', source: 'wy'),
+      const Song(
+        id: '2',
+        title: '歌曲二',
+        artist: '周杰伦',
+        source: 'wy',
+        cover: 'http://p1.music.126.net/cover.jpg',
+      ),
+      const Song(id: '3', title: '歌曲三', artist: '无封面歌手', source: 'wy'),
+    ];
+    final input = TextEditingController(text: '歌曲');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    void verifyArtistCards() {
+      final artistCard = find
+          .ancestor(of: find.text('周杰伦'), matching: find.byType(InkWell))
+          .first;
+      final image = tester.widget<Image>(
+        find.descendant(of: artistCard, matching: find.byType(Image)),
+      );
+      expect(
+        image.image,
+        const NeteaseArtworkImage('http://p1.music.126.net/cover.jpg'),
+      );
+      final emptyCard = find
+          .ancestor(of: find.text('无封面歌手'), matching: find.byType(InkWell))
+          .first;
+      expect(
+        find.descendant(
+          of: emptyCard,
+          matching: find.byIcon(Icons.person_rounded),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    verifyArtistCards();
+    await tester.tap(find.text('歌手').first);
+    await tester.pumpAndSettle();
+    verifyArtistCards();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('合作歌曲按歌手分别展示，点击歌手能看到合作歌曲', (tester) async {
+    final music = SearchPageController()
+      ..results = [
+        const Song(id: '1', title: '合作歌曲', artist: '周杰伦、歌手乙', source: 'wy'),
+        const Song(id: '2', title: '独唱歌曲', artist: '歌手乙', source: 'wy'),
+      ];
+    final input = TextEditingController(text: '歌曲');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search_tab_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('周杰伦'), findsOneWidget);
+    expect(find.text('歌手乙'), findsOneWidget);
+    await tester.tap(find.text('歌手乙'));
+    await tester.pumpAndSettle();
+    expect(find.text('合作歌曲'), findsOneWidget);
+    expect(find.text('独唱歌曲'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

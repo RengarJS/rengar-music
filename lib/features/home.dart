@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -368,6 +369,19 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 onTap: () {
                   music.loadRecentPlays();
                   openPage('最近播放', recentPlaysPage);
+                },
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.download_rounded),
+                ),
+                title: const Text('下载管理'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  music.downloads.load();
+                  openPage('下载管理', () => DownloadsView(music: music));
                 },
               ),
             ),

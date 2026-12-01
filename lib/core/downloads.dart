@@ -1,0 +1,308 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_storage.dart';
+
+enum DownloadStatus { downloading, completed, failed }
+
+class DownloadTask {
+  DownloadTask({required this.id, required this.song, required this.quality});
+  final String id;
+  final Song song;
+  final String? quality;
+  DownloadStatus status = DownloadStatus.downloading;
+  int received = 0;
+  int? total;
+  String? fileName;
+  String? error;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'song':
+        (LocalPlaylist(id: '', name: '', songs: [song]).toJson()['songs']
+                as List)
+            .single,
+    'quality': quality,
+    'status': status.name,
+    'received': received,
+    'total': total,
+    'fileName': fileName,
+    'error': error,
+  };
+
+  factory DownloadTask.fromJson(Map<String, dynamic> json) {
+    final song = LocalPlaylist.fromJson({
+      'id': '',
+      'name': '',
+      'songs': [json['song']],
+    }).songs.single;
+    final task = DownloadTask(
+      id: json['id'] as String,
+      song: song,
+      quality: json['quality'] as String?,
+    );
+    task.status =
+        DownloadStatus.values
+            .where((s) => s.name == json['status'])
+            .firstOrNull ??
+        DownloadStatus.failed;
+    task.received = (json['received'] as num?)?.toInt() ?? 0;
+    task.total = (json['total'] as num?)?.toInt();
+    task.fileName = json['fileName'] as String?;
+    task.error = json['error'] as String?;
+    return task;
+  }
+}
+
+class DownloadAddress {
+  const DownloadAddress(this.url, [this.headers = const {}]);
+  final String url;
+  final Map<String, String> headers;
+}
+
+typedef DownloadResolver = Future<DownloadAddress> Function(
+  Song song,
+  String? quality,
+);
+
+class DownloadManager extends ChangeNotifier {
+  DownloadManager({
+    required this.storage,
+    required this.resolve,
+    Future<Directory> Function()? directory,
+  }) : _directory = directory ?? getApplicationSupportDirectory;
+  final MusicStorage storage;
+  final DownloadResolver resolve;
+  final Future<Directory> Function() _directory;
+  final List<DownloadTask> _tasks = [];
+  final Map<String, HttpClient> _clients = {};
+  Future<void>? _loading;
+  bool _disposed = false;
+  bool _readable = true;
+  List<DownloadTask> get tasks => List.unmodifiable(_tasks);
+
+  DownloadTask? taskFor(Song song, String? quality) => _tasks
+      .where(
+        (task) =>
+            task.song.source == song.source &&
+            task.song.id == song.id &&
+            task.quality == quality,
+      )
+      .firstOrNull;
+
+  Future<Directory> _downloadDirectory() async {
+    final root = await _directory();
+    return Directory('${root.path}/downloads').create(recursive: true);
+  }
+
+  Future<void> load() => _loading ??= () async {
+    try {
+      final data = await storage.readDownloads();
+      if (data != null) {
+        if (data['version'] != 1 || data['tasks'] is! List) {
+          throw const FormatException();
+        }
+        Directory? dir;
+        for (final item in data['tasks'] as List) {
+          final task = DownloadTask.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          );
+          if (!RegExp(r'^[0-9]+$').hasMatch(task.id)) {
+            throw const FormatException();
+          }
+          // Only accept filenames created by this manager.
+          if (task.fileName != null &&
+              (!RegExp(r'^[0-9]+\.[a-z0-9]+$').hasMatch(task.fileName!) ||
+                  !task.fileName!.startsWith('${task.id}.'))) {
+            task.fileName = null;
+          }
+          if (task.status == DownloadStatus.downloading) {
+            task.status = DownloadStatus.failed;
+            task.error = '下载已中断，请重试';
+            dir ??= await _downloadDirectory();
+            final partial = File('${dir.path}/${task.id}.part');
+            if (await partial.exists()) await partial.delete();
+          } else if (task.status == DownloadStatus.completed) {
+            dir ??= await _downloadDirectory();
+            if (task.fileName == null ||
+                !await File('${dir.path}/${task.fileName}').exists()) {
+              task.status = DownloadStatus.failed;
+              task.error = '下载文件不存在，请重试';
+            }
+          }
+          _tasks.add(task);
+        }
+      }
+    } catch (_) {
+      _readable = false;
+    }
+    if (!_disposed) {
+      notifyListeners();
+      await _save();
+    }
+  }();
+
+  Future<bool> enqueue(Song song, String? quality) async {
+    await load();
+    if (_disposed) return false;
+    if (!_readable) throw StateError('无法读取下载记录');
+    if (taskFor(song, quality) != null) {
+      return false;
+    }
+    var id = DateTime.now().microsecondsSinceEpoch.toString();
+    while (_tasks.any((t) => t.id == id)) {
+      id = (int.parse(id) + 1).toString();
+    }
+    final task = DownloadTask(id: id, song: song, quality: quality);
+    _tasks.insert(0, task);
+    notifyListeners();
+    await _save();
+    unawaited(_run(task));
+    return true;
+  }
+
+  Future<void> retry(DownloadTask task) async {
+    if (!_tasks.contains(task) || task.status != DownloadStatus.failed) return;
+    task.status = DownloadStatus.downloading;
+    task.received = 0;
+    task.total = null;
+    task.error = null;
+    notifyListeners();
+    await _save();
+    unawaited(_run(task));
+  }
+
+  Future<void> remove(DownloadTask task) async {
+    if (!_tasks.remove(task)) return;
+    _clients.remove(task.id)?.close(force: true);
+    notifyListeners();
+    await _save();
+    final dir = await _downloadDirectory();
+    if (task.fileName != null) {
+      final file = File('${dir.path}/${task.fileName}');
+      if (await file.exists()) await file.delete();
+    }
+    final partial = File('${dir.path}/${task.id}.part');
+    if (await partial.exists()) await partial.delete();
+  }
+
+  Future<void> _save() async {
+    if (!_readable) return;
+    await storage.saveDownloads({
+      'version': 1,
+      'tasks': _tasks.map((t) => t.toJson()).toList(),
+    });
+  }
+
+  Future<void> _run(DownloadTask task) async {
+    File? partial;
+    RandomAccessFile? output;
+    HttpClient? client;
+    var failed = false;
+    bool active() => !_disposed && _tasks.contains(task);
+    try {
+      final address = await resolve(task.song, task.quality);
+      if (!active()) return;
+      final uri = Uri.tryParse(address.url);
+      if (uri == null ||
+          !['http', 'https'].contains(uri.scheme) ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        throw const FormatException('无效的下载地址');
+      }
+      final dir = await _downloadDirectory();
+      if (!active()) return;
+      partial = File('${dir.path}/${task.id}.part');
+      client = HttpClient();
+      _clients[task.id] = client;
+      final request = await client.getUrl(uri);
+      address.headers.forEach(request.headers.set);
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      task.total = response.contentLength > 0 ? response.contentLength : null;
+      output = await partial.open(mode: FileMode.write);
+      var lastUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+      await for (final chunk in response) {
+        if (!active()) return;
+        await output.writeFrom(chunk);
+        task.received += chunk.length;
+        final now = DateTime.now();
+        if (now.difference(lastUpdate).inMilliseconds >= 150) {
+          notifyListeners();
+          lastUpdate = now;
+        }
+      }
+      await output.close();
+      output = null;
+      if (!active()) return;
+      if (task.received == 0 ||
+          (task.total != null && task.received != task.total)) {
+        throw const FormatException('下载不完整');
+      }
+      final ext = RegExp(r'\.([a-zA-Z0-9]{1,5})$')
+          .firstMatch(uri.path)
+          ?.group(1)
+          ?.toLowerCase();
+      final mime = response.headers.contentType?.mimeType;
+      final extension = switch (mime) {
+        'audio/mpeg' => 'mp3',
+        'audio/flac' || 'audio/x-flac' => 'flac',
+        'audio/mp4' || 'audio/x-m4a' => 'm4a',
+        'audio/ogg' => 'ogg',
+        'audio/wav' || 'audio/x-wav' => 'wav',
+        'audio/aac' => 'aac',
+        _ =>
+          (const [
+                'mp3',
+                'flac',
+                'm4a',
+                'ogg',
+                'wav',
+                'aac',
+                'opus',
+              ].contains(ext)
+              ? ext!
+              : 'audio'),
+      };
+      task.fileName = '${task.id}.$extension';
+      await partial.rename('${dir.path}/${task.fileName}');
+      if (!active()) {
+        final file = File('${dir.path}/${task.fileName}');
+        if (await file.exists()) await file.delete();
+        return;
+      }
+      task.status = DownloadStatus.completed;
+      notifyListeners();
+      await _save();
+    } catch (_) {
+      failed = true;
+    } finally {
+      await output?.close();
+      client?.close(force: true);
+      if (identical(_clients[task.id], client)) _clients.remove(task.id);
+      if (partial != null && await partial.exists()) await partial.delete();
+    }
+    if (failed && active()) {
+      task.status = DownloadStatus.failed;
+      task.error = '下载失败，请检查音源或网络后重试';
+      notifyListeners();
+      await _save();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final client in _clients.values) {
+      client.close(force: true);
+    }
+    _clients.clear();
+    super.dispose();
+  }
+}

@@ -43,6 +43,11 @@ class MusicStorage {
   Future<Map<String, dynamic>?> readPlaybackQueue() =>
       _readJson('playback_queue');
 
+  Future<Map<String, dynamic>?> readDownloads() => _readJson('downloads');
+
+  Future<void> saveDownloads(Map<String, dynamic> value) =>
+      _saveJson('downloads', value, checkResult: true);
+
   Future<Map<String, dynamic>?> _readJson(String key) async {
     final value = (await _prefs).getString(key);
     return value == null ? null : jsonDecode(value) as Map<String, dynamic>;

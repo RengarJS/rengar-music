@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
+import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
+import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -106,65 +109,7 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                       ],
                     ),
                     if (widget.music.currentSongQuality != null)
-                      PopupMenuButton<String>(
-                        tooltip: '切换本首音质',
-                        enabled:
-                            widget.music.resolvingSong == null &&
-                            widget.music.currentSongQualities.length > 1,
-                        initialValue: widget.music.currentSongQuality,
-                        onSelected: widget.music.selectSongQuality,
-                        itemBuilder: (context) => widget
-                            .music
-                            .currentSongQualities
-                            .map(
-                              (quality) => PopupMenuItem(
-                                value: quality,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(quality),
-                                    if (quality ==
-                                        widget.music.currentSongQuality) ...[
-                                      const SizedBox(width: 8),
-                                      const Icon(Icons.check_rounded, size: 18),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 80),
-                                child: Text(
-                                  widget.music.currentSongQuality!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                      ),
-                                ),
-                              ),
-                              if (widget.music.currentSongQualities.length > 1)
-                                Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  size: 18,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      _SongQualitySelector(music: widget.music),
                   ],
                 ),
               ],
@@ -174,6 +119,167 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
       );
     },
   );
+}
+
+class _SongQualitySelector extends StatelessWidget {
+  const _SongQualitySelector({required this.music});
+
+  final MusicController music;
+
+  Future<void> _showMenu(BuildContext context) async {
+    final song = music.current;
+    final qualities = music.currentSongQualities;
+    if (song == null || music.resolvingSong != null || qualities.length < 2) {
+      return;
+    }
+    final button = context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final buttonRect =
+        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
+    final availableHeight =
+        (buttonRect.top - MediaQuery.paddingOf(context).top - 12).clamp(
+          0.0,
+          overlay.size.height,
+        );
+    final menuHeight = (qualities.length * kMinInteractiveDimension)
+        .toDouble()
+        .clamp(0.0, availableHeight);
+    if (menuHeight <= 0) return;
+    final menuWidth = 160.0.clamp(0.0, overlay.size.width - 16);
+    final menuLeft = (buttonRect.center.dx - menuWidth / 2).clamp(
+      8.0,
+      overlay.size.width - menuWidth - 8,
+    );
+    final selected = await showGeneralDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final progress = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: menuLeft,
+              top: buttonRect.top - menuHeight - 4,
+              width: menuWidth,
+              height: menuHeight,
+              child: FadeTransition(
+                opacity: progress,
+                child: AnimatedBuilder(
+                  animation: progress,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(0, 12 * (1 - progress.value)),
+                    child: child,
+                  ),
+                  child: Material(
+                    key: const ValueKey('song_quality_menu'),
+                    color: Theme.of(dialogContext).colorScheme.surfaceContainer,
+                    elevation: 3,
+                    borderRadius: BorderRadius.circular(8),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final quality in qualities)
+                            Semantics(
+                              selected: quality == music.currentSongQuality,
+                              child: InkWell(
+                                onTap: () =>
+                                    Navigator.of(dialogContext).pop(quality),
+                                child: SizedBox(
+                                  height: kMinInteractiveDimension,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            quality,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (quality ==
+                                            music.currentSongQuality) ...[
+                                          const SizedBox(width: 8),
+                                          const Icon(
+                                            Icons.check_rounded,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (!context.mounted ||
+        selected == null ||
+        music.current == null ||
+        !sameSong(song, music.current!)) {
+      return;
+    }
+    await music.selectSongQuality(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quality = music.currentSongQuality!;
+    final enabled =
+        music.resolvingSong == null && music.currentSongQualities.length > 1;
+    final color = Theme.of(context).colorScheme.primary;
+    return Builder(
+      builder: (buttonContext) => Tooltip(
+        message: '切换本首音质',
+        child: InkWell(
+          onTap: enabled ? () => _showMenu(buttonContext) : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 80),
+                  child: Text(
+                    quality,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: color),
+                  ),
+                ),
+                if (music.currentSongQualities.length > 1)
+                  Icon(Icons.arrow_drop_up_rounded, size: 18, color: color),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _FavoriteButton extends StatelessWidget {
@@ -590,6 +696,138 @@ class _PlayerSheet extends StatefulWidget {
 }
 
 class _PlayerSheetState extends State<_PlayerSheet> {
+  void showDownloadMessage(String message, {bool showView = false}) {
+    final navigator = Navigator.of(context);
+    final controller = music;
+    void viewDownloads() {
+      if (navigator.mounted) {
+        openDownloadManagement(navigator.context, controller);
+      }
+    }
+
+    final notifications = GlobalNotifications.maybeOf(context);
+    if (notifications != null) {
+      notifications.showMessage(
+        message,
+        bottom: true,
+        actionLabel: showView ? '查看' : null,
+        onAction: showView ? viewDownloads : null,
+      );
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: showView
+              ? SnackBarAction(label: '查看', onPressed: viewDownloads)
+              : null,
+        ),
+      );
+    }
+  }
+
+  Future<void> downloadSong() async {
+    final song = music.current;
+    if (song == null) return;
+    try {
+      await music.downloads.load();
+    } catch (_) {
+      if (mounted) showDownloadMessage('读取下载任务失败');
+      return;
+    }
+    if (!mounted) return;
+    final qualities = music.currentSongQualities;
+    String? selected = qualities.contains(music.currentSongQuality)
+        ? music.currentSongQuality
+        : qualities.firstOrNull;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => ListenableBuilder(
+          listenable: music.downloads,
+          builder: (context, _) {
+            String? status(String? quality) {
+              final task = music.downloads.taskFor(song, quality);
+              return switch (task?.status) {
+                DownloadStatus.completed => '已下载',
+                DownloadStatus.downloading => '下载中',
+                DownloadStatus.failed => '下载失败，可在下载管理中重试',
+                null => null,
+              };
+            }
+
+            Widget qualityOption(String? quality) {
+              final task = music.downloads.taskFor(song, quality);
+              final isSelected = quality == selected && task == null;
+              return ListTile(
+                title: Text(quality ?? '默认音质'),
+                subtitle: task == null ? null : Text(status(quality)!),
+                selected: isSelected,
+                trailing: task != null
+                    ? TextButton(
+                        onPressed: () {
+                          Navigator.pop(dialogContext, false);
+                          openDownloadManagement(
+                            this.context,
+                            music,
+                            focusTaskId: task.id,
+                          );
+                        },
+                        child: const Text('查看'),
+                      )
+                    : isSelected
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: task == null
+                    ? () => setDialogState(() => selected = quality)
+                    : null,
+              );
+            }
+
+            return AlertDialog(
+              title: const Text('选择下载音质'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: qualities.isEmpty
+                    ? qualityOption(null)
+                    : SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final quality in qualities)
+                              qualityOption(quality),
+                          ],
+                        ),
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: status(selected) == null
+                      ? () => Navigator.pop(dialogContext, true)
+                      : null,
+                  child: const Text('下载'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final added = await music.downloads.enqueue(song, selected);
+      if (!mounted) return;
+      showDownloadMessage(added ? '已添加到下载队列' : '该音质已在下载管理中', showView: added);
+    } catch (_) {
+      if (mounted) {
+        showDownloadMessage('添加下载任务失败');
+      }
+    }
+  }
+
   final scrollController = ScrollController();
   Offset? dragStart;
   bool startedAtTop = false;
@@ -1132,10 +1370,10 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _FavoriteButton(music: music),
-                    const IconButton(
-                      tooltip: '下载（暂不可用）',
-                      onPressed: null,
-                      icon: Icon(Icons.download_rounded),
+                    IconButton(
+                      tooltip: '下载',
+                      onPressed: downloadSong,
+                      icon: const Icon(Icons.download_rounded),
                     ),
                     _VolumeButton(player: music.player),
                     IconButton(

@@ -5,21 +5,41 @@ import 'package:material_ui/material_ui.dart';
 class GlobalNotificationController extends ChangeNotifier {
   String? message;
   bool inProgress = false;
+  bool atBottom = false;
+  String? actionLabel;
+  VoidCallback? _action;
   Timer? _timer;
 
   void showProgress(String text) {
     _timer?.cancel();
     message = text;
     inProgress = true;
+    atBottom = false;
+    actionLabel = null;
+    _action = null;
     notifyListeners();
   }
 
-  void showMessage(String text) {
+  void showMessage(
+    String text, {
+    bool bottom = false,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
     _timer?.cancel();
     message = text;
     inProgress = false;
+    atBottom = bottom;
+    this.actionLabel = actionLabel;
+    _action = onAction;
     notifyListeners();
     _timer = Timer(const Duration(seconds: 3), clear);
+  }
+
+  void performAction() {
+    final action = _action;
+    clear();
+    action?.call();
   }
 
   void clearProgress() {
@@ -31,6 +51,9 @@ class GlobalNotificationController extends ChangeNotifier {
     if (message == null) return;
     message = null;
     inProgress = false;
+    atBottom = false;
+    actionLabel = null;
+    _action = null;
     notifyListeners();
   }
 
@@ -54,6 +77,10 @@ class GlobalNotifications extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<GlobalNotifications>()!
       .controller;
 
+  static GlobalNotificationController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<GlobalNotifications>()
+      ?.controller;
+
   @override
   bool updateShouldNotify(GlobalNotifications oldWidget) =>
       controller != oldWidget.controller;
@@ -72,10 +99,16 @@ class GlobalNotificationView extends StatelessWidget {
       if (message == null) return const SizedBox.shrink();
       final scheme = Theme.of(context).colorScheme;
       return Positioned(
-        top: MediaQuery.paddingOf(context).top + 12,
+        top: controller.atBottom
+            ? null
+            : MediaQuery.paddingOf(context).top + 12,
+        bottom: controller.atBottom
+            ? MediaQuery.paddingOf(context).bottom + 16
+            : null,
         left: 24,
         right: 24,
         child: IgnorePointer(
+          ignoring: controller.actionLabel == null,
           child: Center(
             child: Semantics(
               liveRegion: true,
@@ -108,6 +141,22 @@ class GlobalNotificationView extends StatelessWidget {
                           style: TextStyle(color: scheme.onInverseSurface),
                         ),
                       ),
+                      if (controller.actionLabel != null) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: controller.performAction,
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.inversePrimary,
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(controller.actionLabel!),
+                        ),
+                      ],
                     ],
                   ),
                 ),

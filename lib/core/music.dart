@@ -10,6 +10,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_storage.dart';
@@ -239,6 +240,57 @@ class MusicController extends ChangeNotifier {
   final AudioPlayer player;
   final CeruRuntime runtime;
   final MusicStorage storage;
+  late final DownloadManager downloads = DownloadManager(
+    storage: storage,
+    resolve: _resolveDownload,
+  )..addListener(_downloadsChanged);
+
+  void _downloadsChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<DownloadAddress> _resolveDownload(Song song, String? quality) async {
+    if (song.url != null) return DownloadAddress(song.url!);
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    final ref = song.raw['ref'];
+    if (source == null || ref is! Map || song.source.isEmpty) {
+      throw const FormatException('找不到歌曲所属的音源');
+    }
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/sources/${source.id}.js')
+        .readAsString();
+    final manifest = CeruManifest.parse(script);
+    if (!manifest.providers.any((p) => p.id == song.source && p.canResolve)) {
+      throw const FormatException('该平台不支持下载');
+    }
+    final result = await runtime.resolve(
+      script: script,
+      providerId: song.source,
+      resource: Map<String, dynamic>.from(ref),
+      quality: quality,
+    );
+    if (result['ok'] != true || result['url'] is! String) {
+      throw const FormatException('获取下载地址失败');
+    }
+    final headers = <String, String>{};
+    final rawHeaders = result['requestHeaders'];
+    if (rawHeaders is Map) {
+      for (final entry in rawHeaders.entries) {
+        if (entry.key is! String ||
+            entry.value is! String ||
+            !RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$")
+                .hasMatch(entry.key as String) ||
+            (entry.value as String).contains(RegExp(r'[\r\n]'))) {
+          throw const FormatException('音源返回了无效的请求头');
+        }
+        headers[entry.key as String] = entry.value as String;
+      }
+    }
+    return DownloadAddress(result['url'] as String, headers);
+  }
+
   bool _storageInitialized = false;
   List<MusicSource> sources = [];
   static const selectedSourcePreferenceKey = 'selected_source_id';
@@ -831,6 +883,8 @@ class MusicController extends ChangeNotifier {
   Future<void> initialize() async {
     await storage.initialize();
     _storageInitialized = true;
+    if (_disposed) return;
+    await downloads.load();
     if (_disposed) return;
     await _loadLocalLibrary();
     if (_disposed) return;
@@ -2482,6 +2536,8 @@ class MusicController extends ChangeNotifier {
   void dispose() {
     if (_positionSaveTimer != null) unawaited(_saveQueue());
     _disposed = true;
+    downloads.removeListener(_downloadsChanged);
+    downloads.dispose();
     _searchGeneration++;
     _playGeneration++;
     _cancelPlayRequest();

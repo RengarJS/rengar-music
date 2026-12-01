@@ -7,7 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_storage.dart';
+import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart';
@@ -52,8 +56,9 @@ class SearchTestController extends MusicController {
 
 class SongQualityUiController extends SearchTestController {
   String quality = '320k';
+  List<String> options = ['128k', '320k', 'flac'];
   @override
-  List<String> get currentSongQualities => ['128k', '320k', 'flac'];
+  List<String> get currentSongQualities => options;
   @override
   String? get currentSongQuality => quality;
   @override
@@ -61,6 +66,63 @@ class SongQualityUiController extends SearchTestController {
     quality = value;
     notifyListeners();
   }
+}
+
+class DownloadFeedbackManager extends DownloadManager {
+  DownloadFeedbackManager()
+    : super(
+        storage: MusicStorage(),
+        resolve: (_, _) async => throw StateError('unused'),
+      );
+
+  String? selectedQuality;
+  bool added = true;
+  bool fail = false;
+  final existing = <DownloadTask>[];
+  DownloadTask? removed;
+  DownloadTask? retried;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> remove(DownloadTask task) async {
+    removed = task;
+    existing.remove(task);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> retry(DownloadTask task) async {
+    retried = task;
+  }
+
+  @override
+  List<DownloadTask> get tasks => List.unmodifiable(existing);
+
+  @override
+  DownloadTask? taskFor(Song song, String? quality) => existing
+      .where(
+        (task) =>
+            task.song.id == song.id &&
+            task.song.source == song.source &&
+            task.quality == quality,
+      )
+      .firstOrNull;
+
+  @override
+  Future<bool> enqueue(Song song, String? quality) async {
+    selectedQuality = quality;
+    if (fail) throw StateError('failed');
+    return added;
+  }
+}
+
+class DownloadFeedbackController extends SongQualityUiController {
+  final _downloadFeedback = DownloadFeedbackManager();
+
+  @override
+  DownloadFeedbackManager get downloads => _downloadFeedback;
 }
 
 class MultipleSourcesTestController extends SearchTestController {
@@ -725,9 +787,17 @@ void main() {
       lessThan(2),
     );
     await tester.tap(qualityButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final menu = find.byKey(const ValueKey('song_quality_menu'));
+    final initialTop = tester.getTopLeft(menu).dy;
     await tester.pumpAndSettle();
+    expect(initialTop, greaterThan(tester.getTopLeft(menu).dy));
     expect(find.text('128k'), findsOneWidget);
     expect(find.text('flac'), findsOneWidget);
+    final buttonTop = tester.getTopLeft(qualityButton).dy;
+    expect(tester.getBottomLeft(find.text('flac')).dy, lessThan(buttonTop));
+    expect(tester.getBottomLeft(find.text('128k')).dy, lessThan(buttonTop));
     await tester.tap(find.text('flac'));
     await tester.pumpAndSettle();
     expect(controller.quality, 'flac');
@@ -735,6 +805,314 @@ void main() {
       find.descendant(of: qualityButton, matching: find.text('flac')),
       findsOneWidget,
     );
+    await tester.tap(find.byTooltip('下载'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择下载音质'), findsOneWidget);
+    expect(
+      tester
+          .widget<ListTile>(
+            find
+                .ancestor(
+                  of: find.text('flac').last,
+                  matching: find.byType(ListTile),
+                )
+                .first,
+          )
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.text('128k'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ListTile>(
+            find
+                .ancestor(
+                  of: find.text('128k'),
+                  matching: find.byType(ListTile),
+                )
+                .first,
+          )
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('播放器确认下载后在底部显示结果并打开下载管理', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = DownloadFeedbackController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    final notifications = GlobalNotificationController();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => GlobalNotifications(
+          controller: notifications,
+          child: Stack(
+            children: [
+              child!,
+              GlobalNotificationView(controller: notifications),
+            ],
+          ),
+        ),
+        home: Scaffold(
+          body: Center(child: MusicMiniPlayer(music: controller)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+
+    Future<void> confirmDownload() async {
+      await tester.tap(find.byTooltip('下载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '下载'));
+      await tester.pumpAndSettle();
+    }
+
+    await confirmDownload();
+    expect(controller.downloads.selectedQuality, '320k');
+    expect(find.text('已添加到下载队列'), findsOneWidget);
+    expect(find.text('查看'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('已添加到下载队列')).dy, greaterThan(400));
+    expect(find.byKey(const ValueKey('player_page')), findsOneWidget);
+    controller.downloads.added = false;
+    await confirmDownload();
+    expect(find.text('该音质已在下载管理中'), findsOneWidget);
+    controller.downloads.fail = true;
+    await confirmDownload();
+    expect(find.text('添加下载任务失败'), findsOneWidget);
+    controller.downloads.fail = false;
+    controller.downloads.added = true;
+    controller.downloads.existing.add(
+      DownloadTask(id: '1', song: controller.current!, quality: '320k')
+        ..status = DownloadStatus.completed,
+    );
+    await tester.tap(find.byTooltip('下载'));
+    await tester.pumpAndSettle();
+    expect(find.text('已下载'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('flac'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '下载'));
+    await tester.pumpAndSettle();
+    expect(controller.downloads.selectedQuality, 'flac');
+    await tester.tap(find.text('查看'));
+    await tester.pumpAndSettle();
+    expect(find.text('下载管理'), findsOneWidget);
+    expect(find.text('test'), findsOneWidget);
+    expect(find.text('320k'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    notifications.dispose();
+    controller.dispose();
+  });
+
+  testWidgets('已下载音质可查看并定位到下载管理中的对应任务', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = DownloadFeedbackController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'tx',
+      );
+    for (var i = 0; i < 25; i++) {
+      controller.downloads.existing.add(
+        DownloadTask(
+          id: '$i',
+          song: Song(id: '$i', title: '歌曲$i', artist: '歌手', source: 'kw'),
+          quality: '320k',
+        )..status = DownloadStatus.completed,
+      );
+    }
+    controller.downloads.existing.add(
+      DownloadTask(id: 'target', song: controller.current!, quality: '320k')
+        ..status = DownloadStatus.completed,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MusicMiniPlayer(music: controller)),
+      ),
+    );
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('下载'));
+    await tester.pumpAndSettle();
+    final row = find.ancestor(
+      of: find.text('320k'),
+      matching: find.byType(ListTile),
+    );
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
+    expect(find.descendant(of: row, matching: find.text('查看')), findsOneWidget);
+    await tester.tap(find.descendant(of: row, matching: find.text('查看')));
+    await tester.pumpAndSettle();
+    expect(find.text('下载管理'), findsOneWidget);
+    final target = find.byKey(const ValueKey('download_task_target'));
+    expect(target, findsOneWidget);
+    expect(
+      tester
+          .widget<Card>(
+            find.descendant(of: target, matching: find.byType(Card)),
+          )
+          .shape,
+      isNull,
+    );
+    expect(tester.getTopLeft(target).dy, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(target).dy, lessThanOrEqualTo(667));
+    expect(
+      find.descendant(of: target, matching: find.text('tx')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: target, matching: find.text('320k')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('下载管理卡片对齐标识和状态，长按振动后可删除', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final feedback = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') feedback.add(call);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final controller = DownloadFeedbackController();
+    final completed = DownloadTask(
+      id: '1',
+      song: const Song(id: '1', title: '难念的经', artist: '周华健', source: 'wy'),
+      quality: 'flac',
+    )..status = DownloadStatus.completed;
+    final failed = DownloadTask(
+      id: '2',
+      song: const Song(id: '2', title: '失败歌曲', artist: '歌手', source: 'tx'),
+      quality: '320k',
+    )..status = DownloadStatus.failed;
+    controller.downloads.existing.addAll([completed, failed]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DownloadsView(music: controller)),
+      ),
+    );
+    final titleY = tester.getCenter(find.text('难念的经')).dy;
+    expect(tester.getCenter(find.text('wy')).dy, closeTo(titleY, 3));
+    expect(tester.getCenter(find.text('flac')).dy, closeTo(titleY, 3));
+    expect(
+      tester.getCenter(find.text('已完成')).dy,
+      closeTo(tester.getCenter(find.text('周华健')).dy, 3),
+    );
+    expect(
+      tester.getRect(find.text('难念的经')).right,
+      lessThan(tester.getRect(find.text('wy')).left),
+    );
+    expect(
+      tester.getRect(find.text('周华健')).right,
+      lessThan(tester.getRect(find.text('已完成')).left),
+    );
+    expect(
+      tester.getRect(find.text('flac')).right + 7,
+      closeTo(tester.getRect(find.text('已完成')).right, 1),
+    );
+    expect(find.byTooltip('删除下载'), findsNothing);
+    await tester.tap(find.byTooltip('重试下载'));
+    expect(controller.downloads.retried, same(failed));
+    await tester.longPress(find.text('难念的经'));
+    await tester.pumpAndSettle();
+    expect(feedback.single.arguments, 'HapticFeedbackType.mediumImpact');
+    final action = find.widgetWithText(ListTile, '删除下载');
+    expect(action, findsOneWidget);
+    expect(
+      find.descendant(
+        of: action,
+        matching: find.byIcon(Icons.delete_outline_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(controller.downloads.removed, same(completed));
+    expect(find.text('难念的经'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('音质选项较多时菜单在按钮上方滚动', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = SongQualityUiController()
+      ..options = ['128k', '320k', ...List.generate(18, (i) => '音质$i')]
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: MusicMiniPlayer(music: controller)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    final qualityButton = find.byTooltip('切换本首音质');
+    final buttonTop = tester.getTopLeft(qualityButton).dy;
+    await tester.tap(qualityButton);
+    await tester.pumpAndSettle();
+    final menuScroll = find
+        .ancestor(of: find.text('128k'), matching: find.byType(Scrollable))
+        .first;
+    expect(tester.getRect(menuScroll).top, greaterThanOrEqualTo(0));
+    expect(tester.getRect(menuScroll).bottom, lessThan(buttonTop));
+    await tester.drag(menuScroll, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text('音质17'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

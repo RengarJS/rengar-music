@@ -1304,7 +1304,7 @@ void main() {
     await tester.tap(find.byTooltip('喜欢'));
     await tester.pumpAndSettle();
     expect(music.isFavorite(music.current!), isTrue);
-    final actions = ['取消喜欢', '下载（暂不可用）', '调节音量', '添加到歌单', '更多'];
+    final actions = ['取消喜欢', '下载', '调节音量', '添加到歌单', '更多'];
     final actionCenters = actions
         .map((label) => tester.getCenter(find.byTooltip(label)))
         .toList();
@@ -1324,11 +1324,11 @@ void main() {
       tester
           .widget<IconButton>(
             find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == '下载（暂不可用）',
+              (widget) => widget is IconButton && widget.tooltip == '下载',
             ),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(
       actionCenters.first.dy,
