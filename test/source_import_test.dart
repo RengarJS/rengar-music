@@ -105,7 +105,13 @@ void main() {
       SourceImportResult.imported,
     );
     expect(music.sources.single.name, '测试音源');
-    expect(music.qualityForSource(music.sources.single), '128k');
+    expect(
+      music.qualityForPlatform(
+        music.sources.single,
+        music.sources.single.platforms.single,
+      ),
+      'flac',
+    );
     expect(
       await File('${dir.path}/sources/${music.sources.single.id}.js')
           .readAsString(),
@@ -137,7 +143,11 @@ void main() {
       SourceImportResult.imported,
     );
     final original = music.sources.single;
-    await music.selectQuality(original, 'flac');
+    await music.selectPlatformQuality(
+      original,
+      original.platforms.single,
+      'flac',
+    );
     final file = File('${dir.path}/sources/${original.id}.js');
     var prompts = 0;
     Future<bool> confirmOld(MusicSource source, manifest, bool isLower) async {
@@ -158,7 +168,13 @@ void main() {
     expect(prompts, 0);
     expect(music.sources.single.id, original.id);
     expect(music.selectedSource?.id, original.id);
-    expect(music.qualityForSource(music.sources.single), 'flac');
+    expect(
+      music.qualityForPlatform(
+        music.sources.single,
+        music.sources.single.platforms.single,
+      ),
+      'flac',
+    );
     expect(music.searchProviders.single.id, 'new');
     expect(await file.readAsString(), newer);
     picker.file = MemoryFile(validPlugin);
@@ -199,7 +215,13 @@ void main() {
     final restored = MusicController();
     await restored.initialize();
     expect(restored.sources.single.version, '1.0.0');
-    expect(restored.qualityForSource(restored.sources.single), 'flac');
+    expect(
+      restored.qualityForPlatform(
+        restored.sources.single,
+        restored.sources.single.platforms.single,
+      ),
+      'flac',
+    );
     restored.dispose();
   });
 
@@ -229,7 +251,11 @@ void main() {
     addTearDown(music.dispose);
     await music.importSource(confirmReplacement: (_, _, _) async => true);
     final original = music.sources.single;
-    await music.selectQuality(original, 'flac');
+    await music.selectPlatformQuality(
+      original,
+      original.platforms.single,
+      'flac',
+    );
     final file = File('${dir.path}/sources/${original.id}.js');
     expect(
       await music.updateSource(original, confirm: (_) async => true),
@@ -270,7 +296,13 @@ void main() {
     expect(runtime.downloadedUrl, 'https://example.com/update.js');
     expect(music.sources.single.version, '2.0');
     expect(music.selectedSource?.id, original.id);
-    expect(music.qualityForSource(music.sources.single), 'flac');
+    expect(
+      music.qualityForPlatform(
+        music.sources.single,
+        music.sources.single.platforms.single,
+      ),
+      'flac',
+    );
     expect(await file.readAsString(), runtime.downloadedScript);
     runtime.result = {'update': null, 'requested': false, 'failed': false};
     await expectLater(

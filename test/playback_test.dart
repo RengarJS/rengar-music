@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const plugin = '''
@@ -101,6 +104,87 @@ class QualityRuntime extends CeruRuntime {
   }
 }
 
+class SwitchingRuntime extends CeruRuntime {
+  final qualities = <String?>[];
+  final failResolve = <String>{};
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
+    qualities.add(quality);
+    if (failResolve.contains(quality)) {
+      return {
+        'ok': false,
+        'error': {'code': 'UNSUPPORTED'},
+      };
+    }
+    return {
+      'ok': true,
+      'url': 'https://example.com/${resource['id']}.mp3?quality=$quality',
+    };
+  }
+}
+
+class SwitchingPlayer extends FakePlayer {
+  final failLoad = <String>{};
+  final failPlay = <String>{};
+  Duration currentPosition = Duration.zero;
+
+  @override
+  Duration get position => currentPosition;
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource audioSource, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    final quality =
+        (audioSource as UriAudioSource).uri.queryParameters['quality'];
+    if (failLoad.contains(quality)) throw Exception('load failed');
+    return super.setAudioSource(
+      audioSource,
+      preload: preload,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
+  }
+
+  @override
+  Future<void> play() async {
+    if (loaded.isNotEmpty &&
+        failPlay.contains(loaded.last.uri.queryParameters['quality'])) {
+      throw Exception('play failed');
+    }
+    await super.play();
+  }
+}
+
+class SlowFallbackRuntime extends CeruRuntime {
+  final pending = Completer<Map<String, dynamic>>();
+  final requests = <(String, String?)>[];
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
+    final id = resource['id'] as String;
+    requests.add((id, quality));
+    if (id == '1' && quality == '320k') return {'ok': false};
+    if (id == '1' && quality == '128k') return pending.future;
+    return {'ok': true, 'url': 'https://example.com/$id.mp3'};
+  }
+}
+
 class DelayedRuntime extends CeruRuntime {
   final requests = <String, Completer<Map<String, dynamic>>>{};
   final tokens = <String, CeruCancellationToken?>{};
@@ -188,7 +272,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await expectLater(pending, throwsA(isA<CeruOperationCancelled>()));
   });
 
-  test('播放时传递选中的音质，平台不支持时使用该平台第一个音质', () async {
+  test('播放时传递平台音质，失效设置回退到平台第二个音质', () async {
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-quality-play-');
     addTearDown(() => dir.delete(recursive: true));
@@ -214,17 +298,432 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
       author: '',
       pluginId: 'test.plugin',
       qualities: ['128k', 'flac', 'hires'],
+      platforms: [
+        CeruProvider(
+          id: 'test',
+          name: 'Test',
+          protocols: ['music.resolve@1'],
+          qualities: ['128k', 'flac', 'hires'],
+        ),
+      ],
     );
     controller.sources = [source];
     final song = Song.fromCeru({
       'ref': {'id': '1', 'providerId': 'test'},
       'title': '歌曲',
     }, sourceId: 'fixture');
-    await controller.selectQuality(source, 'flac');
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      'flac',
+    );
     await controller.play(song);
-    await controller.selectQuality(source, 'hires');
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      'hires',
+    );
     await controller.play(song);
-    expect(runtime.qualities, ['flac', '128k']);
+    expect(runtime.qualities, ['flac', 'flac']);
+    controller.dispose();
+  });
+
+  test('音质失败按降档再升档重试，单曲选择保留进度和暂停状态', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-fallback-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["hires","flac","320k","128k"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SwitchingRuntime()..failResolve.addAll(['320k', '128k']);
+    final player = SwitchingPlayer()..failLoad.add('flac');
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      qualities: ['128k', '320k', 'flac', 'hires'],
+      platforms: [
+        CeruProvider(
+          id: 'test',
+          name: 'Test',
+          protocols: ['music.resolve@1'],
+          qualities: ['128k', '320k', 'flac', 'hires'],
+        ),
+      ],
+    );
+    controller.sources = [source];
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      '320k',
+    );
+    Song makeSong(String id) => Song.fromCeru({
+      'ref': {'id': id, 'providerId': 'test'},
+      'title': id,
+      'metadata': {
+        'qualities': ['hires', 'flac', '320k', '128k'],
+      },
+    }, sourceId: 'fixture');
+    final first = makeSong('1');
+    final second = makeSong('2');
+    await controller.play(first, songs: [first, second]);
+    expect(runtime.qualities, ['320k', '128k', 'flac', 'hires']);
+    expect(controller.currentSongQuality, 'hires');
+    expect(controller.currentSongQualities, ['128k', '320k', 'flac', 'hires']);
+    expect(
+      controller.qualityForPlatform(source, source.platforms.single),
+      '320k',
+    );
+    expect(controller.playbackError, isNull);
+    player.currentPosition = const Duration(seconds: 42);
+    await controller.togglePlayback();
+    runtime.failResolve.clear();
+    await controller.selectSongQuality('128k');
+    expect(controller.currentSongQuality, '128k');
+    expect(player.lastInitialPosition, const Duration(seconds: 42));
+    expect(player.playing, isFalse);
+    expect(
+      controller.qualityForPlatform(source, source.platforms.single),
+      '320k',
+    );
+    await controller.nextTrack();
+    expect(runtime.qualities.last, '320k');
+    expect(controller.currentSongQuality, '320k');
+    controller.dispose();
+  });
+
+  test('播放过程中报错时切换音质并保留进度，全部失败后停止重试', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-stream-fallback-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SwitchingRuntime();
+    final player = SwitchingPlayer();
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      qualities: ['128k', '320k', 'flac'],
+      platforms: [
+        CeruProvider(
+          id: 'test',
+          name: 'Test',
+          protocols: ['music.resolve@1'],
+          qualities: ['128k', '320k', 'flac'],
+        ),
+      ],
+    );
+    controller.sources = [source];
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      '320k',
+    );
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '1',
+    }, sourceId: 'fixture');
+    await controller.play(song);
+    player.currentPosition = const Duration(seconds: 25);
+    player.errors.add(PlayerException(1, 'error', 0));
+    for (var i = 0; i < 100 && controller.currentSongQuality != '128k'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    // Wait for the new source to finish loading before emitting another error.
+    for (var i = 0; i < 100 && controller.resolvingSong != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(controller.currentSongQuality, '128k');
+    expect(player.lastInitialPosition, const Duration(seconds: 25));
+    expect(
+      controller.qualityForPlatform(source, source.platforms.single),
+      '320k',
+    );
+    runtime.failResolve.add('flac');
+    player.errors.add(PlayerException(1, 'error', 0));
+    for (var i = 0; i < 100 && controller.playbackError == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(runtime.qualities, ['320k', '128k', 'flac']);
+    expect(controller.playbackError, isNotNull);
+    expect(
+      controller.qualityForPlatform(source, source.platforms.single),
+      '320k',
+    );
+    controller.dispose();
+  });
+
+  test('播放器连续启动失败时继续尝试剩余音质', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-play-fallback-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SwitchingRuntime();
+    final player = SwitchingPlayer()..failPlay.addAll(['320k', '128k']);
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      qualities: ['128k', '320k', 'flac'],
+      platforms: [
+        CeruProvider(
+          id: 'test',
+          name: 'Test',
+          protocols: ['music.resolve@1'],
+          qualities: ['128k', '320k', 'flac'],
+        ),
+      ],
+    );
+    controller.sources = [source];
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      '320k',
+    );
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '1',
+    }, sourceId: 'fixture');
+    await controller.play(song);
+    for (var i = 0; i < 100 && controller.currentSongQuality != 'flac'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(runtime.qualities, ['320k', '128k', 'flac']);
+    expect(controller.currentSongQuality, 'flac');
+    expect(controller.playbackError, isNull);
+    controller.dispose();
+  });
+
+  test('每首歌读取所属平台默认音质，单曲切换不影响其他平台', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-platform-play-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    const script = """
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"test.plugin","name":"Test","provides":{"providers":[
+{"id":"tx","name":"QQ","protocols":["music.resolve@1"],"qualities":["128k","320k","flac"]},
+{"id":"wy","name":"网易","protocols":["music.resolve@1"],"qualities":["64k","128k","hires"]}]}};
+exports.activate = async ctx => {};
+""";
+    await File('${sourceDir.path}/fixture.js').writeAsString(script);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SwitchingRuntime();
+    final player = SwitchingPlayer();
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    const tx = CeruProvider(
+      id: 'tx',
+      name: 'QQ',
+      protocols: ['music.resolve@1'],
+      qualities: ['128k', '320k', 'flac'],
+    );
+    const wy = CeruProvider(
+      id: 'wy',
+      name: '网易',
+      protocols: ['music.resolve@1'],
+      qualities: ['64k', '128k', 'hires'],
+    );
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      platforms: [tx, wy],
+    );
+    controller.sources = [source];
+    await controller.selectPlatformQuality(source, tx, 'flac');
+    await controller.selectPlatformQuality(source, wy, '64k');
+    Song makeSong(String id, String provider) => Song.fromCeru({
+      'ref': {'id': id, 'providerId': provider},
+      'title': id,
+    }, sourceId: 'fixture');
+    final first = makeSong('1', 'tx');
+    final second = makeSong('2', 'wy');
+    await controller.play(first, songs: [first, second]);
+    expect(runtime.qualities.last, 'flac');
+    await controller.selectSongQuality('128k');
+    expect(runtime.qualities.last, '128k');
+    expect(controller.qualityForPlatform(source, tx), 'flac');
+    await controller.nextTrack();
+    expect(runtime.qualities.last, '64k');
+    expect(controller.currentSongQualities, ['64k', '128k', 'hires']);
+    expect(controller.qualityForPlatform(source, wy), '64k');
+    controller.dispose();
+  });
+
+  test('恢复暂停的歌曲后仍可切换单曲音质并保留进度', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-restored-quality-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    const platform = CeruProvider(
+      id: 'test',
+      name: 'Test',
+      protocols: ['music.resolve@1'],
+      qualities: ['128k', '320k', 'flac'],
+    );
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      platforms: [platform],
+    );
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '歌曲',
+    }, sourceId: 'fixture');
+    final songs = LocalPlaylist(
+      id: 'queue',
+      name: '',
+      songs: [song],
+    ).toJson()['songs'];
+    SharedPreferences.setMockInitialValues({
+      'sources': [jsonEncode(source.toJson())],
+      'playback_queue': jsonEncode({
+        'version': 1,
+        'songs': songs,
+        'index': 0,
+        'positionMs': 42000,
+      }),
+    });
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SwitchingRuntime();
+    final player = SwitchingPlayer();
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    expect(controller.currentSongQuality, '320k');
+    expect(player.isPlaying, isFalse);
+    await controller.selectSongQuality('128k');
+    expect(runtime.qualities, ['128k']);
+    expect(player.lastInitialPosition, const Duration(seconds: 42));
+    expect(player.isPlaying, isFalse);
+    expect(
+      controller.qualityForPlatform(
+        controller.sources.single,
+        controller.sources.single.platforms.single,
+      ),
+      '320k',
+    );
+    controller.dispose();
+  });
+
+  test('自动回退过程中切歌不会让旧结果覆盖新歌曲', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-fallback-race-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = SlowFallbackRuntime();
+    final controller = MusicController(player: FakePlayer(), runtime: runtime);
+    await controller.initialize();
+    const platform = CeruProvider(
+      id: 'test',
+      name: 'Test',
+      protocols: ['music.resolve@1'],
+      qualities: ['128k', '320k', 'flac'],
+    );
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      platforms: [platform],
+    );
+    controller.sources = [source];
+    Song makeSong(String id) => Song.fromCeru({
+      'ref': {'id': id, 'providerId': 'test'},
+      'title': id,
+    }, sourceId: 'fixture');
+    final first = makeSong('1');
+    final second = makeSong('2');
+    final pending = controller.play(first, songs: [first, second]);
+    for (var i = 0; i < 100 && runtime.requests.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(runtime.requests, [('1', '320k'), ('1', '128k')]);
+    await controller.playQueueIndex(1);
+    runtime.pending.complete({
+      'ok': true,
+      'url': 'https://example.com/old.mp3',
+    });
+    await pending;
+    expect(controller.current?.id, '2');
+    expect(controller.currentSongQuality, '320k');
+    expect(controller.playbackError, isNull);
     controller.dispose();
   });
 

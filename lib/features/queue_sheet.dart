@@ -308,6 +308,46 @@ class _QueueSheetState extends State<_QueueSheet> {
   late final ScrollController scroll = ScrollController(
     initialScrollOffset: (widget.initialIndex ?? 0).clamp(0, 1 << 30) * 72.0,
   );
+
+  Future<void> _confirmClearQueue() async {
+    var clearCurrent = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('清空播放列表？'),
+          content: CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            horizontalTitleGap: 0,
+            minLeadingWidth: 0,
+            title: const Text('同时清除当前播放的歌曲'),
+            value: clearCurrent,
+            onChanged: (value) =>
+                setDialogState(() => clearCurrent = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('清空'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true && mounted) {
+      if (clearCurrent) {
+        await widget.music.clearQueue();
+      } else {
+        await widget.music.clearQueueExceptCurrent();
+      }
+    }
+  }
+
   @override
   void dispose() {
     scroll.dispose();
@@ -334,7 +374,7 @@ class _QueueSheetState extends State<_QueueSheet> {
                     ),
                   ),
                   TextButton(
-                    onPressed: music.queue.isEmpty ? null : music.clearQueue,
+                    onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
                     child: const Text('清空'),
                   ),
                 ],

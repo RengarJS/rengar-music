@@ -17,9 +17,10 @@ String _formatPlaybackTime(Duration value) {
 }
 
 class _PlaybackProgress extends StatefulWidget {
-  const _PlaybackProgress({super.key, required this.player});
+  const _PlaybackProgress({super.key, required this.music});
 
-  final AudioPlayer player;
+  final MusicController music;
+  AudioPlayer get player => music.player;
 
   @override
   State<_PlaybackProgress> createState() => _PlaybackProgressState();
@@ -90,15 +91,80 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                         : null,
                   ),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Stack(
+                  alignment: Alignment.center,
                   children: [
-                    Text(
-                      _formatPlaybackTime(
-                        Duration(milliseconds: positionMs.round()),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _formatPlaybackTime(
+                            Duration(milliseconds: positionMs.round()),
+                          ),
+                        ),
+                        Text(_formatPlaybackTime(duration)),
+                      ],
                     ),
-                    Text(_formatPlaybackTime(duration)),
+                    if (widget.music.currentSongQuality != null)
+                      PopupMenuButton<String>(
+                        tooltip: '切换本首音质',
+                        enabled:
+                            widget.music.resolvingSong == null &&
+                            widget.music.currentSongQualities.length > 1,
+                        initialValue: widget.music.currentSongQuality,
+                        onSelected: widget.music.selectSongQuality,
+                        itemBuilder: (context) => widget
+                            .music
+                            .currentSongQualities
+                            .map(
+                              (quality) => PopupMenuItem(
+                                value: quality,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(quality),
+                                    if (quality ==
+                                        widget.music.currentSongQuality) ...[
+                                      const SizedBox(width: 8),
+                                      const Icon(Icons.check_rounded, size: 18),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 80),
+                                child: Text(
+                                  widget.music.currentSongQuality!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
+                                ),
+                              ),
+                              if (widget.music.currentSongQualities.length > 1)
+                                Icon(
+                                  Icons.arrow_drop_down_rounded,
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -1060,10 +1126,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _PlaybackProgress(
-                  key: ObjectKey(music.current),
-                  player: music.player,
-                ),
+                _PlaybackProgress(key: ObjectKey(music.current), music: music),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

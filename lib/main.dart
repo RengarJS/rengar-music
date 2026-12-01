@@ -7,6 +7,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 
 Future<void> main() async {
@@ -44,6 +45,7 @@ class _RengarAppContent extends ConsumerStatefulWidget {
 
 class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final themeController = AppThemeController();
+  final notifications = GlobalNotificationController();
   @override
   void initState() {
     super.initState();
@@ -52,6 +54,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
 
   @override
   void dispose() {
+    notifications.dispose();
     themeController.dispose();
     super.dispose();
   }
@@ -83,6 +86,15 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
         themeMode: themeController.mode,
+        builder: (context, child) => GlobalNotifications(
+          controller: notifications,
+          child: Stack(
+            children: [
+              ?child,
+              GlobalNotificationView(controller: notifications),
+            ],
+          ),
+        ),
         home: UsageStatementGate(
           onAccepted: () => ref.read(musicControllerProvider).initialize(),
           child: MusicHome(themeController: themeController),

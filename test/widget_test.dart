@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
@@ -49,15 +50,31 @@ class SearchTestController extends MusicController {
   }
 }
 
+class SongQualityUiController extends SearchTestController {
+  String quality = '320k';
+  @override
+  List<String> get currentSongQualities => ['128k', '320k', 'flac'];
+  @override
+  String? get currentSongQuality => quality;
+  @override
+  Future<void> selectSongQuality(String value) async {
+    quality = value;
+    notifyListeners();
+  }
+}
+
 class MultipleSourcesTestController extends SearchTestController {
   int updateCalls = 0;
+  Completer<SourceUpdateResult>? pendingUpdate;
   @override
   Future<SourceUpdateResult> updateSource(
     MusicSource source, {
     required Future<bool> Function(CeruManifest manifest) confirm,
   }) async {
     updateCalls++;
-    return SourceUpdateResult.cancelled;
+    return pendingUpdate == null
+        ? SourceUpdateResult.cancelled
+        : await pendingUpdate!.future;
   }
 
   @override
@@ -70,6 +87,20 @@ class MultipleSourcesTestController extends SearchTestController {
         author: '作者一',
         pluginId: 'first',
         qualities: ['128k', 'flac'],
+        platforms: [
+          CeruProvider(
+            id: 'tx',
+            name: 'QQ音乐',
+            protocols: ['music.resolve@1'],
+            qualities: ['128k', 'flac'],
+          ),
+          CeruProvider(
+            id: 'wy',
+            name: '网易云音乐',
+            protocols: ['music.resolve@1'],
+            qualities: ['128k', '320k', 'hires'],
+          ),
+        ],
       ),
       const MusicSource(
         id: 'second',
@@ -78,6 +109,14 @@ class MultipleSourcesTestController extends SearchTestController {
         author: '',
         pluginId: 'second',
         qualities: ['320k', 'flac'],
+        platforms: [
+          CeruProvider(
+            id: 'kg',
+            name: '酷狗音乐',
+            protocols: ['music.resolve@1'],
+            qualities: ['320k', 'flac'],
+          ),
+        ],
       ),
     ];
     notifyListeners();
@@ -189,17 +228,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('作者一'), findsOneWidget);
     expect(find.text('1.0'), findsOneWidget);
-    expect(find.text('128k'), findsOneWidget);
-    await tester.tap(find.byTooltip('选择音质').first);
+    expect(find.text('平台默认音质'), findsOneWidget);
+    expect(find.text('QQ音乐'), findsOneWidget);
+    expect(find.text('网易云音乐'), findsOneWidget);
+    expect(
+      controller.qualityForPlatform(
+        controller.sources.first,
+        controller.sources.first.platforms.first,
+      ),
+      'flac',
+    );
+    expect(
+      controller.qualityForPlatform(
+        controller.sources.first,
+        controller.sources.first.platforms.last,
+      ),
+      '320k',
+    );
+    await tester.tap(find.byTooltip('选择QQ音乐音质'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('flac').last);
+    await tester.tap(find.text('128k').last);
     await tester.pumpAndSettle();
-    expect(controller.qualityForSource(controller.sources.first), 'flac');
-    await tester.tap(find.byTooltip('选择音质').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('flac').last);
-    await tester.pumpAndSettle();
-    expect(controller.qualityForSource(controller.sources.last), 'flac');
+    expect(
+      controller.qualityForPlatform(
+        controller.sources.first,
+        controller.sources.first.platforms.first,
+      ),
+      '128k',
+    );
+    expect(
+      controller.qualityForPlatform(
+        controller.sources.first,
+        controller.sources.first.platforms.last,
+      ),
+      '320k',
+    );
     expect(controller.selectedSource?.id, 'first');
     expect(find.text('当前'), findsOneWidget);
     expect(find.text('选取'), findsNothing);
@@ -207,6 +270,8 @@ void main() {
     await tester.tap(find.text('音源二'));
     await tester.pumpAndSettle();
     expect(controller.selectedSource?.id, 'second');
+    expect(find.text('酷狗音乐'), findsOneWidget);
+    expect(find.text('QQ音乐'), findsNothing);
     expect(find.text('当前'), findsOneWidget);
     final currentCard = find.ancestor(
       of: find.text('音源二'),
@@ -248,6 +313,51 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('音源更新进度和结果在当前页及切换页面后均可见', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = MultipleSourcesTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('音源与音质'));
+    await tester.tap(find.text('音源与音质'));
+    await tester.pumpAndSettle();
+
+    controller.pendingUpdate = Completer<SourceUpdateResult>();
+    await tester.longPress(find.text('音源一'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('更新音源'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('正在检查音源更新…'), findsOneWidget);
+    controller.pendingUpdate!.complete(SourceUpdateResult.upToDate);
+    await tester.pump();
+    expect(find.text('正在检查音源更新…'), findsNothing);
+    expect(find.text('未发现可用更新'), findsOneWidget);
+
+    controller.pendingUpdate = Completer<SourceUpdateResult>();
+    await tester.longPress(find.text('音源一'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('更新音源'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('正在检查音源更新…'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('正在检查音源更新…'), findsOneWidget);
+    controller.pendingUpdate!.completeError(const FormatException('更新检查失败'));
+    await tester.pump();
+    expect(find.text('更新检查失败'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('窄屏长音源标题限制两行，作者和操作位于同一行', (tester) async {
     tester.view.physicalSize = const Size(320, 600);
     tester.view.devicePixelRatio = 1;
@@ -268,6 +378,14 @@ void main() {
         author: '作者',
         pluginId: 'first',
         qualities: ['flac24bit', 'flac'],
+        platforms: [
+          CeruProvider(
+            id: 'test',
+            name: '测试平台',
+            protocols: ['music.resolve@1'],
+            qualities: ['flac24bit', 'flac'],
+          ),
+        ],
       ),
     ];
     controller.notifyListeners();
@@ -285,10 +403,9 @@ void main() {
     expect(versionRect.left, greaterThanOrEqualTo(titleRect.right));
     expect(versionRect.top, lessThan(tester.getTopLeft(find.text('作者')).dy));
     final authorCenter = tester.getCenter(find.text('作者'));
-    final qualityCenter = tester.getCenter(find.byTooltip('选择音质'));
     final sourceCenter = tester.getCenter(find.text('当前'));
-    expect((authorCenter.dy - qualityCenter.dy).abs(), lessThan(2));
-    expect((sourceCenter.dy - qualityCenter.dy).abs(), lessThan(2));
+    expect((sourceCenter.dy - authorCenter.dy).abs(), lessThan(2));
+    expect(find.byTooltip('选择测试平台音质'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
@@ -574,6 +691,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放页'), findsNothing);
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('播放页进度时间中间可以切换本首歌音质', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = SongQualityUiController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: MusicMiniPlayer(music: controller)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('测试播放'));
+    await tester.pumpAndSettle();
+    final qualityButton = find.byTooltip('切换本首音质');
+    expect(qualityButton, findsOneWidget);
+    final page = tester.getRect(find.byKey(const ValueKey('player_page')));
+    expect(
+      (tester.getCenter(qualityButton).dx - page.center.dx).abs(),
+      lessThan(2),
+    );
+    await tester.tap(qualityButton);
+    await tester.pumpAndSettle();
+    expect(find.text('128k'), findsOneWidget);
+    expect(find.text('flac'), findsOneWidget);
+    await tester.tap(find.text('flac'));
+    await tester.pumpAndSettle();
+    expect(controller.quality, 'flac');
+    expect(
+      find.descendant(of: qualityButton, matching: find.text('flac')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

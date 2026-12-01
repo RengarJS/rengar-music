@@ -1,0 +1,121 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+class GlobalNotificationController extends ChangeNotifier {
+  String? message;
+  bool inProgress = false;
+  Timer? _timer;
+
+  void showProgress(String text) {
+    _timer?.cancel();
+    message = text;
+    inProgress = true;
+    notifyListeners();
+  }
+
+  void showMessage(String text) {
+    _timer?.cancel();
+    message = text;
+    inProgress = false;
+    notifyListeners();
+    _timer = Timer(const Duration(seconds: 3), clear);
+  }
+
+  void clearProgress() {
+    if (inProgress) clear();
+  }
+
+  void clear() {
+    _timer?.cancel();
+    if (message == null) return;
+    message = null;
+    inProgress = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+class GlobalNotifications extends InheritedWidget {
+  const GlobalNotifications({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final GlobalNotificationController controller;
+
+  static GlobalNotificationController of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<GlobalNotifications>()!
+      .controller;
+
+  @override
+  bool updateShouldNotify(GlobalNotifications oldWidget) =>
+      controller != oldWidget.controller;
+}
+
+class GlobalNotificationView extends StatelessWidget {
+  const GlobalNotificationView({super.key, required this.controller});
+
+  final GlobalNotificationController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final message = controller.message;
+      if (message == null) return const SizedBox.shrink();
+      final scheme = Theme.of(context).colorScheme;
+      return Positioned(
+        top: MediaQuery.paddingOf(context).top + 12,
+        left: 24,
+        right: 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              child: Material(
+                color: scheme.inverseSurface,
+                borderRadius: BorderRadius.circular(24),
+                elevation: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 11,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (controller.inProgress) ...[
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: scheme.onInverseSurface,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Flexible(
+                        child: Text(
+                          message,
+                          style: TextStyle(color: scheme.onInverseSurface),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

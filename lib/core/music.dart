@@ -104,11 +104,13 @@ class MusicSource {
     this.pluginId = '',
     this.providers = const [],
     this.qualities = const [],
+    this.platforms = const [],
   });
   final String id, name, version, author;
   final String pluginId;
   final List<String> providers;
   final List<String> qualities;
+  final List<CeruProvider> platforms;
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -117,6 +119,16 @@ class MusicSource {
     'pluginId': pluginId,
     'providers': providers,
     'qualities': qualities,
+    'platforms': platforms
+        .map(
+          (p) => {
+            'id': p.id,
+            'name': p.name,
+            'protocols': p.protocols,
+            'qualities': p.qualities,
+          },
+        )
+        .toList(),
   };
   factory MusicSource.fromJson(Map<String, dynamic> json) => MusicSource(
     id: json['id'] as String,
@@ -126,6 +138,24 @@ class MusicSource {
     pluginId: json['pluginId'] as String? ?? '',
     providers: (json['providers'] as List? ?? []).whereType<String>().toList(),
     qualities: (json['qualities'] as List? ?? []).whereType<String>().toList(),
+    platforms: (json['platforms'] as List? ?? [])
+        .whereType<Map>()
+        .where((p) => p['id'] is String && p['name'] is String)
+        .map(
+          (p) => CeruProvider(
+            id: p['id'] as String,
+            name: p['name'] as String,
+            protocols:
+                (p['protocols'] is List ? p['protocols'] as List : const [])
+                    .whereType<String>()
+                    .toList(),
+            qualities:
+                (p['qualities'] is List ? p['qualities'] as List : const [])
+                    .whereType<String>()
+                    .toList(),
+          ),
+        )
+        .toList(),
   );
 }
 
@@ -214,24 +244,29 @@ class MusicController extends ChangeNotifier {
   static const selectedSourcePreferenceKey = 'selected_source_id';
   String? _selectedSourceId;
   int _providerLoadGeneration = 0;
-  Map<String, String> _sourceQualities = {};
+  Map<String, Map<String, String>> _platformQualities = {};
 
-  String? qualityForSource(MusicSource source) {
-    final selected = _sourceQualities[source.id];
-    return source.qualities.contains(selected)
-        ? selected
-        : source.qualities.firstOrNull;
+  String? qualityForPlatform(MusicSource source, CeruProvider provider) {
+    if (!provider.canResolve || provider.qualities.isEmpty) return null;
+    final selected = _platformQualities[source.id]?[provider.id];
+    if (provider.qualities.contains(selected)) return selected;
+    return provider.qualities[provider.qualities.length > 1 ? 1 : 0];
   }
 
-  Future<void> selectQuality(MusicSource source, String quality) async {
-    if (!sources.any((item) => item.id == source.id) ||
-        !source.qualities.contains(quality)) {
-      return;
-    }
-    _sourceQualities[source.id] = quality;
+  Future<void> selectPlatformQuality(
+    MusicSource source,
+    CeruProvider provider,
+    String quality,
+  ) async {
+    final existing = sources.where((item) => item.id == source.id).firstOrNull;
+    final actual = existing?.platforms
+        .where((item) => item.id == provider.id && item.canResolve)
+        .firstOrNull;
+    if (actual == null || !actual.qualities.contains(quality)) return;
+    (_platformQualities[source.id] ??= {})[provider.id] = quality;
     notifyListeners();
     if (_storageInitialized) {
-      await storage.saveSourceQualities(_sourceQualities);
+      await storage.savePlatformQualities(_platformQualities);
     }
   }
 
@@ -491,6 +526,201 @@ class MusicController extends ChangeNotifier {
   int failedQueueIndex = -1;
   Song? resolvingSong;
   String? playbackError;
+  Song? _qualitySong;
+  List<String> _songQualities = [];
+  String? _currentQuality;
+  String? _qualityAnchor;
+  final Set<String> _attemptedQualities = {};
+  bool _qualityStartPlaying = true;
+  bool _handlingPlayerError = false;
+  int? _deferredPlayerFailure;
+
+  List<String> get currentSongQualities =>
+      current != null &&
+          _qualitySong != null &&
+          sameSong(current!, _qualitySong!)
+      ? List.unmodifiable(_songQualities)
+      : const [];
+  String? get currentSongQuality =>
+      currentSongQualities.isEmpty ? null : _currentQuality;
+
+  List<String> _qualitiesForSong(Song song, CeruProvider provider) {
+    final metadata = song.raw['metadata'];
+    final advertised = metadata is Map ? metadata['qualities'] : null;
+    final songQualities = advertised is List
+        ? advertised
+              .whereType<String>()
+              .where((quality) => quality.isNotEmpty)
+              .toSet()
+        : <String>{};
+    final declared = provider.qualities.toSet().toList();
+    final qualities = declared.isEmpty
+        ? songQualities.toList()
+        : songQualities.isEmpty
+        ? declared
+        : declared.where(songQualities.contains).toList();
+    return _orderedQualities(qualities);
+  }
+
+  List<String> _orderedQualities(List<String> input) {
+    final qualities = List<String>.of(input);
+    int? rank(String quality) {
+      final bitrate = RegExp(
+        r'^(\d+)k$',
+        caseSensitive: false,
+      ).firstMatch(quality);
+      if (bitrate != null) return int.tryParse(bitrate[1]!);
+      return switch (quality.toLowerCase()) {
+        'flac' => 1000,
+        'flac24bit' => 2000,
+        'hires' => 3000,
+        'atmos' => 4000,
+        'atmos_plus' => 5000,
+        'master' => 6000,
+        _ => null,
+      };
+    }
+
+    // Unknown labels keep the provider's order rather than guessing their rank.
+    if (qualities.every((quality) => rank(quality) != null)) {
+      qualities.sort((a, b) => rank(a)!.compareTo(rank(b)!));
+    }
+    return qualities;
+  }
+
+  String? _initialSongQuality(String? preferred, CeruProvider provider) {
+    if (_songQualities.contains(preferred)) return preferred;
+    final ordered = _orderedQualities(provider.qualities);
+    final index = ordered.indexOf(preferred ?? '');
+    if (index >= 0) {
+      for (var i = index - 1; i >= 0; i--) {
+        if (_songQualities.contains(ordered[i])) return ordered[i];
+      }
+      for (var i = index + 1; i < ordered.length; i++) {
+        if (_songQualities.contains(ordered[i])) return ordered[i];
+      }
+    }
+    return _songQualities.firstOrNull;
+  }
+
+  Future<void> _prepareRestoredSongQualities() async {
+    final song = current;
+    if (song == null || song.url != null || song.sourceId == null) return;
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    if (source == null) return;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final script = await File('${dir.path}/sources/${source.id}.js')
+          .readAsString();
+      if (_disposed || current == null || !sameSong(current!, song)) return;
+      final provider = CeruManifest.parse(script).providers
+          .where((item) => item.id == song.source && item.canResolve)
+          .firstOrNull;
+      if (provider == null) return;
+      _qualitySong = song;
+      _songQualities = _qualitiesForSong(song, provider);
+      _currentQuality = _initialSongQuality(
+        qualityForPlatform(source, provider),
+        provider,
+      );
+    } catch (_) {
+      // Missing or invalid sources remain retryable from the restored queue.
+    }
+  }
+
+  String? _nextQuality() {
+    final anchor = _songQualities.indexOf(_qualityAnchor ?? '');
+    if (anchor < 0) return null;
+    for (var i = anchor - 1; i >= 0; i--) {
+      if (!_attemptedQualities.contains(_songQualities[i])) {
+        return _songQualities[i];
+      }
+    }
+    for (var i = anchor + 1; i < _songQualities.length; i++) {
+      if (!_attemptedQualities.contains(_songQualities[i])) {
+        return _songQualities[i];
+      }
+    }
+    return null;
+  }
+
+  Future<void> selectSongQuality(String quality) async {
+    final song = current;
+    if (song == null ||
+        resolvingSong != null ||
+        !currentSongQualities.contains(quality) ||
+        quality == _currentQuality) {
+      return;
+    }
+    final position = _restoredPlayback ? _restoredPosition : player.position;
+    await _playSong(
+      song,
+      _detachedCurrent ? -1 : queueIndex,
+      position: position,
+      requestedQuality: quality,
+      startPlaying: !_restoredPlayback && player.playing,
+    );
+  }
+
+  Future<bool> _retryNextQuality(
+    Song song,
+    int index, {
+    Duration? position,
+    required bool startPlaying,
+  }) async {
+    final next = _nextQuality();
+    if (next == null ||
+        _qualitySong == null ||
+        !sameSong(_qualitySong!, song)) {
+      return false;
+    }
+    await _playSong(
+      song,
+      index,
+      position: position,
+      requestedQuality: next,
+      startPlaying: startPlaying,
+      preserveQualityAttempts: true,
+    );
+    return true;
+  }
+
+  Future<void> _handlePlayerFailure(int generation) async {
+    if (_disposed || generation != _playGeneration || resolvingSong != null) {
+      return;
+    }
+    if (_handlingPlayerError) {
+      _deferredPlayerFailure = generation;
+      return;
+    }
+    _handlingPlayerError = true;
+    try {
+      final song = current;
+      if (song != null &&
+          await _retryNextQuality(
+            song,
+            _detachedCurrent ? -1 : queueIndex,
+            position: player.position,
+            startPlaying: _qualityStartPlaying,
+          )) {
+        return;
+      }
+      if (_disposed || generation != _playGeneration) return;
+      failedQueueIndex = queueIndex;
+      playbackError = '播放失败，请检查网络或重试';
+      notifyListeners();
+    } finally {
+      _handlingPlayerError = false;
+      final deferred = _deferredPlayerFailure;
+      _deferredPlayerFailure = null;
+      if (deferred != null && !_disposed && deferred == _playGeneration) {
+        unawaited(_handlePlayerFailure(deferred));
+      }
+    }
+  }
+
   StreamSubscription<ProcessingState>? _processingSubscription;
   StreamSubscription<PlayerException>? _errorSubscription;
   StreamSubscription<Duration>? _positionSubscription;
@@ -616,23 +846,15 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
-    try {
-      final saved = await storage.readSourceQualities() ?? {};
-      _sourceQualities = saved.map(
-        (key, value) => MapEntry(key, value is String ? value : ''),
-      );
-    } catch (_) {
-      _sourceQualities = {};
-    }
-    // Older imports did not store their declared qualities.
+    // Read platform declarations from older source files on upgrade.
     for (var i = 0; i < sources.length; i++) {
       final source = sources[i];
-      if (source.qualities.isNotEmpty || source.pluginId.isEmpty) continue;
+      if (source.platforms.isNotEmpty || source.pluginId.isEmpty) continue;
       try {
         final dir = await getApplicationSupportDirectory();
         final script = await File('${dir.path}/sources/${source.id}.js')
             .readAsString();
-        final qualities = _manifestQualities(CeruManifest.parse(script));
+        final manifest = CeruManifest.parse(script);
         sources[i] = MusicSource(
           id: source.id,
           name: source.name,
@@ -640,16 +862,47 @@ class MusicController extends ChangeNotifier {
           author: source.author,
           pluginId: source.pluginId,
           providers: source.providers,
-          qualities: qualities,
+          qualities: _manifestQualities(manifest),
+          platforms: manifest.providers,
         );
       } catch (_) {
         // Keep the source available even if its script cannot be read.
       }
     }
+    try {
+      final saved = await storage.readPlatformQualities();
+      if (saved != null) {
+        _platformQualities = {
+          for (final entry in saved.entries)
+            if (entry.value is Map)
+              entry.key: {
+                for (final item in (entry.value as Map).entries)
+                  if (item.key is String && item.value is String)
+                    item.key as String: item.value as String,
+              },
+        };
+      } else {
+        final legacy = await storage.readSourceQualities() ?? {};
+        for (final source in sources) {
+          final selected = legacy[source.id];
+          if (selected is! String) continue;
+          for (final provider in source.platforms) {
+            if (provider.canResolve && provider.qualities.contains(selected)) {
+              (_platformQualities[source.id] ??= {})[provider.id] = selected;
+            }
+          }
+        }
+        await storage.savePlatformQualities(_platformQualities);
+      }
+    } catch (_) {
+      _platformQualities = {};
+    }
     _selectedSourceId = await storage.readSelectedSource();
     await _loadProviders();
     if (_disposed) return;
     await _restoreQueue();
+    if (_disposed) return;
+    await _prepareRestoredSongQualities();
     if (_disposed) return;
     _processingSubscription = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed &&
@@ -667,11 +920,7 @@ class MusicController extends ChangeNotifier {
       });
     });
     _errorSubscription = player.errorStream.listen((_) {
-      if (!_disposed) {
-        failedQueueIndex = queueIndex;
-        playbackError = '播放失败，请检查网络或重试';
-        notifyListeners();
-      }
+      if (!_disposed) unawaited(_handlePlayerFailure(_playGeneration));
     });
     notifyListeners();
   }
@@ -993,6 +1242,7 @@ class MusicController extends ChangeNotifier {
         author: manifest.author,
         pluginId: manifest.id,
         qualities: _manifestQualities(manifest),
+        platforms: manifest.providers,
         providers: manifest.providers
             .where((provider) => provider.canSearch)
             .map((provider) => provider.name)
@@ -1136,11 +1386,19 @@ class MusicController extends ChangeNotifier {
       for (final item in sources)
         if (item.id == source.id) updated else item,
     ];
-    final quality = _sourceQualities[source.id];
-    if (quality != null && !updated.qualities.contains(quality)) {
-      _sourceQualities.remove(source.id);
+    final preferences = _platformQualities[source.id];
+    if (preferences != null) {
+      preferences.removeWhere(
+        (id, quality) => !updated.platforms.any(
+          (provider) =>
+              provider.id == id &&
+              provider.canResolve &&
+              provider.qualities.contains(quality),
+        ),
+      );
+      if (preferences.isEmpty) _platformQualities.remove(source.id);
       if (_storageInitialized) {
-        await storage.saveSourceQualities(_sourceQualities);
+        await storage.savePlatformQualities(_platformQualities);
       }
     }
     await _saveSources();
@@ -1159,9 +1417,9 @@ class MusicController extends ChangeNotifier {
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
-    _sourceQualities.remove(source.id);
+    _platformQualities.remove(source.id);
     if (_storageInitialized) {
-      await storage.saveSourceQualities(_sourceQualities);
+      await storage.savePlatformQualities(_platformQualities);
     }
     if (wasSelected) {
       _selectedSourceId = selectedSource?.id;
@@ -1539,6 +1797,42 @@ class MusicController extends ChangeNotifier {
     await _saveQueue();
   }
 
+  Future<void> clearQueueExceptCurrent() async {
+    final activeSongs = _uniqueSongs([?current, ?resolvingSong]);
+    if (activeSongs.isEmpty) return clearQueue();
+
+    final failedSong = failedQueueIndex >= 0 && failedQueueIndex < queue.length
+        ? queue[failedQueueIndex]
+        : null;
+    ++_queueGeneration;
+    _queuePageRequest = null;
+    _waitingForNext = false;
+    _pendingRemovedIndex = null;
+    queue = activeSongs;
+    queueIndex = current == null
+        ? -1
+        : queue.indexWhere((song) => sameSong(song, current!));
+    failedQueueIndex = failedSong == null
+        ? -1
+        : queue.indexWhere((song) => sameSong(song, failedSong));
+    if (failedQueueIndex < 0 && resolvingSong == null) playbackError = null;
+    _queuePlaylist = null;
+    _localQueuePlaylistId = null;
+    _knownPlaylistSongs.clear();
+    _detachedCurrent = false;
+    _detachedPlayGeneration = null;
+    queueCursor = null;
+    queueLoading = false;
+    queueLoadError = null;
+    _shuffleHistory
+      ..clear()
+      ..addAll(activeSongs);
+    _shuffleHistoryIndex = current == null ? -1 : queueIndex;
+    _removedRemoteSongs.clear();
+    notifyListeners();
+    await _saveQueue();
+  }
+
   Future<void> clearQueue() async {
     final wasPlaylist = _playlistSession;
     ++_queueGeneration;
@@ -1835,7 +2129,22 @@ class MusicController extends ChangeNotifier {
     await _playSong(queue[index], index, position: position);
   }
 
-  Future<void> _playSong(Song song, int index, {Duration? position}) async {
+  Future<void> _playSong(
+    Song song,
+    int index, {
+    Duration? position,
+    String? requestedQuality,
+    bool startPlaying = true,
+    bool preserveQualityAttempts = false,
+  }) async {
+    if (!preserveQualityAttempts) {
+      _qualitySong = song;
+      _songQualities = [];
+      _currentQuality = null;
+      _qualityAnchor = null;
+      _attemptedQualities.clear();
+    }
+    _qualityStartPlaying = startPlaying;
     final generation = ++_playGeneration;
     _cancelPlayRequest();
     final cancellation = CeruCancellationToken();
@@ -1885,10 +2194,14 @@ class MusicController extends ChangeNotifier {
         final provider = manifest.providers.firstWhere(
           (p) => p.id == song.source && p.canResolve,
         );
-        final preferred = qualityForSource(source);
-        final quality = provider.qualities.contains(preferred)
-            ? preferred
-            : provider.qualities.firstOrNull;
+        _songQualities = _qualitiesForSong(song, provider);
+        final preferred =
+            requestedQuality ?? qualityForPlatform(source, provider);
+        final quality = _initialSongQuality(preferred, provider);
+        _qualityAnchor ??= quality;
+        _currentQuality = quality;
+        if (quality != null) _attemptedQualities.add(quality);
+        notifyListeners();
         final result = await runtime.resolve(
           script: script,
           providerId: song.source,
@@ -1978,16 +2291,24 @@ class MusicController extends ChangeNotifier {
       notifyListeners();
       unawaited(_saveQueue());
       unawaited(_prefetchQueue());
-      unawaited(
-        player.play().catchError((Object _) {
-          if (generation == _playGeneration && !_disposed) {
-            playbackError = '播放失败，请检查网络或重试';
-            notifyListeners();
-          }
-        }),
-      );
+      if (startPlaying) {
+        unawaited(
+          player.play().catchError((Object _) {
+            unawaited(_handlePlayerFailure(generation));
+          }),
+        );
+      }
       unawaited(_recordRecentPlay(song).catchError((Object _) {}));
     } catch (error) {
+      if (generation != _playGeneration || _disposed) return;
+      if (await _retryNextQuality(
+        song,
+        index,
+        position: position,
+        startPlaying: startPlaying,
+      )) {
+        return;
+      }
       if (generation != _playGeneration || _disposed) return;
       if (_detachedCurrent && _detachedPlayGeneration == generation) {
         current = song;
@@ -2135,25 +2456,23 @@ class MusicController extends ChangeNotifier {
     }
     if (player.processingState == ProcessingState.completed) {
       await player.seek(Duration.zero);
+      _qualityStartPlaying = true;
+      final generation = _playGeneration;
       unawaited(
         player.play().catchError((Object _) {
-          if (!_disposed) {
-            failedQueueIndex = queueIndex;
-            playbackError = '播放失败，请检查网络或重试';
-            notifyListeners();
-          }
+          unawaited(_handlePlayerFailure(generation));
         }),
       );
     } else if (player.playing) {
+      _qualityStartPlaying = false;
       await player.pause();
       await _saveQueue();
     } else {
+      _qualityStartPlaying = true;
+      final generation = _playGeneration;
       unawaited(
         player.play().catchError((Object _) {
-          if (!_disposed) {
-            playbackError = '播放失败，请检查网络或重试';
-            notifyListeners();
-          }
+          unawaited(_handlePlayerFailure(generation));
         }),
       );
     }

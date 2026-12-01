@@ -78,17 +78,102 @@ void main() {
     final music = MusicController();
     await music.initialize();
     expect(music.sources.single.qualities, ['128k', 'flac']);
-    expect(music.qualityForSource(music.sources.single), '128k');
-    await music.selectQuality(music.sources.single, 'flac');
+    expect(
+      music.qualityForPlatform(
+        music.sources.single,
+        music.sources.single.platforms.single,
+      ),
+      'flac',
+    );
+    await music.selectPlatformQuality(
+      music.sources.single,
+      music.sources.single.platforms.single,
+      '128k',
+    );
     music.dispose();
     final restored = MusicController();
     await restored.initialize();
-    expect(restored.qualityForSource(restored.sources.single), 'flac');
+    expect(
+      restored.qualityForPlatform(
+        restored.sources.single,
+        restored.sources.single.platforms.single,
+      ),
+      '128k',
+    );
     await restored.removeSource(restored.sources.single);
     expect(
-      (await SharedPreferences.getInstance()).getString('source_qualities'),
+      (await SharedPreferences.getInstance()).getString('platform_qualities'),
       '{}',
     );
+    restored.dispose();
+  });
+
+  test('平台偏好各自保存，迁移旧设置并在音源间隔离', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-platform-quality-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    const firstScript = """
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"first","name":"first","provides":{"providers":[
+{"id":"tx","name":"QQ音乐","protocols":["music.resolve@1"],"qualities":["128k","flac"]},
+{"id":"wy","name":"网易云音乐","protocols":["music.resolve@1"],"qualities":["64k","320k"]},
+{"id":"kg","name":"酷狗音乐","protocols":["music.resolve@1"],"qualities":["flac"]},
+{"id":"mix","name":"聚合","protocols":["music.search@1"]}]}};
+exports.activate = async ctx => {};
+""";
+    const secondScript = """
+exports.manifest = {"manifestVersion":3,"engines":{"logicRuntime":"ceru-js@1"},"id":"second","name":"second","provides":{"providers":[
+{"id":"tx","name":"QQ音乐","protocols":["music.resolve@1"],"qualities":["64k","320k","flac"]}]}};
+exports.activate = async ctx => {};
+""";
+    await File('${sourceDir.path}/first.js').writeAsString(firstScript);
+    await File('${sourceDir.path}/second.js').writeAsString(secondScript);
+    const first = MusicSource(
+      id: 'first',
+      name: '一',
+      version: '',
+      author: '',
+      pluginId: 'first',
+    );
+    const second = MusicSource(
+      id: 'second',
+      name: '二',
+      version: '',
+      author: '',
+      pluginId: 'second',
+    );
+    SharedPreferences.setMockInitialValues({
+      'sources': [jsonEncode(first.toJson()), jsonEncode(second.toJson())],
+      'source_qualities': jsonEncode({'first': 'flac'}),
+    });
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final music = MusicController();
+    await music.initialize();
+    final a = music.sources.first;
+    final b = music.sources.last;
+    expect(music.qualityForPlatform(a, a.platforms[0]), 'flac');
+    expect(music.qualityForPlatform(a, a.platforms[1]), '320k');
+    expect(music.qualityForPlatform(a, a.platforms[2]), 'flac');
+    expect(music.qualityForPlatform(a, a.platforms[3]), isNull);
+    expect(music.qualityForPlatform(b, b.platforms.single), '320k');
+    await music.selectPlatformQuality(a, a.platforms[0], '128k');
+    await music.selectPlatformQuality(a, a.platforms[1], '64k');
+    await music.selectPlatformQuality(b, b.platforms.single, 'flac');
+    music.dispose();
+    final restored = MusicController();
+    await restored.initialize();
+    final ra = restored.sources.first;
+    final rb = restored.sources.last;
+    expect(restored.qualityForPlatform(ra, ra.platforms[0]), '128k');
+    expect(restored.qualityForPlatform(ra, ra.platforms[1]), '64k');
+    expect(restored.qualityForPlatform(rb, rb.platforms.single), 'flac');
+    await restored.removeSource(ra);
+    expect(restored.qualityForPlatform(rb, rb.platforms.single), 'flac');
     restored.dispose();
   });
 

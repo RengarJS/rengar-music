@@ -260,6 +260,50 @@ void main() {
     music.dispose();
   });
 
+  test('清空列表保留当前歌曲并继续播放，恢复后仍保留', () async {
+    final player = FakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final songs = [song('a'), song('b'), song('c')];
+    await music.play(songs[1], songs: songs);
+    await music.clearQueueExceptCurrent();
+    expect(music.queue.map((song) => song.id), ['b']);
+    expect(music.queueIndex, 0);
+    expect(music.current?.id, 'b');
+    expect(player.isPlaying, isTrue);
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    expect(restored.queue.map((song) => song.id), ['b']);
+    expect(restored.current?.id, 'b');
+    music.dispose();
+    restored.dispose();
+  });
+
+  test('清空列表时保留正在加载的歌曲', () async {
+    final player = DelayedFakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    player.pending = Completer<void>();
+    final playing = music.play(song('a'), songs: [song('a'), song('b')]);
+    await flush();
+    await music.clearQueueExceptCurrent();
+    expect(music.queue.map((song) => song.id), ['a']);
+    player.pending!.complete();
+    await playing;
+    expect(music.current?.id, 'a');
+    expect(player.isPlaying, isTrue);
+    music.dispose();
+  });
+
+  test('没有当前歌曲时清空整个列表', () async {
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    music.addToQueue(song('a'));
+    await music.clearQueueExceptCurrent();
+    expect(music.queue, isEmpty);
+    music.dispose();
+  });
+
   test('外部歌曲已在普通列表时仍通知切换并保存', () async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
@@ -1908,7 +1952,31 @@ void main() {
     expect(find.byTooltip('播放模式'), findsNothing);
     await tester.tap(find.text('清空'));
     await tester.pumpAndSettle();
-    expect(find.text('播放列表为空'), findsOneWidget);
+    expect(find.text('清空播放列表？'), findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.tap(find.text('同时清除当前播放的歌曲'));
+    await tester.pumpAndSettle();
+    expect(music.queue, hasLength(2));
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(music.queue, hasLength(2));
+    expect(find.text('歌曲b'), findsOneWidget);
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('清空')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('播放列表 (1)'), findsOneWidget);
+    expect(music.current?.id, 'a');
+    expect(find.text('歌曲b'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     music.dispose();
   });
@@ -1937,7 +2005,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('清空'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('同时清除当前播放的歌曲'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('清空')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('播放列表为空'), findsOneWidget);
+    expect(music.current, isNull);
     Navigator.of(tester.element(find.text('播放列表为空'))).pop();
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭播放器'), findsOneWidget);
