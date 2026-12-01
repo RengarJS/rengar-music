@@ -1,12 +1,12 @@
 # 本地开发与热重载
 
-安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并启动 iOS 模拟器后，在项目根目录运行：
+安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并连接真机或启动模拟器后，在项目根目录运行：
 
 ```bash
 uv run dev
 ```
 
-脚本会自动查找已启动的 iOS 模拟器；如果没有找到，会提示先启动模拟器。存在多个已启动的 iOS 模拟器时，脚本默认使用 Flutter 列出的第一个。也可以运行 `flutter devices`，然后手动指定模拟器或其他设备：
+脚本会查找 Flutter 支持的已连接设备，包括真机和已启动的模拟器。只有一个设备时自动使用；有多个设备时，在终端输入编号选择。也可以运行 `flutter devices` 查看设备 ID，然后直接指定设备（非交互式环境下有多个设备时必须指定）：
 
 ```bash
 uv run dev -d <设备 ID>

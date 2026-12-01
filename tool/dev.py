@@ -16,7 +16,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 SOURCE = PROJECT / "lib"
 
 
-def find_ios_simulator():
+def select_device():
     try:
         result = subprocess.run(
             ["flutter", "devices", "--machine"],
@@ -37,11 +37,9 @@ def find_ios_simulator():
         devices = json.loads(result.stdout)
         if not isinstance(devices, list):
             raise ValueError
-        simulators = [
+        devices = [
             device for device in devices
             if isinstance(device, dict)
-            and device.get("targetPlatform") == "ios"
-            and device.get("emulator") is True
             and device.get("isSupported", True)
             and device.get("id")
         ]
@@ -49,15 +47,34 @@ def find_ios_simulator():
         print("无法解析 Flutter 设备列表，请运行 flutter devices 检查环境。", file=sys.stderr)
         return None
 
-    if not simulators:
-        print("未找到已启动的 iOS 模拟器，请先启动模拟器后重试。", file=sys.stderr)
+    if not devices:
+        print("未找到 Flutter 支持的设备，请连接真机或启动模拟器后重试。", file=sys.stderr)
         return None
 
-    simulator = simulators[0]
-    print(f"使用 iOS 模拟器：{simulator.get('name', '未命名')}（{simulator['id']}）", flush=True)
-    if len(simulators) > 1:
-        print("检测到多个 iOS 模拟器，已选择第一个；可通过 -d 指定其他设备。", flush=True)
-    return simulator["id"]
+    if len(devices) == 1:
+        device = devices[0]
+    else:
+        print("检测到多个可用设备，请选择：", flush=True)
+        for index, candidate in enumerate(devices, 1):
+            name = candidate.get("name") or "未命名"
+            platform = candidate.get("targetPlatform") or "未知平台"
+            kind = "模拟器" if candidate.get("emulator") else "设备"
+            print(f"  {index}. {name}（{platform}，{kind}，{candidate['id']}）", flush=True)
+        while True:
+            try:
+                selection = input("请输入设备编号：").strip()
+            except EOFError:
+                print("无法读取设备选择，请使用 -d 指定设备 ID。", file=sys.stderr)
+                return None
+            if selection.isascii() and selection.isdigit():
+                number = int(selection)
+                if 1 <= number <= len(devices):
+                    device = devices[number - 1]
+                    break
+            print(f"请输入 1 到 {len(devices)} 之间的编号。", flush=True)
+
+    print(f"使用设备：{device.get('name') or '未命名'}（{device['id']}）", flush=True)
+    return device["id"]
 
 
 def snapshot():
@@ -101,7 +118,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run Flutter with automatic hot reload")
     parser.add_argument("-d", "--device", help="Flutter device ID")
     args = parser.parse_args()
-    device = args.device or find_ios_simulator()
+    device = args.device or select_device()
     if not device:
         return 1
     with tempfile.TemporaryDirectory(prefix="rengar-flutter-") as temporary:
