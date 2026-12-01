@@ -165,7 +165,8 @@ class QueueSongTile extends StatelessWidget {
     if (!context.mounted ||
         ModalRoute.of(context)?.isCurrent == false ||
         music.current != null ||
-        music.playbackError == null) {
+        music.playbackError == null ||
+        music.pluginPlaybackError) {
       return;
     }
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -389,12 +390,20 @@ class _QueueSheetState extends State<_QueueSheet> {
             if (music.queueLoadError != null)
               TextButton(
                 onPressed: music.recoverQueueLoading,
-                child: Text('${music.queueLoadError} · 重试'),
+                child: Text(
+                  music.queueLoadError!.isEmpty
+                      ? '重试'
+                      : '${music.queueLoadError} · 重试',
+                ),
               ),
             if (music.playbackError != null && music.failedQueueIndex >= 0)
               TextButton(
                 onPressed: music.retryPlayback,
-                child: Text('${music.playbackError} · 重试'),
+                child: Text(
+                  music.pluginPlaybackError
+                      ? '重试'
+                      : '${music.playbackError} · 重试',
+                ),
               ),
             if (music.queueLoading) const LinearProgressIndicator(),
             Expanded(
@@ -405,7 +414,12 @@ class _QueueSheetState extends State<_QueueSheet> {
                       itemCount: music.queue.length,
                       itemBuilder: (context, index) {
                         final song = music.queue[index];
-                        final selected = index == music.queueIndex;
+                        final pending = music.resolvingSong;
+                        final loading =
+                            pending != null && sameSong(pending, song);
+                        final selected = pending == null
+                            ? index == music.queueIndex
+                            : loading;
                         int currentIndex() => music.queue.indexWhere(
                           (item) => sameSong(item, song),
                         );
@@ -426,18 +440,11 @@ class _QueueSheetState extends State<_QueueSheet> {
                             leading: _QueueArtwork(
                               cover: song.cover,
                               selected: selected,
+                              loading: loading,
                               music: music,
                             ),
-                            title: Text(
-                              song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            minTileHeight: 72,
+                            title: SongDetails(song: song, selected: selected),
                             trailing: IconButton(
                               tooltip: '从播放列表移除',
                               icon: const Icon(Icons.close_rounded),
@@ -459,11 +466,13 @@ class _QueueArtwork extends StatelessWidget {
   const _QueueArtwork({
     required this.cover,
     required this.selected,
+    required this.loading,
     required this.music,
   });
 
   final String? cover;
   final bool selected;
+  final bool loading;
   final MusicController music;
 
   @override
@@ -499,19 +508,29 @@ class _QueueArtwork extends StatelessWidget {
                   color: scheme.primaryContainer,
                   shape: BoxShape.circle,
                 ),
-                child: StreamBuilder<PlayerState>(
-                  stream: music.player.playerStateStream,
-                  initialData: PlayerState(
-                    music.player.playing,
-                    music.player.processingState,
-                  ),
-                  builder: (context, snapshot) => _PlayingIndicator(
-                    playing:
-                        snapshot.data?.playing == true &&
-                        snapshot.data?.processingState == ProcessingState.ready,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
+                child: loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          semanticsLabel: '正在加载',
+                        ),
+                      )
+                    : StreamBuilder<PlayerState>(
+                        stream: music.player.playerStateStream,
+                        initialData: PlayerState(
+                          music.player.playing,
+                          music.player.processingState,
+                        ),
+                        builder: (context, snapshot) => _PlayingIndicator(
+                          playing:
+                              snapshot.data?.playing == true &&
+                              snapshot.data?.processingState ==
+                                  ProcessingState.ready,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
               ),
             ),
         ],

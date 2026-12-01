@@ -1,0 +1,108 @@
+import 'dart:convert';
+
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_storage.dart';
+
+/// A portable backup of user-managed data, excluding device-local files.
+class DataBackup {
+  DataBackup(this.storage);
+  final MusicStorage storage;
+
+  static const keys = <String>[
+    'local_library',
+    'recent_plays',
+    'play_counts',
+    'search_history',
+    'theme_color',
+    'theme_mode',
+  ];
+
+  Future<String> export() async => jsonEncode({
+    'format': 'rengar-music-backup',
+    'version': 1,
+    'data': await storage.readBackupValues(keys),
+  });
+
+  Map<String, Object?> parse(String contents) {
+    try {
+      final decoded = jsonDecode(contents);
+      if (decoded is! Map ||
+          decoded['format'] != 'rengar-music-backup' ||
+          decoded['version'] != 1 ||
+          decoded['data'] is! Map) {
+        throw const FormatException();
+      }
+      final raw = decoded['data'] as Map;
+      if (raw.length != keys.length ||
+          keys.any((key) => !raw.containsKey(key))) {
+        throw const FormatException();
+      }
+      final data = <String, Object?>{for (final key in keys) key: raw[key]};
+      for (final key in keys.where((key) => key != 'search_history')) {
+        if (data[key] != null && data[key] is! String) {
+          throw const FormatException();
+        }
+      }
+      final history = data['search_history'];
+      if (history != null &&
+          (history is! List || history.any((v) => v is! String))) {
+        throw const FormatException();
+      }
+      if (history is List) {
+        data['search_history'] = history.cast<String>().toList();
+      }
+      final library = data['local_library'] as String?;
+      if (library != null) decodeLocalLibrary(library);
+      final recent = data['recent_plays'] as String?;
+      if (recent != null) {
+        final value = jsonDecode(recent) as Map<String, dynamic>;
+        if (value['version'] != 1) throw const FormatException();
+        LocalPlaylist.fromJson({
+          'id': 'recent',
+          'name': '',
+          'songs': value['songs'],
+        });
+      }
+      final counts = data['play_counts'] as String?;
+      if (counts != null) {
+        final value = jsonDecode(counts) as Map<String, dynamic>;
+        if (value['version'] != 1 || value['entries'] is! List) {
+          throw const FormatException();
+        }
+        final songs = <Song>[];
+        for (final item in value['entries'] as List) {
+          final entry = Map<String, dynamic>.from(item as Map);
+          if (entry['count'] is! int || (entry['count'] as int) < 1) {
+            throw const FormatException();
+          }
+          final song = LocalPlaylist.fromJson({
+            'id': 'ranking',
+            'name': '',
+            'songs': [entry['song']],
+          }).songs.single;
+          if (songs.any((existing) => sameSong(existing, song))) {
+            throw const FormatException();
+          }
+          songs.add(song);
+        }
+      }
+      final color = data['theme_color'];
+      if (color != null &&
+          !AppThemeColor.values.any((value) => value.name == color)) {
+        throw const FormatException();
+      }
+      if (data['theme_mode'] != null &&
+          !['system', 'light', 'dark'].contains(data['theme_mode'])) {
+        throw const FormatException();
+      }
+      return data;
+    } catch (_) {
+      throw const FormatException('备份文件无效或版本不受支持');
+    }
+  }
+
+  Future<void> restore(Map<String, Object?> data) =>
+      storage.restoreBackupValues(data);
+}

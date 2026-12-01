@@ -171,10 +171,16 @@ Widget _lyricText({
 }
 
 class LyricsPreview extends StatefulWidget {
-  const LyricsPreview({super.key, required this.player, required this.lines});
+  const LyricsPreview({
+    super.key,
+    required this.player,
+    required this.lines,
+    this.offset = Duration.zero,
+  });
 
   final AudioPlayer player;
   final List<LyricLine> lines;
+  final Duration offset;
 
   @override
   State<LyricsPreview> createState() => _LyricsPreviewState();
@@ -202,7 +208,7 @@ class _LyricsPreviewState extends State<LyricsPreview> {
     stream: _positions,
     initialData: widget.player.position,
     builder: (context, snapshot) {
-      final position = snapshot.data ?? Duration.zero;
+      final position = (snapshot.data ?? Duration.zero) + widget.offset;
       var index = 0;
       for (var i = 0; i < widget.lines.length; i++) {
         if (widget.lines[i].time > position) break;
@@ -252,10 +258,16 @@ Stream<Duration> _lyricPositions(AudioPlayer player, List<LyricLine> lines) {
 }
 
 class LyricsView extends StatefulWidget {
-  const LyricsView({super.key, required this.player, required this.lines});
+  const LyricsView({
+    super.key,
+    required this.player,
+    required this.lines,
+    this.offset = Duration.zero,
+  });
 
   final AudioPlayer player;
   final List<LyricLine> lines;
+  final Duration offset;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -266,6 +278,7 @@ class _LyricsViewState extends State<LyricsView> {
   StreamSubscription<Duration>? _positionSubscription;
   int _index = -1;
   Duration _position = Duration.zero;
+  Duration _rawPosition = Duration.zero;
 
   @override
   void initState() {
@@ -288,10 +301,14 @@ class _LyricsViewState extends State<LyricsView> {
         widget.lines,
       ).listen(_updatePosition);
       _updatePosition(widget.player.position);
+    } else if (oldWidget.offset != widget.offset) {
+      _updatePosition(_rawPosition);
     }
   }
 
-  void _updatePosition(Duration position) {
+  void _updatePosition(Duration rawPosition) {
+    _rawPosition = rawPosition;
+    final position = rawPosition + widget.offset;
     var index = -1;
     for (var i = 0; i < widget.lines.length; i++) {
       if (widget.lines[i].time > position) break;
@@ -354,7 +371,15 @@ class _LyricsViewState extends State<LyricsView> {
                       index: i,
                       key: ValueKey(i),
                       child: GestureDetector(
-                        onTap: () => widget.player.seek(widget.lines[i].time),
+                        onTap: () {
+                          var target = widget.lines[i].time - widget.offset;
+                          if (target < Duration.zero) target = Duration.zero;
+                          final duration = widget.player.duration;
+                          if (duration != null && target > duration) {
+                            target = duration;
+                          }
+                          widget.player.seek(target);
+                        },
                         child: _lyricText(
                           line: widget.lines[i],
                           position: _position,

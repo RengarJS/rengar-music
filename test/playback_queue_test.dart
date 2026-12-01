@@ -1567,6 +1567,30 @@ void main() {
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('倍速播放'), findsOneWidget);
+    expect(find.text('歌词时间调整'), findsOneWidget);
+    expect(find.text('0.0 秒'), findsOneWidget);
+    final speedTitle = tester.getCenter(find.text('倍速播放'));
+    final lyricsTitle = tester.getCenter(find.text('歌词时间调整'));
+    final timerTitle = tester.getCenter(find.text('定时关闭'));
+    expect(
+      tester.getTopLeft(find.text('倍速播放')).dx,
+      tester.getTopLeft(find.text('歌词时间调整')).dx,
+    );
+    expect(
+      tester.getTopLeft(find.text('歌词时间调整')).dx,
+      tester.getTopLeft(find.text('定时关闭')).dx,
+    );
+    expect(lyricsTitle.dy - speedTitle.dy, 64);
+    expect(timerTitle.dy - lyricsTitle.dy, 64);
+    await tester.tap(find.byTooltip('歌词快 0.1 秒'));
+    await tester.pump();
+    expect(find.text('0.1 秒'), findsOneWidget);
+    expect(music.lyricsOffset, const Duration(milliseconds: 100));
+    await tester.tap(find.byTooltip('歌词慢 0.1 秒'));
+    await tester.tap(find.byTooltip('歌词慢 0.1 秒'));
+    await tester.pump();
+    expect(find.text('-0.1 秒'), findsOneWidget);
+    expect(music.lyricsOffset, const Duration(milliseconds: -100));
     await tester.tap(find.byType(DropdownButton<double>));
     await tester.pumpAndSettle();
     expect(find.text('0.25x'), findsOneWidget);
@@ -1999,8 +2023,9 @@ void main() {
   });
 
   testWidgets('播放列表双击播放，单击和长按无操作，支持删除', (tester) async {
+    final player = DelayedFakePlayer();
     final music = MusicController(
-      player: FakePlayer(),
+      player: player,
       audioCache: UnavailableAudioCache(),
     );
     await music.initialize();
@@ -2033,14 +2058,50 @@ void main() {
     await tester.tap(find.text('歌曲b'));
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');
+    player.pending = Completer<void>();
     await tester.tap(find.text('歌曲b'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('歌曲b'));
+    await tester.pump();
+    expect(music.current?.id, 'a');
+    expect(music.resolvingSong?.id, 'b');
+    expect(isSelected('歌曲a'), isFalse);
+    expect(isSelected('歌曲b'), isTrue);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('歌曲b'),
+          matching: find.byType(ListTile),
+        ),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    final title = tester.widget<Text>(find.text('歌曲b'));
+    expect(
+      title.style?.color,
+      Theme.of(tester.element(find.text('歌曲b'))).colorScheme.primary,
+    );
+    player.pending!.complete();
     await tester.pumpAndSettle();
     expect(music.current?.id, 'b');
     expect(isSelected('歌曲a'), isFalse);
     expect(isSelected('歌曲b'), isTrue);
     expect(find.text('歌曲已在播放列表中'), findsNothing);
+
+    player.pending = Completer<void>();
+    await tester.tap(find.text('歌曲c'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('歌曲c'));
+    await tester.pump();
+    expect(isSelected('歌曲c'), isTrue);
+    expect(isSelected('歌曲b'), isFalse);
+    player.pending!.completeError(Exception('加载失败'));
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    expect(music.playbackError, isNotNull);
+    expect(isSelected('歌曲b'), isTrue);
+    expect(isSelected('歌曲c'), isFalse);
 
     await tester.longPress(find.text('歌曲c'));
     await tester.pumpAndSettle();

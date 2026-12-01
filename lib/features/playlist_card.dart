@@ -16,6 +16,8 @@ class PlaylistCard extends StatelessWidget {
     this.subtitleSpacing = 4,
     this.showEmptySubtitle = false,
     this.borderRadius = 14,
+    this.subtitle,
+    this.coverBadge,
   });
 
   final PlaylistEntry playlist;
@@ -27,6 +29,8 @@ class PlaylistCard extends StatelessWidget {
   final double? titleHeight;
   final double coverSpacing, subtitleSpacing, borderRadius;
   final bool showEmptySubtitle;
+  final String? subtitle;
+  final Widget? coverBadge;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -39,7 +43,14 @@ class PlaylistCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: PlaylistCoverHero(tag: heroTag, child: cover),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlaylistCoverHero(tag: heroTag, child: cover),
+                if (coverBadge != null)
+                  Positioned(top: 6, right: 6, child: coverBadge!),
+              ],
+            ),
           ),
           SizedBox(height: coverSpacing),
           Text(
@@ -48,11 +59,11 @@ class PlaylistCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontWeight: FontWeight.w700, height: titleHeight),
           ),
-          if (playlist.subtitle.isNotEmpty || showEmptySubtitle)
+          if ((subtitle ?? playlist.subtitle).isNotEmpty || showEmptySubtitle)
             Padding(
               padding: EdgeInsets.only(top: subtitleSpacing),
               child: Text(
-                playlist.subtitle,
+                subtitle ?? playlist.subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

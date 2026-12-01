@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
@@ -12,7 +16,12 @@ import 'package:rengar_music/features/usage_statement.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isIOS || Platform.isAndroid) {
+  if (Platform.isIOS) {
+    iosAudioHandler = await AudioService.init(
+      builder: IosAudioHandler.new,
+      config: const AudioServiceConfig(),
+    );
+  } else if (Platform.isAndroid) {
     await JustAudioBackground.init(
       androidNotificationChannelId: 'com.rengar.music.playback',
       androidNotificationChannelName: '音乐播放',
@@ -47,14 +56,17 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
+  StreamSubscription<String>? pluginErrors;
   @override
   void initState() {
     super.initState();
+    pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
     themeController.load();
   }
 
   @override
   void dispose() {
+    pluginErrors?.cancel();
     notifications.dispose();
     themeController.dispose();
     super.dispose();

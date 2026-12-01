@@ -404,6 +404,28 @@ class MusicController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }();
 
+  /// Refreshes the portable data after a backup has been restored.
+  Future<void> reloadBackupData() async {
+    _localPlaylists = [LocalPlaylist.favorites];
+    _libraryLoading = null;
+    _libraryReadable = true;
+    _recentPlays = [];
+    _recentPlaysLoading = null;
+    _recentPlaysReadable = true;
+    _playCounts = [];
+    _playCountsLoading = null;
+    _playCountsReadable = true;
+    _searchHistory = [];
+    _historyLoading = null;
+    await Future.wait([
+      _loadLocalLibrary(),
+      loadRecentPlays(),
+      loadPlayCounts(),
+      loadSearchHistory(),
+    ]);
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> _recordPlayCount(Song song) async {
     await loadPlayCounts();
     if (_disposed) return;
@@ -648,6 +670,16 @@ class MusicController extends ChangeNotifier {
   bool _disposed = false;
   Song? current;
   List<LyricLine> lyrics = [];
+  int _lyricsOffsetTenths = 0;
+  Duration get lyricsOffset =>
+      Duration(milliseconds: _lyricsOffsetTenths * 100);
+  int get lyricsOffsetTenths => _lyricsOffsetTenths;
+
+  void adjustLyricsOffset(int tenths) {
+    _lyricsOffsetTenths += tenths;
+    notifyListeners();
+  }
+
   bool lyricsLoading = false;
   String? lyricsError;
   int _lyricsGeneration = 0;
@@ -661,6 +693,7 @@ class MusicController extends ChangeNotifier {
   int failedQueueIndex = -1;
   Song? resolvingSong;
   String? playbackError;
+  bool pluginPlaybackError = false;
   Song? _qualitySong;
   List<String> _songQualities = [];
   String? _currentQuality;
@@ -1400,9 +1433,9 @@ class MusicController extends ChangeNotifier {
               .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
               .toList();
         }
-      } catch (_) {
+      } catch (failure) {
         if (generation == _searchGeneration && !_disposed) {
-          error = '插件搜索失败，请检查网络后重试';
+          if (failure is! CeruPluginException) error = '插件搜索失败，请检查网络后重试';
         }
       } finally {
         if (generation == _searchGeneration && !_disposed) {
@@ -1528,7 +1561,9 @@ class MusicController extends ChangeNotifier {
     final script = await File('${dir.path}/sources/${source.id}.js')
         .readAsString();
     final result = await runtime.checkUpdate(script: script);
-    if (result['failed'] == true) throw const FormatException('检查音源更新失败，请稍后重试');
+    if (result['failed'] == true) {
+      throw const CeruPluginException('检查音源更新失败，请稍后重试');
+    }
     final update = result['update'];
     if (update == null) {
       if (result['requested'] != true) {
@@ -2104,9 +2139,9 @@ class MusicController extends ChangeNotifier {
         queue = _uniqueSongs([...queue, ...additions]);
         queueCursor = next;
         await _saveQueue();
-      } catch (_) {
+      } catch (failure) {
         if (!_disposed && generation == _queueGeneration) {
-          queueLoadError = '加载更多歌曲失败，请重试';
+          queueLoadError = failure is CeruPluginException ? '' : '加载更多歌曲失败，请重试';
         }
       } finally {
         if (!_disposed && generation == _queueGeneration) {
@@ -2368,6 +2403,7 @@ class MusicController extends ChangeNotifier {
     failedQueueIndex = index;
     resolvingSong = song;
     playbackError = null;
+    pluginPlaybackError = false;
     if (_shuffleHistoryIndex < 0 ||
         _shuffleHistoryIndex >= _shuffleHistory.length ||
         !sameSong(_shuffleHistory[_shuffleHistoryIndex], song)) {
@@ -2449,7 +2485,7 @@ class MusicController extends ChangeNotifier {
           if (result['ok'] != true) {
             final fault = result['error'];
             final code = fault is Map ? fault['code'] : null;
-            throw FormatException(switch (code) {
+            throw CeruPluginException(switch (code) {
               'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
               'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
               'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
@@ -2587,6 +2623,7 @@ class MusicController extends ChangeNotifier {
         failedQueueIndex = -1;
       }
       resolvingSong = null;
+      pluginPlaybackError = error is CeruPluginException;
       playbackError = error is FormatException
           ? error.message
           : '播放失败，请检查网络或重试';
@@ -2669,9 +2706,9 @@ class MusicController extends ChangeNotifier {
         lyrics = parsed;
         _lyricsCache[key] = parsed;
       }
-    } catch (_) {
+    } catch (failure) {
       if (generation == _lyricsGeneration && !_disposed) {
-        lyricsError = '获取歌词失败，请重试';
+        lyricsError = failure is CeruPluginException ? '' : '获取歌词失败，请重试';
       }
     } finally {
       if (generation == _lyricsGeneration && !_disposed) {

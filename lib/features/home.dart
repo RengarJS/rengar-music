@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/downloads_page.dart';
+import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/mini_player.dart';
@@ -14,6 +16,7 @@ import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/play_ranking_page.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
@@ -210,6 +213,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (!automatic && result == SourceUpdateResult.upToDate) {
         message('未发现可用更新');
       }
+    } on CeruPluginException {
+      // Plugin errors are shown by the global notification listener.
     } on FormatException catch (error) {
       if (!automatic || acceptedUpdate) message(error.message);
     } catch (_) {
@@ -538,19 +543,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         height: 52,
                         child: Artwork(url: song.cover, radius: 9),
                       ),
-                      title: Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          song.artist,
-                          song.album,
-                        ].where((value) => value.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      minTileHeight: 72,
+                      title: SongDetails(song: song, showAlbum: true),
                     ),
                   ),
                 ),
@@ -857,6 +851,23 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: const Text('音源与音质'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: const Text('数据管理'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage(
+              '数据管理',
+              () => DataManagementPage(
+                music: music,
+                themeController: widget.themeController,
+              ),
+              showPlayer: false,
+            ),
           ),
         ),
         const SizedBox(height: 8),

@@ -651,7 +651,9 @@ class MusicMiniPlayer extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    music.playbackError ?? music.current!.artist,
+                    music.pluginPlaybackError
+                        ? music.current!.artist
+                        : music.playbackError ?? music.current!.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
@@ -699,6 +701,41 @@ class MusicMiniPlayer extends StatelessWidget {
   }
 }
 
+class _PlayerMoreRow extends StatelessWidget {
+  const _PlayerMoreRow({
+    required this.icon,
+    required this.title,
+    required this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 64,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Icon(icon),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(title, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+            trailing,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 enum _PlayerAction { sleepTimer }
 
 class _PlayerSheet extends StatefulWidget {
@@ -734,74 +771,75 @@ class _PlayerSheetState extends State<_PlayerSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.speed_rounded),
-                  const SizedBox(width: 16),
-                  const Text('倍速播放'),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StreamBuilder<double>(
-                      stream: music.player.speedStream,
-                      initialData: music.player.speed,
-                      builder: (context, snapshot) {
-                        final current = snapshot.data ?? 1.0;
-                        final speeds = [
-                          0.25,
-                          0.5,
-                          0.75,
-                          1.0,
-                          1.25,
-                          1.5,
-                          1.75,
-                          2.0,
-                        ];
-                        if (!speeds.contains(current)) {
-                          speeds.add(current);
-                          speeds.sort();
-                        }
-                        return Align(
-                          alignment: Alignment.centerRight,
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<double>(
-                              value: current,
-                              isDense: true,
-                              items: [
-                                for (final speed in speeds)
-                                  DropdownMenuItem(
-                                    value: speed,
-                                    child: Text('${speed}x'),
-                                  ),
-                              ],
-                              onChanged: (speed) async {
-                                if (speed == null) return;
-                                try {
-                                  await music.player.setSpeed(speed);
-                                } catch (_) {
-                                  if (sheetContext.mounted) {
-                                    ScaffoldMessenger.of(sheetContext)
-                                        .showSnackBar(
-                                          const SnackBar(
-                                            content: Text('设置倍速失败，请重试'),
-                                          ),
-                                        );
-                                  }
-                                }
-                              },
-                            ),
+            _PlayerMoreRow(
+              icon: Icons.speed_rounded,
+              title: '倍速播放',
+              trailing: StreamBuilder<double>(
+                stream: music.player.speedStream,
+                initialData: music.player.speed,
+                builder: (context, snapshot) {
+                  final current = snapshot.data ?? 1.0;
+                  final speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+                  if (!speeds.contains(current)) {
+                    speeds.add(current);
+                    speeds.sort();
+                  }
+                  return DropdownButtonHideUnderline(
+                    child: DropdownButton<double>(
+                      value: current,
+                      isDense: true,
+                      items: [
+                        for (final speed in speeds)
+                          DropdownMenuItem(
+                            value: speed,
+                            child: Text('${speed}x'),
                           ),
-                        );
+                      ],
+                      onChanged: (speed) async {
+                        if (speed == null) return;
+                        try {
+                          await music.player.setSpeed(speed);
+                        } catch (_) {
+                          if (sheetContext.mounted) {
+                            ScaffoldMessenger.of(sheetContext).showSnackBar(
+                              const SnackBar(content: Text('设置倍速失败，请重试')),
+                            );
+                          }
+                        }
                       },
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.power_settings_new_rounded),
-              title: const Text('定时关闭'),
+            ListenableBuilder(
+              listenable: music,
+              builder: (context, _) => _PlayerMoreRow(
+                icon: Icons.lyrics_outlined,
+                title: '歌词时间调整',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '歌词慢 0.1 秒',
+                      onPressed: () => music.adjustLyricsOffset(-1),
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Text(
+                      '${(music.lyricsOffsetTenths / 10).toStringAsFixed(1)} 秒',
+                    ),
+                    IconButton(
+                      tooltip: '歌词快 0.1 秒',
+                      onPressed: () => music.adjustLyricsOffset(1),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _PlayerMoreRow(
+              icon: Icons.power_settings_new_rounded,
+              title: '定时关闭',
               trailing: ListenableBuilder(
                 listenable: music,
                 builder: (context, _) => music.sleepTimerEnd == null
@@ -1199,6 +1237,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                             key: ObjectKey(music.lyrics),
                                             player: music.player,
                                             lines: music.lyrics,
+                                            offset: music.lyricsOffset,
                                           )
                                         : Semantics(
                                             button: true,
@@ -1215,6 +1254,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                                 child: LyricsPreview(
                                                   player: music.player,
                                                   lines: music.lyrics,
+                                                  offset: music.lyricsOffset,
                                                 ),
                                               ),
                                             ),
@@ -1224,8 +1264,11 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         children: [
-                                          Text(music.lyricsError ?? '暂无歌词'),
-                                          if (music.lyricsError == '获取歌词失败，请重试')
+                                          if (music.lyricsError != '')
+                                            Text(music.lyricsError ?? '暂无歌词'),
+                                          if (music.lyricsError ==
+                                                  '获取歌词失败，请重试' ||
+                                              music.lyricsError == '')
                                             TextButton(
                                               onPressed: music.loadLyrics,
                                               child: const Text('重试'),
@@ -1275,13 +1318,14 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                   ],
                 ),
                 if (music.playbackError != null) ...[
-                  Text(
-                    music.playbackError!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  if (!music.pluginPlaybackError)
+                    Text(
+                      music.playbackError!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
-                  ),
                   TextButton(
                     onPressed: music.retryPlayback,
                     child: const Text('重试'),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
+import 'package:rengar_music/core/ios_audio_handler.dart';
 
 final musicStorageProvider = Provider<MusicStorage>((ref) => MusicStorage());
 
@@ -15,12 +16,16 @@ final musicControllerProvider = Provider<MusicController>((ref) {
   final provided = ref.watch(musicControllerOverrideProvider);
   final controller =
       provided ?? MusicController(storage: ref.read(musicStorageProvider));
+  if (provided == null) iosAudioHandler?.attach(controller);
   void notify() => ref.notifyListeners();
 
   controller.addListener(notify);
   ref.onDispose(() {
     controller.removeListener(notify);
-    if (provided == null) controller.dispose();
+    if (provided == null) {
+      iosAudioHandler?.detach(controller);
+      controller.dispose();
+    }
   });
   return controller;
 });

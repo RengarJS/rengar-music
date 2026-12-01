@@ -634,7 +634,7 @@ void main() {
 
     void verifyArtistCards() {
       final artistCard = find
-          .ancestor(of: find.text('周杰伦'), matching: find.byType(InkWell))
+          .ancestor(of: find.text('周杰伦').last, matching: find.byType(InkWell))
           .first;
       final image = tester.widget<Image>(
         find.descendant(of: artistCard, matching: find.byType(Image)),
@@ -644,7 +644,7 @@ void main() {
         const NeteaseArtworkImage('http://p1.music.126.net/cover.jpg'),
       );
       final emptyCard = find
-          .ancestor(of: find.text('无封面歌手'), matching: find.byType(InkWell))
+          .ancestor(of: find.text('无封面歌手').last, matching: find.byType(InkWell))
           .first;
       expect(
         find.descendant(

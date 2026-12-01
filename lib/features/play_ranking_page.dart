@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/recommendations.dart';
+import 'package:rengar_music/features/song_item.dart';
 
 /// A personal chart based on locally recorded playback starts.
 class PlayRankingPage extends StatelessWidget {
@@ -126,32 +127,7 @@ class PlayRankingPage extends StatelessWidget {
                           ),
                           const SizedBox(width: 14),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  song.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  [song.artist, song.album]
-                                      .where((value) => value.isNotEmpty)
-                                      .join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
+                            child: SongDetails(song: song, showAlbum: true),
                           ),
                           const SizedBox(width: 8),
                           Text(

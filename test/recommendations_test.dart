@@ -8,6 +8,7 @@ import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/playlist_card.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 
 const plugin = '''
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
@@ -79,8 +80,11 @@ class FakeMusic extends MusicController {
       [
         PlaylistEntry.fromCeru({
           'title': cursor == '1' ? '第一张歌单' : '第二张歌单',
-          'subtitle': providerId == 'mix' ? 'QQ音乐' : '',
-          'ref': {'id': cursor ?? 'first', 'providerId': 'fixture'},
+          'subtitle': providerId == 'mix' ? '歌单作者 · QQ音乐' : '',
+          'ref': {
+            'id': cursor ?? 'first',
+            'providerId': providerId == 'mix' ? 'tx' : 'fixture',
+          },
         }, 'source'),
       ],
       cursor == '1' ? 'next' : null,
@@ -93,7 +97,10 @@ class FakeMusic extends MusicController {
   ) async => [
     {
       'title': providerId == 'mix' ? 'QQ音乐 · 热歌榜' : '热歌榜',
-      'ref': {'id': 'hot', 'providerId': 'fixture'},
+      'ref': {
+        'id': 'hot',
+        'providerId': providerId == 'mix' ? 'tx' : 'fixture',
+      },
     },
   ];
   @override
@@ -860,15 +867,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('切换推荐平台'), findsNothing);
     expect(music.requests.last, ('mix', '全部'));
-    expect(find.text('QQ音乐'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'QQ音乐 · 热歌榜'), findsOneWidget);
+    expect(find.text('歌单作者'), findsOneWidget);
+    expect(find.text('歌单作者 · QQ音乐'), findsNothing);
+    final playlistCard = tester.widget<PlaylistCard>(find.byType(PlaylistCard));
+    expect(playlistCard.coverBadge, isNotNull);
+    final badge = find.descendant(
+      of: find.byType(PlaylistCard),
+      matching: find.byType(PlatformIcon),
+    );
+    expect(tester.widget<PlatformIcon>(badge).id, 'tx');
+    expect(
+      tester.getTopRight(badge).dx,
+      greaterThan(tester.getCenter(find.byType(PlaylistCoverHero)).dx),
+    );
+    expect(find.widgetWithText(ChoiceChip, '热歌榜'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ChoiceChip, '热歌榜'),
+        matching: find.byType(PlatformIcon),
+      ),
+      findsOneWidget,
+    );
     expect(music.chartRequests, [('mix', 'hot')]);
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'QQ音乐 · 热歌榜'))
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '热歌榜'))
           .selected,
       isTrue,
     );
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单作者'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PlaylistCard),
+        matching: find.byType(PlatformIcon),
+      ),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('精选').last);
     await tester.pumpAndSettle();
     expect(music.requests.last, ('mix', 'featured'));

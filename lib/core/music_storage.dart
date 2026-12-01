@@ -112,6 +112,43 @@ class MusicStorage {
     });
   }
 
+  Future<Map<String, Object?>> readBackupValues(List<String> keys) async {
+    await Future.wait(
+      _writes.values.map((write) => write.catchError((Object _) {})),
+    );
+    final prefs = await _prefs;
+    return {for (final key in keys) key: prefs.get(key)};
+  }
+
+  Future<void> restoreBackupValues(Map<String, Object?> values) async {
+    final previous = await readBackupValues(values.keys.toList());
+    Future<void> apply(Map<String, Object?> snapshot) async {
+      for (final entry in snapshot.entries) {
+        await _write(entry.key, (prefs) async {
+          final value = entry.value;
+          final bool saved;
+          if (value == null) {
+            saved = await prefs.remove(entry.key);
+          } else if (value is String) {
+            saved = await prefs.setString(entry.key, value);
+          } else if (value is List<String>) {
+            saved = await prefs.setStringList(entry.key, value);
+          } else {
+            throw StateError('不支持的数据类型');
+          }
+          if (!saved) throw StateError('保存备份数据失败');
+        });
+      }
+    }
+
+    try {
+      await apply(values);
+    } catch (_) {
+      await apply(previous);
+      rethrow;
+    }
+  }
+
   Future<void> _write(
     String key,
     Future<void> Function(SharedPreferences) write,

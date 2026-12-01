@@ -46,6 +46,15 @@ class AppThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Apply values already persisted by a backup restore.
+  void applyRestored(AppThemeColor color, ThemeMode mode) {
+    _colorChanged = true;
+    _modeChanged = true;
+    _color = color;
+    _mode = mode;
+    notifyListeners();
+  }
+
   Future<void> select(AppThemeColor color) async {
     _colorChanged = true;
     if (_color != color) {

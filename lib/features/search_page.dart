@@ -6,6 +6,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
 /// Search uses real provider results; artist and album groupings are derived
@@ -387,7 +388,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                       _tabBar(),
                       const SizedBox(height: 24),
                     ],
-                    if (music.playbackError != null) ...[
+                    if (music.playbackError != null &&
+                        !music.pluginPlaybackError) ...[
                       Card(
                         color: scheme.errorContainer,
                         child: ListTile(
@@ -744,27 +746,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
           child: ListTile(
             contentPadding: EdgeInsets.zero,
             leading: _artwork(song.cover, 52),
-            title: Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              song.artist.isEmpty
-                  ? song.source
-                  : '${song.artist} · ${song.source}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: song.duration == null
-                ? null
-                : Text(
-                    '${song.duration!.inMinutes}:${(song.duration!.inSeconds % 60).toString().padLeft(2, '0')}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+            minTileHeight: 72,
+            title: SongDetails(song: song),
           ),
         ),
       )

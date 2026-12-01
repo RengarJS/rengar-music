@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
@@ -426,19 +427,8 @@ class LocalPlaylistDetail extends StatelessWidget {
                               height: 52,
                               child: Artwork(url: song.cover, radius: 9),
                             ),
-                            title: Text(
-                              song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              [
-                                song.artist,
-                                song.album,
-                              ].where((value) => value.isNotEmpty).join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            minTileHeight: 72,
+                            title: SongDetails(song: song, showAlbum: true),
                           ),
                         ),
                       ),

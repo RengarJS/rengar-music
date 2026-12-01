@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
@@ -167,6 +168,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                                       children: [
                                         Flexible(
                                           child: _DownloadTag(
+                                            platformId: task.song.source,
                                             label: task.song.source.isEmpty
                                                 ? '未知平台'
                                                 : task.song.source,
@@ -263,8 +265,9 @@ class _DownloadsViewState extends State<DownloadsView> {
 }
 
 class _DownloadTag extends StatelessWidget {
-  const _DownloadTag({required this.label});
+  const _DownloadTag({required this.label, this.platformId});
   final String label;
+  final String? platformId;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -273,12 +276,24 @@ class _DownloadTag extends StatelessWidget {
       color: Theme.of(context).colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(5),
     ),
-    child: Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (platformId != null && platformId!.isNotEmpty) ...[
+          PlatformIcon(id: platformId!, size: 12),
+          const SizedBox(width: 2),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

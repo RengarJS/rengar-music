@@ -13,6 +13,10 @@ class CeruOperationCancelled implements Exception {
   const CeruOperationCancelled();
 }
 
+class CeruPluginException extends FormatException {
+  const CeruPluginException(super.message);
+}
+
 class CeruCancellationToken {
   final Completer<void> _cancelled = Completer<void>();
 
@@ -28,6 +32,9 @@ class CeruCancellationToken {
 class CeruRuntime {
   const CeruRuntime({this.testResponse});
 
+  static final _errors = StreamController<String>.broadcast(sync: true);
+  static Stream<String> get errors => _errors.stream;
+
   // Deterministic offline testing only; production uses the default null value.
   final Map<String, dynamic>? testResponse;
 
@@ -42,7 +49,6 @@ class CeruRuntime {
       operation: 'search',
       argument: query,
     );
-    if (result['items'] is! List) throw const FormatException('搜索结果无效');
     return (result['items'] as List)
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
@@ -177,6 +183,34 @@ class CeruRuntime {
     String? quality,
     CeruCancellationToken? cancellationToken,
   }) async {
+    try {
+      return await _runOperation(
+        script: script,
+        providerId: providerId,
+        operation: operation,
+        argument: argument,
+        quality: quality,
+        cancellationToken: cancellationToken,
+      );
+    } on CeruOperationCancelled {
+      rethrow;
+    } catch (error) {
+      final failure = error is CeruPluginException
+          ? error
+          : const CeruPluginException('插件调用失败，请稍后重试');
+      _errors.add(failure.message);
+      throw failure;
+    }
+  }
+
+  Future<Map<String, dynamic>> _runOperation({
+    required String script,
+    required String providerId,
+    required String operation,
+    required Object argument,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
     final polyfills = await rootBundle.loadString('assets/ceru/polyfills.js');
     final host = await rootBundle.loadString('assets/ceru/host.js');
     if (cancellationToken?.isCancelled ?? false) {
@@ -208,9 +242,48 @@ class CeruRuntime {
       if (message is! Map ||
           message['ok'] != true ||
           message['result'] is! Map) {
-        throw FormatException(operation == 'search' ? '插件搜索失败' : '插件播放地址解析失败');
+        throw CeruPluginException(
+          message is Map && message['error'] is String
+              ? message['error'] as String
+              : '插件调用失败，请稍后重试',
+        );
       }
-      return Map<String, dynamic>.from(message['result'] as Map);
+      final result = Map<String, dynamic>.from(message['result'] as Map);
+      if (result['__ceruError'] is String) {
+        final message = (result['__ceruError'] as String).trim();
+        throw CeruPluginException(message.isEmpty ? '插件调用失败' : message);
+      }
+      if (const {
+            'search',
+            'playlistSearch',
+            'playlistCategories',
+            'playlistList',
+            'playlistGet',
+            'chartList',
+            'chartTracks',
+          }.contains(operation) &&
+          result['items'] is! List) {
+        throw const CeruPluginException('插件返回的数据无效');
+      }
+      if (operation == 'resolve' && result['ok'] == false) {
+        final fault = result['error'];
+        final code = fault is Map ? fault['code'] : null;
+        _errors.add(switch (code) {
+          'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
+          'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
+          'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
+          'UNSUPPORTED' => '音源不支持播放这首歌曲',
+          'PERMISSION_DENIED' => '音源没有播放所需的权限',
+          _ =>
+            fault is Map && fault['message'] is String
+                ? fault['message'] as String
+                : '获取播放地址失败，请检查音源或网络后重试',
+        });
+      }
+      if (operation == 'checkUpdate' && result['failed'] == true) {
+        _errors.add('检查音源更新失败，请稍后重试');
+      }
+      return result;
     } finally {
       isolate.kill(priority: Isolate.immediate);
       port.close();
@@ -306,7 +379,7 @@ Future<void> _worker(List<dynamic> input) async {
       _ => throw const FormatException('不支持的插件操作'),
     };
     final pending = runtime.evaluate(
-      '(async () => JSON.stringify(await $invocation))()',
+      '(async () => { try { return JSON.stringify(await $invocation); } catch (error) { return JSON.stringify({__ceruError: String(error && error.message || error || "插件调用失败").slice(0, 200)}); } })()',
     );
     final result = await runtime.handlePromise(
       pending,

@@ -80,7 +80,7 @@ async function __search(providerId, query) {
 
 async function __playlistSearch(providerId, query) {
   const provider = __providers[providerId];
-  if (!provider || typeof provider.playlists?.search !== 'function') throw new Error('该平台不支持歌单搜索');
+  if (!provider || typeof provider.playlists?.search !== 'function') return {items: []};
   return await provider.playlists.search({query, limit: 20}, __operation());
 }
 

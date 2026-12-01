@@ -4,10 +4,48 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/playlist_card.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+import 'package:rengar_music/features/song_item.dart';
+
+const _platformNames = {
+  'tx': 'QQ音乐',
+  'wy': '网易云音乐',
+  'kg': '酷狗音乐',
+  'kw': '酷我音乐',
+  'mg': '咪咕音乐',
+  'qs': '汽水音乐',
+};
+
+String? _platformId(Map<String, dynamic> ref) {
+  final id = ref['providerId'];
+  return id is String && _platformNames.containsKey(id) ? id : null;
+}
+
+String _playlistSubtitle(PlaylistEntry playlist, String? platformId) {
+  final name = _platformNames[platformId];
+  if (name == null) return playlist.subtitle;
+  if (playlist.subtitle == name) return '';
+  final suffix = ' · $name';
+  return playlist.subtitle.endsWith(suffix)
+      ? playlist.subtitle.substring(0, playlist.subtitle.length - suffix.length)
+      : playlist.subtitle;
+}
+
+Widget _playlistPlatformBadge(String id) => Semantics(
+  label: _platformNames[id],
+  child: Container(
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .9),
+      shape: BoxShape.circle,
+    ),
+    child: PlatformIcon(id: id, size: 18),
+  ),
+);
 
 class _FrostedDiscoveryMenu extends StatelessWidget {
   const _FrostedDiscoveryMenu({required this.width, required this.child});
@@ -227,11 +265,11 @@ class _RecommendationsState extends State<Recommendations> {
       if (result.isNotEmpty && selectedChart == null) {
         await selectChart(result.first);
       }
-    } catch (_) {
+    } catch (failure) {
       if (mounted && ticket == providerGeneration) {
         setState(() {
           chartLoading = false;
-          chartError = '暂时无法加载榜单';
+          chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单';
         });
       }
     }
@@ -265,11 +303,11 @@ class _RecommendationsState extends State<Recommendations> {
         chartCursor = nextCursor;
         chartSongsLoading = false;
       });
-    } catch (_) {
+    } catch (failure) {
       if (!mounted || ticket != chartGeneration) return;
       setState(() {
         chartSongsLoading = false;
-        chartError = '暂时无法加载榜单歌曲';
+        chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单歌曲';
       });
     }
   }
@@ -295,11 +333,11 @@ class _RecommendationsState extends State<Recommendations> {
         cursor = nextCursor;
         loading = false;
       });
-    } catch (_) {
+    } catch (failure) {
       if (mounted && ticket == listGeneration) {
         setState(() {
           loading = false;
-          error = '加载歌单失败，请检查网络后重试';
+          error = failure is CeruPluginException ? '' : '加载歌单失败，请检查网络后重试';
         });
       }
     }
@@ -323,29 +361,74 @@ class _RecommendationsState extends State<Recommendations> {
     });
   }
 
-  Widget chartChip(Map<String, dynamic> chart) => ChoiceChip(
-    label: Text(chart['title'] as String),
-    selected: identical(selectedChart, chart),
-    onSelected: (_) {
-      if (chartMenu.isOpen) chartMenu.close();
-      selectChart(chart);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            !identical(selectedChart, chart) ||
-            !chartScrollController.hasClients) {
-          return;
-        }
-        final item = GlobalObjectKey(chart).currentContext?.findRenderObject();
-        if (item == null || !item.attached) return;
-        chartScrollController.position.ensureVisible(
-          item,
-          alignment: .5,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeInOut,
-        );
-      });
-    },
-  );
+  Widget chartChip(Map<String, dynamic> chart) {
+    final title = chart['title'] as String;
+    final ref = chart['ref'];
+    final id = providerId == 'mix' && ref is Map
+        ? _platformId(Map<String, dynamic>.from(ref))
+        : null;
+    final prefix = id == null ? null : '${_platformNames[id]} · ';
+    final showPlatform = prefix != null && title.startsWith(prefix);
+    return ChoiceChip(
+      label: showPlatform
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  label: _platformNames[id],
+                  child: PlatformIcon(id: id, size: 18),
+                ),
+                const SizedBox(width: 2),
+                Text(title.substring(prefix.length)),
+              ],
+            )
+          : Text(title),
+      selected: identical(selectedChart, chart),
+      onSelected: (_) {
+        if (chartMenu.isOpen) chartMenu.close();
+        selectChart(chart);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              !identical(selectedChart, chart) ||
+              !chartScrollController.hasClients) {
+            return;
+          }
+          final item = GlobalObjectKey(chart).currentContext
+              ?.findRenderObject();
+          if (item == null || !item.attached) return;
+          chartScrollController.position.ensureVisible(
+            item,
+            alignment: .5,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+          );
+        });
+      },
+    );
+  }
+
+  Widget chartHeading(String fallback) {
+    const style = TextStyle(fontSize: 22, fontWeight: FontWeight.w800);
+    final chart = selectedChart;
+    final ref = chart?['ref'];
+    final id = providerId == 'mix' && ref is Map
+        ? _platformId(Map<String, dynamic>.from(ref))
+        : null;
+    final prefix = id == null ? null : '${_platformNames[id]} · ';
+    if (prefix == null || !fallback.startsWith(prefix)) {
+      return Text(fallback, style: style);
+    }
+    return Row(
+      children: [
+        Semantics(
+          label: _platformNames[id],
+          child: PlatformIcon(id: id),
+        ),
+        const SizedBox(width: 4),
+        Expanded(child: Text(fallback.substring(prefix.length), style: style)),
+      ],
+    );
+  }
 
   Widget categoryChip(Map<String, dynamic> category, ColorScheme scheme) {
     final isSelected = identical(selected, category);
@@ -629,11 +712,18 @@ class _RecommendationsState extends State<Recommendations> {
                           itemBuilder: (context, index) {
                             final item = playlists[index];
                             final heroTag = (playlistHeroScope, index);
+                            final platformId = providerId == 'mix'
+                                ? _platformId(item.ref)
+                                : null;
                             return PlaylistCard(
                               width: 152,
                               playlist: item,
                               heroTag: heroTag,
                               cover: Artwork(url: item.artwork, radius: 14),
+                              subtitle: _playlistSubtitle(item, platformId),
+                              coverBadge: platformId == null
+                                  ? null
+                                  : _playlistPlatformBadge(platformId),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => PlaylistDetail(
@@ -779,14 +869,10 @@ class _RecommendationsState extends State<Recommendations> {
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: chartHeading(
                                 chartTitle == null
                                     ? '${currentProvider?.name ?? '平台'}榜单'
                                     : chartTitle!,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                ),
                               ),
                             ),
                             if (chartSongs.isNotEmpty)
@@ -862,27 +948,8 @@ class _RecommendationsState extends State<Recommendations> {
                                 height: 54,
                                 child: Artwork(url: song.cover, radius: 9),
                               ),
-                              title: Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: song.duration == null
-                                  ? null
-                                  : Text(
-                                      _formatDuration(song.duration!),
-                                      style: TextStyle(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
+                              minTileHeight: 72,
+                              title: SongDetails(song: song),
                             ),
                           ),
                         ),
@@ -920,7 +987,11 @@ class _RecommendationsState extends State<Recommendations> {
                         padding: const EdgeInsets.only(right: 22),
                         child: TextButton(
                           onPressed: music.retryPlayback,
-                          child: Text('${music.playbackError} · 重试'),
+                          child: Text(
+                            music.pluginPlaybackError
+                                ? '重试'
+                                : '${music.playbackError} · 重试',
+                          ),
                         ),
                       ),
                   ],
@@ -1282,24 +1353,21 @@ class _ChartSongsSkeleton extends StatelessWidget {
               height: 54,
               radius: 9,
             ),
+            minTileHeight: 72,
             title: _SkeletonSizeReference(
-              reference: Text(
-                ' ',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              reference: SongDetails(
+                song: Song(id: '', title: ' ', artist: ' ', source: 'fixture'),
               ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _SkeletonBlock(width: 140, height: 14),
-              ),
-            ),
-            subtitle: _SkeletonSizeReference(
-              reference: Text(' '),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _SkeletonBlock(width: 90, height: 12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SkeletonBlock(width: 140, height: 14),
+                  SizedBox(height: 9),
+                  _SkeletonBlock(width: 90, height: 12),
+                ],
               ),
             ),
-            trailing: _SkeletonBlock(width: 32, height: 12),
           ),
         ),
       ),
@@ -1370,9 +1438,6 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
     ),
   );
 }
-
-String _formatDuration(Duration duration) =>
-    '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
 
 class _DiscoveryEmptyState extends StatelessWidget {
   const _DiscoveryEmptyState();
@@ -1629,10 +1694,17 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                         }
                         final item = playlists[index];
                         final heroTag = (playlistHeroScope, index);
+                        final platformId = widget.providerId == 'mix'
+                            ? _platformId(item.ref)
+                            : null;
                         return PlaylistCard(
                           playlist: item,
                           heroTag: heroTag,
                           cover: Artwork(url: item.artwork),
+                          subtitle: _playlistSubtitle(item, platformId),
+                          coverBadge: platformId == null
+                              ? null
+                              : _playlistPlatformBadge(platformId),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => PlaylistDetail(
@@ -1727,10 +1799,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         cursor = next;
         loading = false;
       });
-    } catch (_) {
+    } catch (failure) {
       if (mounted && ticket == loadGeneration) {
         setState(() {
-          error = '歌单加载失败，请检查音源或网络';
+          error = failure is CeruPluginException ? '' : '歌单加载失败，请检查音源或网络';
           failedMore = more;
           loading = false;
         });
@@ -1863,18 +1935,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                     height: 52,
                                     child: Artwork(url: song.cover, radius: 9),
                                   ),
-                                  title: Text(
-                                    song.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    [
-                                      song.artist,
-                                      song.album,
-                                    ].where((s) => s.isNotEmpty).join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  minTileHeight: 72,
+                                  title: SongDetails(
+                                    song: song,
+                                    showAlbum: true,
                                   ),
                                 ),
                               );
@@ -1883,12 +1947,16 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         if (widget.music.playbackError != null)
                           TextButton(
                             onPressed: widget.music.retryPlayback,
-                            child: Text('${widget.music.playbackError} · 重试'),
+                            child: Text(
+                              widget.music.pluginPlaybackError
+                                  ? '重试'
+                                  : '${widget.music.playbackError} · 重试',
+                            ),
                           ),
                         if (error != null)
                           TextButton(
                             onPressed: () => load(more: failedMore),
-                            child: Text('$error · 重试'),
+                            child: Text(error!.isEmpty ? '重试' : '$error · 重试'),
                           ),
                         if (loading && loadingMore && songs.isNotEmpty)
                           const _PlaylistSongsSkeleton()

@@ -226,6 +226,59 @@ void main() {
     unawaited(player.dispose());
   });
 
+  testWidgets('歌词偏移立即影响预览、高亮和点击跳转', (tester) async {
+    final player = LyricsPlayer();
+    final lines = [
+      LyricLine(time: Duration.zero, content: '第一句'),
+      LyricLine(time: const Duration(seconds: 1), content: '第二句'),
+    ];
+
+    Widget view(Duration offset, {bool preview = false}) => MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          height: 300,
+          child: preview
+              ? LyricsPreview(player: player, lines: lines, offset: offset)
+              : LyricsView(player: player, lines: lines, offset: offset),
+        ),
+      ),
+    );
+
+    Color? color(String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+    await tester.pumpWidget(view(Duration.zero));
+    player.positions.add(const Duration(milliseconds: 900));
+    await tester.pump();
+    final primary = Theme.of(tester.element(find.text('第一句')))
+        .colorScheme
+        .primary;
+    expect(color('第一句'), primary);
+    await tester.pumpWidget(view(const Duration(milliseconds: 100)));
+    expect(color('第二句'), primary);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第二句'));
+    expect(player.sought, const Duration(milliseconds: 900));
+    await tester.tap(find.text('第一句'));
+    expect(player.sought, Duration.zero);
+    await tester.pumpWidget(view(const Duration(milliseconds: -100)));
+    expect(color('第一句'), primary);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第二句'));
+    expect(player.sought, const Duration(milliseconds: 1100));
+
+    await tester.pumpWidget(view(Duration.zero, preview: true));
+    player.positions.add(const Duration(milliseconds: 900));
+    await tester.pump();
+    expect(find.text('第一句'), findsOneWidget);
+    await tester.pumpWidget(
+      view(const Duration(milliseconds: 100), preview: true),
+    );
+    expect(find.text('第一句'), findsNothing);
+    expect(find.text('第二句'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(player.dispose());
+  });
+
   testWidgets('歌词自动滚动时保留当前行之前的两句', (tester) async {
     final player = LyricsPlayer();
     final lines = List.generate(
