@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_js/flutter_js.dart';
 
@@ -20,6 +21,15 @@ class CeruPluginException extends FormatException {
 class _CeruNetworkException implements Exception {
   const _CeruNetworkException(this.message);
   final String message;
+}
+
+@visibleForTesting
+void writeCeruRequestBody(HttpClientRequest request, String body) {
+  if (request.headers.contentType?.charset == null) {
+    request.add(utf8.encode(body));
+  } else {
+    request.write(body);
+  }
 }
 
 class CeruCancellationToken {
@@ -344,8 +354,8 @@ Future<void> _worker(List<dynamic> input) async {
         return {'error': '无法连接音源服务器，请检查网络或代理'};
       } on HttpException {
         return {'error': '音源服务器连接中断或响应异常'};
-      } catch (_) {
-        return {'error': '网络请求失败或地址不可用'};
+      } catch (error) {
+        return {'error': '网络请求失败 [诊断2：请求桥接，${error.runtimeType}]'};
       }
     });
     void evaluate(String code) {
@@ -421,6 +431,37 @@ Future<Map<String, dynamic>> _fetch(
   int maxBytes = 2 * 1024 * 1024,
   bool allowMalformed = true,
 }) async {
+  var stage = '准备请求';
+  try {
+    return await _fetchWithStages(
+      client,
+      input,
+      maxBytes: maxBytes,
+      allowMalformed: allowMalformed,
+      setStage: (value) => stage = value,
+    );
+  } on _CeruNetworkException {
+    rethrow;
+  } on HandshakeException {
+    rethrow;
+  } on TimeoutException {
+    rethrow;
+  } on SocketException {
+    rethrow;
+  } on HttpException {
+    rethrow;
+  } catch (error) {
+    throw _CeruNetworkException('网络请求失败 [诊断2：$stage，${error.runtimeType}]');
+  }
+}
+
+Future<Map<String, dynamic>> _fetchWithStages(
+  HttpClient client,
+  Map<String, dynamic> input, {
+  required int maxBytes,
+  required bool allowMalformed,
+  required void Function(String) setStage,
+}) async {
   var url = Uri.parse(input['url'] as String);
   final originalHost = url.host;
   var method = (input['method'] as String? ?? 'GET').toUpperCase();
@@ -428,11 +469,14 @@ Future<Map<String, dynamic>> _fetch(
     throw const FormatException('Unsupported method');
   }
   for (var redirect = 0; redirect <= 4; redirect++) {
+    setStage('检查地址');
     await _checkAddress(url);
+    setStage('建立连接');
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 12));
     request.followRedirects = false;
+    setStage('设置请求头');
     final requestHeaders = input['headers'];
     if (requestHeaders is Map && url.host == originalHost && redirect == 0) {
       for (final entry in requestHeaders.entries) {
@@ -445,7 +489,10 @@ Future<Map<String, dynamic>> _fetch(
         }
       }
     }
-    if (method == 'POST' && input['body'] != null) request.write(input['body']);
+    setStage('发送请求');
+    if (method == 'POST' && input['body'] != null) {
+      writeCeruRequestBody(request, input['body'].toString());
+    }
     final response = await request.close().timeout(
       Duration(
         milliseconds: (input['timeoutMs'] as num? ?? 15000).toInt().clamp(
@@ -455,12 +502,14 @@ Future<Map<String, dynamic>> _fetch(
       ),
     );
     if (response.isRedirect && response.headers.value('location') != null) {
+      setStage('处理重定向');
       url = url.resolve(response.headers.value('location')!);
       await response.drain<void>();
       method = 'GET';
       continue;
     }
     final data = BytesBuilder(copy: false);
+    setStage('读取响应');
     await for (final chunk in response.timeout(const Duration(seconds: 20))) {
       data.add(chunk);
       if (data.length > maxBytes) {
@@ -471,6 +520,7 @@ Future<Map<String, dynamic>> _fetch(
     response.headers.forEach(
       (name, values) => headers[name.toLowerCase()] = values.join(', '),
     );
+    setStage('解析响应');
     return {
       'status': response.statusCode,
       'headers': headers,
