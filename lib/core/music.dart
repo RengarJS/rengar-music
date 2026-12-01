@@ -562,6 +562,7 @@ class MusicController extends ChangeNotifier {
   bool searching = false;
   bool playlistSearching = false;
   bool hasSearched = false;
+  String? searchQuery;
   bool _disposed = false;
   Song? current;
   List<LyricLine> lyrics = [];
@@ -1144,6 +1145,7 @@ class MusicController extends ChangeNotifier {
     playlistSearching = false;
     error = null;
     hasSearched = false;
+    searchQuery = null;
     notifyListeners();
   }
 
@@ -1155,6 +1157,12 @@ class MusicController extends ChangeNotifier {
     playlistSearching = false;
     error = null;
     hasSearched = false;
+    searchQuery = null;
+  }
+
+  void clearSearch() {
+    _clearSearch();
+    notifyListeners();
   }
 
   Future<void> _saveSelectedSource() {
@@ -1182,6 +1190,7 @@ class MusicController extends ChangeNotifier {
     if (query.isEmpty) return;
     final generation = ++_searchGeneration;
     hasSearched = true;
+    searchQuery = query;
     final source = selectedSource;
     if (source == null) {
       error = '请先导入澜音插件';

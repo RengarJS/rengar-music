@@ -25,6 +25,7 @@ class SearchPageController extends MusicController {
     ];
     selectedProvider = 'mix';
     hasSearched = true;
+    searchQuery = '晴天';
     results = [
       const Song(
         id: '1',
@@ -47,6 +48,7 @@ class SearchPageController extends MusicController {
   Future<void> search(String keyword) async {
     queries.add('$selectedProvider:$keyword');
     hasSearched = true;
+    searchQuery = keyword.trim();
     notifyListeners();
   }
 }
@@ -94,7 +96,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'search_history': ['晴天', '夜曲'],
     });
-    final music = SearchPageController();
+    final music = SearchPageController()..hasSearched = false;
     final input = TextEditingController();
     await tester.pumpWidget(
       MaterialApp(
@@ -116,6 +118,9 @@ void main() {
     expect(input.text, '晴天');
     expect(music.queries, ['mix:晴天']);
     await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search_tabs')), findsOneWidget);
+    music.selectProvider('wy');
     await tester.pumpAndSettle();
     expect(find.text('历史搜索'), findsOneWidget);
     await tester.tap(find.text('清空'));
@@ -250,6 +255,101 @@ void main() {
     music.dispose();
   });
 
+  testWidgets('修改搜索词时保留结果，提交后才搜索新词', (tester) async {
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4:29'), findsOneWidget);
+    input.selection = const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+    expect(find.text('4:29'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(music.hasSearched, isTrue);
+    expect(music.results, hasLength(1));
+    expect(music.playlistResults, hasLength(1));
+    expect(find.text('4:29'), findsOneWidget);
+    expect(find.byKey(const ValueKey('search_tabs')), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '新歌曲');
+    await tester.pumpAndSettle();
+    expect(find.text('4:29'), findsOneWidget);
+    expect(find.byKey(const ValueKey('search_tabs')), findsOneWidget);
+    expect(music.queries, isEmpty);
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网易云').last);
+    await tester.pumpAndSettle();
+    expect(music.queries, ['wy:晴天']);
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    expect(music.queries, ['wy:晴天', 'wy:新歌曲']);
+    expect(find.byKey(const ValueKey('search_tabs')), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '修改后的关键词');
+    await tester.pumpAndSettle();
+    expect(music.hasSearched, isTrue);
+    expect(find.byKey(const ValueKey('search_tabs')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('提交空搜索重置结果并显示初始页', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'search_history': ['历史关键词'],
+    });
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search_tab_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search_result_grid')), findsOneWidget);
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    expect(music.hasSearched, isFalse);
+    expect(music.searchQuery, isNull);
+    expect(music.results, isEmpty);
+    expect(music.playlistResults, isEmpty);
+    expect(find.byKey(const ValueKey('search_tabs')), findsNothing);
+    expect(find.text('历史搜索'), findsOneWidget);
+    expect(find.text('历史关键词'), findsOneWidget);
+    expect(music.queries, isEmpty);
+
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(input.text, isEmpty);
+    expect(find.text('历史搜索'), findsOneWidget);
+    expect(music.queries, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('分类展示搜索结果，切换平台重新搜索', (tester) async {
     final music = SearchPageController();
     final input = TextEditingController(text: '晴天');
@@ -284,6 +384,45 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();
+  });
+
+  testWidgets('分类选中背景在目标分类之间滑动', (tester) async {
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final indicator = find.byKey(const ValueKey('search_tab_indicator'));
+    final start = tester.getCenter(indicator).dx;
+    final target = tester
+        .getCenter(find.byKey(const ValueKey('search_tab_2')))
+        .dx;
+    await tester.tap(find.byKey(const ValueKey('search_tab_2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final midway = tester.getCenter(indicator).dx;
+    expect(midway, greaterThan(start));
+    expect(midway, lessThan(target));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(indicator).dx, closeTo(target, 0.01));
+    await tester.tap(find.byKey(const ValueKey('search_tab_0')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(indicator).dx, lessThan(target));
+    expect(tester.getCenter(indicator).dx, greaterThan(start));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(indicator).dx, closeTo(start, 0.01));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('分类切换时内容按切换方向滑动', (tester) async {

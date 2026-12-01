@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -6,6 +7,28 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
+
+class _FrostedDiscoveryMenu extends StatelessWidget {
+  const _FrostedDiscoveryMenu({required this.width, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(4),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.all(12),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh
+            .withValues(alpha: .78),
+        child: child,
+      ),
+    ),
+  );
+}
 
 class Recommendations extends StatefulWidget {
   const Recommendations({super.key, required this.music, this.searchBar});
@@ -392,25 +415,26 @@ class _RecommendationsState extends State<Recommendations> {
                       child: LayoutBuilder(
                         builder: (context, constraints) => MenuAnchor(
                           controller: categoryMenu,
-                          onOpen: () =>
-                              setState(() => categoriesExpanded = true),
-                          onClose: () =>
-                              setState(() => categoriesExpanded = false),
+                          animated: true,
+                          onAnimationStatusChanged: (status) => setState(
+                            () => categoriesExpanded =
+                                status.isForwardOrCompleted,
+                          ),
                           style: MenuStyle(
                             alignment: Alignment.bottomLeft,
                             padding: const WidgetStatePropertyAll(
-                              EdgeInsets.all(12),
+                              EdgeInsets.zero,
                             ),
-                            backgroundColor: WidgetStatePropertyAll(
-                              scheme.surfaceContainerHigh,
+                            backgroundColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
+                            surfaceTintColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
                             ),
                           ),
                           menuChildren: [
-                            SizedBox(
-                              width: (constraints.maxWidth - 24).clamp(
-                                0,
-                                double.infinity,
-                              ),
+                            _FrostedDiscoveryMenu(
+                              width: constraints.maxWidth,
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(
                                   maxHeight: 240,
@@ -481,7 +505,7 @@ class _RecommendationsState extends State<Recommendations> {
                               ),
                               IconButton(
                                 tooltip: categoriesExpanded ? '收起分类' : '更多分类',
-                                onPressed: () => controller.isOpen
+                                onPressed: () => categoriesExpanded
                                     ? controller.close()
                                     : controller.open(),
                                 icon: Icon(
@@ -622,25 +646,26 @@ class _RecommendationsState extends State<Recommendations> {
                           child: LayoutBuilder(
                             builder: (context, constraints) => MenuAnchor(
                               controller: chartMenu,
-                              onOpen: () =>
-                                  setState(() => chartsExpanded = true),
-                              onClose: () =>
-                                  setState(() => chartsExpanded = false),
+                              animated: true,
+                              onAnimationStatusChanged: (status) => setState(
+                                () => chartsExpanded =
+                                    status.isForwardOrCompleted,
+                              ),
                               style: MenuStyle(
                                 alignment: Alignment.bottomLeft,
                                 padding: const WidgetStatePropertyAll(
-                                  EdgeInsets.all(12),
+                                  EdgeInsets.zero,
                                 ),
-                                backgroundColor: WidgetStatePropertyAll(
-                                  scheme.surfaceContainerHigh,
+                                backgroundColor: const WidgetStatePropertyAll(
+                                  Colors.transparent,
+                                ),
+                                surfaceTintColor: const WidgetStatePropertyAll(
+                                  Colors.transparent,
                                 ),
                               ),
                               menuChildren: [
-                                SizedBox(
-                                  width: (constraints.maxWidth - 24).clamp(
-                                    0,
-                                    double.infinity,
-                                  ),
+                                _FrostedDiscoveryMenu(
+                                  width: constraints.maxWidth,
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
                                       maxHeight: 240,
@@ -706,7 +731,7 @@ class _RecommendationsState extends State<Recommendations> {
                                   ),
                                   IconButton(
                                     tooltip: chartsExpanded ? '收起榜单' : '更多榜单',
-                                    onPressed: () => controller.isOpen
+                                    onPressed: () => chartsExpanded
                                         ? controller.close()
                                         : controller.open(),
                                     icon: Icon(

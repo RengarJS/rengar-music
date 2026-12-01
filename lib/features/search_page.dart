@@ -205,7 +205,17 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   }
 
   void submit(String value, {bool recordHistory = true}) {
-    if (value.trim().isEmpty) return;
+    if (value.trim().isEmpty) {
+      if (widget.controller.text.isNotEmpty) widget.controller.clear();
+      if (scrollController.hasClients) scrollController.jumpTo(0);
+      setState(() {
+        if (selectedTab != 0) _slideDirection = -1;
+        selectedTab = 0;
+        group = null;
+      });
+      music.clearSearch();
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     if (!music.sources.any((source) => source.pluginId.isNotEmpty)) {
       _showSourceToast();
@@ -263,15 +273,14 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   void selectPlatform(String id) {
     if (id == music.selectedProvider) return;
-    final shouldSearch =
-        music.hasSearched && widget.controller.text.trim().isNotEmpty;
+    final query = music.hasSearched ? music.searchQuery : null;
     music.selectProvider(id);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
       selectedTab = 0;
       group = null;
     });
-    if (shouldSearch) submit(widget.controller.text, recordHistory: false);
+    if (query != null) submit(query, recordHistory: false);
   }
 
   void showGroup(int tab, String name) {
@@ -354,9 +363,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                 ],
               ),
               const SizedBox(height: 26),
-              if (hasSource &&
-                  music.hasSearched &&
-                  widget.controller.text.trim().isNotEmpty) ...[
+              if (hasSource && music.hasSearched) ...[
                 _tabBar(),
                 const SizedBox(height: 24),
               ],
@@ -420,7 +427,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                     key: ValueKey('search_content_$selectedTab'),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (widget.controller.text.trim().isEmpty &&
+                      if (!music.hasSearched &&
+                          widget.controller.text.trim().isEmpty &&
                           music.searchHistory.isNotEmpty)
                         _history()
                       else if (music.searching && selectedTab != 4)
@@ -582,44 +590,66 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
         color: scheme.surfaceContainerHighest.withValues(alpha: .6),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (var index = 0; index < tabs.length; index++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: selectedTab == index,
-                child: InkWell(
-                  key: ValueKey('search_tab_$index'),
-                  onTap: () => selectTab(index),
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 11),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedAlign(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment(
+                  -1 + 2 * selectedTab / (tabs.length - 1),
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / tabs.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    key: const ValueKey('search_tab_indicator'),
                     decoration: BoxDecoration(
-                      color: selectedTab == index
-                          ? scheme.surface
-                          : Colors.transparent,
+                      color: scheme.surface,
                       borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      tabs[index],
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: selectedTab == index
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: selectedTab == index
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
-                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          ),
+          Row(
+            children: [
+              for (var index = 0; index < tabs.length; index++)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: selectedTab == index,
+                    child: InkWell(
+                      key: ValueKey('search_tab_$index'),
+                      onTap: () => selectTab(index),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Text(
+                          tabs[index],
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: selectedTab == index
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            color: selectedTab == index
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
