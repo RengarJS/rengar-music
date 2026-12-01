@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
+import 'package:rengar_music/features/player_palette.dart';
 
 /// Colors the player from the same image provider used by the artwork itself.
 class PlayerBackground extends StatefulWidget {
@@ -101,39 +102,9 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
       }
       final bytes = await sample.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (bytes == null) return;
-      final pixels = bytes.buffer.asUint8List();
-      final buckets = <int, List<int>>{};
-      for (var i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 3] < 128) continue;
-        final r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-        final key = (r ~/ 32 << 6) | (g ~/ 32 << 3) | (b ~/ 32);
-        final bucket = buckets.putIfAbsent(key, () => [0, 0, 0, 0]);
-        bucket[0]++;
-        bucket[1] += r;
-        bucket[2] += g;
-        bucket[3] += b;
-      }
-      final sorted = buckets.values.toList()
-        ..sort((a, b) => b[0].compareTo(a[0]));
-      final colors = <Color>[];
-      for (final bucket in sorted) {
-        final color = Color.fromARGB(
-          255,
-          bucket[1] ~/ bucket[0],
-          bucket[2] ~/ bucket[0],
-          bucket[3] ~/ bucket[0],
-        );
-        if (colors.every(
-          (other) =>
-              (color.r - other.r).abs() +
-                  (color.g - other.g).abs() +
-                  (color.b - other.b).abs() >
-              .22,
-        )) {
-          colors.add(color);
-        }
-        if (colors.length == 3) break;
-      }
+      final colors = extractPlayerPalette(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
       if (mounted && generation == _generation && colors.isNotEmpty) {
         setState(() => _colors = colors);
       }
@@ -164,18 +135,30 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final base = dark ? const Color(0xff101014) : Colors.white;
     final source =
         _colors ??
         [
           theme.colorScheme.primary,
           Color.lerp(theme.colorScheme.primary, Colors.white, .65)!,
         ];
-    Color background(int index) =>
-        Color.lerp(base, source[index % source.length], dark ? .24 : .22)!;
     final foreground = dark ? const Color(0xfff8f7fa) : const Color(0xff201b20);
     final secondary = dark ? const Color(0xffd4cfd6) : const Color(0xff51484f);
+    final backgrounds = playerGradientColors(
+      source,
+      dark: dark,
+      textColor: secondary,
+    );
+    final primary = playerReadableAccent(
+      theme.colorScheme.primary,
+      backgrounds,
+      foreground,
+    );
     final scheme = theme.colorScheme.copyWith(
+      primary: primary,
+      onPrimary:
+          ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+          ? Colors.white
+          : Colors.black,
       onSurface: foreground,
       onSurfaceVariant: secondary,
     );
@@ -197,7 +180,7 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
           end: Alignment.bottomRight,
           colors: [
             for (var i = 0; i < 3; i++)
-              background(i).withValues(alpha: widget.opacity),
+              backgrounds[i].withValues(alpha: widget.opacity),
           ],
         ),
       ),

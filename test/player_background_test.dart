@@ -1,8 +1,85 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/features/player_background.dart';
 
 void main() {
+  testWidgets(
+    'updates the gradient from loaded artwork and falls back when removed',
+    (tester) async {
+      const url = 'https://example.test/player-cover.png';
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 32, 64),
+        Paint()..color = const Color(0xffc22d42),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(32, 0, 32, 64),
+        Paint()..color = const Color(0xff235bc7),
+      );
+      final picture = recorder.endRecording();
+      final image = await tester.runAsync(() => picture.toImage(64, 64));
+      picture.dispose();
+      final provider = NetworkImage(url);
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      PaintingBinding.instance.imageCache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          Future.value(ImageInfo(image: image!)),
+        ),
+      );
+
+      Widget player(String? cover) => MaterialApp(
+        home: PlayerBackground(coverUrl: cover, child: const Text('歌词')),
+      );
+      LinearGradient gradient() =>
+          (tester
+                          .widget<AnimatedContainer>(
+                            find.byKey(const ValueKey('player_background')),
+                          )
+                          .decoration!
+                      as BoxDecoration)
+                  .gradient!
+              as LinearGradient;
+
+      await tester.pumpWidget(player(null));
+      final fallback = gradient().colors;
+      await tester.pumpWidget(player(url));
+      for (
+        var i = 0;
+        i < 20 && gradient().colors.every((c) => fallback.contains(c));
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final coverColors = gradient().colors;
+      expect(coverColors, isNot(fallback));
+      expect(
+        coverColors.any(
+          (c) =>
+              HSLColor.fromColor(c).hue < 30 || HSLColor.fromColor(c).hue > 330,
+        ),
+        isTrue,
+      );
+      expect(
+        coverColors.any(
+          (c) =>
+              HSLColor.fromColor(c).hue > 190 &&
+              HSLColor.fromColor(c).hue < 260,
+        ),
+        isTrue,
+      );
+      await tester.pumpWidget(player(null));
+      expect(gradient().colors, fallback);
+      PaintingBinding.instance.imageCache.evict(key);
+    },
+  );
+
   testWidgets('translucent card uses the same gradient as the player', (
     tester,
   ) async {
