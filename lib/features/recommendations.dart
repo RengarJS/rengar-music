@@ -1592,6 +1592,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
     return MusicPageScaffold(
       music: widget.music,
       body: SafeArea(
+        top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final cardWidth = (constraints.maxWidth - 62) / 2;

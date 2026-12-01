@@ -13,138 +13,27 @@ class PlayRankingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ranking = music.playRanking;
-    final total = ranking.fold<int>(0, (sum, entry) => sum + entry.count);
     final songs = ranking.map((entry) => entry.song).toList();
     return CustomScrollView(
       slivers: [
         const CollapsingTitleAppBar(title: '听歌排行'),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-          sliver: SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primaryContainer,
-                    scheme.secondaryContainer.withValues(alpha: .65),
-                  ],
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.graphic_eq_rounded,
-                        size: 19,
-                        color: scheme.onPrimaryContainer,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'YOUR LISTENING',
-                        style: TextStyle(
-                          color: scheme.onPrimaryContainer.withValues(
-                            alpha: .75,
-                          ),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    '每一次聆听，\n都算数。',
-                    style: TextStyle(
-                      color: scheme.onPrimaryContainer,
-                      fontSize: 25,
-                      height: 1.35,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: .5,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Wrap(
-                    spacing: 22,
-                    runSpacing: 16,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Stat(
-                            value: '$total',
-                            label: '累计播放',
-                            color: scheme.onPrimaryContainer,
-                          ),
-                          Container(
-                            width: 1,
-                            height: 32,
-                            margin: const EdgeInsets.symmetric(horizontal: 24),
-                            color: scheme.onPrimaryContainer.withValues(
-                              alpha: .18,
-                            ),
-                          ),
-                          _Stat(
-                            value: '${ranking.length}',
-                            label: '听过的歌曲',
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ],
-                      ),
-                      if (songs.isNotEmpty)
-                        FilledButton.tonalIcon(
-                          onPressed: () =>
-                              music.play(songs.first, songs: songs),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('播放全部'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(26, 18, 26, 8),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
           sliver: SliverToBoxAdapter(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '你的常听歌曲',
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '按播放次数排序',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '${ranking.length} 首',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                 ),
-                Text(
-                  '${ranking.length} 首',
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12,
+                if (songs.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: () => music.play(songs.first, songs: songs),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('播放全部'),
                   ),
-                ),
               ],
             ),
           ),
@@ -281,48 +170,8 @@ class PlayRankingPage extends StatelessWidget {
               },
             ),
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 26, 28, 32),
-            child: Text(
-              '从此功能启用后开始统计。每次开始播放或循环播放计 1 次，暂停后继续不重复计数。',
-              style: TextStyle(
-                color: scheme.onSurfaceVariant.withValues(alpha: .75),
-                fontSize: 12,
-                height: 1.6,
-              ),
-            ),
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label, required this.color});
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        value,
-        style: TextStyle(
-          color: color,
-          fontSize: 22,
-          height: 1,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      const SizedBox(height: 7),
-      Text(
-        label,
-        style: TextStyle(color: color.withValues(alpha: .72), fontSize: 11),
-      ),
-    ],
-  );
 }

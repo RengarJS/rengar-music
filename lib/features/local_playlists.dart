@@ -371,6 +371,7 @@ class LocalPlaylistDetail extends StatelessWidget {
       return MusicPageScaffold(
         music: music,
         body: SafeArea(
+          top: false,
           child: CustomScrollView(
             slivers: [
               CollapsingTitleAppBar(title: playlist?.name ?? '歌单'),

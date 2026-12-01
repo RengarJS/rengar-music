@@ -269,6 +269,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     bool showAppBar = true,
     bool slideUp = false,
     bool showPlayer = true,
+    bool immersiveHeader = false,
   }) {
     Widget buildPage(BuildContext routeContext) => Consumer(
       builder: (routeContext, ref, _) {
@@ -277,7 +278,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           music: music,
           showPlayer: showPlayer,
           appBar: showAppBar ? AppBar(title: Text(title)) : null,
-          body: SafeArea(child: content()),
+          body: SafeArea(top: !immersiveHeader, child: content()),
         );
       },
     );
@@ -370,7 +371,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   music.loadRecentPlays();
-                  openPage('最近播放', recentPlaysPage, showAppBar: false);
+                  openPage(
+                    '最近播放',
+                    recentPlaysPage,
+                    showAppBar: false,
+                    immersiveHeader: true,
+                  );
                 },
               ),
             ),
@@ -387,6 +393,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     '听歌排行',
                     () => PlayRankingPage(music: music),
                     showAppBar: false,
+                    immersiveHeader: true,
                   );
                 },
               ),
