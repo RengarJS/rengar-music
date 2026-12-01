@@ -270,10 +270,10 @@ void main() {
     expect(find.text('6 首歌曲'), findsNothing);
     await tester.tap(find.text('歌手').first);
     await tester.pumpAndSettle();
-    expect(find.text('根据当前单曲结果整理'), findsOneWidget);
+    expect(find.byKey(const ValueKey('search_result_grid')), findsOneWidget);
     await tester.tap(find.text('周杰伦').last);
     await tester.pumpAndSettle();
-    expect(find.text('来自当前单曲搜索结果'), findsOneWidget);
+    expect(find.text('来自当前单曲搜索结果'), findsNothing);
     expect(find.text('晴天'), findsNWidgets(2));
     await tester.tap(find.byTooltip('切换搜索平台'));
     await tester.pumpAndSettle();
@@ -284,6 +284,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     input.dispose();
     music.dispose();
+  });
+
+  testWidgets('分类切换时内容按切换方向滑动', (tester) async {
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final overview = find.byKey(const ValueKey('search_content_0'));
+    final origin = tester.getTopLeft(overview).dx;
+    await tester.tap(find.byKey(const ValueKey('search_tab_2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final artist = find.byKey(const ValueKey('search_content_2'));
+    expect(tester.getTopLeft(artist).dx, greaterThan(origin));
+    expect(tester.getTopLeft(overview).dx, lessThan(origin));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search_tab_0')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getTopLeft(overview).dx, lessThan(origin));
+    expect(tester.getTopLeft(artist).dx, greaterThan(origin));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('各分类展示对应骨架屏，歌单独立加载后切换为网格', (tester) async {
