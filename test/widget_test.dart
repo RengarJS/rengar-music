@@ -363,9 +363,10 @@ void main() {
     expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
     expect(find.text('删除音源'), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    expect(controller.updateCalls, 1); // 启动时检查当前音源。
     await tester.tap(find.text('更新音源'));
     await tester.pumpAndSettle();
-    expect(controller.updateCalls, 1);
+    expect(controller.updateCalls, 2);
     await tester.longPress(find.text('音源一'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除音源'));

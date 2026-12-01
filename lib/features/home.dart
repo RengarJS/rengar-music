@@ -18,8 +18,13 @@ import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
 class MusicHome extends ConsumerStatefulWidget {
-  const MusicHome({super.key, required this.themeController});
+  const MusicHome({
+    super.key,
+    required this.themeController,
+    this.startupInitialization,
+  });
   final AppThemeController themeController;
+  final Future<void>? Function()? startupInitialization;
   @override
   ConsumerState<MusicHome> createState() => _MusicHomeState();
 }
@@ -30,6 +35,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   bool importingSource = false;
   final search = TextEditingController();
   MusicController get music => ref.read(musicControllerProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startupInitialization != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => checkStartupUpdate());
+    }
+  }
+
+  Future<void> checkStartupUpdate() async {
+    try {
+      await widget.startupInitialization?.call();
+      if (!mounted) return;
+      final source = music.selectedSource;
+      if (source != null) await updateSource(source, automatic: true);
+    } catch (_) {
+      // Startup and update checks must not interrupt normal app use.
+    }
+  }
+
   @override
   void dispose() {
     search.dispose();
@@ -51,7 +76,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     return await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('外部音源安全提示'),
+            title: Text(action == '更新' ? '发现音源更新' : '外部音源安全提示'),
             content: SingleChildScrollView(
               child: Text(
                 '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
@@ -115,34 +140,53 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
-  Future<void> updateSource(MusicSource source) async {
+  Future<void> updateSource(
+    MusicSource source, {
+    bool automatic = false,
+  }) async {
     if (importingSource) return;
     importingSource = true;
     final notifications = GlobalNotifications.of(context);
-    notifications.showProgress('正在检查音源更新…');
+    var showingProgress = !automatic;
+    var acceptedUpdate = false;
+    if (!automatic) notifications.showProgress('正在检查音源更新…');
     try {
       final result = await music.updateSource(
         source,
         confirm: (manifest) async {
-          if (!mounted) return false;
-          notifications.clearProgress();
+          if (!mounted ||
+              (automatic && music.selectedSource?.id != source.id)) {
+            return false;
+          }
+          if (!automatic) notifications.clearProgress();
           final confirmed = await confirmSource(
             manifest,
             action: '更新',
             currentVersion: source.version,
           );
-          if (confirmed && mounted) notifications.showProgress('正在更新音源…');
-          return confirmed;
+          if (confirmed &&
+              mounted &&
+              (!automatic || music.selectedSource?.id == source.id)) {
+            notifications.showProgress('正在更新音源…');
+            showingProgress = true;
+            acceptedUpdate = true;
+            return true;
+          }
+          return false;
         },
       );
       if (result == SourceUpdateResult.updated) message('音源已更新');
-      if (result == SourceUpdateResult.upToDate) message('未发现可用更新');
+      if (!automatic && result == SourceUpdateResult.upToDate) {
+        message('未发现可用更新');
+      }
     } on FormatException catch (error) {
-      message(error.message);
+      if (!automatic || acceptedUpdate) message(error.message);
     } catch (_) {
-      message('更新失败，请检查网络后重试');
+      if (!automatic || acceptedUpdate) message('更新失败，请检查网络后重试');
     } finally {
-      if (mounted) notifications.clearProgress();
+      if (mounted && showingProgress) {
+        notifications.clearProgress();
+      }
       importingSource = false;
     }
   }

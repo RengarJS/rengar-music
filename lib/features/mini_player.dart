@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -6,6 +8,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
+import 'package:rengar_music/features/player_background.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_download.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
@@ -478,12 +481,18 @@ class _MiniPlayerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.symmetric(horizontal: 16),
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: ClipRRect(
       borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          color: Theme.of(context).colorScheme.surfaceContainerHighest
+              .withValues(alpha: .78),
+          child: Row(children: children),
+        ),
+      ),
     ),
-    child: Row(children: children),
   );
 }
 
@@ -608,7 +617,10 @@ class MusicMiniPlayer extends StatelessWidget {
                             ],
                           ),
                         )
-                      : _PlayerSheet(music: music, cover: cover),
+                      : PlayerBackground(
+                          coverUrl: music.current!.cover,
+                          child: _PlayerSheet(music: music, cover: cover),
+                        ),
                 ),
               ),
             ),

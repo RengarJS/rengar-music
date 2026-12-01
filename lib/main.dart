@@ -46,6 +46,7 @@ class _RengarAppContent extends ConsumerStatefulWidget {
 class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
+  Future<void>? initialization;
   @override
   void initState() {
     super.initState();
@@ -96,8 +97,12 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
           ),
         ),
         home: UsageStatementGate(
-          onAccepted: () => ref.read(musicControllerProvider).initialize(),
-          child: MusicHome(themeController: themeController),
+          onAccepted: () =>
+              initialization = ref.read(musicControllerProvider).initialize(),
+          child: MusicHome(
+            themeController: themeController,
+            startupInitialization: () => initialization,
+          ),
         ),
       ),
     );
