@@ -68,6 +68,36 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
+  Future<void> clearAudioCache() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('清空音乐缓存？'),
+        content: const Text('清空后，播放过的音乐需要重新加载。已下载的歌曲不受影响。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || clearingAudioCache) return;
+    setState(() => clearingAudioCache = true);
+    try {
+      await music.audioCache.clear();
+      message('音乐缓存已清空');
+    } catch (_) {
+      message('清空音乐缓存失败，请重试');
+    } finally {
+      if (mounted) setState(() => clearingAudioCache = false);
+    }
+  }
+
   Future<bool> confirmSource(
     CeruManifest manifest, {
     String? action,
@@ -737,6 +767,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       children: [
         Card(
           child: ListTile(
+            leading: const Icon(Icons.brightness_6_outlined),
             title: const Text('外观'),
             trailing: DropdownButtonHideUnderline(
               child: DropdownButton<ThemeMode>(
@@ -787,6 +818,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         const SizedBox(height: 8),
         Card(
           child: ListTile(
+            leading: const Icon(Icons.palette_outlined),
             title: const Text('主题色'),
             trailing: DropdownButtonHideUnderline(
               child: DropdownButton<AppThemeColor>(
@@ -833,7 +865,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           child: ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
             title: const Text('清空音乐缓存'),
-            subtitle: const Text('清除播放时缓存的音乐，不影响已下载的歌曲'),
             trailing: clearingAudioCache
                 ? const SizedBox(
                     width: 20,
@@ -841,19 +872,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.delete_outline_rounded),
-            onTap: clearingAudioCache
-                ? null
-                : () async {
-                    setState(() => clearingAudioCache = true);
-                    try {
-                      await music.audioCache.clear();
-                      message('音乐缓存已清空');
-                    } catch (_) {
-                      message('清空音乐缓存失败，请重试');
-                    } finally {
-                      if (mounted) setState(() => clearingAudioCache = false);
-                    }
-                  },
+            onTap: clearingAudioCache ? null : clearAudioCache,
           ),
         ),
         const SizedBox(height: 8),

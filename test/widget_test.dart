@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -53,6 +54,22 @@ class SearchTestController extends MusicController {
     hasSearched = true;
     notifyListeners();
   }
+}
+
+class TestAudioCache extends AudioCache {
+  int clearCalls = 0;
+
+  @override
+  Future<void> clear() async {
+    clearCalls++;
+  }
+}
+
+class CacheTestController extends SearchTestController {
+  final TestAudioCache cache = TestAudioCache();
+
+  @override
+  TestAudioCache get audioCache => cache;
 }
 
 class SongQualityUiController extends SearchTestController {
@@ -473,6 +490,33 @@ void main() {
     expect((sourceCenter.dy - authorCenter.dy).abs(), lessThan(2));
     expect(find.byTooltip('选择测试平台音质'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('清空缓存整行可点击，确认后才执行', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = CacheTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空音乐缓存'));
+    await tester.pumpAndSettle();
+    expect(find.text('清空音乐缓存？'), findsOneWidget);
+    expect(controller.audioCache.clearCalls, 0);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.audioCache.clearCalls, 0);
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(controller.audioCache.clearCalls, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
