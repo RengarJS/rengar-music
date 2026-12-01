@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -54,7 +55,7 @@ void main() {
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.history_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsWidgets);
     await tester.tap(find.text('最近播放'));
     await tester.pumpAndSettle();
     expect(find.text('还没有播放记录，去听听喜欢的音乐吧。'), findsOneWidget);
@@ -64,6 +65,127 @@ void main() {
     expect(find.text('歌曲  1'), findsOneWidget);
     expect(find.text('歌曲a'), findsWidgets);
     expect(find.text('播放全部'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+    theme.dispose();
+  });
+
+  testWidgets('最近播放标题随滚动缩小并居中，返回顶部后恢复', (tester) async {
+    final music = MusicController(player: FakePlayer());
+    final theme = AppThemeController();
+    await music.initialize();
+    for (var i = 0; i < 12; i++) {
+      await music.play(recentSong('$i'));
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        child: MaterialApp(home: MusicHome(themeController: theme)),
+      ),
+    );
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最近播放'));
+    await tester.pumpAndSettle();
+
+    final title = find.text('最近播放');
+    final initialPosition = tester.getTopLeft(title);
+    expect(tester.widget<Text>(title).style!.fontSize, 30);
+
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -32));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(title).style!.fontSize,
+      inExclusiveRange(20, 30),
+    );
+    expect(tester.getTopLeft(title).dx, greaterThan(initialPosition.dx));
+
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -160),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).style!.fontSize, 20);
+    expect(
+      tester.getCenter(title).dx,
+      closeTo(
+        tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
+        1,
+      ),
+    );
+    expect(tester.getTopLeft(title).dy, lessThan(initialPosition.dy));
+
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).style!.fontSize, 30);
+    expect(tester.getTopLeft(title).dx, closeTo(initialPosition.dx, 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+    theme.dispose();
+  });
+
+  test('听歌排行累计次数、按次数及最近播放排序并持久化', () async {
+    final player = FakePlayer();
+    final music = MusicController(player: player);
+    await music.initialize();
+    final a = recentSong('a');
+    final b = recentSong('b');
+    await music.play(a);
+    await music.play(b);
+    await music.play(a);
+    await music.play(recentSong('bad', url: 'file:///bad'));
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(music.playRanking.map((entry) => entry.song.id), ['a', 'b']);
+    expect(music.playRanking.map((entry) => entry.count), [2, 1]);
+
+    await music.play(b);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(music.playRanking.map((entry) => entry.song.id), ['b', 'a']);
+    await music.togglePlayback();
+    await music.togglePlayback();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(music.playRanking.first.count, 2);
+
+    music.setPlaybackMode(PlaybackMode.repeatOne);
+    player.states.add(ProcessingState.completed);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(music.playRanking.first.count, 3);
+
+    final restored = MusicController(player: FakePlayer());
+    await restored.initialize();
+    expect(restored.playRanking.map((entry) => entry.count), [3, 2]);
+    expect(restored.playRanking.first.song.title, '歌曲b');
+    music.dispose();
+    restored.dispose();
+  });
+
+  testWidgets('我的页面可打开听歌排行并播放排行中的歌曲', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(player: FakePlayer());
+    final theme = AppThemeController();
+    await music.initialize();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        child: MaterialApp(home: MusicHome(themeController: theme)),
+      ),
+    );
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('听歌排行'));
+    await tester.pumpAndSettle();
+    expect(find.text('你的排行还在等待第一首歌'), findsOneWidget);
+    await music.play(recentSong('a'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('1 次'), findsOneWidget);
+    await tester.tap(find.text('歌曲a').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(music.playRanking.single.count, 2);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
     theme.dispose();

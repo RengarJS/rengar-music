@@ -19,6 +19,8 @@ class MusicStorage {
 
   Future<Map<String, dynamic>?> readRecentPlays() => _readJson('recent_plays');
 
+  Future<Map<String, dynamic>?> readPlayCounts() => _readJson('play_counts');
+
   Future<List<String>> readSearchHistory() async =>
       (await _prefs).getStringList('search_history') ?? [];
 
@@ -68,6 +70,9 @@ class MusicStorage {
 
   Future<void> saveRecentPlays(Map<String, dynamic> value) =>
       _saveJson('recent_plays', value);
+
+  Future<void> savePlayCounts(Map<String, dynamic> value) =>
+      _saveJson('play_counts', value, checkResult: true);
 
   Future<void> saveSearchHistory(List<String> value) {
     final snapshot = List<String>.of(value);

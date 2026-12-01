@@ -5,6 +5,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/song_item.dart';
+import 'package:rengar_music/features/song_download.dart';
 
 String _modeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequential => '顺序播放',
@@ -245,6 +246,11 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.favorite_border_rounded,
         onSelected: () => _runAction(context, _SongAction.favorite),
       ),
+      SongItemAction(
+        label: '下载',
+        icon: Icons.download_rounded,
+        onSelected: () => showSongDownload(context, music, song),
+      ),
       if (localPlaylistId != null)
         SongItemAction(
           label: '从歌单移除',
@@ -415,18 +421,6 @@ class _QueueSheetState extends State<_QueueSheet> {
 
                         return MusicSongItem(
                           onDoubleTap: playSong,
-                          actions: [
-                            SongItemAction(
-                              label: '播放',
-                              icon: Icons.play_arrow_rounded,
-                              onSelected: playSong,
-                            ),
-                            SongItemAction(
-                              label: '删除',
-                              icon: Icons.remove_circle_outline_rounded,
-                              onSelected: removeSong,
-                            ),
-                          ],
                           child: ListTile(
                             selected: selected,
                             leading: _QueueArtwork(

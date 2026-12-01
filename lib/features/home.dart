@@ -10,6 +10,7 @@ import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/play_ranking_page.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
@@ -368,7 +369,20 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   music.loadRecentPlays();
-                  openPage('最近播放', recentPlaysPage);
+                  openPage('最近播放', recentPlaysPage, showAppBar: false);
+                },
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.leaderboard_rounded),
+                ),
+                title: const Text('听歌排行'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  music.loadPlayCounts();
+                  openPage('听歌排行', () => PlayRankingPage(music: music));
                 },
               ),
             ),
@@ -393,62 +407,106 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget recentPlaysPage() {
     final songs = music.recentPlays;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '歌曲  ${songs.length}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
+    return CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          primary: false,
+          pinned: true,
+          expandedHeight: 120,
+          flexibleSpace: LayoutBuilder(
+            builder: (context, constraints) {
+              final progress =
+                  ((120 - constraints.maxHeight) / (120 - kToolbarHeight))
+                      .clamp(0.0, 1.0);
+              return Padding(
+                padding: EdgeInsets.only(left: 24 * (1 - progress)),
+                child: Align(
+                  alignment: Alignment.lerp(
+                    Alignment.bottomLeft,
+                    Alignment.center,
+                    progress,
+                  )!,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 12 * (1 - progress)),
+                    child: Text(
+                      '最近播放',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 30 - 10 * progress,
+                        fontWeight: FontWeight.lerp(
+                          FontWeight.w800,
+                          FontWeight.w500,
+                          progress,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            FilledButton.icon(
-              onPressed: songs.isEmpty
-                  ? null
-                  : () => music.play(songs.first, songs: songs),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('播放全部'),
-            ),
-          ],
-        ),
-        if (songs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
-          )
-        else
-          ...songs.map(
-            (song) => QueueSongTile(
-              music: music,
-              song: song,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: Artwork(url: song.cover, radius: 9),
-                ),
-                title: Text(
-                  song.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  [
-                    song.artist,
-                    song.album,
-                  ].where((value) => value.isNotEmpty).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
+              );
+            },
           ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          sliver: SliverList.list(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '歌曲  ${songs.length}',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: songs.isEmpty
+                        ? null
+                        : () => music.play(songs.first, songs: songs),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('播放全部'),
+                  ),
+                ],
+              ),
+              if (songs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
+                )
+              else
+                ...songs.map(
+                  (song) => QueueSongTile(
+                    music: music,
+                    song: song,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Artwork(url: song.cover, radius: 9),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        [
+                          song.artist,
+                          song.album,
+                        ].where((value) => value.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }

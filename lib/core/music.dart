@@ -185,6 +185,12 @@ class PlaylistEntry {
 
 enum PlaybackMode { sequential, repeatAll, repeatOne, shuffle, repeatCount }
 
+class SongPlayCount {
+  const SongPlayCount({required this.song, required this.count});
+  final Song song;
+  final int count;
+}
+
 enum SourceUpdateResult { updated, upToDate, cancelled }
 
 enum SourceImportResult { imported, replaced, sameVersion, cancelled }
@@ -349,6 +355,77 @@ class MusicController extends ChangeNotifier {
   List<Song> get recentPlays => List.unmodifiable(_recentPlays);
   Future<void>? _recentPlaysLoading;
   bool _recentPlaysReadable = true;
+
+  List<SongPlayCount> _playCounts = [];
+  Future<void>? _playCountsLoading;
+  bool _playCountsReadable = true;
+
+  List<SongPlayCount> get playRanking {
+    final ranking = _playCounts.asMap().entries.toList();
+    // The underlying list is ordered by most recent play, including ties.
+    ranking.sort((a, b) {
+      final count = b.value.count.compareTo(a.value.count);
+      return count != 0 ? count : a.key.compareTo(b.key);
+    });
+    return List.unmodifiable(ranking.map((entry) => entry.value));
+  }
+
+  Future<void> loadPlayCounts() => _playCountsLoading ??= () async {
+    try {
+      final data = await storage.readPlayCounts();
+      if (data != null) {
+        if (data['version'] != 1 || data['entries'] is! List) {
+          throw const FormatException();
+        }
+        final entries = <SongPlayCount>[];
+        for (final item in data['entries'] as List) {
+          final entry = Map<String, dynamic>.from(item as Map);
+          final count = entry['count'];
+          if (count is! int || count < 1) throw const FormatException();
+          final song = LocalPlaylist.fromJson({
+            'id': 'ranking',
+            'name': '',
+            'songs': [entry['song']],
+          }).songs.single;
+          if (entries.any((existing) => sameSong(existing.song, song))) {
+            throw const FormatException();
+          }
+          entries.add(SongPlayCount(song: song, count: count));
+        }
+        _playCounts = entries;
+      }
+    } catch (_) {
+      _playCountsReadable = false;
+    }
+    if (!_disposed) notifyListeners();
+  }();
+
+  Future<void> _recordPlayCount(Song song) async {
+    await loadPlayCounts();
+    if (_disposed) return;
+    final index = _playCounts.indexWhere((entry) => sameSong(entry.song, song));
+    final count = index < 0 ? 1 : _playCounts.removeAt(index).count + 1;
+    _playCounts.insert(
+      0,
+      SongPlayCount(song: _songForLocalLibrary(song), count: count),
+    );
+    notifyListeners();
+    if (!_playCountsReadable) return;
+    final songs =
+        LocalPlaylist(
+              id: 'ranking',
+              name: '',
+              songs: _playCounts.map((entry) => entry.song).toList(),
+            ).toJson()['songs']
+            as List;
+    await storage.savePlayCounts({
+      'version': 1,
+      'entries': [
+        for (var i = 0; i < _playCounts.length; i++)
+          {'song': songs[i], 'count': _playCounts[i].count},
+      ],
+    });
+  }
 
   Future<void> loadRecentPlays() => _recentPlaysLoading ??= () async {
     try {
@@ -598,6 +675,38 @@ class MusicController extends ChangeNotifier {
   String? get currentSongQuality =>
       currentSongQualities.isEmpty ? null : _currentQuality;
 
+  /// Download options for any song, without changing the current playback.
+  ({List<String> qualities, String? preferred}) downloadQualitiesForSong(
+    Song song,
+  ) {
+    final playing = current;
+    if (playing != null &&
+        sameSong(playing, song) &&
+        playing.sourceId == song.sourceId &&
+        currentSongQualities.isNotEmpty) {
+      return (qualities: currentSongQualities, preferred: currentSongQuality);
+    }
+    if (song.url != null) return (qualities: const [], preferred: null);
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    final provider = source?.platforms
+        .where((item) => item.id == song.source && item.canResolve)
+        .firstOrNull;
+    if (source == null || provider == null) {
+      return (qualities: const [], preferred: null);
+    }
+    final qualities = _qualitiesForSong(song, provider);
+    return (
+      qualities: qualities,
+      preferred: _initialSongQuality(
+        qualityForPlatform(source, provider),
+        provider,
+        qualities,
+      ),
+    );
+  }
+
   List<String> _qualitiesForSong(Song song, CeruProvider provider) {
     final metadata = song.raw['metadata'];
     final advertised = metadata is Map ? metadata['qualities'] : null;
@@ -642,19 +751,23 @@ class MusicController extends ChangeNotifier {
     return qualities;
   }
 
-  String? _initialSongQuality(String? preferred, CeruProvider provider) {
-    if (_songQualities.contains(preferred)) return preferred;
+  String? _initialSongQuality(
+    String? preferred,
+    CeruProvider provider,
+    List<String> qualities,
+  ) {
+    if (qualities.contains(preferred)) return preferred;
     final ordered = _orderedQualities(provider.qualities);
     final index = ordered.indexOf(preferred ?? '');
     if (index >= 0) {
       for (var i = index - 1; i >= 0; i--) {
-        if (_songQualities.contains(ordered[i])) return ordered[i];
+        if (qualities.contains(ordered[i])) return ordered[i];
       }
       for (var i = index + 1; i < ordered.length; i++) {
-        if (_songQualities.contains(ordered[i])) return ordered[i];
+        if (qualities.contains(ordered[i])) return ordered[i];
       }
     }
-    return _songQualities.firstOrNull;
+    return qualities.firstOrNull;
   }
 
   Future<void> _prepareRestoredSongQualities() async {
@@ -678,6 +791,7 @@ class MusicController extends ChangeNotifier {
       _currentQuality = _initialSongQuality(
         qualityForPlatform(source, provider),
         provider,
+        _songQualities,
       );
     } catch (_) {
       // Missing or invalid sources remain retryable from the restored queue.
@@ -891,6 +1005,8 @@ class MusicController extends ChangeNotifier {
     await _loadLocalLibrary();
     if (_disposed) return;
     await loadRecentPlays();
+    if (_disposed) return;
+    await loadPlayCounts();
     if (_disposed) return;
     try {
       sources = (await storage.readSources())
@@ -2126,11 +2242,13 @@ class MusicController extends ChangeNotifier {
       await player.seek(Duration.zero);
       unawaited(_saveQueue());
       unawaited(player.play());
+      unawaited(_recordPlayCount(current!).catchError((Object _) {}));
       return;
     }
     if (automatic && playbackMode == PlaybackMode.repeatOne) {
       await player.seek(Duration.zero);
       unawaited(player.play());
+      unawaited(_recordPlayCount(current!).catchError((Object _) {}));
       return;
     }
     if (_detachedCurrent && navigationIndex < 0) {
@@ -2290,7 +2408,11 @@ class MusicController extends ChangeNotifier {
         _songQualities = _qualitiesForSong(song, provider);
         final preferred =
             requestedQuality ?? qualityForPlatform(source, provider);
-        final quality = _initialSongQuality(preferred, provider);
+        final quality = _initialSongQuality(
+          preferred,
+          provider,
+          _songQualities,
+        );
         _qualityAnchor ??= quality;
         _currentQuality = quality;
         if (quality != null) _attemptedQualities.add(quality);
@@ -2392,6 +2514,9 @@ class MusicController extends ChangeNotifier {
         );
       }
       unawaited(_recordRecentPlay(song).catchError((Object _) {}));
+      if (startPlaying && position == null) {
+        unawaited(_recordPlayCount(song).catchError((Object _) {}));
+      }
     } catch (error) {
       if (generation != _playGeneration || _disposed) return;
       if (await _retryNextQuality(
@@ -2549,6 +2674,9 @@ class MusicController extends ChangeNotifier {
     }
     if (player.processingState == ProcessingState.completed) {
       await player.seek(Duration.zero);
+      if (current != null) {
+        unawaited(_recordPlayCount(current!).catchError((Object _) {}));
+      }
       _qualityStartPlaying = true;
       final generation = _playGeneration;
       unawaited(

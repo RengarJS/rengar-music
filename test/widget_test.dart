@@ -15,6 +15,7 @@ import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/main.dart';
@@ -76,6 +77,7 @@ class DownloadFeedbackManager extends DownloadManager {
       );
 
   String? selectedQuality;
+  Song? selectedSong;
   bool added = true;
   bool fail = false;
   final existing = <DownloadTask>[];
@@ -112,6 +114,7 @@ class DownloadFeedbackManager extends DownloadManager {
 
   @override
   Future<bool> enqueue(Song song, String? quality) async {
+    selectedSong = song;
     selectedQuality = quality;
     if (fail) throw StateError('failed');
     return added;
@@ -838,6 +841,96 @@ void main() {
     );
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('歌曲菜单下载指定歌曲并复用音质选择与下载状态', (tester) async {
+    final controller = DownloadFeedbackController()
+      ..sources = [
+        const MusicSource(
+          id: 'source-a',
+          name: '音源',
+          version: '',
+          author: '',
+          pluginId: 'plugin',
+          platforms: [
+            CeruProvider(
+              id: 'wy',
+              name: '网易云',
+              protocols: ['music.resolve@1'],
+              qualities: ['128k', '320k', 'flac'],
+            ),
+          ],
+        ),
+      ]
+      ..current = const Song(
+        id: 'current',
+        title: '正在播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    const target = Song(
+      id: 'target',
+      title: '歌单里的歌曲',
+      artist: '歌手',
+      source: 'wy',
+      sourceId: 'source-a',
+      raw: {
+        'metadata': {
+          'qualities': ['128k', 'flac'],
+        },
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: QueueSongTile(
+            music: controller,
+            song: target,
+            child: const ListTile(title: Text('歌单里的歌曲')),
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('歌单里的歌曲'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, '下载'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, '下载'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择下载音质'), findsOneWidget);
+    expect(find.text('128k'), findsOneWidget);
+    expect(find.text('flac'), findsOneWidget);
+    expect(find.text('320k'), findsNothing);
+    final defaultTile = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, '128k'),
+    );
+    expect(defaultTile.selected, isTrue);
+    await tester.tap(find.text('flac'));
+    await tester.tap(find.widgetWithText(FilledButton, '下载'));
+    await tester.pumpAndSettle();
+    expect(controller.downloads.selectedSong, same(target));
+    expect(controller.downloads.selectedQuality, 'flac');
+    expect(controller.current?.id, 'current');
+    expect(find.text('已添加到下载队列'), findsOneWidget);
+
+    controller.downloads.existing.add(
+      DownloadTask(id: 'target-task', song: target, quality: 'flac')
+        ..status = DownloadStatus.completed,
+    );
+    await tester.longPress(find.text('歌单里的歌曲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '下载'));
+    await tester.pumpAndSettle();
+    expect(find.text('已下载'), findsOneWidget);
+    await tester.tap(find.text('查看').last);
+    await tester.pumpAndSettle();
+    expect(find.text('下载管理'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('download_task_target-task')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

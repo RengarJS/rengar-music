@@ -1,0 +1,143 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/downloads.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/downloads_page.dart';
+import 'package:rengar_music/features/global_notifications.dart';
+
+/// Shows the shared download quality picker for the requested song.
+Future<void> showSongDownload(
+  BuildContext context,
+  MusicController music,
+  Song song,
+) async {
+  void showDownloadMessage(String message, {bool showView = false}) {
+    final navigator = Navigator.of(context);
+    final controller = music;
+    void viewDownloads() {
+      if (navigator.mounted) {
+        openDownloadManagement(navigator.context, controller);
+      }
+    }
+
+    final notifications = GlobalNotifications.maybeOf(context);
+    if (notifications != null) {
+      notifications.showMessage(
+        message,
+        bottom: true,
+        actionLabel: showView ? '查看' : null,
+        onAction: showView ? viewDownloads : null,
+      );
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: showView
+              ? SnackBarAction(label: '查看', onPressed: viewDownloads)
+              : null,
+        ),
+      );
+    }
+  }
+
+  try {
+    await music.downloads.load();
+  } catch (_) {
+    if (context.mounted) showDownloadMessage('读取下载任务失败');
+    return;
+  }
+  if (!context.mounted) return;
+  final options = music.downloadQualitiesForSong(song);
+  final qualities = options.qualities;
+  String? selected = qualities.contains(options.preferred)
+      ? options.preferred
+      : qualities.firstOrNull;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogBodyContext, setDialogState) => ListenableBuilder(
+        listenable: music.downloads,
+        builder: (dialogBodyContext, _) {
+          String? status(String? quality) {
+            final task = music.downloads.taskFor(song, quality);
+            return switch (task?.status) {
+              DownloadStatus.completed => '已下载',
+              DownloadStatus.downloading => '下载中',
+              DownloadStatus.failed => '下载失败，可在下载管理中重试',
+              null => null,
+            };
+          }
+
+          Widget qualityOption(String? quality) {
+            final task = music.downloads.taskFor(song, quality);
+            final isSelected = quality == selected && task == null;
+            return ListTile(
+              title: Text(quality ?? '默认音质'),
+              subtitle: task == null ? null : Text(status(quality)!),
+              selected: isSelected,
+              trailing: task != null
+                  ? TextButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext, false);
+                        if (context.mounted) {
+                          openDownloadManagement(
+                            context,
+                            music,
+                            focusTaskId: task.id,
+                          );
+                        }
+                      },
+                      child: const Text('查看'),
+                    )
+                  : isSelected
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: task == null
+                  ? () => setDialogState(() => selected = quality)
+                  : null,
+            );
+          }
+
+          return AlertDialog(
+            title: const Text('选择下载音质'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: qualities.isEmpty
+                  ? qualityOption(null)
+                  : SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final quality in qualities)
+                            qualityOption(quality),
+                        ],
+                      ),
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: status(selected) == null
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
+                child: const Text('下载'),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    final added = await music.downloads.enqueue(song, selected);
+    if (!context.mounted) return;
+    showDownloadMessage(added ? '已添加到下载队列' : '该音质已在下载管理中', showView: added);
+  } catch (_) {
+    if (context.mounted) {
+      showDownloadMessage('添加下载任务失败');
+    }
+  }
+}

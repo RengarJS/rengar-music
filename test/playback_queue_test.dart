@@ -892,6 +892,7 @@ void main() {
       '播放': Icons.play_arrow_rounded,
       '下一首播放': Icons.playlist_play_rounded,
       '添加到我喜欢': Icons.favorite_border_rounded,
+      '下载': Icons.download_rounded,
       '从歌单移除': Icons.remove_circle_outline_rounded,
     }.entries) {
       final tile = tester.widget<ListTile>(
@@ -1861,7 +1862,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('播放列表双击播放，单击无操作，长按提供播放和删除', (tester) async {
+  testWidgets('播放列表双击播放，单击和长按无操作，支持删除', (tester) async {
     final music = MusicController(player: FakePlayer());
     await music.initialize();
     final tracks = [song('a'), song('b'), song('c')];
@@ -1904,27 +1905,16 @@ void main() {
 
     await tester.longPress(find.text('歌曲c'));
     await tester.pumpAndSettle();
-    expect(find.text('播放'), findsOneWidget);
-    expect(find.text('删除'), findsOneWidget);
-    expect(find.text('下一首播放'), findsNothing);
-    expect(find.text('添加到我喜欢'), findsNothing);
-    expect(find.text('从歌单移除'), findsNothing);
-    await tester.tap(find.text('播放'));
-    await tester.pumpAndSettle();
-    expect(music.current?.id, 'c');
+    expect(find.text('播放'), findsNothing);
+    expect(find.text('删除'), findsNothing);
+    expect(music.current?.id, 'b');
+    expect(music.queue.map((song) => song.id), ['a', 'b', 'c']);
 
-    await tester.longPress(find.text('歌曲b'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('删除'));
+    await tester.tap(find.byTooltip('从播放列表移除').at(1));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(music.queue.map((song) => song.id), ['a', 'c']);
     expect(find.text('歌曲b'), findsNothing);
-    expect(music.current?.id, 'c');
-
-    await tester.tap(find.byTooltip('从播放列表移除').first);
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
-    expect(music.queue.map((song) => song.id), ['c']);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
