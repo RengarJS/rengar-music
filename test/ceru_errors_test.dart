@@ -33,6 +33,31 @@ exports.activate = async ctx => ctx.providers.register('test', {
     expect(errors, ['测试接口错误']);
   });
 
+  test('内网地址被拒绝时报告原因且不发起请求', () async {
+    const localPlugin = '''
+exports.manifest = {id:'test', version:'1'};
+exports.activate = async ctx => ctx.providers.register('test', {
+  tracks: {search: async () => {
+    await ctx.http.request({url:'http://127.0.0.1:1/'});
+    return {items:[]};
+  }}
+});
+''';
+    final errors = <String>[];
+    final subscription = CeruRuntime.errors.listen(errors.add);
+    addTearDown(subscription.cancel);
+
+    await expectLater(
+      const CeruRuntime().search(
+        script: localPlugin,
+        providerId: 'test',
+        query: 'a',
+      ),
+      throwsA(isA<CeruPluginException>()),
+    );
+    expect(errors, ['音源地址解析为空或包含内网地址，请检查 DNS 或代理']);
+  });
+
   test('标准播放错误也会报告，但保留原始结果', () async {
     final errors = <String>[];
     final subscription = CeruRuntime.errors.listen(errors.add);

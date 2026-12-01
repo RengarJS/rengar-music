@@ -17,6 +17,11 @@ class CeruPluginException extends FormatException {
   const CeruPluginException(super.message);
 }
 
+class _CeruNetworkException implements Exception {
+  const _CeruNetworkException(this.message);
+  final String message;
+}
+
 class CeruCancellationToken {
   final Completer<void> _cancelled = Completer<void>();
 
@@ -329,6 +334,16 @@ Future<void> _worker(List<dynamic> input) async {
             waitingRequests.removeFirst().complete();
           }
         }
+      } on _CeruNetworkException catch (error) {
+        return {'error': error.message};
+      } on HandshakeException {
+        return {'error': 'HTTPS 安全连接失败，请检查证书或网络代理'};
+      } on TimeoutException {
+        return {'error': '网络请求超时，请检查网络连接'};
+      } on SocketException {
+        return {'error': '无法连接音源服务器，请检查网络或代理'};
+      } on HttpException {
+        return {'error': '音源服务器连接中断或响应异常'};
       } catch (_) {
         return {'error': '网络请求失败或地址不可用'};
       }
@@ -472,12 +487,19 @@ Future<void> _checkAddress(Uri uri) async {
       uri.userInfo.isNotEmpty ||
       uri.host.toLowerCase() == 'localhost' ||
       uri.host.endsWith('.local')) {
-    throw const FormatException('Unsupported URL');
+    throw const _CeruNetworkException('音源请求地址不受支持');
   }
-  final addresses = await InternetAddress.lookup(uri.host)
-      .timeout(const Duration(seconds: 5));
+  List<InternetAddress> addresses;
+  try {
+    addresses = await InternetAddress.lookup(uri.host)
+        .timeout(const Duration(seconds: 5));
+  } on SocketException {
+    throw const _CeruNetworkException('音源域名解析失败，请检查 DNS 或网络');
+  } on TimeoutException {
+    throw const _CeruNetworkException('音源域名解析超时，请检查 DNS 或网络');
+  }
   if (addresses.isEmpty || addresses.any(_isPrivate)) {
-    throw const FormatException('Private address');
+    throw const _CeruNetworkException('音源地址解析为空或包含内网地址，请检查 DNS 或代理');
   }
 }
 
