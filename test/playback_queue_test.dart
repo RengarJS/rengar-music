@@ -1049,7 +1049,7 @@ void main() {
     await tester.tap(find.text('歌曲c'));
     await tester.pump();
     expect(music.queue.map((song) => song.id), ['a', 'b', 'c']);
-    expect(music.current?.id, 'a');
+    expect(music.current?.id, 'c');
     expect(music.resolvingSong?.id, 'c');
     final card = find.byType(MusicMiniPlayer);
     expect(
@@ -1178,10 +1178,11 @@ void main() {
     );
     player.pending!.completeError(StateError('failed'));
     await tester.pumpAndSettle();
-    expect(find.byType(MusicMiniPlayer), findsNothing);
+    expect(find.byType(MusicMiniPlayer), findsOneWidget);
     expect(find.text('播放失败，请检查网络或重试'), findsOneWidget);
+    expect(music.current?.id, 'a');
     player.pending = null;
-    await tester.tap(find.text('重试'));
+    await tester.tap(find.byTooltip('重试播放'));
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1279,6 +1280,13 @@ void main() {
     player.pending = Completer<void>();
     final switching = music.nextTrack();
     await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('player_page')),
+        matching: find.text('歌曲b'),
+      ),
+      findsWidgets,
+    );
     expect(tester.widget<IconButton>(button).onPressed, isNull);
     expect(tester.getSize(button), originalSize);
     expect(
@@ -1309,6 +1317,46 @@ void main() {
         matching: find.byType(CircularProgressIndicator),
       ),
       findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('全屏播放页立即显示新歌，加载失败后仍保留新歌', (tester) async {
+    final player = DelayedFakePlayer();
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
+    await music.initialize();
+    final songs = [song('a'), song('b')];
+    await music.play(songs.first, songs: songs);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    player.pending = Completer<void>();
+    final switching = music.playQueueIndex(1);
+    await tester.pump();
+    final page = find.byKey(const ValueKey('player_page'));
+    expect(find.descendant(of: page, matching: find.text('歌曲b')), findsWidgets);
+    expect(find.descendant(of: page, matching: find.text('歌曲a')), findsNothing);
+    player.pending!.completeError(StateError('failed'));
+    await tester.pumpAndSettle();
+    await switching;
+    expect(find.descendant(of: page, matching: find.text('歌曲b')), findsWidgets);
+    expect(find.descendant(of: page, matching: find.text('歌曲a')), findsNothing);
+    expect(
+      find.descendant(of: page, matching: find.text('重试')),
+      findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
@@ -2072,7 +2120,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('歌曲b'));
     await tester.pump();
-    expect(music.current?.id, 'a');
+    expect(music.current?.id, 'b');
     expect(music.resolvingSong?.id, 'b');
     expect(isSelected('歌曲a'), isFalse);
     expect(isSelected('歌曲b'), isTrue);
@@ -2107,16 +2155,16 @@ void main() {
     expect(isSelected('歌曲b'), isFalse);
     player.pending!.completeError(Exception('加载失败'));
     await tester.pumpAndSettle();
-    expect(music.current?.id, 'b');
+    expect(music.current?.id, 'c');
     expect(music.playbackError, isNotNull);
-    expect(isSelected('歌曲b'), isTrue);
-    expect(isSelected('歌曲c'), isFalse);
+    expect(isSelected('歌曲b'), isFalse);
+    expect(isSelected('歌曲c'), isTrue);
 
     await tester.longPress(find.text('歌曲c'));
     await tester.pumpAndSettle();
     expect(find.text('播放'), findsNothing);
     expect(find.text('删除'), findsNothing);
-    expect(music.current?.id, 'b');
+    expect(music.current?.id, 'c');
     expect(music.queue.map((song) => song.id), ['a', 'b', 'c']);
 
     await tester.tap(find.byTooltip('从播放列表移除').at(1));

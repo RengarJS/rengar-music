@@ -997,7 +997,8 @@ exports.activate = async ctx => {};
     expect(player.isPlaying, isFalse);
     await controller.playQueueIndex(1);
     expect(controller.playbackError, '歌曲不存在或当前地区无法播放');
-    expect(controller.current, first);
+    expect(controller.current, bad);
+    expect(controller.queueIndex, 1);
     await controller.playQueueIndex(2);
     expect(controller.current, next);
     expect(controller.playbackError, isNull);
@@ -1013,7 +1014,7 @@ exports.activate = async ctx => {};
     expect(player.loaded.last.headers, {'Referer': 'https://example.com/'});
     await controller.play(song('invalid'));
     expect(controller.playbackError, '音源没有返回有效的 HTTP 或 HTTPS 播放地址');
-    expect(controller.current, isNull);
+    expect(controller.current?.id, 'invalid');
     expect(controller.queue.single.id, 'invalid');
     controller.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -1022,6 +1023,82 @@ exports.activate = async ctx => {};
           null,
         );
     await dir.delete(recursive: true);
+  });
+
+  test('切歌时先显示新歌，解析失败后保留新歌并可重试', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-failed-track-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(plugin);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final player = FakePlayer();
+    final runtime = DelayedRuntime();
+    final controller = MusicController(player: player, runtime: runtime);
+    await controller.initialize();
+    controller.sources = [
+      const MusicSource(
+        id: 'fixture',
+        name: 'Test',
+        version: '',
+        author: '',
+        pluginId: 'test.plugin',
+      ),
+    ];
+    const first = Song(
+      id: '1',
+      title: '上一首',
+      artist: '',
+      source: 'test',
+      url: 'https://example.com/1.mp3',
+    );
+    final second = Song.fromCeru({
+      'ref': {'id': '2', 'providerId': 'test'},
+      'title': '新歌',
+    }, sourceId: 'fixture');
+    const third = Song(
+      id: '3',
+      title: '下一首',
+      artist: '',
+      source: 'test',
+      url: 'https://example.com/3.mp3',
+    );
+    await controller.play(first, songs: [first, second, third]);
+    expect(player.playing, isTrue);
+    final pending = controller.playQueueIndex(1);
+    expect(controller.current, second);
+    expect(controller.resolvingSong, second);
+    expect(controller.queueIndex, 1);
+    while (!runtime.requests.containsKey('2')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    runtime.requests['2']!.complete({'ok': false});
+    await pending;
+    expect(controller.current, second);
+    expect(controller.resolvingSong, isNull);
+    expect(controller.failedQueueIndex, 1);
+    expect(controller.playbackError, isNotNull);
+    expect(player.playing, isFalse);
+    runtime.requests.remove('2');
+    final retry = controller.retryPlayback();
+    while (!runtime.requests.containsKey('2')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    runtime.requests['2']!.complete({
+      'ok': true,
+      'url': 'https://example.com/2.mp3',
+    });
+    await retry;
+    expect(controller.current, second);
+    expect(controller.playbackError, isNull);
+    expect(player.playing, isTrue);
+    await controller.nextTrack();
+    expect(controller.current, third);
+    controller.dispose();
   });
 
   test('快速切歌时，较晚返回的旧解析结果不会覆盖新选择', () async {

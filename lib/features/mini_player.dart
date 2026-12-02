@@ -42,7 +42,11 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
     stream: durationStream,
     initialData: widget.player.duration,
     builder: (context, durationSnapshot) {
-      final duration = durationSnapshot.data ?? Duration.zero;
+      final duration =
+          widget.music.playbackError == null &&
+              widget.music.resolvingSong == null
+          ? durationSnapshot.data ?? Duration.zero
+          : Duration.zero;
       final durationMs = duration.inMilliseconds.clamp(0, 1 << 53).toDouble();
       return StreamBuilder<Duration>(
         stream: positionStream,

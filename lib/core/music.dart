@@ -925,9 +925,17 @@ class MusicController extends ChangeNotifier {
         return;
       }
       if (_disposed || generation != _playGeneration) return;
+      final failedPosition = player.position;
+      try {
+        await _interruptSourceLoad(stop: true);
+      } catch (_) {}
+      if (_disposed || generation != _playGeneration) return;
+      _restoredPlayback = true;
+      _restoredPosition = failedPosition;
       failedQueueIndex = queueIndex;
       playbackError = '播放失败，请检查网络或重试';
       notifyListeners();
+      unawaited(_saveQueue());
     } finally {
       _handlingPlayerError = false;
       final deferred = _deferredPlayerFailure;
@@ -969,8 +977,10 @@ class MusicController extends ChangeNotifier {
     _playCancellation = null;
   }
 
-  Future<void>? _interruptSourceLoad() {
-    if (_loadingSourceGeneration == null) return _interruptingSourceLoad;
+  Future<void>? _interruptSourceLoad({bool stop = false}) {
+    if (_loadingSourceGeneration == null && !stop) {
+      return _interruptingSourceLoad;
+    }
     _loadingSourceGeneration = null;
     return _interruptingSourceLoad ??= (() async {
       try {
@@ -1911,8 +1921,6 @@ class MusicController extends ChangeNotifier {
     _detachedPlayGeneration = null;
     queueCursor = playlist == null ? null : cursor;
     queue = list;
-    queueIndex = -1;
-    current = null;
     failedQueueIndex = -1;
     resolvingSong = null;
     playbackError = null;
@@ -1924,8 +1932,6 @@ class MusicController extends ChangeNotifier {
     _restoredPosition = Duration.zero;
     _shuffleHistory.clear();
     _shuffleHistoryIndex = -1;
-    notifyListeners();
-    await player.stop();
     if (_disposed || generation != _queueGeneration) return;
     final index = list.indexWhere((item) => sameSong(item, song));
     await playQueueIndex(index);
@@ -2412,7 +2418,24 @@ class MusicController extends ChangeNotifier {
     _cancelPlayRequest();
     final cancellation = CeruCancellationToken();
     _playCancellation = cancellation;
-    final interruptedLoad = _interruptSourceLoad();
+    final previousSong = current;
+    final changedSong = previousSong == null || !sameSong(previousSong, song);
+    if (!preserveQualityAttempts && index >= 0) {
+      queueIndex = queue.indexWhere((item) => sameSong(item, song));
+      _detachedCurrent = false;
+      _detachedPlayGeneration = null;
+    }
+    if (changedSong) {
+      current = song;
+      queueIndex = index < 0
+          ? -1
+          : queue.indexWhere((item) => sameSong(item, song));
+      _detachedCurrent = index < 0;
+      _detachedPlayGeneration = null;
+      _restoredPlayback = true;
+      _restoredPosition = position ?? Duration.zero;
+      _completedPlaybackCount = 0;
+    }
     failedQueueIndex = index;
     resolvingSong = song;
     playbackError = null;
@@ -2430,6 +2453,11 @@ class MusicController extends ChangeNotifier {
       _shuffleHistoryIndex = _shuffleHistory.length - 1;
     }
     notifyListeners();
+    if (generation != _playGeneration || _disposed) return;
+    final interruptedLoad = _interruptSourceLoad(
+      stop: changedSong && previousSong != null,
+    );
+    if (changedSong) unawaited(loadLyrics());
     AudioSource? attemptedCachedSource;
     try {
       if (interruptedLoad != null) {
@@ -2668,16 +2696,35 @@ class MusicController extends ChangeNotifier {
         return;
       }
       if (generation != _playGeneration || _disposed) return;
-      if (_detachedCurrent && _detachedPlayGeneration == generation) {
-        current = song;
-        _detachedPlayGeneration = null;
-        failedQueueIndex = -1;
+      try {
+        await _interruptSourceLoad(stop: true);
+      } catch (_) {
+        // Keep the failed song and its retry action even if stopping fails.
       }
+      if (generation != _playGeneration || _disposed) return;
+      final isDetached =
+          _detachedCurrent &&
+          (index < 0 || _detachedPlayGeneration == generation);
+      final actualIndex = isDetached
+          ? -1
+          : queue.indexWhere((item) => sameSong(item, song));
+      if (actualIndex < 0 && !isDetached) return;
+      final changedSong = current == null || !sameSong(current!, song);
+      _loadedCachedSource = null;
+      _detachedCurrent = isDetached;
+      _detachedPlayGeneration = null;
+      current = song;
+      queueIndex = actualIndex;
+      failedQueueIndex = actualIndex;
+      _restoredPlayback = true;
+      _restoredPosition = position ?? Duration.zero;
+      if (changedSong) _completedPlaybackCount = 0;
       resolvingSong = null;
       pluginPlaybackError = error is CeruPluginException;
       playbackError = error is FormatException
           ? error.message
           : '播放失败，请检查网络或重试';
+      if (changedSong) unawaited(loadLyrics());
       notifyListeners();
       unawaited(_saveQueue());
     } finally {
