@@ -492,7 +492,7 @@ void main() {
     again.dispose();
   });
 
-  test('顺序播放手动切歌时首尾衔接，自动播放到末尾时停止', () async {
+  test('顺序播放手动和自动切歌时首尾衔接', () async {
     final music = MusicController(
       player: FakePlayer(),
       audioCache: UnavailableAudioCache(),
@@ -501,6 +501,8 @@ void main() {
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs.last, songs: songs);
     await music.nextTrack(automatic: true);
+    expect(music.current?.id, 'a');
+    await music.previousTrack();
     expect(music.current?.id, 'c');
     await music.nextTrack();
     expect(music.current?.id, 'a');
@@ -576,7 +578,8 @@ void main() {
     final songs = [song('a'), song('b'), song('c')];
     await music.play(songs[2], songs: songs);
     await music.nextTrack(automatic: true);
-    expect(music.current?.id, 'c');
+    expect(music.current?.id, 'a');
+    await music.playQueueIndex(2);
     music.setPlaybackMode(PlaybackMode.repeatAll);
     await music.nextTrack(automatic: true);
     expect(music.current?.id, 'a');
@@ -596,6 +599,53 @@ void main() {
     expect(music.current?.id, 'b');
     await music.nextTrack();
     expect(music.current?.id, next);
+    music.dispose();
+  });
+
+  test('播放完成时各模式都能从队列末尾继续播放', () async {
+    for (final mode in PlaybackMode.values) {
+      final player = FakePlayer();
+      final music = MusicController(
+        player: player,
+        audioCache: UnavailableAudioCache(),
+      );
+      await music.initialize();
+      final songs = [song('a'), song('b')];
+      await music.play(songs.last, songs: songs);
+      if (mode == PlaybackMode.repeatCount) {
+        music.setPlaybackCount(2);
+        await music.nextTrack(automatic: true);
+        expect(music.current?.id, 'b');
+        expect(player.seekCount, 1);
+      } else {
+        music.setPlaybackMode(mode);
+      }
+
+      player.states.add(ProcessingState.completed);
+      await flush();
+      expect(music.current?.id, mode == PlaybackMode.repeatOne ? 'b' : 'a');
+      expect(player.isPlaying, isTrue);
+      if (mode == PlaybackMode.repeatOne) expect(player.seekCount, 1);
+      music.dispose();
+    }
+  });
+
+  test('随机播放只有一首歌时，播放完成后重新播放', () async {
+    final player = FakePlayer();
+    final music = MusicController(
+      player: player,
+      audioCache: UnavailableAudioCache(),
+    );
+    await music.initialize();
+    final onlySong = song('a');
+    await music.play(onlySong, songs: [onlySong]);
+    music.setPlaybackMode(PlaybackMode.shuffle);
+
+    player.states.add(ProcessingState.completed);
+    await flush();
+    expect(music.current?.id, 'a');
+    expect(player.loaded.length, 2);
+    expect(player.isPlaying, isTrue);
     music.dispose();
   });
 

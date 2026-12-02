@@ -2364,9 +2364,7 @@ class MusicController extends ChangeNotifier {
       }
     } else {
       next = navigationIndex + 1;
-      if (next >= queue.length &&
-          (playbackMode == PlaybackMode.repeatAll ||
-              (!automatic && playbackMode == PlaybackMode.sequential))) {
+      if (next >= queue.length) {
         next = 0;
       }
     }
