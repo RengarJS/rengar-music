@@ -220,6 +220,13 @@ void main() {
       first.style?.color,
       Theme.of(tester.element(find.text('第一句'))).colorScheme.primary,
     );
+    expect(
+      tester.widget<Text>(find.text('第二句')).style?.color,
+      Theme.of(tester.element(find.text('第二句')))
+          .colorScheme
+          .onSurfaceVariant
+          .withValues(alpha: .55),
+    );
     await tester.tap(find.text('第二句'));
     expect(player.sought, const Duration(seconds: 3));
     await tester.pumpWidget(const SizedBox());
@@ -358,7 +365,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('下一句')).style?.color,
-        scheme.onSurfaceVariant,
+        scheme.onSurfaceVariant.withValues(alpha: .55),
       );
     }
     await tester.pumpWidget(const SizedBox());

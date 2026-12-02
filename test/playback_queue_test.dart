@@ -1486,11 +1486,34 @@ void main() {
       greaterThan(tester.getTopLeft(find.byTooltip('下一首')).dx),
     );
     await tester.tap(find.byTooltip('播放方式'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final modeMenu = find.byKey(const ValueKey('playback_mode_menu'));
+    final initialTop = tester.getTopLeft(modeMenu).dy;
     await tester.pumpAndSettle();
+    expect(initialTop, greaterThan(tester.getTopLeft(modeMenu).dy));
+    expect(
+      tester.getBottomLeft(modeMenu).dy,
+      lessThan(tester.getTopLeft(find.byTooltip('播放方式')).dy),
+    );
+    expect(
+      find.descendant(of: modeMenu, matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
     expect(find.text('随机播放'), findsOneWidget);
     expect(find.text('顺序播放'), findsOneWidget);
     expect(find.text('单曲循环'), findsOneWidget);
     expect(find.text('列表循环'), findsNothing);
+    final settledTop = tester.getTopLeft(modeMenu).dy;
+    await tester.tap(find.text('随机播放'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(modeMenu, findsOneWidget);
+    expect(tester.getTopLeft(modeMenu).dy, greaterThan(settledTop));
+    await tester.pumpAndSettle();
+    expect(music.playbackMode, PlaybackMode.shuffle);
+    await tester.tap(find.byTooltip('播放方式'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('设置次数'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '3');
@@ -1589,6 +1612,42 @@ void main() {
     );
     restored.dispose();
     await tester.pumpWidget(const SizedBox());
+    music.dispose();
+  });
+
+  testWidgets('播放方式菜单在小屏幕上方显示并可滚动', (tester) async {
+    tester.view.physicalSize = const Size(240, 180);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(player: FakePlayer());
+    await music.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomLeft,
+            child: PlaybackModeMenu(music: music, iconOnly: true),
+          ),
+        ),
+      ),
+    );
+    final button = find.byTooltip('播放方式');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('playback_mode_menu'));
+    expect(
+      tester.getBottomLeft(menu).dy,
+      lessThan(tester.getTopLeft(button).dy),
+    );
+    expect(tester.getTopLeft(menu).dy, greaterThanOrEqualTo(0));
+    await tester.drag(menu, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('单曲循环'));
+    await tester.pumpAndSettle();
+    expect(music.playbackMode, PlaybackMode.repeatOne);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });
 

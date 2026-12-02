@@ -80,34 +80,153 @@ class PlaybackModeMenu extends StatelessWidget {
     if (count != null) music.setPlaybackCount(count);
   }
 
+  Future<void> _showMenuAbove(BuildContext context) async {
+    final button = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final buttonRect =
+        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
+    const modes = [
+      PlaybackMode.shuffle,
+      PlaybackMode.sequential,
+      PlaybackMode.repeatOne,
+      PlaybackMode.repeatCount,
+    ];
+    final availableHeight =
+        (buttonRect.top - MediaQuery.paddingOf(context).top - 12).clamp(
+          0.0,
+          overlay.size.height,
+        );
+    final height = (modes.length * kMinInteractiveDimension).toDouble().clamp(
+      0.0,
+      availableHeight,
+    );
+    if (height <= 0) return;
+    final width = 160.0.clamp(0.0, overlay.size.width - 16);
+    final left = (buttonRect.center.dx - width / 2).clamp(
+      8.0,
+      overlay.size.width - width - 8,
+    );
+    final selected = await showGeneralDialog<PlaybackMode>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final progress = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: buttonRect.top - height - 4,
+              width: width,
+              height: height,
+              child: FadeTransition(
+                opacity: progress,
+                child: AnimatedBuilder(
+                  animation: progress,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(0, 12 * (1 - progress.value)),
+                    child: child,
+                  ),
+                  child: Material(
+                    key: const ValueKey('playback_mode_menu'),
+                    color: Theme.of(dialogContext).colorScheme.surfaceContainer,
+                    elevation: 3,
+                    borderRadius: BorderRadius.circular(8),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final mode in modes)
+                            Semantics(
+                              selected: mode == music.playbackMode,
+                              child: InkWell(
+                                onTap: () =>
+                                    Navigator.of(dialogContext).pop(mode),
+                                child: SizedBox(
+                                  height: kMinInteractiveDimension,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(child: Text(_modeLabel(mode))),
+                                        if (mode == music.playbackMode)
+                                          const Icon(
+                                            Icons.check_rounded,
+                                            size: 18,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (!context.mounted || selected == null) return;
+    if (selected == PlaybackMode.repeatCount) {
+      await _setCount(context);
+    } else {
+      music.setPlaybackMode(selected);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => PopupMenuButton<PlaybackMode>(
-    tooltip: iconOnly ? '播放方式' : '播放模式',
-    iconSize: iconSize,
-    initialValue: music.playbackMode,
-    onSelected: (mode) {
-      if (mode == PlaybackMode.repeatCount) {
-        _setCount(context);
-      } else {
-        music.setPlaybackMode(mode);
-      }
-    },
-    itemBuilder: (_) =>
-        [
-              PlaybackMode.shuffle,
-              PlaybackMode.sequential,
-              PlaybackMode.repeatOne,
-              PlaybackMode.repeatCount,
-            ]
-            .map(
-              (mode) =>
-                  PopupMenuItem(value: mode, child: Text(_modeLabel(mode))),
-            )
-            .toList(),
-    icon: iconOnly ? Icon(_modeIcon(music.playbackMode)) : null,
-    child: iconOnly
-        ? null
-        : Padding(
+  Widget build(BuildContext context) => iconOnly
+      ? Builder(
+          builder: (buttonContext) => IconButton(
+            tooltip: '播放方式',
+            iconSize: iconSize,
+            icon: Icon(_modeIcon(music.playbackMode)),
+            onPressed: () => _showMenuAbove(buttonContext),
+          ),
+        )
+      : PopupMenuButton<PlaybackMode>(
+          tooltip: '播放模式',
+          iconSize: iconSize,
+          initialValue: music.playbackMode,
+          onSelected: (mode) {
+            if (mode == PlaybackMode.repeatCount) {
+              _setCount(context);
+            } else {
+              music.setPlaybackMode(mode);
+            }
+          },
+          itemBuilder: (_) =>
+              [
+                    PlaybackMode.shuffle,
+                    PlaybackMode.sequential,
+                    PlaybackMode.repeatOne,
+                    PlaybackMode.repeatCount,
+                  ]
+                  .map(
+                    (mode) => PopupMenuItem(
+                      value: mode,
+                      child: Text(_modeLabel(mode)),
+                    ),
+                  )
+                  .toList(),
+          child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -122,7 +241,7 @@ class PlaybackModeMenu extends StatelessWidget {
               ],
             ),
           ),
-  );
+        );
 }
 
 Future<void> showPlaybackQueue(

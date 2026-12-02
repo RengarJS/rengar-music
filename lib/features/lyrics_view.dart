@@ -227,7 +227,7 @@ class _LyricsPreviewState extends State<LyricsPreview> {
                 position: position,
                 active: i == index,
                 activeColor: colors.primary,
-                inactiveColor: colors.onSurfaceVariant,
+                inactiveColor: colors.onSurfaceVariant.withValues(alpha: .55),
                 fontSize: 20,
                 preview: true,
               ),
@@ -353,7 +353,7 @@ class _LyricsViewState extends State<LyricsView> {
             shaderCallback: (rect) => const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Colors.white],
+              colors: [Colors.transparent, Color(0xccffffff)],
             ).createShader(rect),
             blendMode: BlendMode.dstOut,
             child: SingleChildScrollView(
@@ -387,7 +387,8 @@ class _LyricsViewState extends State<LyricsView> {
                           activeColor: Theme.of(context).colorScheme.primary,
                           inactiveColor: Theme.of(context)
                               .colorScheme
-                              .onSurfaceVariant,
+                              .onSurfaceVariant
+                              .withValues(alpha: .55),
                           fontSize: 24,
                         ),
                       ),
