@@ -12,6 +12,8 @@ class MusicSearchBar extends StatelessWidget {
     this.onTap,
     this.onSubmitted,
     this.autofocus = false,
+    this.showAppLogo = false,
+    this.hintText = '搜索歌曲或歌手',
   });
 
   final List<CeruProvider> providers;
@@ -22,6 +24,8 @@ class MusicSearchBar extends StatelessWidget {
   final VoidCallback? onTap;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+  final bool showAppLogo;
+  final String hintText;
 
   @override
   Widget build(BuildContext context) {
@@ -37,33 +41,47 @@ class MusicSearchBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          PopupMenuButton<String>(
-            tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
-            enabled: providers.isNotEmpty,
-            initialValue: selected?.id,
-            onSelected: onPlatformSelected,
-            itemBuilder: (_) => providers
-                .map(
-                  (provider) => PopupMenuItem(
-                    value: provider.id,
-                    child: PlatformOption(provider: provider),
-                  ),
-                )
-                .toList(),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12, right: 5),
-              child: Row(
-                children: [
-                  PlatformIcon(id: selected?.id),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 17,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
+          if (showAppLogo)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset(
+                  'assets/app_icon.png',
+                  width: 26,
+                  height: 26,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            )
+          else
+            PopupMenuButton<String>(
+              tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
+              enabled: providers.isNotEmpty,
+              initialValue: selected?.id,
+              onSelected: onPlatformSelected,
+              itemBuilder: (_) => providers
+                  .map(
+                    (provider) => PopupMenuItem(
+                      value: provider.id,
+                      child: PlatformOption(provider: provider),
+                    ),
+                  )
+                  .toList(),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12, right: 5),
+                child: Row(
+                  children: [
+                    PlatformIcon(id: selected?.id),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 17,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           Container(width: 1, height: 22, color: scheme.outlineVariant),
           Expanded(
             child: controller == null
@@ -78,13 +96,18 @@ class MusicSearchBar extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '搜索歌曲或歌手',
+                              hintText,
                               style: TextStyle(color: scheme.onSurfaceVariant),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Icon(Icons.search_rounded, color: scheme.primary),
+                          Icon(
+                            Icons.search_rounded,
+                            color: onTap == null
+                                ? scheme.onSurfaceVariant
+                                : scheme.primary,
+                          ),
                         ],
                       ),
                     ),
@@ -99,8 +122,8 @@ class MusicSearchBar extends StatelessWidget {
                           autofocus: autofocus,
                           textInputAction: TextInputAction.search,
                           onSubmitted: onSubmitted,
-                          decoration: const InputDecoration(
-                            hintText: '搜索歌曲或歌手',
+                          decoration: InputDecoration(
+                            hintText: hintText,
                             border: InputBorder.none,
                             isDense: true,
                           ),

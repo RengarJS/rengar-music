@@ -393,15 +393,19 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   void openSearch() =>
       openPage('搜索音乐', searchPage, showAppBar: false, slideUp: true);
 
-  Widget searchEntry() => MusicSearchBar(
+  Widget searchEntry({bool showAppLogo = false}) => MusicSearchBar(
     providers: music.searchProviders,
     selectedProvider: music.selectedProvider,
     onPlatformSelected: music.selectProvider,
-    onTap: openSearch,
+    onTap: showAppLogo ? null : openSearch,
+    showAppLogo: showAppLogo,
+    hintText: showAppLogo ? '音乐，让每一刻更动听' : '搜索歌曲或歌手',
   );
 
-  Widget recommendPage() =>
-      Recommendations(music: music, searchBar: searchEntry());
+  Widget recommendPage() => Recommendations(
+    music: music,
+    searchBar: searchEntry(showAppLogo: music.selectedSource == null),
+  );
 
   Widget playlistPage() => CustomScrollView(
     slivers: [

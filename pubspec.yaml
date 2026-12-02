@@ -67,6 +67,7 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
+    - assets/app_icon.png
     - assets/ceru/polyfills.js
     - assets/ceru/host.js
     - assets/platform_icons/

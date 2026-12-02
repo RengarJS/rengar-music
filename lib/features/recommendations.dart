@@ -623,7 +623,14 @@ class _RecommendationsState extends State<Recommendations> {
                     Padding(
                       padding: const EdgeInsets.only(right: 22),
                       child: active == null
-                          ? const _DiscoveryEmptyState()
+                          ? const Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _DiscoveryEmptyState(),
+                                SizedBox(height: 28),
+                                _DiscoveryMoodSection(),
+                              ],
+                            )
                           : _status(
                               context,
                               Icons.extension_outlined,
@@ -1445,36 +1452,56 @@ class _DiscoveryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return Container(
       key: const ValueKey('discovery_empty_state'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primaryContainer.withValues(alpha: .55),
+            scheme.surfaceContainerLow,
+          ],
+        ),
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.primary.withValues(alpha: .08)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 140,
-            height: 140,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 132,
-                  height: 132,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer.withValues(alpha: .5),
-                    shape: BoxShape.circle,
+                    color: scheme.surface.withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    '发现音乐',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                Container(
-                  width: 100,
-                  height: 100,
+              ),
+              const SizedBox(width: 16),
+              ExcludeSemantics(
+                child: Container(
+                  width: 76,
+                  height: 76,
                   decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: .14),
                     shape: BoxShape.circle,
+                    color: scheme.primary.withValues(alpha: .1),
                     border: Border.all(
                       color: scheme.primary.withValues(alpha: .12),
                       width: 8,
@@ -1482,43 +1509,158 @@ class _DiscoveryEmptyState extends StatelessWidget {
                   ),
                   child: Icon(
                     Icons.music_note_rounded,
-                    size: 40,
+                    size: 30,
                     color: scheme.primary,
                   ),
                 ),
-                Positioned(
-                  top: 8,
-                  right: 10,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 20,
-                    color: scheme.primary.withValues(alpha: .7),
-                  ),
-                ),
-                Positioned(
-                  left: 4,
-                  bottom: 22,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 14,
-                    color: scheme.primary.withValues(alpha: .45),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Text(
             '让音乐，陪伴此刻',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+            style: textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.3,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             '留一点时间，给喜欢的旋律。',
+            style: textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DiscoveryMoodSection extends StatelessWidget {
+  const _DiscoveryMoodSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '给日常一点旋律',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 14),
+        const IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _DiscoveryMoodCard(
+                  icon: Icons.nights_stay_outlined,
+                  title: '慢一点',
+                  detail: '在旋律里放松',
+                ),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: _DiscoveryMoodCard(
+                  icon: Icons.wb_sunny_outlined,
+                  title: '专注此刻',
+                  detail: '让思绪找到节奏',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _DiscoveryMoodCard(
+                  icon: Icons.directions_walk_rounded,
+                  title: '自在漫步',
+                  detail: '让音乐陪你走走',
+                ),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: _DiscoveryMoodCard(
+                  icon: Icons.headphones_rounded,
+                  title: '享受独处',
+                  detail: '留一刻给自己',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
+        Center(
+          child: Text(
+            '音乐，开心时入耳，难过时入心',
             textAlign: TextAlign.center,
-            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiscoveryMoodCard extends StatelessWidget {
+  const _DiscoveryMoodCard({
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer.withValues(alpha: .6),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, size: 20, color: scheme.primary),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            detail,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.4,
+            ),
           ),
         ],
       ),

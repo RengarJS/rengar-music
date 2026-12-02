@@ -1548,11 +1548,24 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('未导入音源时搜索短暂提示配置音源', (tester) async {
+  testWidgets('未导入音源时发现页不进入搜索，歌单页搜索仍可提示', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
     await tester.pumpWidget(const RengarApp());
+    await tester.pumpAndSettle();
+    expect(find.text('音乐，让每一刻更动听'), findsOneWidget);
+    await tester.tap(find.text('音乐，让每一刻更动听'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('取消'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('歌单'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('搜索歌曲或歌手'));
     await tester.pumpAndSettle();
