@@ -1534,6 +1534,15 @@ void main() {
     expect(find.text('添加到歌单'), findsNothing);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
+    expect(find.text('更多'), findsOneWidget);
+    expect(
+      tester.widget<BottomSheet>(find.byType(BottomSheet).last).showDragHandle,
+      isTrue,
+    );
+    expect(
+      tester.widget<Text>(find.text('更多')).style,
+      Theme.of(tester.element(find.text('更多'))).textTheme.titleLarge,
+    );
     expect(find.text('更多操作'), findsNothing);
     expect(find.text('添加到歌单'), findsNothing);
     await tester.tapAt(const Offset(10, 100));
@@ -1799,7 +1808,15 @@ void main() {
       final timerSheet = find.byType(BottomSheet).last;
       expect(
         find.descendant(of: timerSheet, matching: find.text('定时暂停')),
-        findsNothing,
+        findsOneWidget,
+      );
+      final title = find.descendant(
+        of: timerSheet,
+        matching: find.text('定时暂停'),
+      );
+      expect(
+        tester.widget<Text>(title).style,
+        Theme.of(tester.element(title)).textTheme.titleLarge,
       );
       expect(
         find.descendant(of: timerSheet, matching: find.text('到时间后暂停播放')),

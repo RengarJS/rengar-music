@@ -13,6 +13,7 @@ import 'package:rengar_music/features/player_background.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_download.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
+import 'package:rengar_music/features/sheet_header.dart';
 
 String _formatPlaybackTime(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -770,96 +771,115 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _PlayerMoreRow(
-              icon: Icons.speed_rounded,
-              title: '倍速播放',
-              trailing: StreamBuilder<double>(
-                stream: music.player.speedStream,
-                initialData: music.player.speed,
-                builder: (context, snapshot) {
-                  final current = snapshot.data ?? 1.0;
-                  final speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-                  if (!speeds.contains(current)) {
-                    speeds.add(current);
-                    speeds.sort();
-                  }
-                  return DropdownButtonHideUnderline(
-                    child: DropdownButton<double>(
-                      value: current,
-                      isDense: true,
-                      items: [
-                        for (final speed in speeds)
-                          DropdownMenuItem(
-                            value: speed,
-                            child: Text('${speed}x'),
-                          ),
-                      ],
-                      onChanged: (speed) async {
-                        if (speed == null) return;
-                        try {
-                          await music.player.setSpeed(speed);
-                        } catch (_) {
-                          if (sheetContext.mounted) {
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              const SnackBar(content: Text('设置倍速失败，请重试')),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-            ListenableBuilder(
-              listenable: music,
-              builder: (context, _) => _PlayerMoreRow(
-                icon: Icons.lyrics_outlined,
-                title: '歌词时间调整',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: '歌词慢 0.1 秒',
-                      onPressed: () => music.adjustLyricsOffset(-1),
-                      icon: const Icon(Icons.remove),
-                    ),
-                    Text(
-                      '${(music.lyricsOffsetTenths / 10).toStringAsFixed(1)} 秒',
-                    ),
-                    IconButton(
-                      tooltip: '歌词快 0.1 秒',
-                      onPressed: () => music.adjustLyricsOffset(1),
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * .8,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SheetHeader(title: '更多'),
+                _PlayerMoreRow(
+                  icon: Icons.speed_rounded,
+                  title: '倍速播放',
+                  trailing: StreamBuilder<double>(
+                    stream: music.player.speedStream,
+                    initialData: music.player.speed,
+                    builder: (context, snapshot) {
+                      final current = snapshot.data ?? 1.0;
+                      final speeds = [
+                        0.25,
+                        0.5,
+                        0.75,
+                        1.0,
+                        1.25,
+                        1.5,
+                        1.75,
+                        2.0,
+                      ];
+                      if (!speeds.contains(current)) {
+                        speeds.add(current);
+                        speeds.sort();
+                      }
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<double>(
+                          value: current,
+                          isDense: true,
+                          items: [
+                            for (final speed in speeds)
+                              DropdownMenuItem(
+                                value: speed,
+                                child: Text('${speed}x'),
+                              ),
+                          ],
+                          onChanged: (speed) async {
+                            if (speed == null) return;
+                            try {
+                              await music.player.setSpeed(speed);
+                            } catch (_) {
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                  const SnackBar(content: Text('设置倍速失败，请重试')),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
+                ListenableBuilder(
+                  listenable: music,
+                  builder: (context, _) => _PlayerMoreRow(
+                    icon: Icons.lyrics_outlined,
+                    title: '歌词时间调整',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '歌词慢 0.1 秒',
+                          onPressed: () => music.adjustLyricsOffset(-1),
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Text(
+                          '${(music.lyricsOffsetTenths / 10).toStringAsFixed(1)} 秒',
+                        ),
+                        IconButton(
+                          tooltip: '歌词快 0.1 秒',
+                          onPressed: () => music.adjustLyricsOffset(1),
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                _PlayerMoreRow(
+                  icon: Icons.sync_rounded,
+                  title: '拉取歌词',
+                  trailing: const SizedBox.shrink(),
+                  onTap: () =>
+                      Navigator.pop(sheetContext, _PlayerAction.fetchLyrics),
+                ),
+                _PlayerMoreRow(
+                  icon: Icons.pause_rounded,
+                  title: '定时暂停',
+                  trailing: ListenableBuilder(
+                    listenable: music,
+                    builder: (context, _) => music.sleepTimerEnd == null
+                        ? const Text('未设置')
+                        : _SleepTimerCountdown(end: music.sleepTimerEnd!),
+                  ),
+                  onTap: () =>
+                      Navigator.pop(sheetContext, _PlayerAction.sleepTimer),
+                ),
+              ],
             ),
-            _PlayerMoreRow(
-              icon: Icons.sync_rounded,
-              title: '拉取歌词',
-              trailing: const SizedBox.shrink(),
-              onTap: () =>
-                  Navigator.pop(sheetContext, _PlayerAction.fetchLyrics),
-            ),
-            _PlayerMoreRow(
-              icon: Icons.power_settings_new_rounded,
-              title: '定时暂停',
-              trailing: ListenableBuilder(
-                listenable: music,
-                builder: (context, _) => music.sleepTimerEnd == null
-                    ? const Text('未设置')
-                    : _SleepTimerCountdown(end: music.sleepTimerEnd!),
-              ),
-              onTap: () =>
-                  Navigator.pop(sheetContext, _PlayerAction.sleepTimer),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -884,12 +904,12 @@ class _PlayerSheetState extends State<_PlayerSheet> {
           children: [
             ListenableBuilder(
               listenable: music,
-              builder: (context, _) => music.sleepTimerEnd == null
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+              builder: (context, _) => SheetHeader(
+                title: '定时暂停',
+                trailing: music.sleepTimerEnd == null
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           _SleepTimerCountdown(end: music.sleepTimerEnd!),
                           TextButton(
@@ -898,7 +918,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           ),
                         ],
                       ),
-                    ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

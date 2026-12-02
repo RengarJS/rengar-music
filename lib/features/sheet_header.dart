@@ -1,0 +1,28 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Shared title row for action sheets opened from the player.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader({super.key, required this.title, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 56),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    ),
+  );
+}

@@ -2,6 +2,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/song_item.dart';
@@ -371,21 +372,11 @@ class _QueueSheetState extends State<_QueueSheet> {
         final music = widget.music;
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 12, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '播放列表 (${music.queue.length})',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
-                    child: const Text('清空'),
-                  ),
-                ],
+            SheetHeader(
+              title: '播放列表 (${music.queue.length})',
+              trailing: TextButton(
+                onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
+                child: const Text('清空'),
               ),
             ),
             if (music.queueLoadError != null)

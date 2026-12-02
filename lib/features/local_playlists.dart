@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -94,11 +95,8 @@ Future<void> choosePlaylistForSong(
       child: ListView(
         shrinkWrap: true,
         children: [
-          ListTile(
-            title: const Text(
-              '添加到歌单',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
+          SheetHeader(
+            title: '添加到歌单',
             trailing: TextButton.icon(
               icon: const Icon(Icons.add_rounded),
               label: const Text('新建歌单'),

@@ -3,6 +3,7 @@ import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/sheet_header.dart';
 
 /// Shows the shared download quality picker for the requested song.
 Future<void> showSongDownload(
@@ -113,13 +114,7 @@ Future<void> showSongDownload(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                    child: Text(
-                      '选择下载音质',
-                      style: Theme.of(dialogBodyContext).textTheme.titleLarge,
-                    ),
-                  ),
+                  const SheetHeader(title: '选择下载音质'),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
