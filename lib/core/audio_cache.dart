@@ -43,9 +43,8 @@ Future<void> _isolatedAudioProxy(SendPort owner) async {
       await request.response.close();
       return;
     }
-    final range = RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(
-      request.headers.value(HttpHeaders.rangeHeader) ?? '',
-    );
+    final range = RegExp(r'^bytes=(\d+)-(\d*)$')
+        .firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');
     final start = range == null ? null : int.tryParse(range[1]!);
     final last = range == null || range[2]!.isEmpty
         ? null
@@ -162,7 +161,13 @@ class _IsolatedAudioProxy {
   }) async {
     final reply = ReceivePort();
     try {
-      commands.send([token, file.path, uri.toString(), headers, reply.sendPort]);
+      commands.send([
+        token,
+        file.path,
+        uri.toString(),
+        headers,
+        reply.sendPort,
+      ]);
       await reply.first.timeout(const Duration(seconds: 10));
       return Uri.http('127.0.0.1:$port', '/$token');
     } finally {
@@ -387,11 +392,16 @@ class AudioCache {
   }
 
   /// The iOS native player must not depend on a proxy on Flutter's UI thread.
+  ///
+  /// Lossless/VBR sources such as FLAC need AVFoundation's precise duration and
+  /// timing option. Without it the reported timeline is approximate and the
+  /// progress bar/lyrics drift away from the audio actually being heard.
   Future<UriAudioSource> isolatedSource({
     required File file,
     required Uri uri,
     Map<String, String>? headers,
     Object? tag,
+    bool preferPreciseTiming = false,
   }) async {
     await _initialize();
     if (_disposed || file.parent.path != '${_root.path}/$_generation') {
@@ -402,7 +412,10 @@ class AudioCache {
     final pending = _iosPending[file.path];
     if (pending != null) return pending;
     final request = () async {
-      final proxy = await (_iosProxy ??= _IsolatedAudioProxy.start((token, path) {
+      final proxy = await (_iosProxy ??= _IsolatedAudioProxy.start((
+        token,
+        path,
+      ) {
         final active = _iosActive[path];
         if (active?.token == token) {
           _iosActive.remove(path);
@@ -426,7 +439,17 @@ class AudioCache {
       if (_disposed || file.parent.path != '${_root.path}/$_generation') {
         throw AudioCacheInvalidated();
       }
-      final source = AudioSource.uri(local, tag: tag);
+      final source = preferPreciseTiming
+          ? ProgressiveAudioSource(
+              local,
+              tag: tag,
+              options: const ProgressiveAudioSourceOptions(
+                darwinAssetOptions: DarwinAssetOptions(
+                  preferPreciseDurationAndTiming: true,
+                ),
+              ),
+            )
+          : AudioSource.uri(local, tag: tag);
       _iosActive[file.path] = (token: token, source: source);
       // A complete cache can report completion before registration's reply is
       // delivered to this isolate.
@@ -483,12 +506,14 @@ class AudioCache {
     for (final generation in _retired.toList()) {
       final path = '${_root.path}/$generation';
       if (_active.keys.any(
-        (key) => key.startsWith('$path${Platform.pathSeparator}'),
-      ) || _iosActive.keys.any(
-        (key) => key.startsWith('$path${Platform.pathSeparator}'),
-      ) || _iosPending.keys.any(
-        (key) => key.startsWith('$path${Platform.pathSeparator}'),
-      )) {
+            (key) => key.startsWith('$path${Platform.pathSeparator}'),
+          ) ||
+          _iosActive.keys.any(
+            (key) => key.startsWith('$path${Platform.pathSeparator}'),
+          ) ||
+          _iosPending.keys.any(
+            (key) => key.startsWith('$path${Platform.pathSeparator}'),
+          )) {
         continue;
       }
       final dir = Directory(path);
@@ -501,7 +526,9 @@ class AudioCache {
     _disposed = true;
     final proxy = _iosProxy;
     if (proxy != null) {
-      unawaited(proxy.then((value) => value.dispose()).catchError((Object _) {}));
+      unawaited(
+        proxy.then((value) => value.dispose()).catchError((Object _) {}),
+      );
     }
   }
 }

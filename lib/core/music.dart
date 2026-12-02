@@ -770,28 +770,36 @@ class MusicController extends ChangeNotifier {
     return _orderedQualities(qualities);
   }
 
+  int? _qualityRank(String quality) {
+    final bitrate = RegExp(
+      r'^(\d+)k$',
+      caseSensitive: false,
+    ).firstMatch(quality);
+    if (bitrate != null) return int.tryParse(bitrate[1]!);
+    return switch (quality.toLowerCase()) {
+      'flac' => 1000,
+      'flac24bit' => 2000,
+      'hires' => 3000,
+      'atmos' => 4000,
+      'atmos_plus' => 5000,
+      'master' => 6000,
+      _ => null,
+    };
+  }
+
+  /// VBR/lossless sources need AVFoundation's precise timing option so that
+  /// the timeline exposed to lyrics and the seek bar matches the audio clock.
+  bool _needsPreciseTiming(String? quality) {
+    if (quality == null) return false;
+    final rank = _qualityRank(quality);
+    return rank != null && rank >= 1000;
+  }
+
   List<String> _orderedQualities(List<String> input) {
     final qualities = List<String>.of(input);
-    int? rank(String quality) {
-      final bitrate = RegExp(
-        r'^(\d+)k$',
-        caseSensitive: false,
-      ).firstMatch(quality);
-      if (bitrate != null) return int.tryParse(bitrate[1]!);
-      return switch (quality.toLowerCase()) {
-        'flac' => 1000,
-        'flac24bit' => 2000,
-        'hires' => 3000,
-        'atmos' => 4000,
-        'atmos_plus' => 5000,
-        'master' => 6000,
-        _ => null,
-      };
-    }
-
     // Unknown labels keep the provider's order rather than guessing their rank.
-    if (qualities.every((quality) => rank(quality) != null)) {
-      qualities.sort((a, b) => rank(a)!.compareTo(rank(b)!));
+    if (qualities.every((quality) => _qualityRank(quality) != null)) {
+      qualities.sort((a, b) => _qualityRank(a)!.compareTo(_qualityRank(b)!));
     }
     return qualities;
   }
@@ -2608,6 +2616,7 @@ class MusicController extends ChangeNotifier {
           album: song.album,
           artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
         );
+        final preciseTiming = _needsPreciseTiming(_currentQuality);
         final AudioSource audioSource;
         if (cacheFile != null) {
           final cacheUri = url ?? Uri.parse('https://cache.invalid/');
@@ -2617,6 +2626,7 @@ class MusicController extends ChangeNotifier {
                   uri: cacheUri,
                   headers: headers.isEmpty ? null : headers,
                   tag: tag,
+                  preferPreciseTiming: preciseTiming,
                 )
               : await audioCache.source(
                   file: cacheFile,
@@ -2625,6 +2635,17 @@ class MusicController extends ChangeNotifier {
                   tag: tag,
                 );
           attemptedCachedSource = audioSource;
+        } else if (Platform.isIOS && preciseTiming) {
+          audioSource = ProgressiveAudioSource(
+            url!,
+            headers: headers.isEmpty ? null : headers,
+            tag: tag,
+            options: const ProgressiveAudioSourceOptions(
+              darwinAssetOptions: DarwinAssetOptions(
+                preferPreciseDurationAndTiming: true,
+              ),
+            ),
+          );
         } else {
           audioSource = AudioSource.uri(
             url!,

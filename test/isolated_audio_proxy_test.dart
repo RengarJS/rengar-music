@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 
 Future<void> _requestWhileMainIsBlocked(List<Object> args) async {
@@ -20,7 +21,11 @@ Future<void> _requestWhileMainIsBlocked(List<Object> args) async {
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-1');
     final response = await request.close();
     final body = await response.expand((chunk) => chunk).toList();
-    owner.send([response.statusCode, body, DateTime.now().microsecondsSinceEpoch]);
+    owner.send([
+      response.statusCode,
+      body,
+      DateTime.now().microsecondsSinceEpoch,
+    ]);
   } finally {
     client.close(force: true);
   }
@@ -55,12 +60,49 @@ void main() {
     command.send(true);
     sleep(const Duration(seconds: 1));
     final resumed = DateTime.now().microsecondsSinceEpoch;
-    expect(await iterator.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+    expect(
+      await iterator.moveNext().timeout(const Duration(seconds: 5)),
+      isTrue,
+    );
     final result = iterator.current as List;
     expect(result[0], HttpStatus.partialContent);
     expect(result[1], [0x66, 0x4c]);
     expect(result[2] as int, lessThan(resumed));
     await iterator.cancel();
+  });
+
+  test('无损音质使用精确时长和定位，普通音质不额外解析时间轴', () async {
+    final root = await Directory.systemTemp.createTemp('isolated-precision-');
+    addTearDown(() => root.delete(recursive: true));
+    final cache = AudioCache(directory: () async => root);
+    addTearDown(cache.dispose);
+
+    final lossless = await cache.fileFor(['tx', 'song', 'flac']);
+    await lossless.writeAsBytes([0x66, 0x4c, 0x61, 0x43]);
+    final precise = await cache.isolatedSource(
+      file: lossless,
+      uri: Uri.parse('https://example.com/flac'),
+      preferPreciseTiming: true,
+    );
+    expect(precise, isA<ProgressiveAudioSource>());
+    expect(
+      (precise as ProgressiveAudioSource)
+          .options
+          ?.darwinAssetOptions
+          ?.preferPreciseDurationAndTiming,
+      isTrue,
+    );
+
+    final standard = await cache.fileFor(['tx', 'song', '320k']);
+    await standard.writeAsBytes([0xff, 0xfb, 0x90, 0x64]);
+    final plain = await cache.isolatedSource(
+      file: standard,
+      uri: Uri.parse('https://example.com/mp3'),
+    );
+    expect(
+      (plain as ProgressiveAudioSource).options?.darwinAssetOptions,
+      isNull,
+    );
   });
 
   test('隔离代理保留请求头、格式识别和完整音频缓存', () async {
