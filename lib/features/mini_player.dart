@@ -670,25 +670,23 @@ class MusicMiniPlayer extends StatelessWidget {
               key: const ValueKey('mini_playback_animation_target'),
               music: music,
               destination: SongFlightDestination.playback,
-              child: music.playbackError != null && music.failedQueueIndex >= 0
-                  ? IconButton(
-                      tooltip: '重试播放',
-                      onPressed: music.retryPlayback,
-                      icon: const Icon(Icons.refresh_rounded),
-                    )
-                  : StreamBuilder<PlayerState>(
-                      stream: music.player.playerStateStream,
-                      builder: (_, snapshot) => IconButton(
-                        onPressed: music.togglePlayback,
-                        icon: Icon(
-                          snapshot.data?.playing == true &&
-                                  snapshot.data?.processingState !=
-                                      ProcessingState.completed
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                        ),
-                      ),
+              child: StreamBuilder<PlayerState>(
+                stream: music.player.playerStateStream,
+                builder: (_, snapshot) {
+                  final playing =
+                      music.playbackError == null &&
+                      snapshot.data?.playing == true &&
+                      snapshot.data?.processingState !=
+                          ProcessingState.completed;
+                  return IconButton(
+                    tooltip: playing ? '暂停' : '播放',
+                    onPressed: music.togglePlayback,
+                    icon: Icon(
+                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                     ),
+                  );
+                },
+              ),
             ),
             PlaybackAnimationTarget(
               music: music,
@@ -1321,20 +1319,14 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     ),
                   ],
                 ),
-                if (music.playbackError != null) ...[
-                  if (!music.pluginPlaybackError)
-                    Text(
-                      music.playbackError!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                if (music.playbackError != null && !music.pluginPlaybackError)
+                  Text(
+                    music.playbackError!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                  TextButton(
-                    onPressed: music.retryPlayback,
-                    child: const Text('重试'),
                   ),
-                ],
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1379,7 +1371,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                 ),
                               )
                             : Icon(
-                                snapshot.data?.playing == true &&
+                                music.playbackError == null &&
+                                        snapshot.data?.playing == true &&
                                         snapshot.data?.processingState !=
                                             ProcessingState.completed
                                     ? Icons.pause_rounded

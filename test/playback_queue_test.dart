@@ -1182,9 +1182,22 @@ void main() {
     expect(find.text('播放失败，请检查网络或重试'), findsOneWidget);
     expect(music.current?.id, 'a');
     player.pending = null;
-    await tester.tap(find.byTooltip('重试播放'));
+    final playButton = find.descendant(
+      of: find.byType(MusicMiniPlayer),
+      matching: find.byTooltip('播放'),
+    );
+    expect(
+      find.descendant(
+        of: playButton,
+        matching: find.byIcon(Icons.play_arrow_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(playButton);
     await tester.pumpAndSettle();
     expect(music.current?.id, 'a');
+    expect(music.playbackError, isNull);
+    expect(player.playing, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });
@@ -1354,10 +1367,21 @@ void main() {
     await switching;
     expect(find.descendant(of: page, matching: find.text('歌曲b')), findsWidgets);
     expect(find.descendant(of: page, matching: find.text('歌曲a')), findsNothing);
+    expect(find.descendant(of: page, matching: find.text('重试')), findsNothing);
+    final playButton = find.byKey(const ValueKey('player_playback_button'));
     expect(
-      find.descendant(of: page, matching: find.text('重试')),
+      find.descendant(
+        of: playButton,
+        matching: find.byIcon(Icons.play_arrow_rounded),
+      ),
       findsOneWidget,
     );
+    player.pending = null;
+    await tester.tap(playButton);
+    await tester.pumpAndSettle();
+    expect(music.current?.id, 'b');
+    expect(music.playbackError, isNull);
+    expect(player.playing, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });

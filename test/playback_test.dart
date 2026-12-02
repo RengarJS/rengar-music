@@ -693,6 +693,12 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     expect(runtime.qualities, ['320k', '128k', 'flac']);
     expect(controller.playbackError, isNotNull);
     expect(switches, hasLength(1));
+    runtime.failResolve.clear();
+    await controller.togglePlayback();
+    expect(runtime.qualities, ['320k', '128k', 'flac', '320k']);
+    expect(controller.playbackError, isNull);
+    expect(controller.currentSongQuality, '320k');
+    expect(player.playing, isTrue);
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
       '320k',
