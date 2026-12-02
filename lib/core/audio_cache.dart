@@ -12,6 +12,140 @@ import 'package:path_provider/path_provider.dart';
 /// The cache was cleared while an audio source was being prepared.
 class AudioCacheInvalidated implements Exception {}
 
+/// Some music servers label FLAC files as Ogg or generic binary data. Inspect
+/// the container itself so the native player receives the correct MIME type.
+class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
+  _FormatAwareCachingAudioSource(
+    super.uri, {
+    super.headers,
+    super.cacheFile,
+    super.tag,
+  });
+
+  Future<String?>? _format;
+
+  String? _detectFormat(List<int> prefix) {
+    bool startsWith(List<int> bytes, [int offset = 0]) =>
+        prefix.length >= offset + bytes.length &&
+        List.generate(
+          bytes.length,
+          (i) => prefix[offset + i] == bytes[i],
+        ).every((match) => match);
+    if (startsWith([0x66, 0x4c, 0x61, 0x43])) return 'audio/flac';
+    if (startsWith([0x52, 0x49, 0x46, 0x46]) &&
+        startsWith([0x57, 0x41, 0x56, 0x45], 8)) {
+      return 'audio/wav';
+    }
+    if (startsWith([0x66, 0x74, 0x79, 0x70], 4)) return 'audio/mp4';
+    if (startsWith([0x4f, 0x67, 0x67, 0x53])) return 'audio/ogg';
+    return null;
+  }
+
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    if (_format == null && (start == null || start == 0)) {
+      final detected = Completer<String?>();
+      _format = detected.future;
+      // The first request may fail before another request awaits this future.
+      detected.future.ignore();
+      StreamIterator<List<int>>? iterator;
+      try {
+        final shortRange = start == 0 && end != null && end < 12;
+        final response = await super.request(start, shortRange ? 12 : end);
+        iterator = StreamIterator(response.stream);
+        final chunks = <List<int>>[];
+        final prefix = <int>[];
+        while (prefix.length < 12 && await iterator.moveNext()) {
+          final chunk = iterator.current;
+          chunks.add(chunk);
+          prefix.addAll(chunk.take(12 - prefix.length));
+        }
+        final format = _detectFormat(prefix);
+        detected.complete(format);
+        if (shortRange && response.offset == 0) {
+          // The cache only wakes queued requests when another network chunk
+          // arrives. Serve the initial two-byte iOS probe from the bytes we
+          // just read instead of queuing a second request behind the download.
+          await iterator.cancel();
+          final bytes = prefix.take(end).toList();
+          return StreamAudioResponse(
+            rangeRequestsSupported: response.rangeRequestsSupported,
+            sourceLength: response.sourceLength,
+            contentLength: bytes.length,
+            offset: 0,
+            stream: Stream.value(bytes),
+            contentType: format ?? response.contentType,
+          );
+        }
+        final input = iterator;
+        Stream<List<int>> replay() async* {
+          try {
+            yield* Stream.fromIterable(chunks);
+            while (await input.moveNext()) {
+              yield input.current;
+            }
+          } finally {
+            await input.cancel();
+          }
+        }
+
+        return _withFormat(response, format, replay());
+      } catch (error, stack) {
+        await iterator?.cancel();
+        if (!detected.isCompleted) detected.completeError(error, stack);
+        rethrow;
+      }
+    }
+    if (_format == null) {
+      // Queue a later initial range alongside the prefix request. Waiting to
+      // queue it until after the prefix can leave it stuck until another chunk
+      // arrives, even when the requested bytes are already cached.
+      final detected = Completer<String?>();
+      _format = detected.future;
+      detected.future.ignore();
+      final pendingRange = super.request(start, end);
+      pendingRange.ignore();
+      try {
+        final beginning = await super.request(0, 12);
+        final iterator = StreamIterator(beginning.stream);
+        final bytes = <int>[];
+        try {
+          while (bytes.length < 12 && await iterator.moveNext()) {
+            bytes.addAll(iterator.current.take(12 - bytes.length));
+          }
+        } finally {
+          await iterator.cancel();
+        }
+        final format = _detectFormat(bytes);
+        detected.complete(format);
+        final response = await pendingRange;
+        return _withFormat(response, format, response.stream);
+      } catch (error, stack) {
+        if (!detected.isCompleted) detected.completeError(error, stack);
+        rethrow;
+      }
+    }
+    final format = await _format;
+    final response = await super.request(start, end);
+    return _withFormat(response, format, response.stream);
+  }
+
+  StreamAudioResponse _withFormat(
+    StreamAudioResponse response,
+    String? format,
+    Stream<List<int>> stream,
+  ) {
+    return StreamAudioResponse(
+      rangeRequestsSupported: response.rangeRequestsSupported,
+      sourceLength: response.sourceLength,
+      contentLength: response.contentLength,
+      offset: response.offset,
+      stream: stream,
+      contentType: format ?? response.contentType,
+    );
+  }
+}
+
 /// Disposable playback cache, kept separately from the user's downloads.
 class AudioCache {
   AudioCache({Future<Directory> Function()? directory})
@@ -68,7 +202,7 @@ class AudioCache {
     }
     final existing = _active[file.path];
     if (existing != null) return existing;
-    final source = LockCachingAudioSource(
+    final source = _FormatAwareCachingAudioSource(
       uri,
       headers: headers,
       cacheFile: file,

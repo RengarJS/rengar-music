@@ -80,12 +80,20 @@ class _DownloadsViewState extends State<DownloadsView> {
             final progress = task.total == null
                 ? null
                 : (task.received / task.total!).clamp(0.0, 1.0);
+            final size =
+                task.total ??
+                (task.status == DownloadStatus.completed
+                    ? task.received
+                    : null);
+            final sizeText = size != null && size > 0
+                ? '${(size / (1024 * 1024)).toStringAsFixed(2)} MB'
+                : null;
             final status = switch (task.status) {
               DownloadStatus.downloading =>
                 progress == null
                     ? '下载中'
                     : '下载中 ${(progress * 100).toStringAsFixed(0)}%',
-              DownloadStatus.completed => '已完成',
+              DownloadStatus.completed => sizeText ?? '',
               DownloadStatus.failed => '下载失败',
             };
             return AutoScrollTag(
@@ -166,13 +174,9 @@ class _DownloadsViewState extends State<DownloadsView> {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.end,
                                       children: [
-                                        Flexible(
-                                          child: _DownloadTag(
-                                            platformId: task.song.source,
-                                            label: task.song.source.isEmpty
-                                                ? '未知平台'
-                                                : task.song.source,
-                                          ),
+                                        PlatformIcon(
+                                          id: task.song.source,
+                                          size: 16,
                                         ),
                                         const SizedBox(width: 6),
                                         Flexible(
@@ -247,6 +251,19 @@ class _DownloadsViewState extends State<DownloadsView> {
                             ),
                           ],
                         ),
+                        if (task.status != DownloadStatus.completed &&
+                            sizeText != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '文件大小：$sizeText',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
                         if (task.status == DownloadStatus.downloading) ...[
                           const SizedBox(height: 10),
                           LinearProgressIndicator(value: progress),
@@ -265,9 +282,8 @@ class _DownloadsViewState extends State<DownloadsView> {
 }
 
 class _DownloadTag extends StatelessWidget {
-  const _DownloadTag({required this.label, this.platformId});
+  const _DownloadTag({required this.label});
   final String label;
-  final String? platformId;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -276,24 +292,12 @@ class _DownloadTag extends StatelessWidget {
       color: Theme.of(context).colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(5),
     ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (platformId != null && platformId!.isNotEmpty) ...[
-          PlatformIcon(id: platformId!, size: 12),
-          const SizedBox(width: 2),
-        ],
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSecondaryContainer,
-            ),
-          ),
-        ),
-      ],
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),
     ),
   );
 }

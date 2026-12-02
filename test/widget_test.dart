@@ -15,6 +15,7 @@ import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/search_page.dart';
@@ -1106,7 +1107,12 @@ void main() {
     await tester.tap(find.text('查看'));
     await tester.pumpAndSettle();
     expect(find.text('下载管理'), findsOneWidget);
-    expect(find.text('test'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PlatformIcon && widget.id == 'test',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('320k'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1173,13 +1179,52 @@ void main() {
     expect(tester.getTopLeft(target).dy, greaterThanOrEqualTo(0));
     expect(tester.getBottomLeft(target).dy, lessThanOrEqualTo(667));
     expect(
-      find.descendant(of: target, matching: find.text('tx')),
+      find.descendant(
+        of: target,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is PlatformIcon && widget.id == 'tx',
+        ),
+      ),
       findsOneWidget,
     );
     expect(
       find.descendant(of: target, matching: find.text('320k')),
       findsOneWidget,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('下载管理以 MB 显示已知文件大小', (tester) async {
+    final controller = DownloadFeedbackController();
+    final downloading = DownloadTask(
+      id: '1',
+      song: const Song(id: '1', title: '下载中', artist: '歌手', source: 'wy'),
+      quality: 'flac',
+    )..total = 5 * 1024 * 1024 + 512 * 1024;
+    final completed =
+        DownloadTask(
+            id: '2',
+            song: const Song(id: '2', title: '完成', artist: '歌手', source: 'wy'),
+            quality: 'flac',
+          )
+          ..status = DownloadStatus.completed
+          ..received = 2 * 1024 * 1024;
+    final unknown = DownloadTask(
+      id: '3',
+      song: const Song(id: '3', title: '未知大小', artist: '歌手', source: 'wy'),
+      quality: 'flac',
+    )..received = 1024;
+    controller.downloads.existing.addAll([downloading, completed, unknown]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DownloadsView(music: controller)),
+      ),
+    );
+    expect(find.text('文件大小：5.50 MB'), findsOneWidget);
+    expect(find.text('2.00 MB'), findsOneWidget);
+    expect(find.text('已完成'), findsNothing);
+    expect(find.textContaining('文件大小：'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
@@ -1204,11 +1249,19 @@ void main() {
       ),
     );
     final controller = DownloadFeedbackController();
-    final completed = DownloadTask(
-      id: '1',
-      song: const Song(id: '1', title: '难念的经', artist: '周华健', source: 'wy'),
-      quality: 'flac',
-    )..status = DownloadStatus.completed;
+    final completed =
+        DownloadTask(
+            id: '1',
+            song: const Song(
+              id: '1',
+              title: '难念的经',
+              artist: '周华健',
+              source: 'wy',
+            ),
+            quality: 'flac',
+          )
+          ..status = DownloadStatus.completed
+          ..received = 2 * 1024 * 1024;
     final failed = DownloadTask(
       id: '2',
       song: const Song(id: '2', title: '失败歌曲', artist: '歌手', source: 'tx'),
@@ -1221,23 +1274,29 @@ void main() {
       ),
     );
     final titleY = tester.getCenter(find.text('难念的经')).dy;
-    expect(tester.getCenter(find.text('wy')).dy, closeTo(titleY, 3));
+    final platform = find.byWidgetPredicate(
+      (widget) => widget is PlatformIcon && widget.id == 'wy',
+    );
+    expect(platform, findsOneWidget);
+    expect(find.text('wy'), findsNothing);
+    expect(find.text('tx'), findsNothing);
+    expect(tester.getCenter(platform).dy, closeTo(titleY, 3));
     expect(tester.getCenter(find.text('flac')).dy, closeTo(titleY, 3));
     expect(
-      tester.getCenter(find.text('已完成')).dy,
+      tester.getCenter(find.text('2.00 MB')).dy,
       closeTo(tester.getCenter(find.text('周华健')).dy, 3),
     );
     expect(
       tester.getRect(find.text('难念的经')).right,
-      lessThan(tester.getRect(find.text('wy')).left),
+      lessThan(tester.getRect(platform).left),
     );
     expect(
       tester.getRect(find.text('周华健')).right,
-      lessThan(tester.getRect(find.text('已完成')).left),
+      lessThan(tester.getRect(find.text('2.00 MB')).left),
     );
     expect(
       tester.getRect(find.text('flac')).right + 7,
-      closeTo(tester.getRect(find.text('已完成')).right, 1),
+      closeTo(tester.getRect(find.text('2.00 MB')).right, 1),
     );
     expect(find.byTooltip('删除下载'), findsNothing);
     await tester.tap(find.byTooltip('重试下载'));
