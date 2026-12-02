@@ -257,7 +257,7 @@ class _SongQualitySelector extends StatelessWidget {
     final color = Theme.of(context).colorScheme.primary;
     return Builder(
       builder: (buttonContext) => Tooltip(
-        message: '切换本首音质',
+        message: '切换音质',
         child: InkWell(
           onTap: enabled ? () => _showMenu(buttonContext) : null,
           borderRadius: BorderRadius.circular(8),

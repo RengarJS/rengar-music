@@ -859,14 +859,36 @@ class MusicController extends ChangeNotifier {
     return null;
   }
 
+  void _setSongPlatformQuality(Song song, String quality, {String? onlyIf}) {
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    final provider = source?.platforms
+        .where((item) => item.id == song.source && item.canResolve)
+        .firstOrNull;
+    if (source == null ||
+        provider == null ||
+        (onlyIf != null && qualityForPlatform(source, provider) != onlyIf)) {
+      return;
+    }
+    unawaited(
+      selectPlatformQuality(
+        source,
+        provider,
+        quality,
+      ).catchError((Object _) {}),
+    );
+  }
+
   Future<void> selectSongQuality(String quality) async {
     final song = current;
     if (song == null ||
         resolvingSong != null ||
-        !currentSongQualities.contains(quality) ||
-        quality == _currentQuality) {
+        !currentSongQualities.contains(quality)) {
       return;
     }
+    _setSongPlatformQuality(song, quality);
+    if (quality == _currentQuality) return;
     final position = _restoredPlayback ? _restoredPosition : player.position;
     await _playSong(
       song,
@@ -2653,19 +2675,28 @@ class MusicController extends ChangeNotifier {
       }
       if (_unavailableQuality != null && _currentQuality != null) {
         // Let an immediate play failure start its next retry before reporting.
-        Future<void>.delayed(Duration.zero, () {
+        final report = Future<void>.delayed(Duration.zero, () {
           if (_disposed || generation != _playGeneration) return;
           final unavailable = _unavailableQuality;
           final selected = _currentQuality;
-          if (unavailable == null || selected == null) return;
           _unavailableQuality = null;
-          if (unavailable != selected) {
+          if (unavailable != null &&
+              selected != null &&
+              unavailable != selected) {
+            _setSongPlatformQuality(song, selected, onlyIf: unavailable);
             _qualitySwitches.add((
               unavailable: unavailable,
               selected: selected,
             ));
           }
         });
+        // A player-error handler must finish before it can process a deferred
+        // failure from the new source.
+        if (_handlingPlayerError) {
+          unawaited(report);
+        } else {
+          await report;
+        }
       }
       unawaited(_recordRecentPlay(song).catchError((Object _) {}));
       if (startPlaying && position == null) {

@@ -859,7 +859,7 @@ void main() {
     );
     await tester.tap(find.text('测试播放'));
     await tester.pumpAndSettle();
-    final qualityButton = find.byTooltip('切换本首音质');
+    final qualityButton = find.byTooltip('切换音质');
     expect(qualityButton, findsOneWidget);
     final page = tester.getRect(find.byKey(const ValueKey('player_page')));
     expect(
@@ -1284,7 +1284,7 @@ void main() {
     );
     await tester.tap(find.text('测试播放'));
     await tester.pumpAndSettle();
-    final qualityButton = find.byTooltip('切换本首音质');
+    final qualityButton = find.byTooltip('切换音质');
     final buttonTop = tester.getTopLeft(qualityButton).dy;
     await tester.tap(qualityButton);
     await tester.pumpAndSettle();
