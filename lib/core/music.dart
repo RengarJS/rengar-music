@@ -242,20 +242,22 @@ class MusicController extends ChangeNotifier {
     CeruRuntime? runtime,
     MusicStorage? storage,
     AudioCache? audioCache,
+    DownloadManager? downloadManager,
     this.sourceLoadTimeout = const Duration(seconds: 20),
   }) : audioCache = audioCache ?? AudioCache(),
        player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
        runtime = runtime ?? CeruRuntime(),
-       storage = storage ?? MusicStorage();
+       storage = storage ?? MusicStorage() {
+    downloads = downloadManager ??
+        DownloadManager(storage: this.storage, resolve: _resolveDownload);
+    downloads.addListener(_downloadsChanged);
+  }
   final AudioPlayer player;
   final AudioCache audioCache;
   final Duration sourceLoadTimeout;
   final CeruRuntime runtime;
   final MusicStorage storage;
-  late final DownloadManager downloads = DownloadManager(
-    storage: storage,
-    resolve: _resolveDownload,
-  )..addListener(_downloadsChanged);
+  late final DownloadManager downloads;
 
   void _downloadsChanged() {
     if (!_disposed) notifyListeners();
@@ -702,14 +704,20 @@ class MusicController extends ChangeNotifier {
   String? _qualityAnchor;
   String? _unavailableQuality;
   final _qualitySwitches =
-      StreamController<({String unavailable, String selected})>.broadcast();
-  Stream<({String unavailable, String selected})> get qualitySwitches =>
-      _qualitySwitches.stream;
+      StreamController<({String unavailable, String selected, String source})>
+          .broadcast();
+  Stream<({String unavailable, String selected, String source})>
+      get qualitySwitches => _qualitySwitches.stream;
   final Set<String> _attemptedQualities = {};
   bool _qualityStartPlaying = true;
   bool _handlingPlayerError = false;
   int? _deferredPlayerFailure;
   AudioSource? _loadedCachedSource;
+
+  /// Downloaded songs available to the active playback session.
+  ///
+  /// When set, their audio is loaded from disk instead of resolving a stream.
+  Map<(String, String, String?), DownloadTask> _localDownloads = const {};
 
   List<String> get currentSongQualities =>
       current != null &&
@@ -1922,7 +1930,9 @@ class MusicController extends ChangeNotifier {
     PlaylistEntry? playlist,
     String? cursor,
     String? localPlaylistId,
+    Map<(String, String, String?), DownloadTask>? localDownloads,
   }) async {
+    _localDownloads = localDownloads ?? const {};
     final newPlaylistSession = playlist != null || localPlaylistId != null;
     if (newPlaylistSession && !_playlistSession) _normalQueue = List.of(queue);
     final list = _uniqueSongs(
@@ -1965,6 +1975,35 @@ class MusicController extends ChangeNotifier {
     if (_disposed || generation != _queueGeneration) return;
     final index = list.indexWhere((item) => sameSong(item, song));
     await playQueueIndex(index);
+  }
+
+  /// Plays a downloaded song directly from its local file.
+  ///
+  /// Other playable downloads become the queue so next/previous stay local too.
+  /// Returns false when the file is gone, after refreshing its status.
+  Future<bool> playDownload(DownloadTask task) async {
+    await downloads.load();
+    if (_disposed) return false;
+    final local = <(String, String, String?), DownloadTask>{};
+    final songs = <Song>[];
+    for (final candidate in downloads.tasks) {
+      if (candidate.status != DownloadStatus.completed &&
+          candidate.status != DownloadStatus.missing) {
+        continue;
+      }
+      if (!await downloads.verifyFile(candidate)) continue;
+      final key = _songKey(candidate.song);
+      if (local.containsKey(key)) continue;
+      local[key] = candidate;
+      songs.add(candidate.song);
+    }
+    final target = local[_songKey(task.song)];
+    if (target == null) {
+      await downloads.verifyFile(task);
+      return false;
+    }
+    await play(task.song, songs: songs, localDownloads: local);
+    return true;
   }
 
   int addToQueue(
@@ -2495,7 +2534,18 @@ class MusicController extends ChangeNotifier {
       var address = song.url;
       File? cacheFile;
       var headers = <String, String>{};
-      if (address == null) {
+      final localTask = _localDownloads[_songKey(song)];
+      File? localFile;
+      if (localTask != null) {
+        localFile = await downloads.fileFor(localTask);
+        if (generation != _playGeneration || _disposed) return;
+        if (localFile == null) {
+          await downloads.verifyFile(localTask);
+          throw const FormatException('本地文件不存在，请重新下载');
+        }
+        _currentQuality = localTask.quality;
+      }
+      if (localFile == null && address == null) {
         final source = sources
             .where((source) => source.id == song.sourceId)
             .firstOrNull;
@@ -2599,7 +2649,8 @@ class MusicController extends ChangeNotifier {
       if (generation != _playGeneration || _disposed) return;
       final cached = cacheFile != null && await cacheFile.exists();
       final url = Uri.tryParse(address ?? '');
-      if (!cached &&
+      if (localFile == null &&
+          !cached &&
           (url == null ||
               (url.scheme != 'https' && url.scheme != 'http') ||
               url.host.isEmpty ||
@@ -2618,7 +2669,19 @@ class MusicController extends ChangeNotifier {
         );
         final preciseTiming = _needsPreciseTiming(_currentQuality);
         final AudioSource audioSource;
-        if (cacheFile != null) {
+        if (localFile != null) {
+          audioSource = Platform.isIOS
+              ? ProgressiveAudioSource(
+                  localFile.uri,
+                  tag: tag,
+                  options: const ProgressiveAudioSourceOptions(
+                    darwinAssetOptions: DarwinAssetOptions(
+                      preferPreciseDurationAndTiming: true,
+                    ),
+                  ),
+                )
+              : AudioSource.file(localFile.path, tag: tag);
+        } else if (cacheFile != null) {
           final cacheUri = url ?? Uri.parse('https://cache.invalid/');
           audioSource = Platform.isIOS
               ? await audioCache.isolatedSource(
@@ -2713,6 +2776,7 @@ class MusicController extends ChangeNotifier {
             _qualitySwitches.add((
               unavailable: unavailable,
               selected: selected,
+              source: song.source,
             ));
           }
         });

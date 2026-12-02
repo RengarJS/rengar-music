@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('切换音质'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('flac'));
+    await tester.tap(find.text('无损'));
     await tester.pump();
     expect(music.resolvingSong, isNull);
     await tester.pump(const Duration(milliseconds: 250));

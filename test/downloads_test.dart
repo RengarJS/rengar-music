@@ -105,6 +105,62 @@ void main() {
     manager.dispose();
   });
 
+  test('本地文件被删除后标记为缺失，重新下载后恢复', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-missing-');
+    final storage = MusicStorage();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      await server.close(force: true);
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType('audio', 'mpeg');
+      request.response.contentLength = 6;
+      request.response.add([1, 2, 3, 4, 5, 6]);
+      await request.response.close();
+    });
+    await HttpOverrides.runZoned(
+      () async {
+        final manager = DownloadManager(
+          storage: storage,
+          directory: () async => dir,
+          resolve: (_, _) async =>
+              DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+        );
+        expect(await manager.enqueue(song, '320k'), isTrue);
+        await waitUntil(() => manager.tasks.single.status == DownloadStatus.completed);
+        final task = manager.tasks.single;
+        final file = File('${dir.path}/downloads/${task.fileName}');
+        expect(await file.exists(), isTrue);
+
+        await file.delete();
+        await manager.verifyFiles();
+        expect(task.status, DownloadStatus.missing);
+        expect(task.error, contains('文件不存在'));
+        expect(await manager.fileFor(task), isNull);
+        manager.dispose();
+
+        final restored = DownloadManager(
+          storage: storage,
+          directory: () async => dir,
+          resolve: (_, _) async =>
+              DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+        );
+        await restored.load();
+        expect(restored.tasks.single.status, DownloadStatus.missing);
+        await restored.retry(restored.tasks.single);
+        await waitUntil(
+          () => restored.tasks.single.status == DownloadStatus.completed,
+        );
+        expect(await File('${dir.path}/downloads/${restored.tasks.single.fileName}').exists(), isTrue);
+        restored.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
   test('中断的任务恢复为失败状态并可以重试', () async {
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-download-');

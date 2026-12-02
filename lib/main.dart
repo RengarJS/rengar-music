@@ -7,6 +7,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -57,7 +58,8 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
   StreamSubscription<String>? pluginErrors;
-  StreamSubscription<({String unavailable, String selected})>? qualitySwitches;
+  StreamSubscription<({String unavailable, String selected, String source})>?
+      qualitySwitches;
   @override
   void initState() {
     super.initState();
@@ -66,7 +68,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
       change,
     ) {
       notifications.showMessage(
-        '${change.unavailable}音质不可用，已自动切换成${change.selected}',
+        '${getQualityDisplayName(change.unavailable, platformId: change.source)}音质不可用，已自动切换成${getQualityDisplayName(change.selected, platformId: change.source)}',
       );
     });
     themeController.load();

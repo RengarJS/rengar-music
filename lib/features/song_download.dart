@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/sheet_header.dart';
@@ -71,6 +72,7 @@ Future<void> showSongDownload(
               DownloadStatus.completed => '已下载',
               DownloadStatus.downloading => '下载中',
               DownloadStatus.failed => '下载失败，可在下载管理中重试',
+              DownloadStatus.missing => '文件不存在，可在下载管理中重新下载',
               null => null,
             };
           }
@@ -79,7 +81,11 @@ Future<void> showSongDownload(
             final task = music.downloads.taskFor(song, quality);
             final isSelected = quality == selected && task == null;
             return ListTile(
-              title: Text(quality ?? '默认音质'),
+              title: Text(
+                quality == null
+                    ? '默认音质'
+                    : getQualityDisplayName(quality, platformId: song.source),
+              ),
               subtitle: task == null ? null : Text(status(quality)!),
               selected: isSelected,
               trailing: task != null

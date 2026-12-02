@@ -88,12 +88,12 @@ class SongQualityUiController extends SearchTestController {
 }
 
 class QualityNotificationTestController extends SearchTestController {
-  final changes =
-      StreamController<({String unavailable, String selected})>.broadcast();
+  final changes = StreamController<
+      ({String unavailable, String selected, String source})>.broadcast();
 
   @override
-  Stream<({String unavailable, String selected})> get qualitySwitches =>
-      changes.stream;
+  Stream<({String unavailable, String selected, String source})>
+      get qualitySwitches => changes.stream;
 
   @override
   void dispose() {
@@ -119,6 +119,9 @@ class DownloadFeedbackManager extends DownloadManager {
 
   @override
   Future<void> load() async {}
+
+  @override
+  Future<void> verifyFiles() async {}
 
   @override
   Future<void> remove(DownloadTask task) async {
@@ -156,9 +159,16 @@ class DownloadFeedbackManager extends DownloadManager {
 
 class DownloadFeedbackController extends SongQualityUiController {
   final _downloadFeedback = DownloadFeedbackManager();
+  DownloadTask? played;
 
   @override
   DownloadFeedbackManager get downloads => _downloadFeedback;
+
+  @override
+  Future<bool> playDownload(DownloadTask task) async {
+    played = task;
+    return true;
+  }
 }
 
 class MultipleSourcesTestController extends SearchTestController {
@@ -281,12 +291,16 @@ void main() {
     final controller = QualityNotificationTestController();
     await tester.pumpWidget(RengarApp(controller: controller));
     await tester.pumpAndSettle();
-    controller.changes.add((unavailable: 'flac', selected: '320k'));
+    controller.changes.add((
+      unavailable: 'flac',
+      selected: '320k',
+      source: 'test',
+    ));
     await tester.pump();
     await tester.pump();
-    expect(find.text('flac音质不可用，已自动切换成320k'), findsOneWidget);
+    expect(find.text('无损音质不可用，已自动切换成超高'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
-    expect(find.text('flac音质不可用，已自动切换成320k'), findsNothing);
+    expect(find.text('无损音质不可用，已自动切换成超高'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
@@ -362,7 +376,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('选择QQ音乐音质'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('128k').last);
+    await tester.tap(find.text('标准品质').last);
     await tester.pumpAndSettle();
     expect(
       controller.qualityForPlatform(
@@ -874,16 +888,16 @@ void main() {
     final initialTop = tester.getTopLeft(menu).dy;
     await tester.pumpAndSettle();
     expect(initialTop, greaterThan(tester.getTopLeft(menu).dy));
-    expect(find.text('128k'), findsOneWidget);
-    expect(find.text('flac'), findsOneWidget);
+    expect(find.text('标准'), findsOneWidget);
+    expect(find.text('无损'), findsOneWidget);
     final buttonTop = tester.getTopLeft(qualityButton).dy;
-    expect(tester.getBottomLeft(find.text('flac')).dy, lessThan(buttonTop));
-    expect(tester.getBottomLeft(find.text('128k')).dy, lessThan(buttonTop));
-    await tester.tap(find.text('flac'));
+    expect(tester.getBottomLeft(find.text('无损')).dy, lessThan(buttonTop));
+    expect(tester.getBottomLeft(find.text('标准')).dy, lessThan(buttonTop));
+    await tester.tap(find.text('无损'));
     await tester.pumpAndSettle();
     expect(controller.quality, 'flac');
     expect(
-      find.descendant(of: qualityButton, matching: find.text('flac')),
+      find.descendant(of: qualityButton, matching: find.text('无损')),
       findsOneWidget,
     );
     await tester.tap(find.byTooltip('下载'));
@@ -894,7 +908,7 @@ void main() {
           .widget<ListTile>(
             find
                 .ancestor(
-                  of: find.text('flac').last,
+                  of: find.text('无损').last,
                   matching: find.byType(ListTile),
                 )
                 .first,
@@ -902,14 +916,14 @@ void main() {
           .selected,
       isTrue,
     );
-    await tester.tap(find.text('128k'));
+    await tester.tap(find.text('标准'));
     await tester.pumpAndSettle();
     expect(
       tester
           .widget<ListTile>(
             find
                 .ancestor(
-                  of: find.text('128k'),
+                  of: find.text('标准'),
                   matching: find.byType(ListTile),
                 )
                 .first,
@@ -991,14 +1005,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, '下载'));
     await tester.pumpAndSettle();
-    expect(find.text('128k'), findsOneWidget);
-    expect(find.text('flac'), findsOneWidget);
-    expect(find.text('320k'), findsNothing);
+    expect(find.text('标准'), findsOneWidget);
+    expect(find.text('无损'), findsOneWidget);
+    expect(find.text('超高'), findsNothing);
     final defaultTile = tester.widget<ListTile>(
-      find.widgetWithText(ListTile, '128k'),
+      find.widgetWithText(ListTile, '标准'),
     );
     expect(defaultTile.selected, isTrue);
-    await tester.tap(find.text('flac'));
+    await tester.tap(find.text('无损'));
     await tester.tap(find.widgetWithText(FilledButton, '下载'));
     await tester.pumpAndSettle();
     expect(controller.downloads.selectedSong, same(target));
@@ -1093,7 +1107,7 @@ void main() {
           .onPressed,
       isNull,
     );
-    await tester.tap(find.text('flac'));
+    await tester.tap(find.text('无损'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -1113,7 +1127,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('320k'), findsOneWidget);
+    expect(find.text('超高'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     notifications.dispose();
@@ -1155,7 +1169,7 @@ void main() {
     await tester.tap(find.byTooltip('下载'));
     await tester.pumpAndSettle();
     final row = find.ancestor(
-      of: find.text('320k'),
+      of: find.text('HQ高品质'),
       matching: find.byType(ListTile),
     );
     expect(
@@ -1188,7 +1202,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: target, matching: find.text('320k')),
+      find.descendant(of: target, matching: find.text('HQ高品质')),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1281,7 +1295,7 @@ void main() {
     expect(find.text('wy'), findsNothing);
     expect(find.text('tx'), findsNothing);
     expect(tester.getCenter(platform).dy, closeTo(titleY, 3));
-    expect(tester.getCenter(find.text('flac')).dy, closeTo(titleY, 3));
+    expect(tester.getCenter(find.text('无损')).dy, closeTo(titleY, 3));
     expect(
       tester.getCenter(find.text('2.00 MB')).dy,
       closeTo(tester.getCenter(find.text('周华健')).dy, 3),
@@ -1295,7 +1309,7 @@ void main() {
       lessThan(tester.getRect(find.text('2.00 MB')).left),
     );
     expect(
-      tester.getRect(find.text('flac')).right + 7,
+      tester.getRect(find.text('无损')).right + 7,
       closeTo(tester.getRect(find.text('2.00 MB')).right, 1),
     );
     expect(find.byTooltip('删除下载'), findsNothing);
@@ -1317,6 +1331,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.downloads.removed, same(completed));
     expect(find.text('难念的经'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('下载文件缺失时置灰并提供重新下载，双击已下载歌曲走本地播放', (
+    tester,
+  ) async {
+    final controller = DownloadFeedbackController();
+    final completed =
+        DownloadTask(
+            id: '1',
+            song: const Song(
+              id: '1',
+              title: '本地歌曲',
+              artist: '歌手',
+              source: 'wy',
+            ),
+            quality: 'flac',
+          )
+          ..status = DownloadStatus.completed
+          ..received = 2 * 1024 * 1024;
+    final missing =
+        DownloadTask(
+            id: '2',
+            song: const Song(
+              id: '2',
+              title: '丢失歌曲',
+              artist: '歌手',
+              source: 'tx',
+            ),
+            quality: '320k',
+          )
+          ..status = DownloadStatus.missing
+          ..error = '文件不存在，可重新下载';
+    controller.downloads.existing.addAll([completed, missing]);
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: DownloadsView(music: controller))),
+    );
+
+    expect(find.text('文件不存在，可重新下载'), findsOneWidget);
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(
+        of: find.text('丢失歌曲'),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(opacity.opacity, 0.55);
+    await tester.tap(find.byTooltip('重新下载'));
+    expect(controller.downloads.retried, same(missing));
+
+    await tester.tap(find.text('本地歌曲'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('本地歌曲'));
+    await tester.pumpAndSettle();
+    expect(controller.played, same(completed));
+
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
@@ -1348,7 +1418,7 @@ void main() {
     await tester.tap(qualityButton);
     await tester.pumpAndSettle();
     final menuScroll = find
-        .ancestor(of: find.text('128k'), matching: find.byType(Scrollable))
+        .ancestor(of: find.text('标准'), matching: find.byType(Scrollable))
         .first;
     expect(tester.getRect(menuScroll).top, greaterThanOrEqualTo(0));
     expect(tester.getRect(menuScroll).bottom, lessThan(buttonTop));

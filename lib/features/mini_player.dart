@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
@@ -135,6 +136,7 @@ class _SongQualitySelector extends StatelessWidget {
 
   Future<void> _showMenu(BuildContext context) async {
     final song = music.current;
+    final platformId = song?.source;
     final qualities = music.currentSongQualities;
     if (song == null || music.resolvingSong != null || qualities.length < 2) {
       return;
@@ -210,7 +212,10 @@ class _SongQualitySelector extends StatelessWidget {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            quality,
+                                            getQualityDisplayName(
+                                              quality,
+                                              platformId: platformId,
+                                            ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
@@ -256,6 +261,7 @@ class _SongQualitySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quality = music.currentSongQuality!;
+    final platformId = music.current?.source;
     final enabled =
         music.resolvingSong == null && music.currentSongQualities.length > 1;
     final color = Theme.of(context).colorScheme.primary;
@@ -273,7 +279,7 @@ class _SongQualitySelector extends StatelessWidget {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 80),
                   child: Text(
-                    quality,
+                    getQualityDisplayName(quality, platformId: platformId),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium

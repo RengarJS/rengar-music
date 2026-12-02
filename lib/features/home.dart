@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
@@ -717,7 +718,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 .map(
                                   (value) => PopupMenuItem(
                                     value: value,
-                                    child: Text(value),
+                                    child: Text(
+                                      getQualityDisplayName(
+                                        value,
+                                        platformId: provider.id,
+                                      ),
+                                    ),
                                   ),
                                 )
                                 .toList(),
@@ -734,10 +740,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                       maxWidth: 100,
                                     ),
                                     child: Text(
-                                      music.qualityForPlatform(
-                                        source,
-                                        provider,
-                                      )!,
+                                      getQualityDisplayName(
+                                        music.qualityForPlatform(
+                                          source,
+                                          provider,
+                                        ),
+                                        platformId: provider.id,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),

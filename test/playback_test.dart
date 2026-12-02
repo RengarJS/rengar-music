@@ -9,9 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/music_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const plugin = '''
@@ -400,7 +402,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final runtime = QualityRuntime();
     final controller = MusicController(player: FakePlayer(), runtime: runtime);
-    final switches = <({String unavailable, String selected})>[];
+    final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
     await controller.initialize();
@@ -452,7 +454,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }, sourceId: 'fixture');
     await controller.play(limitedSong);
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [(unavailable: 'flac', selected: '128k')]);
+    expect(switches, [
+      (unavailable: 'flac', selected: '128k', source: 'test'),
+    ]);
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
       '128k',
@@ -479,7 +483,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime()..failResolve.addAll(['320k', '128k']);
     final player = SwitchingPlayer()..failLoad.add('flac');
     final controller = MusicController(player: player, runtime: runtime);
-    final switches = <({String unavailable, String selected})>[];
+    final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
     await controller.initialize();
@@ -516,7 +520,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final second = makeSong('2');
     await controller.play(first, songs: [first, second]);
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [(unavailable: '320k', selected: 'hires')]);
+    expect(switches, [
+      (unavailable: '320k', selected: 'hires', source: 'test'),
+    ]);
     expect(runtime.qualities, ['320k', '128k', 'flac', 'hires']);
     expect(controller.currentSongQuality, 'hires');
     expect(controller.currentSongQualities, ['128k', '320k', 'flac', 'hires']);
@@ -655,7 +661,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime();
     final player = SwitchingPlayer();
     final controller = MusicController(player: player, runtime: runtime);
-    final switches = <({String unavailable, String selected})>[];
+    final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
     await controller.initialize();
@@ -697,7 +703,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }
     expect(controller.currentSongQuality, '128k');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [(unavailable: '320k', selected: '128k')]);
+    expect(switches, [
+      (unavailable: '320k', selected: '128k', source: 'test'),
+    ]);
     expect(player.lastInitialPosition, const Duration(seconds: 25));
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
@@ -743,7 +751,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime();
     final player = SwitchingPlayer()..failPlay.addAll(['320k', '128k']);
     final controller = MusicController(player: player, runtime: runtime);
-    final switches = <({String unavailable, String selected})>[];
+    final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
     await controller.initialize();
@@ -780,7 +788,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     expect(runtime.qualities, ['320k', '128k', 'flac']);
     expect(controller.currentSongQuality, 'flac');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [(unavailable: '320k', selected: 'flac')]);
+    expect(switches, [
+      (unavailable: '320k', selected: 'flac', source: 'test'),
+    ]);
     expect(controller.playbackError, isNull);
     controller.dispose();
   });
@@ -934,7 +944,7 @@ exports.activate = async ctx => {};
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final runtime = SlowFallbackRuntime();
     final controller = MusicController(player: FakePlayer(), runtime: runtime);
-    final switches = <({String unavailable, String selected})>[];
+    final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
     await controller.initialize();
@@ -1304,5 +1314,51 @@ exports.activate = async ctx => {};
           null,
         );
     await dir.delete(recursive: true);
+  });
+
+  test('播放下载歌曲时直接加载本地文件，不请求在线音源', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-local-play-');
+    addTearDown(() => dir.delete(recursive: true));
+    final downloadDir = await Directory('${dir.path}/downloads').create();
+    const song = Song(
+      id: '1',
+      title: '本地歌曲',
+      artist: '歌手',
+      source: 'test',
+      sourceId: 'fixture',
+    );
+    final task = DownloadTask(id: '123', song: song, quality: 'flac')
+      ..status = DownloadStatus.completed
+      ..fileName = '123.mp3'
+      ..received = 6;
+    await File('${downloadDir.path}/123.mp3').writeAsString('audio');
+    final storage = MusicStorage();
+    await storage.saveDownloads({
+      'version': 1,
+      'tasks': [task.toJson()],
+    });
+    final downloads = DownloadManager(
+      storage: storage,
+      directory: () async => dir,
+      resolve: (_, _) async => throw StateError('should not resolve online'),
+    );
+    final player = FakePlayer();
+    final controller = MusicController(
+      player: player,
+      downloadManager: downloads,
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await downloads.load();
+    expect(await controller.playDownload(task), isTrue);
+    expect(player.loaded, hasLength(1));
+    expect(player.loaded.single.uri, File('${downloadDir.path}/123.mp3').uri);
+    expect(controller.playbackError, isNull);
+    controller.dispose();
   });
 }

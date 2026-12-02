@@ -7,7 +7,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 
-enum DownloadStatus { downloading, completed, failed }
+enum DownloadStatus { downloading, completed, failed, missing }
 
 class DownloadTask {
   DownloadTask({required this.id, required this.song, required this.quality});
@@ -99,6 +99,65 @@ class DownloadManager extends ChangeNotifier {
     return Directory('${root.path}/downloads').create(recursive: true);
   }
 
+  Future<File?> _fileOnDisk(DownloadTask task) async {
+    if (task.fileName == null) return null;
+    final dir = await _downloadDirectory();
+    final file = File('${dir.path}/${task.fileName}');
+    return await file.exists() ? file : null;
+  }
+
+  Future<File?> _existingFile(DownloadTask task) async =>
+      task.status == DownloadStatus.completed ? _fileOnDisk(task) : null;
+
+  /// The local file for a completed task, or null when it is unavailable.
+  Future<File?> fileFor(DownloadTask task) => _existingFile(task);
+
+  /// Checks one task and marks it as missing when its file was deleted.
+  ///
+  /// Returns whether the file can be played locally.
+  Future<bool> verifyFile(DownloadTask task) async {
+    final file = await _fileOnDisk(task);
+    if (task.status == DownloadStatus.completed && file == null) {
+      task.status = DownloadStatus.missing;
+      task.error = '文件不存在，可重新下载';
+      notifyListeners();
+      await _save();
+      return false;
+    }
+    if (task.status == DownloadStatus.missing && file != null) {
+      task.status = DownloadStatus.completed;
+      task.error = null;
+      notifyListeners();
+      await _save();
+    }
+    return file != null;
+  }
+
+  /// Re-checks finished downloads, e.g. when the download page is opened.
+  Future<void> verifyFiles() async {
+    var changed = false;
+    for (final task in List<DownloadTask>.of(_tasks)) {
+      if (task.status != DownloadStatus.completed &&
+          task.status != DownloadStatus.missing) {
+        continue;
+      }
+      final file = await _fileOnDisk(task);
+      if (task.status == DownloadStatus.completed && file == null) {
+        task.status = DownloadStatus.missing;
+        task.error = '文件不存在，可重新下载';
+        changed = true;
+      } else if (task.status == DownloadStatus.missing && file != null) {
+        task.status = DownloadStatus.completed;
+        task.error = null;
+        changed = true;
+      }
+    }
+    if (changed && !_disposed) {
+      notifyListeners();
+      await _save();
+    }
+  }
+
   Future<void> load() => _loading ??= () async {
     try {
       final data = await storage.readDownloads();
@@ -126,12 +185,18 @@ class DownloadManager extends ChangeNotifier {
             dir ??= await _downloadDirectory();
             final partial = File('${dir.path}/${task.id}.part');
             if (await partial.exists()) await partial.delete();
-          } else if (task.status == DownloadStatus.completed) {
+          } else if (task.status == DownloadStatus.completed ||
+              task.status == DownloadStatus.missing) {
             dir ??= await _downloadDirectory();
-            if (task.fileName == null ||
-                !await File('${dir.path}/${task.fileName}').exists()) {
-              task.status = DownloadStatus.failed;
-              task.error = '下载文件不存在，请重试';
+            final file = task.fileName == null
+                ? null
+                : File('${dir.path}/${task.fileName}');
+            if (file == null || !await file.exists()) {
+              task.status = DownloadStatus.missing;
+              task.error = '文件不存在，可重新下载';
+            } else if (task.status == DownloadStatus.missing) {
+              task.status = DownloadStatus.completed;
+              task.error = null;
             }
           }
           _tasks.add(task);
@@ -166,7 +231,11 @@ class DownloadManager extends ChangeNotifier {
   }
 
   Future<void> retry(DownloadTask task) async {
-    if (!_tasks.contains(task) || task.status != DownloadStatus.failed) return;
+    if (!_tasks.contains(task) ||
+        (task.status != DownloadStatus.failed &&
+            task.status != DownloadStatus.missing)) {
+      return;
+    }
     task.status = DownloadStatus.downloading;
     task.received = 0;
     task.total = null;
@@ -271,7 +340,9 @@ class DownloadManager extends ChangeNotifier {
               : 'audio'),
       };
       task.fileName = '${task.id}.$extension';
-      await partial.rename('${dir.path}/${task.fileName}');
+      final destination = File('${dir.path}/${task.fileName}');
+      if (await destination.exists()) await destination.delete();
+      await partial.rename(destination.path);
       if (!active()) {
         final file = File('${dir.path}/${task.fileName}');
         if (await file.exists()) await file.delete();
