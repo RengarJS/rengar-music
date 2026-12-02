@@ -157,9 +157,7 @@ class _SongQualitySelector extends StatelessWidget {
       8.0,
       overlay.size.width - menuWidth - 8,
     );
-    final selected = await showGeneralDialog<String>(
-      context: context,
-      useRootNavigator: false,
+    final route = RawDialogRoute<String>(
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.transparent,
@@ -242,6 +240,10 @@ class _SongQualitySelector extends StatelessWidget {
         );
       },
     );
+    final selected = await Navigator.of(context).push(route);
+    // The selector may disappear while the new quality loads. Wait until its
+    // menu has left the overlay before rebuilding the player underneath it.
+    await route.completed;
     if (!context.mounted ||
         selected == null ||
         music.current == null ||

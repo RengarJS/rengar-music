@@ -4,6 +4,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:just_audio/just_audio.dart';
@@ -11,6 +13,168 @@ import 'package:path_provider/path_provider.dart';
 
 /// The cache was cleared while an audio source was being prepared.
 class AudioCacheInvalidated implements Exception {}
+
+class _IsolatedCacheEntry {
+  _IsolatedCacheEntry(this.file, this.uri, this.headers)
+    : source = _FormatAwareCachingAudioSource(
+        uri,
+        headers: headers,
+        cacheFile: file,
+      );
+
+  final File file;
+  final Uri uri;
+  final Map<String, String>? headers;
+  _FormatAwareCachingAudioSource source;
+}
+
+/// Serve iOS playback outside the Flutter UI isolate. AVPlayer may wait for
+/// a local response while the main thread is synchronously querying it.
+Future<void> _isolatedAudioProxy(SendPort owner) async {
+  final commands = ReceivePort();
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final entries = <String, _IsolatedCacheEntry>{};
+  owner.send([commands.sendPort, server.port]);
+
+  server.listen((request) async {
+    final entry = entries[request.uri.pathSegments.firstOrNull];
+    if (entry == null || request.method != 'GET') {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
+    final range = RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(
+      request.headers.value(HttpHeaders.rangeHeader) ?? '',
+    );
+    final start = range == null ? null : int.tryParse(range[1]!);
+    final last = range == null || range[2]!.isEmpty
+        ? null
+        : int.tryParse(range[2]!);
+    try {
+      final response = await entry.source.request(
+        start,
+        last == null ? null : last + 1,
+      );
+      final out = request.response;
+      out.headers.set(HttpHeaders.contentTypeHeader, response.contentType);
+      if (response.rangeRequestsSupported) {
+        out.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      }
+      final offset = response.offset;
+      final length = response.contentLength;
+      if (offset != null && length != null && length > 0) {
+        out.statusCode = HttpStatus.partialContent;
+        out.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $offset-${offset + length - 1}/${response.sourceLength ?? '*'}',
+        );
+      }
+      if (length != null) out.contentLength = length;
+      await out.addStream(response.stream);
+      await out.close();
+    } catch (_) {
+      try {
+        request.response.statusCode = HttpStatus.internalServerError;
+        await request.response.close();
+      } catch (_) {}
+    }
+  });
+
+  commands.listen((message) {
+    if (message == 'close') {
+      commands.close();
+      unawaited(server.close(force: true));
+      return;
+    }
+    final data = message as List;
+    final token = data[0] as String;
+    final reply = data[4] as SendPort;
+    final entry = _IsolatedCacheEntry(
+      File(data[1] as String),
+      Uri.parse(data[2] as String),
+      (data[3] as Map?)?.cast<String, String>(),
+    );
+    entries[token] = entry;
+    late StreamSubscription<double> progress;
+    progress = entry.source.downloadProgressStream.listen((value) {
+      if (value < 1) return;
+      unawaited(progress.cancel());
+      unawaited(() async {
+        for (var attempt = 0; attempt < 100; attempt++) {
+          if (await entry.file.exists()) {
+            // Drop the streaming source and its buffers after the rename.
+            entry.source = _FormatAwareCachingAudioSource(
+              entry.uri,
+              headers: entry.headers,
+              cacheFile: entry.file,
+            );
+            owner.send(['complete', token, entry.file.path]);
+            return;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }());
+    });
+    reply.send(true);
+  });
+}
+
+class _IsolatedAudioProxy {
+  _IsolatedAudioProxy(this.isolate, this.events, this.commands, this.port);
+
+  final Isolate isolate;
+  final ReceivePort events;
+  final SendPort commands;
+  final int port;
+
+  static Future<_IsolatedAudioProxy> start(
+    void Function(String token, String path) onComplete,
+  ) async {
+    final events = ReceivePort();
+    final ready = Completer<(SendPort, int)>();
+    events.listen((message) {
+      if (message is List && message.length == 2 && message[0] is SendPort) {
+        ready.complete((message[0] as SendPort, message[1] as int));
+      } else if (message is List &&
+          message.length == 3 &&
+          message[0] == 'complete') {
+        onComplete(message[1] as String, message[2] as String);
+      }
+    });
+    final isolate = await Isolate.spawn(_isolatedAudioProxy, events.sendPort);
+    try {
+      final (commands, port) = await ready.future.timeout(
+        const Duration(seconds: 10),
+      );
+      return _IsolatedAudioProxy(isolate, events, commands, port);
+    } catch (_) {
+      isolate.kill(priority: Isolate.immediate);
+      events.close();
+      rethrow;
+    }
+  }
+
+  Future<Uri> register({
+    required String token,
+    required File file,
+    required Uri uri,
+    Map<String, String>? headers,
+  }) async {
+    final reply = ReceivePort();
+    try {
+      commands.send([token, file.path, uri.toString(), headers, reply.sendPort]);
+      await reply.first.timeout(const Duration(seconds: 10));
+      return Uri.http('127.0.0.1:$port', '/$token');
+    } finally {
+      reply.close();
+    }
+  }
+
+  void dispose() {
+    isolate.kill(priority: Isolate.immediate);
+    events.close();
+  }
+}
 
 /// Some music servers label FLAC files as Ogg or generic binary data. Inspect
 /// the container itself so the native player receives the correct MIME type.
@@ -156,6 +320,10 @@ class AudioCache {
   late Directory _root;
   late String _generation;
   final Map<String, LockCachingAudioSource> _active = {};
+  final Map<String, ({String token, UriAudioSource source})> _iosActive = {};
+  final Map<String, Future<UriAudioSource>> _iosPending = {};
+  Future<_IsolatedAudioProxy>? _iosProxy;
+  bool _disposed = false;
   final Set<String> _retired = {};
 
   Future<void> _initialize() => _initializing ??= () async {
@@ -218,9 +386,68 @@ class AudioCache {
     return source;
   }
 
+  /// The iOS native player must not depend on a proxy on Flutter's UI thread.
+  Future<UriAudioSource> isolatedSource({
+    required File file,
+    required Uri uri,
+    Map<String, String>? headers,
+    Object? tag,
+  }) async {
+    await _initialize();
+    if (_disposed || file.parent.path != '${_root.path}/$_generation') {
+      throw AudioCacheInvalidated();
+    }
+    final existing = _iosActive[file.path];
+    if (existing != null) return existing.source;
+    final pending = _iosPending[file.path];
+    if (pending != null) return pending;
+    final request = () async {
+      final proxy = await (_iosProxy ??= _IsolatedAudioProxy.start((token, path) {
+        final active = _iosActive[path];
+        if (active?.token == token) {
+          _iosActive.remove(path);
+          unawaited(_cleanRetired().catchError((Object _) {}));
+        }
+      }));
+      if (_disposed || file.parent.path != '${_root.path}/$_generation') {
+        throw AudioCacheInvalidated();
+      }
+      final random = Random.secure();
+      final token = List.generate(
+        32,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      final local = await proxy.register(
+        token: token,
+        file: file,
+        uri: uri,
+        headers: headers,
+      );
+      if (_disposed || file.parent.path != '${_root.path}/$_generation') {
+        throw AudioCacheInvalidated();
+      }
+      final source = AudioSource.uri(local, tag: tag);
+      _iosActive[file.path] = (token: token, source: source);
+      // A complete cache can report completion before registration's reply is
+      // delivered to this isolate.
+      if (await file.exists()) _iosActive.remove(file.path);
+      return source;
+    }();
+    _iosPending[file.path] = request;
+    try {
+      return await request;
+    } finally {
+      _iosPending.remove(file.path);
+      if (_retired.isNotEmpty) {
+        unawaited(_cleanRetired().catchError((Object _) {}));
+      }
+    }
+  }
+
   /// Forget a failed source so the next attempt can use a fresh address.
   void discard(AudioSource source) {
     _active.removeWhere((_, active) => identical(active, source));
+    _iosActive.removeWhere((_, active) => identical(active.source, source));
   }
 
   Future<void> _releaseWhenComplete(
@@ -257,12 +484,24 @@ class AudioCache {
       final path = '${_root.path}/$generation';
       if (_active.keys.any(
         (key) => key.startsWith('$path${Platform.pathSeparator}'),
+      ) || _iosActive.keys.any(
+        (key) => key.startsWith('$path${Platform.pathSeparator}'),
+      ) || _iosPending.keys.any(
+        (key) => key.startsWith('$path${Platform.pathSeparator}'),
       )) {
         continue;
       }
       final dir = Directory(path);
       if (await dir.exists()) await dir.delete(recursive: true);
       _retired.remove(generation);
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    final proxy = _iosProxy;
+    if (proxy != null) {
+      unawaited(proxy.then((value) => value.dispose()).catchError((Object _) {}));
     }
   }
 }

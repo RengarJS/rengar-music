@@ -2610,13 +2610,20 @@ class MusicController extends ChangeNotifier {
         );
         final AudioSource audioSource;
         if (cacheFile != null) {
-          audioSource = await audioCache.source(
-            file: cacheFile,
-            // A cached source serves the file without using this URI.
-            uri: url ?? Uri.parse('https://cache.invalid/'),
-            headers: headers.isEmpty ? null : headers,
-            tag: tag,
-          );
+          final cacheUri = url ?? Uri.parse('https://cache.invalid/');
+          audioSource = Platform.isIOS
+              ? await audioCache.isolatedSource(
+                  file: cacheFile,
+                  uri: cacheUri,
+                  headers: headers.isEmpty ? null : headers,
+                  tag: tag,
+                )
+              : await audioCache.source(
+                  file: cacheFile,
+                  uri: cacheUri,
+                  headers: headers.isEmpty ? null : headers,
+                  tag: tag,
+                );
           attemptedCachedSource = audioSource;
         } else {
           audioSource = AudioSource.uri(
@@ -2933,6 +2940,7 @@ class MusicController extends ChangeNotifier {
     _errorSubscription?.cancel();
     _qualitySwitches.close();
     player.dispose();
+    audioCache.dispose();
     super.dispose();
   }
 }
