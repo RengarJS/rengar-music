@@ -107,20 +107,24 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 40,
-                      color: theme.colorScheme.primary,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 28,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '使用声明',
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '使用声明',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Text('使用前请仔细阅读以下内容：', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
                     const Text(
                       '1. 本软件仅提供音乐管理和播放工具，不提供、运营或内置任何音乐接口服务，也不存储或提供音乐资源。\n\n'
                       '2. 音源及相关服务由用户自行选择和配置，其内容、可用性及安全性由相应第三方负责。使用第三方服务时，请遵守其使用规则并注意保护个人信息。\n\n'
