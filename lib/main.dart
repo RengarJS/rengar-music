@@ -57,16 +57,25 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
   StreamSubscription<String>? pluginErrors;
+  StreamSubscription<({String unavailable, String selected})>? qualitySwitches;
   @override
   void initState() {
     super.initState();
     pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
+    qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
+      change,
+    ) {
+      notifications.showMessage(
+        '${change.unavailable}音质不可用，已自动切换成${change.selected}',
+      );
+    });
     themeController.load();
   }
 
   @override
   void dispose() {
     pluginErrors?.cancel();
+    qualitySwitches?.cancel();
     notifications.dispose();
     themeController.dispose();
     super.dispose();

@@ -79,17 +79,25 @@ class AudioCache {
     subscription = source.downloadProgressStream.listen((progress) {
       if (progress < 1) return;
       unawaited(subscription.cancel());
-      unawaited(_releaseWhenComplete(file).catchError((Object _) {}));
+      unawaited(_releaseWhenComplete(file, source).catchError((Object _) {}));
     });
     return source;
   }
 
-  Future<void> _releaseWhenComplete(File file) async {
+  /// Forget a failed source so the next attempt can use a fresh address.
+  void discard(AudioSource source) {
+    _active.removeWhere((_, active) => identical(active, source));
+  }
+
+  Future<void> _releaseWhenComplete(
+    File file,
+    LockCachingAudioSource source,
+  ) async {
     // just_audio can emit 100% before renaming its partial file. Do not
     // remove its directory while that final write is still in progress.
     for (var attempt = 0; attempt < 100; attempt++) {
       if (await file.exists()) {
-        _active.remove(file.path);
+        if (identical(_active[file.path], source)) _active.remove(file.path);
         await _cleanRetired();
         return;
       }

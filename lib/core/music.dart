@@ -242,12 +242,14 @@ class MusicController extends ChangeNotifier {
     CeruRuntime? runtime,
     MusicStorage? storage,
     AudioCache? audioCache,
+    this.sourceLoadTimeout = const Duration(seconds: 20),
   }) : audioCache = audioCache ?? AudioCache(),
        player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage();
   final AudioPlayer player;
   final AudioCache audioCache;
+  final Duration sourceLoadTimeout;
   final CeruRuntime runtime;
   final MusicStorage storage;
   late final DownloadManager downloads = DownloadManager(
@@ -698,10 +700,16 @@ class MusicController extends ChangeNotifier {
   List<String> _songQualities = [];
   String? _currentQuality;
   String? _qualityAnchor;
+  String? _unavailableQuality;
+  final _qualitySwitches =
+      StreamController<({String unavailable, String selected})>.broadcast();
+  Stream<({String unavailable, String selected})> get qualitySwitches =>
+      _qualitySwitches.stream;
   final Set<String> _attemptedQualities = {};
   bool _qualityStartPlaying = true;
   bool _handlingPlayerError = false;
   int? _deferredPlayerFailure;
+  AudioSource? _loadedCachedSource;
 
   List<String> get currentSongQualities =>
       current != null &&
@@ -881,6 +889,7 @@ class MusicController extends ChangeNotifier {
         !sameSong(_qualitySong!, song)) {
       return false;
     }
+    _unavailableQuality ??= _currentQuality;
     await _playSong(
       song,
       index,
@@ -902,6 +911,9 @@ class MusicController extends ChangeNotifier {
     }
     _handlingPlayerError = true;
     try {
+      final failedSource = _loadedCachedSource;
+      if (failedSource != null) audioCache.discard(failedSource);
+      _loadedCachedSource = null;
       final song = current;
       if (song != null &&
           await _retryNextQuality(
@@ -2392,6 +2404,7 @@ class MusicController extends ChangeNotifier {
       _songQualities = [];
       _currentQuality = null;
       _qualityAnchor = null;
+      _unavailableQuality = null;
       _attemptedQualities.clear();
     }
     _qualityStartPlaying = startPlaying;
@@ -2417,6 +2430,7 @@ class MusicController extends ChangeNotifier {
       _shuffleHistoryIndex = _shuffleHistory.length - 1;
     }
     notifyListeners();
+    AudioSource? attemptedCachedSource;
     try {
       if (interruptedLoad != null) {
         await interruptedLoad;
@@ -2454,6 +2468,13 @@ class MusicController extends ChangeNotifier {
           provider,
           _songQualities,
         );
+        if (_qualityAnchor == null &&
+            preferred != null &&
+            provider.qualities.contains(preferred) &&
+            quality != null &&
+            preferred != quality) {
+          _unavailableQuality = preferred;
+        }
         _qualityAnchor ??= quality;
         _currentQuality = quality;
         if (quality != null) _attemptedQualities.add(quality);
@@ -2548,6 +2569,7 @@ class MusicController extends ChangeNotifier {
             headers: headers.isEmpty ? null : headers,
             tag: tag,
           );
+          attemptedCachedSource = audioSource;
         } else {
           audioSource = AudioSource.uri(
             url!,
@@ -2556,13 +2578,23 @@ class MusicController extends ChangeNotifier {
           );
         }
         if (generation != _playGeneration || _disposed) return;
-        await player.setAudioSource(audioSource, initialPosition: position);
+        try {
+          await player
+              .setAudioSource(audioSource, initialPosition: position)
+              .timeout(sourceLoadTimeout);
+        } on TimeoutException {
+          if (generation == _playGeneration && !_disposed) {
+            await _interruptSourceLoad();
+          }
+          rethrow;
+        }
       } finally {
         if (_loadingSourceGeneration == generation) {
           _loadingSourceGeneration = null;
         }
       }
       if (generation != _playGeneration || _disposed) return;
+      _loadedCachedSource = attemptedCachedSource;
       final isDetached =
           _detachedCurrent &&
           (index < 0 || _detachedPlayGeneration == generation);
@@ -2591,12 +2623,31 @@ class MusicController extends ChangeNotifier {
           }),
         );
       }
+      if (_unavailableQuality != null && _currentQuality != null) {
+        // Let an immediate play failure start its next retry before reporting.
+        Future<void>.delayed(Duration.zero, () {
+          if (_disposed || generation != _playGeneration) return;
+          final unavailable = _unavailableQuality;
+          final selected = _currentQuality;
+          if (unavailable == null || selected == null) return;
+          _unavailableQuality = null;
+          if (unavailable != selected) {
+            _qualitySwitches.add((
+              unavailable: unavailable,
+              selected: selected,
+            ));
+          }
+        });
+      }
       unawaited(_recordRecentPlay(song).catchError((Object _) {}));
       if (startPlaying && position == null) {
         unawaited(_recordPlayCount(song).catchError((Object _) {}));
       }
     } catch (error) {
       if (generation != _playGeneration || _disposed) return;
+      if (attemptedCachedSource != null) {
+        audioCache.discard(attemptedCachedSource);
+      }
       if (error is AudioCacheInvalidated) {
         await _playSong(
           song,
@@ -2804,6 +2855,7 @@ class MusicController extends ChangeNotifier {
     _positionSubscription?.cancel();
     _processingSubscription?.cancel();
     _errorSubscription?.cancel();
+    _qualitySwitches.close();
     player.dispose();
     super.dispose();
   }

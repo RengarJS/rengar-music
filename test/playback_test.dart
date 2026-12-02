@@ -185,6 +185,60 @@ class SwitchingPlayer extends FakePlayer {
   }
 }
 
+class RetryingQualityRuntime extends CeruRuntime {
+  final qualities = <String?>[];
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
+    qualities.add(quality);
+    return {
+      'ok': true,
+      'url':
+          'https://example.com/audio?quality=$quality&attempt=${qualities.length}',
+    };
+  }
+}
+
+class RetryingQualityPlayer extends SwitchingPlayer {
+  final flacUrls = <Uri>[];
+  bool hangFlac = false;
+  int stopCount = 0;
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource audioSource, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) {
+    final uri = audioSource is LockCachingAudioSource
+        ? audioSource.uri
+        : (audioSource as UriAudioSource).uri;
+    if (uri.queryParameters['quality'] == 'flac') {
+      flacUrls.add(uri);
+      if (hangFlac) return Completer<Duration?>().future;
+    }
+    return super.setAudioSource(
+      audioSource,
+      preload: preload,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+    await super.stop();
+  }
+}
+
 class SlowFallbackRuntime extends CeruRuntime {
   final pending = Completer<Map<String, dynamic>>();
   final requests = <(String, String?)>[];
@@ -346,6 +400,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final runtime = QualityRuntime();
     final controller = MusicController(player: FakePlayer(), runtime: runtime);
+    final switches = <({String unavailable, String selected})>[];
+    final switchSubscription = controller.qualitySwitches.listen(switches.add);
+    addTearDown(switchSubscription.cancel);
     await controller.initialize();
     const source = MusicSource(
       id: 'fixture',
@@ -381,6 +438,21 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     );
     await controller.play(song);
     expect(runtime.qualities, ['flac', 'flac']);
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      'flac',
+    );
+    final limitedSong = Song.fromCeru({
+      'ref': {'id': '2', 'providerId': 'test'},
+      'title': '歌曲',
+      'metadata': {
+        'qualities': ['128k'],
+      },
+    }, sourceId: 'fixture');
+    await controller.play(limitedSong);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, [(unavailable: 'flac', selected: '128k')]);
     controller.dispose();
   });
 
@@ -403,6 +475,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime()..failResolve.addAll(['320k', '128k']);
     final player = SwitchingPlayer()..failLoad.add('flac');
     final controller = MusicController(player: player, runtime: runtime);
+    final switches = <({String unavailable, String selected})>[];
+    final switchSubscription = controller.qualitySwitches.listen(switches.add);
+    addTearDown(switchSubscription.cancel);
     await controller.initialize();
     const source = MusicSource(
       id: 'fixture',
@@ -436,6 +511,8 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final first = makeSong('1');
     final second = makeSong('2');
     await controller.play(first, songs: [first, second]);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, [(unavailable: '320k', selected: 'hires')]);
     expect(runtime.qualities, ['320k', '128k', 'flac', 'hires']);
     expect(controller.currentSongQuality, 'hires');
     expect(controller.currentSongQualities, ['128k', '320k', 'flac', 'hires']);
@@ -448,6 +525,8 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await controller.togglePlayback();
     runtime.failResolve.clear();
     await controller.selectSongQuality('128k');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, hasLength(1));
     expect(controller.currentSongQuality, '128k');
     expect(player.lastInitialPosition, const Duration(seconds: 42));
     expect(player.playing, isFalse);
@@ -458,6 +537,82 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await controller.nextTrack();
     expect(runtime.qualities.last, '320k');
     expect(controller.currentSongQuality, '320k');
+    controller.dispose();
+  });
+
+  test('降级后重选失败音质使用新地址，加载超时后恢复播放', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-quality-retry-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = RetryingQualityRuntime();
+    final player = RetryingQualityPlayer()..failLoad.add('flac');
+    final controller = MusicController(
+      player: player,
+      runtime: runtime,
+      audioCache: AudioCache(directory: () async => dir),
+      sourceLoadTimeout: const Duration(milliseconds: 30),
+    );
+    await controller.initialize();
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      qualities: ['320k', 'flac'],
+      platforms: [
+        CeruProvider(
+          id: 'test',
+          name: 'Test',
+          protocols: ['music.resolve@1'],
+          qualities: ['320k', 'flac'],
+        ),
+      ],
+    );
+    controller.sources = [source];
+    await controller.selectPlatformQuality(
+      source,
+      source.platforms.single,
+      'flac',
+    );
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '1',
+    }, sourceId: 'fixture');
+    await controller.play(song);
+    expect(controller.currentSongQuality, '320k');
+    player.currentPosition = const Duration(seconds: 42);
+    player.failLoad.clear();
+    player.hangFlac = true;
+    final stopsBeforeRetry = player.stopCount;
+    await controller.selectSongQuality('flac');
+    expect(player.stopCount, stopsBeforeRetry + 1);
+    expect(controller.resolvingSong, isNull);
+    expect(controller.currentSongQuality, '320k');
+    expect(controller.playbackError, isNull);
+    expect(player.lastInitialPosition, const Duration(seconds: 42));
+    expect(player.playing, isTrue);
+    expect(player.flacUrls[1], isNot(player.flacUrls[0]));
+    player.hangFlac = false;
+    await controller.selectSongQuality('flac');
+    expect(controller.currentSongQuality, 'flac');
+    expect(player.flacUrls[2], isNot(player.flacUrls[1]));
+    expect(
+      controller.qualityForPlatform(source, source.platforms.single),
+      'flac',
+    );
     controller.dispose();
   });
 
@@ -482,6 +637,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime();
     final player = SwitchingPlayer();
     final controller = MusicController(player: player, runtime: runtime);
+    final switches = <({String unavailable, String selected})>[];
+    final switchSubscription = controller.qualitySwitches.listen(switches.add);
+    addTearDown(switchSubscription.cancel);
     await controller.initialize();
     const source = MusicSource(
       id: 'fixture',
@@ -520,6 +678,8 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(controller.currentSongQuality, '128k');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, [(unavailable: '320k', selected: '128k')]);
     expect(player.lastInitialPosition, const Duration(seconds: 25));
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
@@ -532,6 +692,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }
     expect(runtime.qualities, ['320k', '128k', 'flac']);
     expect(controller.playbackError, isNotNull);
+    expect(switches, hasLength(1));
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
       '320k',
@@ -558,6 +719,9 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final runtime = SwitchingRuntime();
     final player = SwitchingPlayer()..failPlay.addAll(['320k', '128k']);
     final controller = MusicController(player: player, runtime: runtime);
+    final switches = <({String unavailable, String selected})>[];
+    final switchSubscription = controller.qualitySwitches.listen(switches.add);
+    addTearDown(switchSubscription.cancel);
     await controller.initialize();
     const source = MusicSource(
       id: 'fixture',
@@ -591,6 +755,8 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }
     expect(runtime.qualities, ['320k', '128k', 'flac']);
     expect(controller.currentSongQuality, 'flac');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, [(unavailable: '320k', selected: 'flac')]);
     expect(controller.playbackError, isNull);
     controller.dispose();
   });
@@ -744,6 +910,9 @@ exports.activate = async ctx => {};
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final runtime = SlowFallbackRuntime();
     final controller = MusicController(player: FakePlayer(), runtime: runtime);
+    final switches = <({String unavailable, String selected})>[];
+    final switchSubscription = controller.qualitySwitches.listen(switches.add);
+    addTearDown(switchSubscription.cancel);
     await controller.initialize();
     const platform = CeruProvider(
       id: 'test',
@@ -777,6 +946,8 @@ exports.activate = async ctx => {};
       'url': 'https://example.com/old.mp3',
     });
     await pending;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(switches, isEmpty);
     expect(controller.current?.id, '2');
     expect(controller.currentSongQuality, '320k');
     expect(controller.playbackError, isNull);

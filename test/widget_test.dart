@@ -86,6 +86,21 @@ class SongQualityUiController extends SearchTestController {
   }
 }
 
+class QualityNotificationTestController extends SearchTestController {
+  final changes =
+      StreamController<({String unavailable, String selected})>.broadcast();
+
+  @override
+  Stream<({String unavailable, String selected})> get qualitySwitches =>
+      changes.stream;
+
+  @override
+  void dispose() {
+    changes.close();
+    super.dispose();
+  }
+}
+
 class DownloadFeedbackManager extends DownloadManager {
   DownloadFeedbackManager()
     : super(
@@ -258,6 +273,23 @@ class ImportTestController extends SearchTestController {
 }
 
 void main() {
+  testWidgets('自动切换音质时显示全局提示并自动消失', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = QualityNotificationTestController();
+    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpAndSettle();
+    controller.changes.add((unavailable: 'flac', selected: '320k'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('flac音质不可用，已自动切换成320k'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('flac音质不可用，已自动切换成320k'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('导入新音源直接完成，导入旧版本前询问是否替换', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
