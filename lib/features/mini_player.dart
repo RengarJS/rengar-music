@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -738,7 +739,7 @@ class _PlayerMoreRow extends StatelessWidget {
   );
 }
 
-enum _PlayerAction { sleepTimer }
+enum _PlayerAction { fetchLyrics, sleepTimer }
 
 class _PlayerSheet extends StatefulWidget {
   const _PlayerSheet({required this.music, required this.cover});
@@ -840,8 +841,15 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               ),
             ),
             _PlayerMoreRow(
+              icon: Icons.sync_rounded,
+              title: '拉取歌词',
+              trailing: const SizedBox.shrink(),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _PlayerAction.fetchLyrics),
+            ),
+            _PlayerMoreRow(
               icon: Icons.power_settings_new_rounded,
-              title: '定时关闭',
+              title: '定时暂停',
               trailing: ListenableBuilder(
                 listenable: music,
                 builder: (context, _) => music.sleepTimerEnd == null
@@ -857,6 +865,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     );
     if (!mounted) return;
     switch (action) {
+      case _PlayerAction.fetchLyrics:
+        await music.loadLyrics(forceRefresh: true);
       case _PlayerAction.sleepTimer:
         await showSleepTimer();
       case null:
@@ -874,16 +884,12 @@ class _PlayerSheetState extends State<_PlayerSheet> {
           children: [
             ListenableBuilder(
               listenable: music,
-              builder: (context, _) => ListTile(
-                title: const Text(
-                  '定时关闭',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                subtitle: const Text('到时间后暂停播放'),
-                trailing: music.sleepTimerEnd == null
-                    ? null
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
+              builder: (context, _) => music.sleepTimerEnd == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           _SleepTimerCountdown(end: music.sleepTimerEnd!),
                           TextButton(
@@ -892,7 +898,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           ),
                         ],
                       ),
-              ),
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -933,7 +939,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('自定义定时关闭'),
+          title: const Text('自定义定时暂停'),
           content: TextFormField(
             autofocus: true,
             keyboardType: TextInputType.number,
@@ -1231,7 +1237,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                               height: lyricsHeight,
                               child: music.lyricsLoading
                                   ? const Center(
-                                      child: CircularProgressIndicator(),
+                                      child: CupertinoActivityIndicator(),
                                     )
                                   : music.lyrics.isNotEmpty
                                   ? lyricsExpanded
@@ -1261,23 +1267,13 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                               ),
                                             ),
                                           )
-                                  : Center(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          if (music.lyricsError != '')
-                                            Text(music.lyricsError ?? '暂无歌词'),
-                                          if (music.lyricsError ==
-                                                  '获取歌词失败，请重试' ||
-                                              music.lyricsError == '')
-                                            TextButton(
-                                              onPressed: music.loadLyrics,
-                                              child: const Text('重试'),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
+                                  : music.lyricsError == null ||
+                                        music.lyricsError == '暂无歌词' ||
+                                        music.lyricsError == '该音源暂不支持歌词'
+                                  ? Center(
+                                      child: Text(music.lyricsError ?? '暂无歌词'),
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
                           ),
                         ],

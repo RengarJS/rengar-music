@@ -422,6 +422,28 @@ void main() {
     await music.loadLyrics();
     expect(music.lyrics.single.content, '新歌词');
     expect(runtime.requests.length, 2);
+    runtime.requests.remove('2');
+    final failedRefresh = music.loadLyrics(forceRefresh: true);
+    while (!runtime.requests.containsKey('2')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    runtime.requests['2']!.completeError(StateError('lyrics unavailable'));
+    await failedRefresh;
+    expect(music.lyricsError, '获取歌词失败，请重试');
+    runtime.requests.remove('2');
+    final retry = music.loadLyrics(forceRefresh: true);
+    while (!runtime.requests.containsKey('2')) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    runtime.requests['2']!.complete({
+      'lines': [
+        {'startTimeMs': 0, 'text': '重新拉取的歌词'},
+      ],
+    });
+    await retry;
+    expect(music.lyrics.single.content, '重新拉取的歌词');
+    await music.loadLyrics();
+    expect(music.lyrics.single.content, '重新拉取的歌词');
     music.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

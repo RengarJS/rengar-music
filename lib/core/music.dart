@@ -2783,7 +2783,7 @@ class MusicController extends ChangeNotifier {
     );
   }
 
-  Future<void> loadLyrics() async {
+  Future<void> loadLyrics({bool forceRefresh = false}) async {
     final song = current;
     if (song == null) return;
     final generation = ++_lyricsGeneration;
@@ -2802,7 +2802,7 @@ class MusicController extends ChangeNotifier {
       }
       final key = jsonEncode([source.id, ref]);
       final cached = _lyricsCache[key];
-      if (cached != null) {
+      if (!forceRefresh && cached != null) {
         lyrics = cached;
         return;
       }

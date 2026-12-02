@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
@@ -135,6 +137,19 @@ class DelayedFakePlayer extends FakePlayer {
       initialIndex: initialIndex,
       initialPosition: initialPosition,
     );
+  }
+}
+
+class LyricsRetryController extends MusicController {
+  LyricsRetryController() : super(player: FakePlayer());
+  bool? lastForceRefresh;
+
+  @override
+  Future<void> loadLyrics({bool forceRefresh = false}) async {
+    lastForceRefresh = forceRefresh;
+    lyricsError = null;
+    lyrics = [LyricLine(time: Duration.zero, content: '重新获取的歌词')];
+    notifyListeners();
   }
 }
 
@@ -1649,20 +1664,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('倍速播放'), findsOneWidget);
     expect(find.text('歌词时间调整'), findsOneWidget);
+    expect(find.text('拉取歌词'), findsOneWidget);
     expect(find.text('0.0 秒'), findsOneWidget);
     final speedTitle = tester.getCenter(find.text('倍速播放'));
     final lyricsTitle = tester.getCenter(find.text('歌词时间调整'));
-    final timerTitle = tester.getCenter(find.text('定时关闭'));
+    final timerTitle = tester.getCenter(find.text('定时暂停'));
     expect(
       tester.getTopLeft(find.text('倍速播放')).dx,
       tester.getTopLeft(find.text('歌词时间调整')).dx,
     );
     expect(
       tester.getTopLeft(find.text('歌词时间调整')).dx,
-      tester.getTopLeft(find.text('定时关闭')).dx,
+      tester.getTopLeft(find.text('定时暂停')).dx,
     );
     expect(lyricsTitle.dy - speedTitle.dy, 64);
-    expect(timerTitle.dy - lyricsTitle.dy, 64);
+    expect(timerTitle.dy - lyricsTitle.dy, 128);
     await tester.tap(find.byTooltip('歌词快 0.1 秒'));
     await tester.pump();
     expect(find.text('0.1 秒'), findsOneWidget);
@@ -1691,7 +1707,62 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('定时关闭支持快捷、自定义、取消，并在关闭播放页后暂停', (tester) async {
+  testWidgets('歌词失败时隐藏说明，通过更多菜单重新拉取', (tester) async {
+    final music = LyricsRetryController()
+      ..current = song('a')
+      ..lyricsError = '获取歌词失败，请重试';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲a'));
+    await tester.pumpAndSettle();
+    final lyricsArea = find.byKey(const ValueKey('player_lyrics_area'));
+    music.lyricsLoading = true;
+    music.notifyListeners();
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: lyricsArea,
+        matching: find.byType(CupertinoActivityIndicator),
+      ),
+      findsOneWidget,
+    );
+    music.lyricsLoading = false;
+    music.notifyListeners();
+    await tester.pump();
+    expect(
+      find.descendant(of: lyricsArea, matching: find.text('获取歌词失败，请重试')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: lyricsArea, matching: find.text('重试')),
+      findsNothing,
+    );
+    music.lyricsError = '';
+    music.notifyListeners();
+    await tester.pump();
+    expect(
+      find.descendant(of: lyricsArea, matching: find.text('重试')),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('拉取歌词'));
+    await tester.pumpAndSettle();
+    expect(music.lastForceRefresh, isTrue);
+    expect(find.text('重新获取的歌词'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
+  testWidgets('定时暂停支持快捷、自定义、取消，并在关闭播放页后暂停', (tester) async {
     final player = FakePlayer();
     final music = MusicController(
       player: player,
@@ -1720,11 +1791,20 @@ void main() {
         expect(countdown, findsOneWidget);
         expect(
           tester.getTopLeft(countdown).dx,
-          greaterThan(tester.getTopLeft(find.text('定时关闭')).dx),
+          greaterThan(tester.getTopLeft(find.text('定时暂停')).dx),
         );
       }
-      await tester.tap(find.text('定时关闭'));
+      await tester.tap(find.text('定时暂停'));
       await tester.pumpAndSettle();
+      final timerSheet = find.byType(BottomSheet).last;
+      expect(
+        find.descendant(of: timerSheet, matching: find.text('定时暂停')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: timerSheet, matching: find.text('到时间后暂停播放')),
+        findsNothing,
+      );
     }
 
     await openTimer();
