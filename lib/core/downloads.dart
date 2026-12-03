@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -68,15 +69,20 @@ typedef DownloadResolver = Future<DownloadAddress> Function(
   Song song,
   String? quality,
 );
+typedef DownloadLyricsResolver = Future<Map<String, dynamic>?> Function(
+  Song song,
+);
 
 class DownloadManager extends ChangeNotifier {
   DownloadManager({
     required this.storage,
     required this.resolve,
+    this.resolveLyrics,
     Future<Directory> Function()? directory,
   }) : _directory = directory ?? getApplicationSupportDirectory;
   final MusicStorage storage;
   final DownloadResolver resolve;
+  final DownloadLyricsResolver? resolveLyrics;
   final Future<Directory> Function() _directory;
   final List<DownloadTask> _tasks = [];
   final Map<String, HttpClient> _clients = {};
@@ -96,7 +102,7 @@ class DownloadManager extends ChangeNotifier {
 
   Future<Directory> _downloadDirectory() async {
     final root = await _directory();
-    return Directory('${root.path}/downloads').create(recursive: true);
+    return Directory('${root.path}/RengarMusic').create(recursive: true);
   }
 
   Future<File?> _fileOnDisk(DownloadTask task) async {
@@ -111,6 +117,25 @@ class DownloadManager extends ChangeNotifier {
 
   /// The local file for a completed task, or null when it is unavailable.
   Future<File?> fileFor(DownloadTask task) => _existingFile(task);
+
+  Future<File?> _sidecar(DownloadTask task, String suffix) async {
+    final dir = await _downloadDirectory();
+    final file = File('${dir.path}/${task.id}.$suffix');
+    return await file.exists() ? file : null;
+  }
+
+  Future<File?> coverFor(DownloadTask task) => _sidecar(task, 'cover');
+
+  Future<Map<String, dynamic>?> lyricsFor(DownloadTask task) async {
+    final file = await _sidecar(task, 'lyrics.json');
+    if (file == null) return null;
+    try {
+      final data = jsonDecode(await file.readAsString());
+      return data is Map ? Map<String, dynamic>.from(data) : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Checks one task and marks it as missing when its file was deleted.
   ///
@@ -165,7 +190,6 @@ class DownloadManager extends ChangeNotifier {
         if (data['version'] != 1 || data['tasks'] is! List) {
           throw const FormatException();
         }
-        Directory? dir;
         for (final item in data['tasks'] as List) {
           final task = DownloadTask.fromJson(
             Map<String, dynamic>.from(item as Map),
@@ -182,16 +206,13 @@ class DownloadManager extends ChangeNotifier {
           if (task.status == DownloadStatus.downloading) {
             task.status = DownloadStatus.failed;
             task.error = '下载已中断，请重试';
-            dir ??= await _downloadDirectory();
+            final dir = await _downloadDirectory();
             final partial = File('${dir.path}/${task.id}.part');
             if (await partial.exists()) await partial.delete();
           } else if (task.status == DownloadStatus.completed ||
               task.status == DownloadStatus.missing) {
-            dir ??= await _downloadDirectory();
-            final file = task.fileName == null
-                ? null
-                : File('${dir.path}/${task.fileName}');
-            if (file == null || !await file.exists()) {
+            final file = await _fileOnDisk(task);
+            if (file == null) {
               task.status = DownloadStatus.missing;
               task.error = '文件不存在，可重新下载';
             } else if (task.status == DownloadStatus.missing) {
@@ -257,6 +278,59 @@ class DownloadManager extends ChangeNotifier {
     }
     final partial = File('${dir.path}/${task.id}.part');
     if (await partial.exists()) await partial.delete();
+    for (final suffix in ['cover', 'lyrics.json']) {
+      final file = File('${dir.path}/${task.id}.$suffix');
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  Future<void> _downloadMetadata(
+    DownloadTask task,
+    Directory dir,
+    HttpClient client,
+    bool Function() active,
+  ) async {
+    final cover = Uri.tryParse(task.song.cover ?? '');
+    if (cover != null &&
+        (cover.scheme == 'http' || cover.scheme == 'https') &&
+        cover.host.isNotEmpty &&
+        cover.userInfo.isEmpty) {
+      try {
+        client.userAgent = 'Mozilla/5.0';
+        final request = await client
+            .getUrl(cover)
+            .timeout(const Duration(seconds: 12));
+        final response = await request.close().timeout(
+          const Duration(seconds: 12),
+        );
+        if (response.statusCode == HttpStatus.ok) {
+          final bytes = <int>[];
+          await for (final chunk in response.timeout(
+            const Duration(seconds: 12),
+          )) {
+            bytes.addAll(chunk);
+            if (bytes.length > 10 * 1024 * 1024) throw const FormatException();
+          }
+          if (active() && bytes.isNotEmpty) {
+            final file = File('${dir.path}/${task.id}.cover');
+            await file.writeAsBytes(bytes, flush: true);
+            if (!active() && await file.exists()) await file.delete();
+          }
+        } else {
+          await response.drain<void>();
+        }
+      } catch (_) {}
+    }
+    if (!active() || resolveLyrics == null) return;
+    try {
+      final document = await resolveLyrics!(task.song)
+          .timeout(const Duration(seconds: 20));
+      if (active() && document != null) {
+        final file = File('${dir.path}/${task.id}.lyrics.json');
+        await file.writeAsString(jsonEncode(document), flush: true);
+        if (!active() && await file.exists()) await file.delete();
+      }
+    } catch (_) {}
   }
 
   Future<void> _save() async {
@@ -314,6 +388,8 @@ class DownloadManager extends ChangeNotifier {
           (task.total != null && task.received != task.total)) {
         throw const FormatException('下载不完整');
       }
+      await _downloadMetadata(task, dir, client, active);
+      if (!active()) return;
       final ext = RegExp(r'\.([a-zA-Z0-9]{1,5})$')
           .firstMatch(uri.path)
           ?.group(1)

@@ -79,10 +79,10 @@ void main() {
         release.complete();
         await waitUntil(() => task.status == DownloadStatus.completed);
         await waitUntil(
-          () => File('${dir.path}/downloads/${task.fileName}').existsSync(),
+          () => File('${dir.path}/RengarMusic/${task.fileName}').existsSync(),
         );
         expect(
-          await File('${dir.path}/downloads/${task.fileName}').readAsBytes(),
+          await File('${dir.path}/RengarMusic/${task.fileName}').readAsBytes(),
           [1, 2, 3, 4, 5, 6],
         );
         // Wait for the final persisted snapshot before simulating an app restart.
@@ -95,8 +95,16 @@ void main() {
         await restored.load();
         expect(restored.tasks.single.status, DownloadStatus.completed);
         expect(restored.tasks.single.quality, 'flac');
+        expect(
+          (await restored.fileFor(restored.tasks.single))?.path,
+          '${dir.path}/RengarMusic/${task.fileName}',
+        );
+        expect(
+          await File('${dir.path}/RengarMusic/${task.fileName}').readAsBytes(),
+          [1, 2, 3, 4, 5, 6],
+        );
         await restored.remove(restored.tasks.single);
-        expect(Directory('${dir.path}/downloads').listSync(), isEmpty);
+        expect(Directory('${dir.path}/RengarMusic').listSync(), isEmpty);
         restored.dispose();
       },
       createHttpClient: (context) =>
@@ -129,9 +137,11 @@ void main() {
               DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
         );
         expect(await manager.enqueue(song, '320k'), isTrue);
-        await waitUntil(() => manager.tasks.single.status == DownloadStatus.completed);
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.completed,
+        );
         final task = manager.tasks.single;
-        final file = File('${dir.path}/downloads/${task.fileName}');
+        final file = File('${dir.path}/RengarMusic/${task.fileName}');
         expect(await file.exists(), isTrue);
 
         await file.delete();
@@ -153,12 +163,71 @@ void main() {
         await waitUntil(
           () => restored.tasks.single.status == DownloadStatus.completed,
         );
-        expect(await File('${dir.path}/downloads/${restored.tasks.single.fileName}').exists(), isTrue);
+        expect(
+          await File(
+            '${dir.path}/RengarMusic/${restored.tasks.single.fileName}',
+          ).exists(),
+          isTrue,
+        );
         restored.dispose();
       },
       createHttpClient: (context) =>
           RealHttpOverrides().createHttpClient(context),
     );
+  });
+
+  test('下载歌曲时保存歌词和封面，删除任务时一并删除', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-metadata-');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      await server.close(force: true);
+      await dir.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add(
+        request.uri.path == '/cover' ? [4, 5, 6] : [1, 2, 3],
+      );
+      await request.response.close();
+    });
+    final songWithCover = song.withCover(
+      'http://127.0.0.1:${server.port}/cover',
+    );
+    final manager = DownloadManager(
+      storage: MusicStorage(),
+      directory: () async => dir,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+      resolveLyrics: (_) async => {
+        'lines': [
+          {'startTimeMs': 1000, 'text': '歌词'},
+        ],
+      },
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        await manager.enqueue(songWithCover, null);
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.completed,
+        );
+        final task = manager.tasks.single;
+        expect(await (await manager.coverFor(task))!.readAsBytes(), [4, 5, 6]);
+        expect((await manager.lyricsFor(task))!['lines'][0]['text'], '歌词');
+        final id = task.id;
+        await manager.remove(task);
+        expect(
+          await File('${dir.path}/RengarMusic/$id.cover').exists(),
+          isFalse,
+        );
+        expect(
+          await File('${dir.path}/RengarMusic/$id.lyrics.json').exists(),
+          isFalse,
+        );
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+    manager.dispose();
   });
 
   test('中断的任务恢复为失败状态并可以重试', () async {
@@ -193,9 +262,12 @@ void main() {
 
   test('下载任务按平台、歌曲 ID 和音质去重，不受音源插件影响', () async {
     SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-download-');
+    addTearDown(() => dir.delete(recursive: true));
     final pending = Completer<DownloadAddress>();
     final manager = DownloadManager(
       storage: MusicStorage(),
+      directory: () async => dir,
       resolve: (_, _) => pending.future,
     );
     const samePlatformOtherPlugin = Song(

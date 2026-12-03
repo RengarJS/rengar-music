@@ -53,6 +53,20 @@ class Song {
     sourcePluginId: pluginId,
   );
 
+  Song withCover(String? localCover) => Song(
+    id: id,
+    title: title,
+    artist: artist,
+    source: source,
+    album: album,
+    cover: localCover,
+    url: url,
+    duration: duration,
+    raw: raw,
+    sourceId: sourceId,
+    sourcePluginId: sourcePluginId,
+  );
+
   factory Song.fromJson(Map<String, dynamic> json) => Song(
     id: '${json['id'] ?? ''}',
     title: '${json['title'] ?? ''}',
@@ -248,8 +262,13 @@ class MusicController extends ChangeNotifier {
        player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage() {
-    downloads = downloadManager ??
-        DownloadManager(storage: this.storage, resolve: _resolveDownload);
+    downloads =
+        downloadManager ??
+        DownloadManager(
+          storage: this.storage,
+          resolve: _resolveDownload,
+          resolveLyrics: _resolveDownloadLyrics,
+        );
     downloads.addListener(_downloadsChanged);
   }
   final AudioPlayer player;
@@ -303,6 +322,26 @@ class MusicController extends ChangeNotifier {
       }
     }
     return DownloadAddress(result['url'] as String, headers);
+  }
+
+  Future<Map<String, dynamic>?> _resolveDownloadLyrics(Song song) async {
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    final ref = song.raw['ref'];
+    if (source == null || ref is! Map || song.source.isEmpty) return null;
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/sources/${source.id}.js')
+        .readAsString();
+    final manifest = CeruManifest.parse(script);
+    if (!manifest.providers.any((p) => p.id == song.source && p.canGetLyrics)) {
+      return null;
+    }
+    return runtime.lyrics(
+      script: script,
+      providerId: song.source,
+      resource: Map<String, dynamic>.from(ref),
+    );
   }
 
   bool _storageInitialized = false;
@@ -704,10 +743,11 @@ class MusicController extends ChangeNotifier {
   String? _qualityAnchor;
   String? _unavailableQuality;
   final _qualitySwitches =
-      StreamController<({String unavailable, String selected, String source})>
-          .broadcast();
+      StreamController<
+        ({String unavailable, String selected, String source})
+      >.broadcast();
   Stream<({String unavailable, String selected, String source})>
-      get qualitySwitches => _qualitySwitches.stream;
+  get qualitySwitches => _qualitySwitches.stream;
   final Set<String> _attemptedQualities = {};
   bool _qualityStartPlaying = true;
   bool _handlingPlayerError = false;
@@ -1764,6 +1804,21 @@ class MusicController extends ChangeNotifier {
           'songs': data['songs'],
         }).songs,
       );
+      final localIds = data['localDownloadIds'];
+      if (localIds is List) {
+        final ids = localIds.whereType<String>().toSet();
+        _localDownloads = {
+          for (final task in downloads.tasks)
+            if (ids.contains(task.id)) _songKey(task.song): task,
+        };
+        for (var i = 0; i < queue.length; i++) {
+          final task = _localDownloads[_songKey(queue[i])];
+          if (task != null) {
+            final cover = await downloads.coverFor(task);
+            queue[i] = queue[i].withCover(cover?.uri.toString());
+          }
+        }
+      }
       final savedNormal = data['normalSongs'];
       _normalQueue = savedNormal is List
           ? _uniqueSongs(
@@ -1863,6 +1918,9 @@ class MusicController extends ChangeNotifier {
     if (!_storageInitialized) return Future.value();
     final snapshot = {
       'version': 1,
+      'localDownloadIds': _localDownloads.values
+          .map((task) => task.id)
+          .toList(),
       'songs': LocalPlaylist(
         id: 'queue',
         name: '',
@@ -1986,7 +2044,10 @@ class MusicController extends ChangeNotifier {
     if (_disposed) return false;
     final local = <(String, String, String?), DownloadTask>{};
     final songs = <Song>[];
-    for (final candidate in downloads.tasks) {
+    for (final item in downloads.tasks) {
+      final candidate = _songKey(item.song) == _songKey(task.song)
+          ? task
+          : item;
       if (candidate.status != DownloadStatus.completed &&
           candidate.status != DownloadStatus.missing) {
         continue;
@@ -1995,14 +2056,19 @@ class MusicController extends ChangeNotifier {
       final key = _songKey(candidate.song);
       if (local.containsKey(key)) continue;
       local[key] = candidate;
-      songs.add(candidate.song);
+      final cover = await downloads.coverFor(candidate);
+      if (_disposed) return false;
+      songs.add(candidate.song.withCover(cover?.uri.toString()));
     }
     final target = local[_songKey(task.song)];
     if (target == null) {
       await downloads.verifyFile(task);
       return false;
     }
-    await play(task.song, songs: songs, localDownloads: local);
+    final selected = songs.firstWhere(
+      (song) => _songKey(song) == _songKey(task.song),
+    );
+    await play(selected, songs: songs, localDownloads: local);
     return true;
   }
 
@@ -2882,6 +2948,20 @@ class MusicController extends ChangeNotifier {
     lyricsLoading = true;
     notifyListeners();
     try {
+      final localTask = _localDownloads[_songKey(song)];
+      if (localTask != null) {
+        final document = await downloads.lyricsFor(localTask);
+        if (generation != _lyricsGeneration || _disposed) return;
+        final parsed = document == null
+            ? <LyricLine>[]
+            : parseCeruLyrics(document);
+        if (parsed.isEmpty) {
+          lyricsError = '暂无歌词';
+        } else {
+          lyrics = parsed;
+        }
+        return;
+      }
       final ref = song.raw['ref'];
       final source = sources
           .where((item) => item.id == song.sourceId)

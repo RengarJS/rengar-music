@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -454,9 +455,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }, sourceId: 'fixture');
     await controller.play(limitedSong);
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [
-      (unavailable: 'flac', selected: '128k', source: 'test'),
-    ]);
+    expect(switches, [(unavailable: 'flac', selected: '128k', source: 'test')]);
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
       '128k',
@@ -703,9 +702,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     }
     expect(controller.currentSongQuality, '128k');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [
-      (unavailable: '320k', selected: '128k', source: 'test'),
-    ]);
+    expect(switches, [(unavailable: '320k', selected: '128k', source: 'test')]);
     expect(player.lastInitialPosition, const Duration(seconds: 25));
     expect(
       controller.qualityForPlatform(source, source.platforms.single),
@@ -788,9 +785,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     expect(runtime.qualities, ['320k', '128k', 'flac']);
     expect(controller.currentSongQuality, 'flac');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(switches, [
-      (unavailable: '320k', selected: 'flac', source: 'test'),
-    ]);
+    expect(switches, [(unavailable: '320k', selected: 'flac', source: 'test')]);
     expect(controller.playbackError, isNull);
     controller.dispose();
   });
@@ -1320,7 +1315,7 @@ exports.activate = async ctx => {};
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-local-play-');
     addTearDown(() => dir.delete(recursive: true));
-    final downloadDir = await Directory('${dir.path}/downloads').create();
+    final downloadDir = await Directory('${dir.path}/RengarMusic').create();
     const song = Song(
       id: '1',
       title: '本地歌曲',
@@ -1333,6 +1328,14 @@ exports.activate = async ctx => {};
       ..fileName = '123.mp3'
       ..received = 6;
     await File('${downloadDir.path}/123.mp3').writeAsString('audio');
+    await File('${downloadDir.path}/123.cover').writeAsString('cover');
+    await File('${downloadDir.path}/123.lyrics.json').writeAsString(
+      jsonEncode({
+        'lines': [
+          {'startTimeMs': 1000, 'text': '本地歌词'},
+        ],
+      }),
+    );
     final storage = MusicStorage();
     await storage.saveDownloads({
       'version': 1,
@@ -1358,7 +1361,52 @@ exports.activate = async ctx => {};
     expect(await controller.playDownload(task), isTrue);
     expect(player.loaded, hasLength(1));
     expect(player.loaded.single.uri, File('${downloadDir.path}/123.mp3').uri);
+    expect(
+      controller.current?.cover,
+      File('${downloadDir.path}/123.cover').uri.toString(),
+    );
+    expect(
+      (player.loaded.single.tag as MediaItem).artUri,
+      File('${downloadDir.path}/123.cover').uri,
+    );
+    await controller.loadLyrics();
+    expect(controller.lyrics.single.content, '本地歌词');
     expect(controller.playbackError, isNull);
     controller.dispose();
+
+    await storage.savePlaybackQueue({
+      'version': 1,
+      'songs': LocalPlaylist(
+        id: 'queue',
+        name: '',
+        songs: [song],
+      ).toJson()['songs'],
+      'index': 0,
+      'localDownloadIds': ['123'],
+    });
+    final restoredDownloads = DownloadManager(
+      storage: storage,
+      directory: () async => dir,
+      resolve: (_, _) async => throw StateError('should not resolve online'),
+    );
+    final restoredPlayer = FakePlayer();
+    final restored = MusicController(
+      player: restoredPlayer,
+      storage: storage,
+      downloadManager: restoredDownloads,
+    );
+    await restored.initialize();
+    await restored.playQueueIndex(0);
+    await restored.loadLyrics();
+    expect(
+      restoredPlayer.loaded.single.uri,
+      File('${downloadDir.path}/123.mp3').uri,
+    );
+    expect(
+      restored.current?.cover,
+      File('${downloadDir.path}/123.cover').uri.toString(),
+    );
+    expect(restored.lyrics.single.content, '本地歌词');
+    restored.dispose();
   });
 }

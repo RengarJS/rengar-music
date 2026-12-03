@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -6,6 +7,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:rengar_music/features/song_item.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
@@ -57,9 +59,8 @@ class _DownloadsViewState extends State<DownloadsView> {
   Future<void> _play(DownloadTask task) async {
     final played = await widget.music.playDownload(task);
     if (!played && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('本地文件不存在，请重新下载')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('本地文件不存在，请重新下载')));
     }
   }
 
@@ -102,6 +103,7 @@ class _DownloadsViewState extends State<DownloadsView> {
               index: index,
               child: _DownloadTile(
                 task: task,
+                downloads: widget.music.downloads,
                 onPlay: () => _play(task),
                 onRetry: () => widget.music.downloads.retry(task),
                 onRemove: () => widget.music.downloads.remove(task),
@@ -117,12 +119,14 @@ class _DownloadsViewState extends State<DownloadsView> {
 class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.task,
+    required this.downloads,
     required this.onPlay,
     required this.onRetry,
     required this.onRemove,
   });
 
   final DownloadTask task;
+  final DownloadManager downloads;
   final VoidCallback onPlay;
   final VoidCallback onRetry;
   final VoidCallback onRemove;
@@ -151,8 +155,7 @@ class _DownloadTile extends StatelessWidget {
         progress == null
             ? '下载中'
             : '下载中 ${(progress * 100).toStringAsFixed(0)}%',
-      DownloadStatus.completed => '双击播放',
-      DownloadStatus.missing => '文件不存在，可重新下载',
+      DownloadStatus.completed || DownloadStatus.missing => null,
       DownloadStatus.failed => task.error ?? '下载失败',
     };
 
@@ -175,18 +178,14 @@ class _DownloadTile extends StatelessWidget {
         ],
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _LeadingIndicator(
-                task: task,
-                progress: progress,
-                onPlay: canPlay ? onPlay : null,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Opacity(
-                  opacity: missing ? 0.55 : 1,
+          child: Opacity(
+            opacity: missing ? 0.55 : 1,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _DownloadArtwork(downloads: downloads, task: task),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -226,8 +225,7 @@ class _DownloadTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (sizeText != null &&
-                              task.status == DownloadStatus.completed) ...[
+                          if (sizeText != null && (canPlay || missing)) ...[
                             const SizedBox(width: 8),
                             Text(
                               sizeText,
@@ -238,18 +236,17 @@ class _DownloadTile extends StatelessWidget {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      _StatusLine(
-                        status: task.status,
-                        text: statusText,
-                        color: failed
-                            ? colors.error
-                            : canPlay
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                      if (sizeText != null &&
-                          task.status != DownloadStatus.completed) ...[
+                      if (statusText != null) ...[
+                        const SizedBox(height: 8),
+                        _StatusLine(
+                          status: task.status,
+                          text: statusText,
+                          color: failed
+                              ? colors.error
+                              : colors.onSurfaceVariant,
+                        ),
+                      ],
+                      if (sizeText != null && !canPlay && !missing) ...[
                         const SizedBox(height: 4),
                         Text(
                           '文件大小：$sizeText',
@@ -265,17 +262,20 @@ class _DownloadTile extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-              if (missing || failed)
-                IconButton(
-                  tooltip: missing ? '重新下载' : '重试下载',
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                ),
-            ],
+                if (failed)
+                  IconButton(
+                    tooltip: '重试下载',
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -283,69 +283,51 @@ class _DownloadTile extends StatelessWidget {
   }
 }
 
-class _LeadingIndicator extends StatelessWidget {
-  const _LeadingIndicator({
-    required this.task,
-    required this.progress,
-    required this.onPlay,
-  });
+class _DownloadArtwork extends StatefulWidget {
+  const _DownloadArtwork({required this.downloads, required this.task});
 
+  final DownloadManager downloads;
   final DownloadTask task;
-  final double? progress;
-  final VoidCallback? onPlay;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 40,
-      height: 40,
-      child: switch (task.status) {
-        DownloadStatus.completed => IconButton(
-          onPressed: onPlay,
-          tooltip: '播放本地文件',
-          icon: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.play_arrow_rounded,
-              color: colors.onPrimaryContainer,
-              size: 22,
-            ),
-          ),
-        ),
-        DownloadStatus.downloading => Center(
-          child: CircularProgressIndicator(value: progress, strokeWidth: 2.5),
-        ),
-        DownloadStatus.missing => Container(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            Icons.cloud_off_outlined,
-            color: colors.onSurfaceVariant,
-            size: 20,
-          ),
-        ),
-        DownloadStatus.failed => Container(
-          decoration: BoxDecoration(
-            color: colors.errorContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            Icons.error_outline_rounded,
-            color: colors.onErrorContainer,
-            size: 20,
-          ),
-        ),
-      },
-    );
+  State<_DownloadArtwork> createState() => _DownloadArtworkState();
+}
+
+class _DownloadArtworkState extends State<_DownloadArtwork> {
+  late Future<File?> _cover;
+  late DownloadStatus _status;
+
+  void _load() {
+    _status = widget.task.status;
+    _cover = widget.downloads.coverFor(widget.task);
   }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DownloadArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.downloads != widget.downloads ||
+        oldWidget.task.id != widget.task.id ||
+        _status != widget.task.status) {
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 48,
+    height: 48,
+    child: FutureBuilder<File?>(
+      future: _cover,
+      builder: (context, snapshot) =>
+          Artwork(url: snapshot.data?.uri.toString(), radius: 9),
+    ),
+  );
 }
 
 class _StatusLine extends StatelessWidget {
@@ -371,7 +353,8 @@ class _StatusLine extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: color),
           ),
         ),
       ),

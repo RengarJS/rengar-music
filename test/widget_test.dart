@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
@@ -88,12 +89,14 @@ class SongQualityUiController extends SearchTestController {
 }
 
 class QualityNotificationTestController extends SearchTestController {
-  final changes = StreamController<
-      ({String unavailable, String selected, String source})>.broadcast();
+  final changes =
+      StreamController<
+        ({String unavailable, String selected, String source})
+      >.broadcast();
 
   @override
   Stream<({String unavailable, String selected, String source})>
-      get qualitySwitches => changes.stream;
+  get qualitySwitches => changes.stream;
 
   @override
   void dispose() {
@@ -116,6 +119,10 @@ class DownloadFeedbackManager extends DownloadManager {
   final existing = <DownloadTask>[];
   DownloadTask? removed;
   DownloadTask? retried;
+  final covers = <String, File>{};
+
+  @override
+  Future<File?> coverFor(DownloadTask task) async => covers[task.id];
 
   @override
   Future<void> load() async {}
@@ -922,10 +929,7 @@ void main() {
       tester
           .widget<ListTile>(
             find
-                .ancestor(
-                  of: find.text('标准'),
-                  matching: find.byType(ListTile),
-                )
+                .ancestor(of: find.text('标准'), matching: find.byType(ListTile))
                 .first,
           )
           .selected,
@@ -1335,9 +1339,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('下载文件缺失时置灰并提供重新下载，双击已下载歌曲走本地播放', (
-    tester,
-  ) async {
+  testWidgets('下载文件缺失时置灰并提供重新下载，双击已下载歌曲走本地播放', (tester) async {
     final controller = DownloadFeedbackController();
     final completed =
         DownloadTask(
@@ -1361,24 +1363,48 @@ void main() {
               artist: '歌手',
               source: 'tx',
             ),
-            quality: '320k',
+            quality: 'flac',
           )
           ..status = DownloadStatus.missing
+          ..received = 2 * 1024 * 1024
           ..error = '文件不存在，可重新下载';
     controller.downloads.existing.addAll([completed, missing]);
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: DownloadsView(music: controller))),
-    );
-
-    expect(find.text('文件不存在，可重新下载'), findsOneWidget);
-    final opacity = tester.widget<Opacity>(
-      find.ancestor(
-        of: find.text('丢失歌曲'),
-        matching: find.byType(Opacity),
+      MaterialApp(
+        home: Scaffold(body: DownloadsView(music: controller)),
       ),
     );
+
+    expect(find.text('文件不存在，可重新下载'), findsNothing);
+    expect(find.text('双击播放'), findsNothing);
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(of: find.text('丢失歌曲'), matching: find.byType(Opacity)),
+    );
     expect(opacity.opacity, 0.55);
-    await tester.tap(find.byTooltip('重新下载'));
+    final completedCard = find.byKey(const ValueKey('download_task_1'));
+    final missingCard = find.byKey(const ValueKey('download_task_2'));
+    expect(tester.getSize(missingCard), tester.getSize(completedCard));
+    expect(
+      tester.getTopLeft(find.text('丢失歌曲')) - tester.getTopLeft(missingCard),
+      tester.getTopLeft(find.text('本地歌曲')) - tester.getTopLeft(completedCard),
+    );
+    final missingArtwork = find.descendant(
+      of: missingCard,
+      matching: find.byType(Artwork),
+    );
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: missingArtwork, matching: find.byType(Opacity)),
+          )
+          .opacity,
+      0.55,
+    );
+    expect(find.byTooltip('重新下载'), findsNothing);
+    await tester.longPress(find.text('丢失歌曲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '重新下载'));
+    await tester.pumpAndSettle();
     expect(controller.downloads.retried, same(missing));
 
     await tester.tap(find.text('本地歌曲'));
@@ -1387,6 +1413,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.played, same(completed));
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('下载列表使用本地封面并为缺少封面的歌曲显示默认图', (tester) async {
+    final controller = DownloadFeedbackController();
+    final cover = File('${Directory.current.path}/assets/app_icon.png');
+    controller.downloads.covers['1'] = cover;
+    controller.downloads.existing.addAll([
+      DownloadTask(
+        id: '1',
+        song: const Song(id: '1', title: '有封面', artist: '歌手', source: 'wy'),
+        quality: null,
+      )..status = DownloadStatus.completed,
+      DownloadTask(
+        id: '2',
+        song: const Song(id: '2', title: '无封面', artist: '歌手', source: 'wy'),
+        quality: null,
+      )..status = DownloadStatus.completed,
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DownloadsView(music: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('download_task_1'));
+    final second = find.byKey(const ValueKey('download_task_2'));
+    expect(
+      tester
+          .widget<Artwork>(
+            find.descendant(of: first, matching: find.byType(Artwork)),
+          )
+          .url,
+      cover.uri.toString(),
+    );
+    expect(
+      find.descendant(
+        of: second,
+        matching: find.byIcon(Icons.music_note_rounded),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
