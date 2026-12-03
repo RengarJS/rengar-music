@@ -758,12 +758,88 @@ class _DesktopLyricsButton extends StatelessWidget {
       builder: (context, _) => IconButton(
         tooltip: lyrics.visible ? '关闭桌面歌词' : '打开桌面歌词',
         onPressed: lyrics.toggle,
-        icon: Icon(
-          lyrics.visible ? Icons.subtitles_rounded : Icons.subtitles_outlined,
-        ),
+        isSelected: lyrics.visible,
+        icon: _DesktopLyricsIcon(active: lyrics.visible),
       ),
     );
   }
+}
+
+class _DesktopLyricsIcon extends StatelessWidget {
+  const _DesktopLyricsIcon({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      width: 24,
+      height: 24,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text(
+            '词',
+            style: TextStyle(
+              color: active
+                  ? Theme.of(context).colorScheme.primary
+                  : IconTheme.of(context).color,
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              height: 1,
+            ),
+          ),
+          if (!active)
+            CustomPaint(
+              key: const ValueKey('desktop_lyrics_disabled_slash'),
+              size: const Size(24, 24),
+              painter: _DesktopLyricsSlashPainter(
+                color:
+                    IconTheme.of(context).color ??
+                    Theme.of(context).colorScheme.onSurface,
+                background: Theme.of(context).colorScheme.surface,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DesktopLyricsSlashPainter extends CustomPainter {
+  const _DesktopLyricsSlashPainter({
+    required this.color,
+    required this.background,
+  });
+
+  final Color color;
+  final Color background;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final start = Offset(size.width * .12, size.height * .88);
+    final end = Offset(size.width * .88, size.height * .12);
+    canvas.drawLine(
+      start,
+      end,
+      Paint()
+        ..color = background
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      start,
+      end,
+      Paint()
+        ..color = color
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DesktopLyricsSlashPainter oldDelegate) =>
+      color != oldDelegate.color || background != oldDelegate.background;
 }
 
 class _PlayerMoreRow extends StatelessWidget {
@@ -1512,6 +1588,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                           ),
                           icon: const Icon(Icons.playlist_add_rounded),
                         ),
+                        if (DesktopLyricsScope.maybeOf(context) != null)
+                          const _DesktopLyricsButton(),
                         IconButton(
                           tooltip: '更多',
                           icon: const Icon(Icons.more_vert_rounded),
