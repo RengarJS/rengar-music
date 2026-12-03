@@ -2413,7 +2413,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('搜索页短距离上移进入并立即退出', (tester) async {
+  testWidgets('搜索栏固定，搜索内容短距离上移进入并立即退出', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
@@ -2423,13 +2423,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final originalTop = tester.getTopLeft(find.byType(MusicSearchBar)).dy;
     await tester.tap(find.text('搜索歌曲或歌手'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
     final page = find.byType(MusicSearchPage);
-    final enteringTop = tester.getTopLeft(page).dy;
+    final searchBar = find.descendant(
+      of: page,
+      matching: find.byType(MusicSearchBar),
+    );
+    final barTop = tester.getTopLeft(searchBar).dy;
+    final content = find.byKey(const PageStorageKey('music-search'));
+    final enteringTop = tester.getTopLeft(content).dy;
     await tester.pumpAndSettle();
-    final settledTop = tester.getTopLeft(page).dy;
+    final settledTop = tester.getTopLeft(content).dy;
+    expect(barTop, originalTop);
+    expect(tester.getTopLeft(searchBar).dy, originalTop);
     expect(enteringTop, greaterThan(settledTop));
     expect(enteringTop - settledTop, lessThan(50));
 
@@ -2439,6 +2448,64 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
+  });
+
+  testWidgets('各主页面进入搜索时搜索栏位置保持一致', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+      final wide = type != DeviceType.mobile;
+      tester.view.physicalSize = Size(wide ? 1024 : 390, 800);
+      final controller = SearchTestController();
+      await tester.pumpWidget(
+        RengarApp(
+          key: ValueKey(type),
+          controller: controller,
+          deviceInfo: AppDeviceInfo(
+            type: type,
+            operatingSystem: 'test',
+            operatingSystemVersion: 'test',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final tab in ['发现', '歌单', '我的']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(wide ? MusicSidebarNavigation : NavigationBar),
+            matching: find.text(tab),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final before = tester.getTopLeft(find.byType(MusicSearchBar));
+        final hintBefore = tester.getTopLeft(find.text('搜索歌曲或歌手'));
+        await tester.tap(find.text('搜索歌曲或歌手'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(find.byType(MusicSearchPage), findsOneWidget, reason: '$type $tab');
+        final searchBar = find.descendant(
+          of: find.byType(MusicSearchPage),
+          matching: find.byType(MusicSearchBar),
+        );
+        expect(tester.getTopLeft(searchBar), before);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(tester.getTopLeft(searchBar), before);
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(searchBar), before);
+        final hintAfter = tester.getTopLeft(find.text('搜索歌曲或歌手'));
+        expect(hintAfter.dx, closeTo(hintBefore.dx, 1));
+        expect(hintAfter.dy, closeTo(hintBefore.dy, 1));
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(find.byType(MusicSearchBar)), before);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    }
   });
 
   testWidgets('平台图标资源可加载，QQ 和网易云保留多色图层', (tester) async {

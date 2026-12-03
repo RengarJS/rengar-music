@@ -482,21 +482,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   buildPage(context),
               transitionDuration: const Duration(milliseconds: 300),
               reverseTransitionDuration: Duration.zero,
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) =>
-                      SlideTransition(
-                        position:
-                            Tween<Offset>(
-                              begin: const Offset(0, .05),
-                              end: Offset.zero,
-                            ).animate(
-                              CurvedAnimation(
-                                parent: animation,
-                                curve: Curves.easeOutCubic,
-                              ),
-                            ),
-                        child: child,
-                      ),
+              transitionsBuilder: (
+                context,
+                animation,
+                secondaryAnimation,
+                child,
+              ) => child,
             )
           : MaterialPageRoute<void>(builder: buildPage),
     );
@@ -534,7 +525,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget recommendPage(bool sideNavigation) => Recommendations(
     music: music,
-    leftPadding: sideNavigation ? 12 : 22,
+    leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
     searchBar: searchEntry(showAppLogo: music.selectedSource == null),
   );
@@ -729,7 +720,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
   }
 
-  Widget searchPage() => MusicSearchPage(music: music, controller: search);
+  Widget searchPage() =>
+      MusicSearchPage(music: music, controller: search, animateEntry: true);
   Widget sourcePage() => ListView(
     padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
     children: [

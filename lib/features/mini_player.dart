@@ -1,6 +1,5 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -1294,7 +1293,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                               height: lyricsHeight,
                               child: music.lyricsLoading
                                   ? const Center(
-                                      child: CupertinoActivityIndicator(),
+                                      child: CircularProgressIndicator(),
                                     )
                                   : music.lyrics.isNotEmpty
                                   ? lyricsExpanded

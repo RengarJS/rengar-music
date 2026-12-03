@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -1824,7 +1823,7 @@ void main() {
     expect(
       find.descendant(
         of: lyricsArea,
-        matching: find.byType(CupertinoActivityIndicator),
+        matching: find.byType(CircularProgressIndicator),
       ),
       findsOneWidget,
     );
