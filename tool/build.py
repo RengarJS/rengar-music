@@ -113,7 +113,7 @@ def build_dmg(output):
         staging.mkdir()
         shutil.copytree(app, staging / app.name, symlinks=True)
         (staging / "Applications").symlink_to("/Applications")
-        run(["hdiutil", "create", "-volname", "Rengar Music", "-srcfolder", str(staging),
+        run(["hdiutil", "create", "-volname", "RengarMusic", "-srcfolder", str(staging),
              "-format", "UDZO", str(output)])
 
 

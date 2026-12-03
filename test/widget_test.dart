@@ -2678,7 +2678,7 @@ void main() {
     expect(find.text('音源与音质'), findsNothing);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('关于 rengar-music'), findsOneWidget);
+    expect(find.text('关于 RengarMusic'), findsOneWidget);
     await tester.ensureVisible(find.text('音源与音质'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('音源与音质'));
@@ -2686,11 +2686,11 @@ void main() {
     expect(find.text('导入本地音源'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('关于 rengar-music'), findsOneWidget);
-    await tester.tap(find.text('关于 rengar-music'));
+    expect(find.text('关于 RengarMusic'), findsOneWidget);
+    await tester.tap(find.text('关于 RengarMusic'));
     await tester.pumpAndSettle();
     expect(find.text('关于'), findsOneWidget);
-    expect(find.text('Rengar Music'), findsOneWidget);
+    expect(find.text('RengarMusic'), findsOneWidget);
     expect(find.text('版本更新'), findsOneWidget);
     expect(find.text('版本更新暂未开放'), findsOneWidget);
     expect(
@@ -2699,7 +2699,7 @@ void main() {
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('关于 rengar-music'), findsOneWidget);
+    expect(find.text('关于 RengarMusic'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

@@ -166,7 +166,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
-        title: 'Rengar Music',
+        title: 'RengarMusic',
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(themeController.color, Brightness.light),
         darkTheme: buildAppTheme(themeController.color, Brightness.dark),

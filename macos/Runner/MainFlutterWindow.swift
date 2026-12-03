@@ -138,12 +138,12 @@ class MainFlutterWindow: NSWindow {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     statusItem = item
     if let button = item.button {
-      button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Rengar Music")
+      button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "RengarMusic")
       button.image?.isTemplate = true
       button.target = self
       button.action = #selector(statusItemClicked(_:))
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-      button.toolTip = "Rengar Music"
+      button.toolTip = "RengarMusic"
     }
     let channel = FlutterMethodChannel(name: "rengar_music/macos_menu_bar", binaryMessenger: messenger)
     statusChannel = channel

@@ -1110,7 +1110,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: const Icon(Icons.info_outline_rounded),
-            title: const Text('关于 rengar-music'),
+            title: const Text('关于 RengarMusic'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage('关于', aboutPage, showPlayer: false),
           ),
@@ -1134,7 +1134,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ),
         const SizedBox(height: 16),
         Text(
-          'Rengar Music',
+          'RengarMusic',
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall,
         ),
