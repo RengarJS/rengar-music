@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
@@ -44,10 +45,16 @@ class _StartupApp extends StatefulWidget {
 }
 
 class _StartupAppState extends State<_StartupApp> {
-  late Future<void> initialization = _initializeAudio();
+  late Future<AppDeviceInfo> initialization = _initialize();
+
+  Future<AppDeviceInfo> _initialize() async {
+    final deviceInfo = await AppDeviceInfo.load();
+    await _initializeAudio();
+    return deviceInfo;
+  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
+  Widget build(BuildContext context) => FutureBuilder<AppDeviceInfo>(
     future: initialization,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -60,7 +67,7 @@ class _StartupAppState extends State<_StartupApp> {
                   const Text('启动失败，请重试。'),
                   TextButton(
                     onPressed: () => setState(() {
-                      initialization = _initializeAudio();
+                      initialization = _initialize();
                     }),
                     child: const Text('重试'),
                   ),
@@ -76,18 +83,20 @@ class _StartupAppState extends State<_StartupApp> {
           home: const StartupScreen(),
         );
       }
-      return const RengarApp();
+      return RengarApp(deviceInfo: snapshot.requireData);
     },
   );
 }
 
 class RengarApp extends StatelessWidget {
-  const RengarApp({super.key, this.controller});
+  const RengarApp({super.key, this.controller, this.deviceInfo});
   final MusicController? controller;
+  final AppDeviceInfo? deviceInfo;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
     overrides: [
+      if (deviceInfo != null) deviceInfoProvider.overrideWithValue(deviceInfo!),
       if (controller != null)
         musicControllerOverrideProvider.overrideWithValue(controller),
     ],

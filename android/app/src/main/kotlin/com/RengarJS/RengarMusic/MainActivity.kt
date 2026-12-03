@@ -26,6 +26,19 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/device_info")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "getInfo") {
+                    result.notImplemented()
+                } else {
+                    val type = if (packageManager.hasSystemFeature("android.hardware.type.pc")) "pc" else "unknown"
+                    result.success(mapOf(
+                        "type" to type,
+                        "model" to Build.MODEL,
+                        "smallestWidthDp" to resources.configuration.smallestScreenWidthDp
+                    ))
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/download_storage")
             .setMethodCallHandler { call, result ->
                 if (call.method == "chooseDirectory") {

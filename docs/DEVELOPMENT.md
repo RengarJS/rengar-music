@@ -18,6 +18,12 @@ uv run dev -d <设备 ID>
 
 热重载保留大部分应用状态。原生 iOS/Android 代码、依赖、资源文件或部分初始化逻辑发生变化时，可能需要热重启或停止后重新运行；脚本只自动监听 Dart 源码。
 
+## 设备信息
+
+应用启动时读取设备信息，整个应用可通过 `ref.watch(deviceInfoProvider)` 或 `ref.read(deviceInfoProvider)` 同步访问 `AppDeviceInfo`。`isMobile`、`isPad`、`isPc` 分别代表手机、平板和电脑；`operatingSystem`、`operatingSystemVersion` 和 `model` 提供系统及型号信息（桌面端型号可能为空）。设备分类在应用启动时读取一次，不会在窗口变化时自动更新。
+
+iOS 使用系统设备类型，桌面系统识别为电脑。Android 优先根据系统设备特征识别电脑；其他设备使用 Android 报告的最小屏幕宽度，达到 600 dp 视为平板，否则视为手机。无法获取宽度时默认视为手机。最小宽度由 Android 配置提供，可能受分屏或设备显示配置影响。其他无法识别的设备类型三个标志均为 `false`，可通过 `type` 判断 `DeviceType.unknown`。
+
 ## 播放状态和本地存储
 
 应用使用 Riverpod 共享 `MusicController`。在 `ConsumerWidget` 或 `ConsumerState` 中，使用 `ref.watch(musicControllerProvider)` 读取并监听播放状态；只执行操作时使用 `ref.read(musicControllerProvider)`。应用创建的控制器由 provider 负责释放，使用声明同意前不会初始化播放数据。
