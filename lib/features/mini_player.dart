@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -706,6 +707,7 @@ class MusicMiniPlayer extends StatelessWidget {
                 ],
               ),
             ),
+            const _DesktopLyricsButton(),
             _FavoriteButton(music: music, mini: true),
             PlaybackAnimationTarget(
               key: const ValueKey('mini_playback_animation_target'),
@@ -738,6 +740,26 @@ class MusicMiniPlayer extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopLyricsButton extends StatelessWidget {
+  const _DesktopLyricsButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final lyrics = DesktopLyricsScope.maybeOf(context);
+    if (lyrics == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: lyrics,
+      builder: (context, _) => IconButton(
+        tooltip: lyrics.visible ? '关闭桌面歌词' : '打开桌面歌词',
+        onPressed: lyrics.toggle,
+        icon: Icon(
+          lyrics.visible ? Icons.subtitles_rounded : Icons.subtitles_outlined,
         ),
       ),
     );

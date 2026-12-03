@@ -2,6 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var desktopLyricsPanel: NSPanel?
+  private var desktopLyricsLabel: NSTextField?
   private var accessedDirectories: [String: URL] = [:]
   private var statusItem: NSStatusItem?
   private var statusChannel: FlutterMethodChannel?
@@ -20,6 +22,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
+    setupDesktopLyrics(messenger: flutterViewController.engine.binaryMessenger)
 
     let channel = FlutterMethodChannel(name: "rengar_music/download_storage", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -65,6 +68,56 @@ class MainFlutterWindow: NSWindow {
 
   override func performClose(_ sender: Any?) {
     orderOut(sender)
+  }
+
+  private func setupDesktopLyrics(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "rengar_music/desktop_lyrics", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(nil); return }
+      switch call.method {
+      case "show":
+        if self.desktopLyricsPanel == nil {
+          let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
+          let width = min(720, screen.width)
+          let panel = NSPanel(contentRect: NSRect(x: screen.midX - width / 2, y: screen.minY + 80, width: width, height: 100), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+          panel.isOpaque = false
+          panel.backgroundColor = NSColor.black.withAlphaComponent(0.72)
+          panel.hasShadow = true
+          panel.level = .floating
+          panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+          panel.isMovableByWindowBackground = true
+          panel.hidesOnDeactivate = false
+          panel.isReleasedWhenClosed = false
+          panel.contentView?.wantsLayer = true
+          panel.contentView?.layer?.cornerRadius = 12
+          let label = NSTextField(wrappingLabelWithString: "暂无歌词")
+          label.alignment = .center
+          label.textColor = .white
+          label.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
+          label.maximumNumberOfLines = 3
+          label.lineBreakMode = .byTruncatingTail
+          label.translatesAutoresizingMaskIntoConstraints = false
+          panel.contentView?.addSubview(label)
+          NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: panel.contentView!.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: panel.contentView!.trailingAnchor, constant: -20),
+            label.centerYAnchor.constraint(equalTo: panel.contentView!.centerYAnchor),
+          ])
+          self.desktopLyricsPanel = panel
+          self.desktopLyricsLabel = label
+        }
+        self.desktopLyricsPanel?.orderFrontRegardless()
+        result(nil)
+      case "hide":
+        self.desktopLyricsPanel?.orderOut(nil)
+        result(nil)
+      case "setText":
+        self.desktopLyricsLabel?.stringValue = (call.arguments as? [String: Any])?["text"] as? String ?? ""
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 
   private func setupStatusItem(messenger: FlutterBinaryMessenger) {
@@ -127,7 +180,10 @@ class MainFlutterWindow: NSWindow {
       entry.isEnabled = enabled
       menu.addItem(entry)
     }
-    statusItem?.popUpMenu(menu)
+    guard let item = statusItem else { return }
+    item.menu = menu
+    item.button?.performClick(nil)
+    item.menu = nil
   }
 
   @objc private func statusMenuAction(_ sender: NSMenuItem) {

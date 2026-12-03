@@ -11,6 +11,8 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
+import 'package:rengar_music/core/macos_menu_bar.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/global_notifications.dart';
@@ -116,12 +118,21 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
+  MacosMenuBar? menuBar;
+  DesktopLyrics? desktopLyrics;
   StreamSubscription<String>? pluginErrors;
   StreamSubscription<({String unavailable, String selected, String source})>?
   qualitySwitches;
   @override
   void initState() {
     super.initState();
+    if (Platform.isMacOS) {
+      menuBar = MacosMenuBar(ref.read(musicControllerProvider))..start();
+    }
+    final device = ref.read(deviceInfoProvider);
+    if (device.isPc && (Platform.isMacOS || Platform.isWindows)) {
+      desktopLyrics = DesktopLyrics(ref.read(musicControllerProvider))..start();
+    }
     pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
     qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
       change,
@@ -135,6 +146,8 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
 
   @override
   void dispose() {
+    menuBar?.dispose();
+    desktopLyrics?.dispose();
     pluginErrors?.cancel();
     qualitySwitches?.cancel();
     notifications.dispose();
@@ -153,15 +166,18 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
         theme: buildAppTheme(themeController.color, Brightness.light),
         darkTheme: buildAppTheme(themeController.color, Brightness.dark),
         themeMode: themeController.mode,
-        builder: (context, child) => BackTooltipPolicy(
-          hideTooltip: device.isPad || device.isPc,
-          child: GlobalNotifications(
-            controller: notifications,
-            child: Stack(
-              children: [
-                ?child,
-                GlobalNotificationView(controller: notifications),
-              ],
+        builder: (context, child) => DesktopLyricsScope(
+          controller: desktopLyrics,
+          child: BackTooltipPolicy(
+            hideTooltip: device.isPad || device.isPc,
+            child: GlobalNotifications(
+              controller: notifications,
+              child: Stack(
+                children: [
+                  ?child,
+                  GlobalNotificationView(controller: notifications),
+                ],
+              ),
             ),
           ),
         ),

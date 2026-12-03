@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
+
+import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/music.dart';
+
+/// Bridges the macOS status item to the same controller as the app UI.
+class MacosMenuBar {
+  MacosMenuBar(this.music, {MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel('rengar_music/macos_menu_bar');
+
+  final MusicController music;
+  final MethodChannel _channel;
+  StreamSubscription<PlayerState>? _playerStates;
+  bool _disposed = false;
+  ({bool hasSong, bool isPlaying, bool isFavorite})? _lastState;
+
+  void start() {
+    _channel.setMethodCallHandler(_handleAction);
+    music.addListener(_syncState);
+    _playerStates = music.player.playerStateStream.listen((_) => _syncState());
+    _syncState();
+  }
+
+  void _syncState() {
+    if (_disposed) return;
+    final song = music.current;
+    final state = (
+      hasSong: song != null,
+      isPlaying:
+          music.playbackError == null &&
+          music.player.playing &&
+          music.player.processingState != ProcessingState.completed,
+      isFavorite: song != null && music.isFavorite(song),
+    );
+    if (state == _lastState) return;
+    _lastState = state;
+    unawaited(_sendState(state));
+  }
+
+  Future<void> _sendState(
+    ({bool hasSong, bool isPlaying, bool isFavorite}) state,
+  ) async {
+    try {
+      await _channel.invokeMethod<void>('setState', {
+        'hasSong': state.hasSong,
+        'isPlaying': state.isPlaying,
+        'isFavorite': state.isFavorite,
+      });
+    } on MissingPluginException {
+      // The native menu is unavailable in tests and non-macOS embedders.
+    }
+  }
+
+  Future<void> _handleAction(MethodCall call) async {
+    final song = music.current;
+    if (song == null) return;
+    switch (call.method) {
+      case 'togglePlayback':
+        await music.togglePlayback();
+      case 'previousTrack':
+        await music.previousTrack();
+      case 'nextTrack':
+        await music.nextTrack();
+      case 'addFavorite':
+        if (!music.isFavorite(song)) {
+          await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
+        }
+      default:
+        throw MissingPluginException('Unknown menu action: ${call.method}');
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    music.removeListener(_syncState);
+    _playerStates?.cancel();
+    _channel.setMethodCallHandler(null);
+  }
+}
