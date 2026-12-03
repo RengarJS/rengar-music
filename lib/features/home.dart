@@ -330,153 +330,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           duration: kThemeAnimationDuration,
                           curve: Curves.easeInOut,
                           builder: (context, indicatorExtension, _) =>
-                              NavigationRail(
-                                indicatorShape: _SidebarIndicatorBorder(
-                                  indicatorExtension,
-                                ),
-                                backgroundColor: scheme.surface,
+                              MusicSidebarNavigation(
                                 selectedIndex: tab,
                                 onDestinationSelected: selectTab,
                                 extended: extendSideNavigation,
-                                minWidth: 56,
-                                minExtendedWidth: 144,
-                                selectedIconTheme: IconThemeData(
-                                  size: extendSideNavigation ? 24 : 20,
-                                ),
-                                unselectedIconTheme: IconThemeData(
-                                  size: extendSideNavigation ? 24 : 20,
-                                ),
-                                scrollable: true,
-                                leading: AnimatedContainer(
-                                  duration: kThemeAnimationDuration,
-                                  curve: Curves.easeInOut,
-                                  width: extendSideNavigation ? 144 : 56,
-                                  height: 76,
-                                  child: ClipRect(
-                                    child: OverflowBox(
-                                      alignment: Alignment.centerLeft,
-                                      minWidth: 144,
-                                      maxWidth: 144,
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          12,
-                                          16,
-                                          8,
-                                          24,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            SizedBox(
-                                              width: 32,
-                                              height: 36,
-                                              child: Center(
-                                                child: AnimatedContainer(
-                                                  duration:
-                                                      kThemeAnimationDuration,
-                                                  curve: Curves.easeInOut,
-                                                  width: extendSideNavigation
-                                                      ? 32
-                                                      : 26,
-                                                  height: extendSideNavigation
-                                                      ? 32
-                                                      : 26,
-                                                  child: ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          7,
-                                                        ),
-                                                    child: Image.asset(
-                                                      'assets/app_icon.png',
-                                                      excludeFromSemantics:
-                                                          true,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: ExcludeSemantics(
-                                                excluding:
-                                                    !extendSideNavigation,
-                                                child: AnimatedSwitcher(
-                                                  duration:
-                                                      kThemeAnimationDuration,
-                                                  transitionBuilder:
-                                                      (
-                                                        child,
-                                                        animation,
-                                                      ) => FadeTransition(
-                                                        opacity: animation,
-                                                        child: SlideTransition(
-                                                          position:
-                                                              Tween<Offset>(
-                                                                begin:
-                                                                    const Offset(
-                                                                      -.2,
-                                                                      0,
-                                                                    ),
-                                                                end:
-                                                                    Offset.zero,
-                                                              ).animate(
-                                                                animation,
-                                                              ),
-                                                          child: child,
-                                                        ),
-                                                      ),
-                                                  child: extendSideNavigation
-                                                      ? Text(
-                                                          'Rengar',
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          key: const ValueKey(
-                                                            'sidebar_brand',
-                                                          ),
-                                                          style:
-                                                              Theme.of(context)
-                                                                  .textTheme
-                                                                  .titleMedium
-                                                                  ?.copyWith(
-                                                                    fontSize:
-                                                                        14,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                  ),
-                                                        )
-                                                      : const SizedBox.shrink(),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                destinations: const [
-                                  NavigationRailDestination(
-                                    padding: EdgeInsets.symmetric(vertical: 6),
-                                    icon: Icon(Icons.explore_outlined),
-                                    selectedIcon: Icon(Icons.explore_rounded),
-                                    label: Text('发现'),
-                                  ),
-                                  NavigationRailDestination(
-                                    padding: EdgeInsets.symmetric(vertical: 6),
-                                    icon: Icon(Icons.library_music_outlined),
-                                    selectedIcon: Icon(
-                                      Icons.library_music_rounded,
-                                    ),
-                                    label: Text('歌单'),
-                                  ),
-                                  NavigationRailDestination(
-                                    padding: EdgeInsets.symmetric(vertical: 6),
-                                    icon: Icon(Icons.person_outline_rounded),
-                                    selectedIcon: Icon(Icons.person_rounded),
-                                    label: Text('我的'),
-                                  ),
-                                ],
+                                width: 56 + indicatorExtension * (88 / 80),
+                                indicatorExtension: indicatorExtension,
                               ),
                         ),
                       ),
@@ -1188,33 +1047,285 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   );
 }
 
-/// Extends the rail's selection indicator behind the label when expanded.
-class _SidebarIndicatorBorder extends ShapeBorder {
-  const _SidebarIndicatorBorder(this.extension);
+class MusicSidebarNavigation extends StatelessWidget {
+  const MusicSidebarNavigation({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.extended,
+    required this.width,
+    required this.indicatorExtension,
+  });
 
-  final double extension;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final bool extended;
+  final double width;
+  final double indicatorExtension;
+
+  double get iconSize => extended ? 24 : 20;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final progress = (indicatorExtension / 80).clamp(0.0, 1.0).toDouble();
+    const destinations = [
+      (
+        label: '发现',
+        icon: Icons.explore_outlined,
+        selectedIcon: Icons.explore_rounded,
+      ),
+      (
+        label: '歌单',
+        icon: Icons.library_music_outlined,
+        selectedIcon: Icons.library_music_rounded,
+      ),
+      (
+        label: '我的',
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
+      ),
+    ];
+
+    return SizedBox(
+      width: width,
+      height: double.infinity,
+      child: Material(
+        color: scheme.surface,
+        child: Column(
+          children: [
+            SizedBox(
+              width: width,
+              height: 76,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: 144,
+                  maxWidth: 144,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 16, 8, 24),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 32,
+                          height: 36,
+                          child: Center(
+                            child: AnimatedContainer(
+                              duration: kThemeAnimationDuration,
+                              curve: Curves.easeInOut,
+                              width: extended ? 32 : 26,
+                              height: extended ? 32 : 26,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Image.asset(
+                                  'assets/app_icon.png',
+                                  excludeFromSemantics: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ExcludeSemantics(
+                            excluding: !extended,
+                            child: AnimatedSwitcher(
+                              duration: kThemeAnimationDuration,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(-.2, 0),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: extended
+                                  ? Text(
+                                      'RengarMusic',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      key: const ValueKey('sidebar_brand'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (var index = 0; index < destinations.length; index++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: _SidebarDestinationButton(
+                          width: width,
+                          progress: progress,
+                          iconSize: iconSize,
+                          label: destinations[index].label,
+                          icon: destinations[index].icon,
+                          selectedIcon: destinations[index].selectedIcon,
+                          selected: selectedIndex == index,
+                          indicatorExtension: indicatorExtension,
+                          onTap: () => onDestinationSelected(index),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarDestinationButton extends StatelessWidget {
+  const _SidebarDestinationButton({
+    required this.width,
+    required this.progress,
+    required this.iconSize,
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    required this.selected,
+    required this.indicatorExtension,
+    required this.onTap,
+  });
+
+  final double width;
+  final double progress;
+  final double iconSize;
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final bool selected;
+  final double indicatorExtension;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textStyle = Theme.of(context).textTheme.labelMedium;
+
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: label,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          customBorder: _SidebarHoverBorder(
+            rightInset: width - (56 + indicatorExtension),
+          ),
+          hoverColor: scheme.primary.withValues(alpha: .08),
+          splashColor: scheme.primary.withValues(alpha: .12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: SizedBox(
+              width: width,
+              height: 36,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 2,
+                    width: 56 + indicatorExtension,
+                    height: 32,
+                    child: AnimatedContainer(
+                      duration: kThemeAnimationDuration,
+                      curve: Curves.easeInOut,
+                      decoration: BoxDecoration(
+                        color: selected ? scheme.secondaryContainer : null,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 56,
+                        child: Center(
+                          child: Icon(
+                            selected ? selectedIcon : icon,
+                            size: iconSize,
+                            color: selected
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ClipRect(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Opacity(
+                              opacity: progress,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textStyle?.copyWith(
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Makes the hover tint match the selection indicator's size.
+class _SidebarHoverBorder extends ShapeBorder {
+  const _SidebarHoverBorder({required this.rightInset});
+
+  final double rightInset;
 
   @override
   EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
 
   @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
-    final expanded = textDirection == TextDirection.rtl
-        ? Rect.fromLTRB(
-            rect.left - extension,
-            rect.top,
-            rect.right,
-            rect.bottom,
-          )
-        : Rect.fromLTRB(
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      Path()..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
             rect.left,
-            rect.top,
-            rect.right + extension,
-            rect.bottom,
-          );
-    return Path()
-      ..addRRect(RRect.fromRectAndRadius(expanded, const Radius.circular(16)));
-  }
+            rect.top + 8,
+            rect.right - rightInset,
+            rect.bottom - 8,
+          ),
+          const Radius.circular(16),
+        ),
+      );
 
   @override
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
@@ -1224,5 +1335,6 @@ class _SidebarIndicatorBorder extends ShapeBorder {
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
 
   @override
-  ShapeBorder scale(double t) => _SidebarIndicatorBorder(extension * t);
+  ShapeBorder scale(double t) =>
+      _SidebarHoverBorder(rightInset: rightInset * t);
 }
