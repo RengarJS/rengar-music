@@ -354,7 +354,7 @@ void main() {
         final rail = find.byType(MusicSidebarNavigation);
         final brand = find.descendant(
           of: rail,
-          matching: find.text('RengarMusic'),
+          matching: find.text('Rengar\nMusic'),
         );
         expect(brand, findsOneWidget);
         expect(
@@ -424,7 +424,7 @@ void main() {
     await tester.pumpAndSettle();
     final rail = find.byType(MusicSidebarNavigation);
     expect(tester.widget<MusicSidebarNavigation>(rail).extended, isTrue);
-    expect(find.text('RengarMusic'), findsOneWidget);
+    expect(find.text('Rengar\nMusic'), findsOneWidget);
     expect(tester.getRect(rail).left, 12);
     expect(tester.getSize(rail).width, 144);
     expect(
@@ -441,7 +441,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<MusicSidebarNavigation>(rail).extended, isFalse);
     expect(tester.getSize(rail).width, 56);
-    expect(find.text('RengarMusic'), findsNothing);
+    expect(find.text('Rengar\nMusic'), findsNothing);
     expect(tester.widget<MusicSidebarNavigation>(rail).iconSize, 20);
     expect(
       tester.getRect(find.byType(MusicSearchBar)).left -
@@ -459,7 +459,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<MusicSidebarNavigation>(rail).extended, isTrue);
     expect(tester.getSize(rail).width, 144);
-    expect(find.text('RengarMusic'), findsOneWidget);
+    expect(find.text('Rengar\nMusic'), findsOneWidget);
     expect(tester.widget<MusicSidebarNavigation>(rail).selectedIndex, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

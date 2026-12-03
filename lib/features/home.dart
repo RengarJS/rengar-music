@@ -1103,18 +1103,18 @@ class MusicSidebarNavigation extends StatelessWidget {
                   minWidth: 144,
                   maxWidth: 144,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 16, 8, 24),
+                    padding: const EdgeInsets.fromLTRB(12, 14, 4, 22),
                     child: Row(
                       children: [
                         SizedBox(
-                          width: 32,
-                          height: 36,
+                          width: 40,
+                          height: 40,
                           child: Center(
                             child: AnimatedContainer(
                               duration: kThemeAnimationDuration,
                               curve: Curves.easeInOut,
-                              width: extended ? 32 : 26,
-                              height: extended ? 32 : 26,
+                              width: extended ? 40 : 28,
+                              height: extended ? 40 : 28,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(7),
                                 child: Image.asset(
@@ -1125,7 +1125,7 @@ class MusicSidebarNavigation extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 0),
                         Expanded(
                           child: ExcludeSemantics(
                             excluding: !extended,
@@ -1144,8 +1144,8 @@ class MusicSidebarNavigation extends StatelessWidget {
                                   ),
                               child: extended
                                   ? Text(
-                                      'RengarMusic',
-                                      maxLines: 1,
+                                      'Rengar\nMusic',
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       key: const ValueKey('sidebar_brand'),
                                       style: Theme.of(context)
@@ -1285,6 +1285,7 @@ class _SidebarDestinationButton extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textStyle?.copyWith(
+                                  fontSize: (textStyle?.fontSize ?? 12) + 2,
                                   color: scheme.onSurface,
                                 ),
                               ),
