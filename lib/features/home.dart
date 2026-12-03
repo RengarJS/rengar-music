@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +47,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   bool importingSource = false;
   bool clearingAudioCache = false;
   final search = TextEditingController();
+  DesktopLyrics? _desktopLyrics;
+  StreamSubscription<void>? _desktopLyricsSettingsRequests;
+  bool _desktopLyricsSettingsOpen = false;
   MusicController get music => ref.read(musicControllerProvider);
 
   @override
@@ -53,6 +58,18 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (widget.startupInitialization != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => checkStartupUpdate());
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final lyrics = DesktopLyricsScope.maybeOf(context);
+    if (identical(lyrics, _desktopLyrics)) return;
+    _desktopLyricsSettingsRequests?.cancel();
+    _desktopLyrics = lyrics;
+    _desktopLyricsSettingsRequests = lyrics?.settingsRequests.listen((_) {
+      if (mounted) openDesktopLyricsSettings(lyrics);
+    });
   }
 
   Future<void> checkStartupUpdate() async {
@@ -68,6 +85,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   @override
   void dispose() {
+    _desktopLyricsSettingsRequests?.cancel();
     search.dispose();
     super.dispose();
   }
@@ -434,14 +452,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
   }
 
-  void openPage(
+  Future<void> openPage(
     String title,
     Widget Function() content, {
     bool showAppBar = true,
     bool slideUp = false,
     bool showPlayer = true,
     bool immersiveHeader = false,
-  }) {
+  }) async {
     Widget buildPage(BuildContext routeContext) => Consumer(
       builder: (routeContext, ref, _) {
         final music = ref.watch(musicControllerProvider);
@@ -478,7 +496,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       },
     );
 
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       slideUp
           ? PageRouteBuilder<void>(
               pageBuilder: (context, animation, secondaryAnimation) =>
@@ -494,6 +512,23 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             )
           : MaterialPageRoute<void>(builder: buildPage),
     );
+  }
+
+  Future<void> openDesktopLyricsSettings(DesktopLyrics lyrics) async {
+    if (_desktopLyricsSettingsOpen) return;
+    _desktopLyricsSettingsOpen = true;
+    try {
+      await openPage(
+        '桌面歌词设置',
+        () => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
+        ),
+        showPlayer: false,
+      );
+    } finally {
+      _desktopLyricsSettingsOpen = false;
+    }
   }
 
   void openSearch() {
@@ -1059,14 +1094,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               leading: const Icon(Icons.lyrics_outlined),
               title: const Text('桌面歌词设置'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => openPage(
-                '桌面歌词设置',
-                () => SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                  child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
-                ),
-                showPlayer: false,
-              ),
+              onTap: () => openDesktopLyricsSettings(lyrics),
             ),
           ),
         ],

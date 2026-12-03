@@ -16,6 +16,8 @@ class DesktopLyricsStyle {
     this.backgroundOpacity = 0,
     this.fontSize = 28,
     this.lineCount = 2,
+    this.alternatingLayout = true,
+    this.horizontalOffset = 0,
   });
 
   final int textColor;
@@ -24,6 +26,8 @@ class DesktopLyricsStyle {
   final double backgroundOpacity;
   final double fontSize;
   final int lineCount;
+  final bool alternatingLayout;
+  final double horizontalOffset;
 
   DesktopLyricsStyle copyWith({
     int? textColor,
@@ -32,6 +36,8 @@ class DesktopLyricsStyle {
     double? backgroundOpacity,
     double? fontSize,
     int? lineCount,
+    bool? alternatingLayout,
+    double? horizontalOffset,
   }) => DesktopLyricsStyle(
     textColor: textColor ?? this.textColor,
     highlightColor: highlightColor ?? this.highlightColor,
@@ -39,6 +45,8 @@ class DesktopLyricsStyle {
     backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
     fontSize: fontSize ?? this.fontSize,
     lineCount: lineCount ?? this.lineCount,
+    alternatingLayout: alternatingLayout ?? this.alternatingLayout,
+    horizontalOffset: horizontalOffset ?? this.horizontalOffset,
   );
 
   Map<String, dynamic> toJson() => {
@@ -48,6 +56,8 @@ class DesktopLyricsStyle {
     'backgroundOpacity': backgroundOpacity,
     'fontSize': fontSize,
     'lineCount': lineCount,
+    'alternatingLayout': alternatingLayout,
+    'horizontalOffset': horizontalOffset,
   };
 
   factory DesktopLyricsStyle.fromJson(Map<String, dynamic> data) =>
@@ -60,6 +70,9 @@ class DesktopLyricsStyle {
             ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0).clamp(0, 1),
         fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
         lineCount: data['lineCount'] == 1 ? 1 : 2,
+        alternatingLayout: data['alternatingLayout'] as bool? ?? true,
+        horizontalOffset: ((data['horizontalOffset'] as num?)?.toDouble() ?? 0)
+            .clamp(-100, 200),
       );
 }
 
@@ -71,6 +84,7 @@ class DesktopLyrics extends ChangeNotifier {
   static const preferenceKey = 'desktop_lyrics_style';
   final MusicController music;
   final MethodChannel _channel;
+  final _settingsRequests = StreamController<void>.broadcast();
   StreamSubscription<Duration>? _positions;
   Timer? _progressTimer;
   Timer? _saveTimer;
@@ -82,6 +96,7 @@ class DesktopLyrics extends ChangeNotifier {
   DesktopLyricsStyle _style = const DesktopLyricsStyle();
   bool get visible => _visible;
   DesktopLyricsStyle get style => _style;
+  Stream<void> get settingsRequests => _settingsRequests.stream;
 
   void start() {
     _channel.setMethodCallHandler(_handleNative);
@@ -126,11 +141,25 @@ class DesktopLyrics extends ChangeNotifier {
   }
 
   Future<void> _handleNative(MethodCall call) async {
-    if (call.method != 'closed') throw MissingPluginException();
-    if (_disposed || !_visible) return;
-    _visible = false;
-    _lastPayload = null;
-    notifyListeners();
+    if (_disposed) return;
+    switch (call.method) {
+      case 'closed':
+        if (!_visible) return;
+        _visible = false;
+        _lastPayload = null;
+        notifyListeners();
+      case 'changeFontSize':
+        final delta = call.arguments;
+        if (delta is! int || (delta != -1 && delta != 1)) return;
+        final size = (_style.fontSize + delta).clamp(16.0, 48.0);
+        if (size != _style.fontSize) {
+          updateStyle(_style.copyWith(fontSize: size));
+        }
+      case 'openSettings':
+        _settingsRequests.add(null);
+      default:
+        throw MissingPluginException();
+    }
   }
 
   Future<void> toggle() async {
@@ -254,6 +283,7 @@ class DesktopLyrics extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settingsRequests.close();
     music.removeListener(_sync);
     _positions?.cancel();
     _progressTimer?.cancel();

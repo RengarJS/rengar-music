@@ -772,74 +772,83 @@ class _DesktopLyricsIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
-      width: 24,
-      height: 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Text(
-            '词',
-            style: TextStyle(
-              color: active
-                  ? Theme.of(context).colorScheme.primary
-                  : IconTheme.of(context).color,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              height: 1,
-            ),
-          ),
-          if (!active)
-            CustomPaint(
-              key: const ValueKey('desktop_lyrics_disabled_slash'),
-              size: const Size(24, 24),
-              painter: _DesktopLyricsSlashPainter(
-                color:
-                    IconTheme.of(context).color ??
-                    Theme.of(context).colorScheme.onSurface,
-                background: Theme.of(context).colorScheme.surface,
-              ),
-            ),
-        ],
+    child: CustomPaint(
+      key: ValueKey(active ? 'desktop_lyrics_on' : 'desktop_lyrics_off'),
+      size: const Size(24, 24),
+      painter: _DesktopLyricsIconPainter(
+        active: active,
+        color: active
+            ? Theme.of(context).colorScheme.primary
+            : IconTheme.of(context).color ??
+                  Theme.of(context).colorScheme.onSurface,
       ),
     ),
   );
 }
 
-class _DesktopLyricsSlashPainter extends CustomPainter {
-  const _DesktopLyricsSlashPainter({
-    required this.color,
-    required this.background,
-  });
+class _DesktopLyricsIconPainter extends CustomPainter {
+  const _DesktopLyricsIconPainter({required this.active, required this.color});
 
+  final bool active;
   final Color color;
-  final Color background;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final start = Offset(size.width * .12, size.height * .88);
-    final end = Offset(size.width * .88, size.height * .12);
-    canvas.drawLine(
-      start,
-      end,
-      Paint()
-        ..color = background
-        ..strokeWidth = 4
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      start,
-      end,
+    final bounds = Offset.zero & size;
+    if (!active) canvas.saveLayer(bounds, Paint());
+    final scale = size.shortestSide / 24;
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      10.2 * scale,
       Paint()
         ..color = color
-        ..strokeWidth = 1.8
-        ..strokeCap = StrokeCap.round,
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * scale,
     );
+    final text = TextPainter(
+      text: TextSpan(
+        text: '词',
+        style: TextStyle(
+          color: color,
+          fontSize: 13.5 * scale,
+          fontWeight: FontWeight.w600,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    text.paint(
+      canvas,
+      Offset((size.width - text.width) / 2, (size.height - text.height) / 2),
+    );
+    text.dispose();
+    if (!active) {
+      final start = Offset(size.width * .18, size.height * .18);
+      final end = Offset(size.width * .82, size.height * .82);
+      canvas.drawLine(
+        start,
+        end,
+        Paint()
+          ..blendMode = BlendMode.clear
+          ..strokeWidth = 3.5 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        start,
+        end,
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.6 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.restore();
+    }
   }
 
   @override
-  bool shouldRepaint(_DesktopLyricsSlashPainter oldDelegate) =>
-      color != oldDelegate.color || background != oldDelegate.background;
+  bool shouldRepaint(_DesktopLyricsIconPainter oldDelegate) =>
+      active != oldDelegate.active || color != oldDelegate.color;
 }
 
 class _PlayerMoreRow extends StatelessWidget {

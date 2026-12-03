@@ -320,7 +320,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final controller = SearchTestController();
-    final lyrics = DesktopLyrics(controller);
+    const channel = MethodChannel('test/desktop_lyrics_navigation');
+    final lyrics = DesktopLyrics(controller, channel: channel)..start();
     final themeController = AppThemeController();
     await tester.pumpWidget(
       ProviderScope(
@@ -348,6 +349,19 @@ void main() {
     expect(find.text('显示行数'), findsNothing);
     await tester.tap(find.text('桌面歌词设置'));
     await tester.pumpAndSettle();
+    Future<void> requestSettings() async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall('openSettings'),
+            ),
+            (_) {},
+          );
+      await tester.pumpAndSettle();
+    }
+
+    await requestSettings();
     expect(find.text('显示行数'), findsOneWidget);
     expect(find.text('主题色'), findsNothing);
     await tester.ensureVisible(find.text('背景不透明度'));
@@ -356,6 +370,13 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('桌面歌词设置'), findsOneWidget);
+    expect(find.text('显示行数'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await requestSettings();
+    expect(find.text('显示行数'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('显示行数'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     themeController.dispose();

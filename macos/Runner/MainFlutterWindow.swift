@@ -101,6 +101,16 @@ class MainFlutterWindow: NSWindow {
             self?.desktopLyricsPanel?.orderOut(nil)
             self?.desktopLyricsChannel?.invokeMethod("closed", arguments: nil)
           }
+          view.onFontSizeChange = { [weak self] delta in
+            self?.desktopLyricsChannel?.invokeMethod("changeFontSize", arguments: delta)
+          }
+          view.onOpenSettings = { [weak self] in
+            guard let self = self else { return }
+            self.deminiaturize(nil)
+            self.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            self.desktopLyricsChannel?.invokeMethod("openSettings", arguments: nil)
+          }
           panel.contentView = view
           self.desktopLyricsPanel = panel
           self.desktopLyricsView = view
@@ -127,7 +137,7 @@ class MainFlutterWindow: NSWindow {
   private func updateDesktopLyricsStyle() {
     guard let panel = desktopLyricsPanel, let view = desktopLyricsView else { return }
     view.setStyle(desktopLyricsStyle)
-    let height = max(72, view.fontSize * CGFloat(view.lineCount) * 1.45 + 24)
+    let height = max(72, view.fontSize * CGFloat(view.lineCount) * 1.45 + 44)
     var frame = panel.frame
     frame.origin.y += frame.height - height
     frame.size.height = height
@@ -195,7 +205,9 @@ class MainFlutterWindow: NSWindow {
       entry.target = self
       entry.representedObject = action
       entry.isEnabled = enabled
-      entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+      entry.image = action == "toggleDesktopLyrics"
+        ? desktopLyricsMenuImage(visible: lyricsVisible)
+        : NSImage(systemSymbolName: symbol, accessibilityDescription: title)
       entry.image?.isTemplate = true
       menu.addItem(entry)
     }
@@ -234,11 +246,51 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
+private func desktopLyricsMenuImage(visible: Bool) -> NSImage {
+  let image = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { _ in
+    guard let context = NSGraphicsContext.current?.cgContext else { return false }
+    context.beginTransparencyLayer(auxiliaryInfo: nil)
+    defer { context.endTransparencyLayer() }
+    NSColor.black.setStroke()
+    let circle = NSBezierPath(ovalIn: NSRect(x: 1.2, y: 1.2, width: 13.6, height: 13.6))
+    circle.lineWidth = 1
+    circle.stroke()
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
+      .foregroundColor: NSColor.black,
+    ]
+    let text = "词" as NSString
+    let size = text.size(withAttributes: attributes)
+    text.draw(at: NSPoint(x: (16 - size.width) / 2, y: (16 - size.height) / 2), withAttributes: attributes)
+    if !visible {
+      let slash = NSBezierPath()
+      slash.move(to: NSPoint(x: 2.9, y: 2.9))
+      slash.line(to: NSPoint(x: 13.1, y: 13.1))
+      slash.lineCapStyle = .round
+      context.saveGState()
+      context.setBlendMode(.clear)
+      slash.lineWidth = 2.3
+      slash.stroke()
+      context.restoreGState()
+      NSColor.black.setStroke()
+      slash.lineWidth = 1.1
+      slash.stroke()
+    }
+    return true
+  }
+  image.isTemplate = true
+  return image
+}
+
 /// A transparent floating view that draws the same word timing as the player.
 private class DesktopLyricsView: NSView {
   var onClose: (() -> Void)?
+  var onFontSizeChange: ((Int) -> Void)?
+  var onOpenSettings: (() -> Void)?
   var fontSize: CGFloat = 28
   var lineCount = 2
+  private var alternatingLayout = true
+  private var horizontalOffset: CGFloat = 0
   private var textColor = NSColor.white
   private var highlightColor = NSColor.cyan
   private var background = NSColor.clear
@@ -248,8 +300,10 @@ private class DesktopLyricsView: NSView {
   private var segments: [[String: Any]] = []
   private let closeButton = DesktopLyricsCloseButton()
   private let lockButton = DesktopLyricsCloseButton()
+  private let smallerButton = DesktopLyricsCloseButton()
+  private let largerButton = DesktopLyricsCloseButton()
+  private let settingsButton = DesktopLyricsCloseButton()
   private var locked = false
-  private var showUnlock = false
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -270,19 +324,68 @@ private class DesktopLyricsView: NSView {
     lockButton.target = self
     lockButton.action = #selector(toggleLock)
     addSubview(lockButton)
+    configureButton(smallerButton, symbol: "textformat.size.smaller", fallback: "minus", tooltip: "缩小歌词字体", action: #selector(smallerFont))
+    configureButton(largerButton, symbol: "textformat.size.larger", fallback: "plus", tooltip: "放大歌词字体", action: #selector(largerFont))
+    smallerButton.image = fontSizeImage(increase: false)
+    largerButton.image = fontSizeImage(increase: true)
+    configureButton(settingsButton, symbol: "gearshape", fallback: "gear", tooltip: "桌面歌词设置", action: #selector(openSettings))
+  }
+  private func fontSizeImage(increase: Bool) -> NSImage {
+    // Material Symbols by Google: https://github.com/google/material-design-icons/blob/master/LICENSE
+    let image = NSImage(size: NSSize(width: 20, height: 20), flipped: true) { _ in
+      let path = NSBezierPath()
+      path.windingRule = .evenOdd
+      func polygon(_ points: [(CGFloat, CGFloat)]) {
+        for (index, point) in points.enumerated() {
+          let scaled = NSPoint(x: point.0 * 20 / 24, y: point.1 * 20 / 24)
+          if index == 0 { path.move(to: scaled) } else { path.line(to: scaled) }
+        }
+        path.close()
+      }
+      polygon([(1, 19), (6.25, 5), (8.75, 5), (14, 19), (11.6, 19), (10.325, 15.425), (4.675, 15.425), (3.4, 19)])
+      polygon([(5.4, 13.4), (9.6, 13.4), (7.55, 7.6), (7.45, 7.6)])
+      if increase {
+        polygon([(18, 16), (18, 13), (15, 13), (15, 11), (18, 11), (18, 8), (20, 8), (20, 11), (23, 11), (23, 13), (20, 13), (20, 16)])
+      } else {
+        polygon([(15, 13), (15, 11), (23, 11), (23, 13)])
+      }
+      NSColor.black.setFill()
+      path.fill()
+      return true
+    }
+    image.isTemplate = true
+    return image
+  }
+  private func configureButton(_ button: NSButton, symbol: String, fallback: String, tooltip: String, action: Selector) {
+    button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip) ?? NSImage(systemSymbolName: fallback, accessibilityDescription: tooltip)
+    button.imagePosition = .imageOnly
+    button.contentTintColor = .white
+    button.isBordered = false
+    button.toolTip = tooltip
+    button.target = self
+    button.action = action
+    addSubview(button)
   }
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   override var isFlipped: Bool { true }
   override func layout() {
     super.layout()
     closeButton.frame = NSRect(x: bounds.width - 34, y: 4, width: 28, height: 28)
-    lockButton.frame = NSRect(x: bounds.width - (locked ? 34 : 66), y: 4, width: 28, height: 28)
+    lockButton.frame = NSRect(x: 4, y: 4, width: 28, height: 28)
+    smallerButton.frame = NSRect(x: bounds.midX - 46, y: 4, width: 28, height: 28)
+    largerButton.frame = NSRect(x: bounds.midX - 14, y: 4, width: 28, height: 28)
+    settingsButton.frame = NSRect(x: bounds.midX + 18, y: 4, width: 28, height: 28)
   }
   @objc private func closeLyrics() { onClose?() }
+  @objc private func smallerFont() { onFontSizeChange?(-1) }
+  @objc private func largerFont() { onFontSizeChange?(1) }
+  @objc private func openSettings() { onOpenSettings?() }
   @objc private func toggleLock() {
     locked.toggle()
-    showUnlock = false
     closeButton.isHidden = locked
+    smallerButton.isHidden = locked
+    largerButton.isHidden = locked
+    settingsButton.isHidden = locked
     lockButton.isHidden = locked
     lockButton.image = NSImage(systemSymbolName: locked ? "lock.open" : "lock", accessibilityDescription: locked ? "解锁桌面歌词" : "锁定桌面歌词")
     lockButton.toolTip = locked ? "解锁桌面歌词" : "锁定桌面歌词"
@@ -292,7 +395,6 @@ private class DesktopLyricsView: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) {
     if locked {
-      showUnlock = true
       lockButton.isHidden = false
       needsDisplay = true
     } else {
@@ -308,6 +410,8 @@ private class DesktopLyricsView: NSView {
   func setStyle(_ style: [String: Any]) {
     fontSize = CGFloat((style["fontSize"] as? NSNumber)?.doubleValue ?? 28)
     lineCount = (style["lineCount"] as? NSNumber)?.intValue == 1 ? 1 : 2
+    alternatingLayout = (style["alternatingLayout"] as? Bool) ?? true
+    horizontalOffset = min(200, max(-100, CGFloat((style["horizontalOffset"] as? NSNumber)?.doubleValue ?? 0)))
     textColor = color(style["textColor"], fallback: .white)
     highlightColor = color(style["highlightColor"], fallback: .cyan)
     let alpha = CGFloat((style["backgroundOpacity"] as? NSNumber)?.doubleValue ?? 0)
@@ -328,27 +432,29 @@ private class DesktopLyricsView: NSView {
       NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
     }
     NSColor.black.withAlphaComponent(0.6).setFill()
-    if !locked {
-      NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
-      NSBezierPath(ovalIn: NSRect(x: bounds.width - 64, y: 6, width: 24, height: 24)).fill()
-    } else if showUnlock {
-      NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
+    let buttons = [lockButton, smallerButton, largerButton, settingsButton, closeButton]
+    for button in buttons where !button.isHidden {
+      NSBezierPath(ovalIn: button.frame.insetBy(dx: 2, dy: 2)).fill()
     }
     let rowHeight = fontSize * 1.45
-    let alternating = lineCount == 2 && lineIndex != nil
-    let count = alternating ? 2 : 1
-    let top = (bounds.height - CGFloat(count) * rowHeight) / 2
-    if alternating, let index = lineIndex {
+    let doubleLine = lineCount == 2 && lineIndex != nil
+    let count = doubleLine ? 2 : 1
+    let top = 36 + (bounds.height - 36 - CGFloat(count) * rowHeight) / 2
+    if doubleLine && alternatingLayout, let index = lineIndex {
       let currentOnTop = index % 2 == 0
       drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnTop ? .left : .right, highlighted: true)
       drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnTop ? .right : .left, highlighted: false)
+    } else if doubleLine {
+      drawLine(text, at: top, alignment: .center, highlighted: true)
+      drawLine(next, at: top + rowHeight, alignment: .center, highlighted: false)
     } else {
       drawLine(text, at: top, alignment: .center, highlighted: true)
     }
   }
   private func drawLine(_ line: String, at y: CGFloat, alignment: NSTextAlignment, highlighted: Bool) {
     guard !line.isEmpty else { return }
-    let available = max(1, bounds.width - 102)
+    let inset = min(20, max(0, (bounds.width - 80) / 2))
+    let available = max(1, bounds.width - 2 * inset)
     var size = fontSize
     var font = NSFont.systemFont(ofSize: size, weight: .semibold)
     while size > 12 && (line as NSString).size(withAttributes: [.font: font]).width > available {
@@ -362,13 +468,18 @@ private class DesktopLyricsView: NSView {
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor, .shadow: shadow]
     let ns = line as NSString
     let width = ns.size(withAttributes: attributes).width
+    let offset = min(max(0, 100 + horizontalOffset), max(0, (available - width) / 2))
+    let centerX = (bounds.width - width) / 2
     let x: CGFloat
     switch alignment {
-    case .left: x = 20
-    case .right: x = bounds.width - 50 - width
-    default: x = (bounds.width - width) / 2
+    case .left: x = centerX - offset
+    case .right: x = centerX + offset
+    default: x = centerX
     }
     let point = NSPoint(x: x, y: y + (fontSize * 1.45 - font.ascender + font.descender) / 2)
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSBezierPath(rect: NSRect(x: inset, y: y - 5, width: available, height: fontSize * 1.6 + 10)).addClip()
     ns.draw(at: point, withAttributes: attributes)
     guard highlighted, let context = NSGraphicsContext.current?.cgContext else { return }
     var highlightAttributes = attributes

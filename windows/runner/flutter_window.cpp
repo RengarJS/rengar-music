@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 #include <gdiplus.h>
 #include <shlobj.h>
@@ -19,6 +20,7 @@ namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 HWND lyrics_window = nullptr;
+HWND main_window = nullptr;
 std::unique_ptr<flutter::MethodChannel<Value>> lyrics_channel;
 ULONG_PTR gdiplus_token = 0;
 std::wstring lyrics_text = L"暂无歌词", lyrics_next;
@@ -26,9 +28,35 @@ struct Segment { int start, length; double progress; };
 std::vector<Segment> lyrics_segments;
 int text_color = 0xffffff, highlight_color = 0x56caff, background_color = 0;
 double background_opacity = 0, font_size = 28;
+double horizontal_offset = 0;
+bool alternating_layout = true;
 int line_count = 2;
 std::optional<int> lyrics_line_index;
 bool lyrics_locked = false, lyrics_show_unlock = false;
+
+enum class LyricsControl { none, lock, smaller, larger, settings, close };
+
+int LyricsControlX(LyricsControl control, int width) {
+  switch (control) {
+    case LyricsControl::lock: return 4;
+    case LyricsControl::smaller: return width / 2 - 46;
+    case LyricsControl::larger: return width / 2 - 14;
+    case LyricsControl::settings: return width / 2 + 18;
+    case LyricsControl::close: return width - 34;
+    default: return 0;
+  }
+}
+
+LyricsControl HitLyricsControl(int x, int y, int width) {
+  if (y < 4 || y >= 32) return LyricsControl::none;
+  for (auto control : {LyricsControl::lock, LyricsControl::smaller,
+                       LyricsControl::larger, LyricsControl::settings,
+                       LyricsControl::close}) {
+    const int left = LyricsControlX(control, width);
+    if (x >= left && x < left + 28) return control;
+  }
+  return LyricsControl::none;
+}
 
 const Value* Field(const Map* map, const char* key) {
   if (!map) return nullptr;
@@ -54,11 +82,36 @@ Gdiplus::Color ColorOf(int rgb, BYTE alpha = 255) {
                         static_cast<BYTE>((rgb >> 8) & 255), static_cast<BYTE>(rgb & 255));
 }
 
+// Material Symbols by Google: https://github.com/google/material-design-icons/blob/master/LICENSE
+void DrawFontSizeIcon(Gdiplus::Graphics& graphics, int x, bool increase) {
+  using namespace Gdiplus;
+  GraphicsPath path(FillModeAlternate);
+  auto polygon = [&](std::initializer_list<PointF> vertices) {
+    std::vector<PointF> points;
+    for (const auto& vertex : vertices) {
+      points.emplace_back(x + 4.0f + vertex.X * 20.0f / 24.0f,
+                          8.0f + vertex.Y * 20.0f / 24.0f);
+    }
+    path.AddPolygon(points.data(), static_cast<INT>(points.size()));
+  };
+  polygon({{1, 19}, {6.25f, 5}, {8.75f, 5}, {14, 19}, {11.6f, 19}, {10.325f, 15.425f}, {4.675f, 15.425f}, {3.4f, 19}});
+  polygon({{5.4f, 13.4f}, {9.6f, 13.4f}, {7.55f, 7.6f}, {7.45f, 7.6f}});
+  if (increase) {
+    polygon({{18, 16}, {18, 13}, {15, 13}, {15, 11}, {18, 11}, {18, 8}, {20, 8}, {20, 11}, {23, 11}, {23, 13}, {20, 13}, {20, 16}});
+  } else {
+    polygon({{15, 13}, {15, 11}, {23, 11}, {23, 13}});
+  }
+  SolidBrush white(Color(255, 255, 255, 255));
+  graphics.FillPath(&white, &path);
+}
+
 void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
                     float y, float width, int alignment, bool highlighted) {
   if (text.empty()) return;
   using namespace Gdiplus;
   float size = static_cast<float>(font_size);
+  const float inset = std::min(20.0f, std::max(0.0f, (width - 80.0f) / 2));
+  const float available = std::max(1.0f, width - 2 * inset);
   FontFamily family(L"Microsoft YaHei UI");
   StringFormat format(StringFormat::GenericTypographic());
   format.SetFormatFlags(StringFormatFlagsMeasureTrailingSpaces | StringFormatFlagsNoWrap);
@@ -67,28 +120,37 @@ void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
     Font font(&family, size, FontStyleBold, UnitPixel);
     graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                            PointF(0, 0), &format, &measured);
-    if (measured.Width <= width - 102) break;
+    if (measured.Width <= available) break;
     size -= 1;
   }
   Font font(&family, size, FontStyleBold, UnitPixel);
   graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                          PointF(0, 0), &format, &measured);
-  const float x = alignment < 0 ? 20.0f : alignment > 0
-      ? width - 50.0f - measured.Width : (width - measured.Width) / 2;
+  const float offset = std::min(std::max(0.0f, 100.0f + static_cast<float>(horizontal_offset)),
+                                std::max(0.0f, (available - measured.Width) / 2));
+  const float center_x = (width - measured.Width) / 2;
+  const float x = alignment < 0 ? center_x - offset : alignment > 0
+      ? center_x + offset : center_x;
+  const GraphicsState line_state = graphics.Save();
+  graphics.SetClip(RectF(inset, y - 4, available, static_cast<float>(font_size * 1.7 + 8)), CombineModeIntersect);
   SolidBrush shadow(Color(190, 0, 0, 0)), normal(ColorOf(text_color)), active(ColorOf(highlight_color));
   graphics.DrawString(text.c_str(), static_cast<INT>(text.length()), &font, PointF(x + 1, y + 2), &format, &shadow);
   graphics.DrawString(text.c_str(), static_cast<INT>(text.length()), &font, PointF(x, y), &format, &normal);
-  if (!highlighted) return;
+  if (!highlighted) {
+    graphics.Restore(line_state);
+    return;
+  }
   for (const auto& segment : lyrics_segments) {
     if (segment.start < 0 || segment.length <= 0 || segment.start + segment.length > static_cast<int>(text.size()) || segment.progress <= 0) continue;
     RectF prefix, word;
     if (segment.start > 0) graphics.MeasureString(text.c_str(), segment.start, &font, PointF(0, 0), &format, &prefix);
     graphics.MeasureString(text.c_str() + segment.start, segment.length, &font, PointF(0, 0), &format, &word);
     GraphicsState state = graphics.Save();
-    graphics.SetClip(RectF(x + prefix.Width, y - 4, word.Width * static_cast<float>(std::min(1.0, segment.progress)), size * 1.7f));
+    graphics.SetClip(RectF(x + prefix.Width, y - 4, word.Width * static_cast<float>(std::min(1.0, segment.progress)), size * 1.7f), CombineModeIntersect);
     graphics.DrawString(text.c_str(), static_cast<INT>(text.length()), &font, PointF(x, y), &format, &active);
     graphics.Restore(state);
   }
+  graphics.Restore(line_state);
 }
 
 void RenderLyrics() {
@@ -108,36 +170,54 @@ void RenderLyrics() {
     SolidBrush bg(ColorOf(background_color, background_alpha));
     graphics.FillRectangle(&bg, 0, 0, width, height);
     const float row = static_cast<float>(font_size * 1.45);
-    const bool alternating = line_count == 2 && lyrics_line_index.has_value();
-    const int count = alternating ? 2 : 1;
-    const float top = (static_cast<float>(height) - row * static_cast<float>(count)) / 2;
-    if (alternating) {
+    const bool double_line = line_count == 2 && lyrics_line_index.has_value();
+    const int count = double_line ? 2 : 1;
+    const float top = 36 + (static_cast<float>(height) - 36 - row * static_cast<float>(count)) / 2;
+    if (double_line && alternating_layout) {
       const bool current_on_top = *lyrics_line_index % 2 == 0;
       DrawLyricsLine(graphics, lyrics_text, current_on_top ? top : top + row,
                      static_cast<float>(width), current_on_top ? -1 : 1, true);
       DrawLyricsLine(graphics, lyrics_next, current_on_top ? top + row : top,
                      static_cast<float>(width), current_on_top ? 1 : -1, false);
+    } else if (double_line) {
+      DrawLyricsLine(graphics, lyrics_text, top, static_cast<float>(width), 0, true);
+      DrawLyricsLine(graphics, lyrics_next, top + row, static_cast<float>(width), 0, false);
     } else {
       DrawLyricsLine(graphics, lyrics_text, top, static_cast<float>(width), 0, true);
     }
     SolidBrush button_bg(Color(150, 0, 0, 0));
     Pen button_pen(Color(255, 255, 255, 255), 1.8f);
-    if (!lyrics_locked) {
-      graphics.FillEllipse(&button_bg, width - 32, 4, 24, 24);
-      graphics.DrawLine(&button_pen, width - 25, 11, width - 15, 21);
-      graphics.DrawLine(&button_pen, width - 15, 11, width - 25, 21);
-    }
     if (!lyrics_locked || lyrics_show_unlock) {
-      const int x = width - (lyrics_locked ? 32 : 64);
-      graphics.FillEllipse(&button_bg, x, 4, 24, 24);
-      graphics.DrawRectangle(&button_pen, x + 7, 15, 10, 8);
+      const int x = LyricsControlX(LyricsControl::lock, width);
+      graphics.FillEllipse(&button_bg, x + 2, 6, 24, 24);
+      graphics.DrawRectangle(&button_pen, x + 9, 17, 10, 8);
       if (lyrics_locked) {
-        graphics.DrawArc(&button_pen, x + 6, 6, 8, 10, 180, 180);
-        graphics.DrawLine(&button_pen, x + 6, 11, x + 6, 15);
+        graphics.DrawArc(&button_pen, x + 8, 8, 8, 10, 180, 180);
+        graphics.DrawLine(&button_pen, x + 8, 13, x + 8, 17);
       } else {
-        graphics.DrawArc(&button_pen, x + 8, 8, 8, 11, 180, 180);
-        graphics.DrawLine(&button_pen, x + 8, 13, x + 8, 15);
-        graphics.DrawLine(&button_pen, x + 16, 13, x + 16, 15);
+        graphics.DrawArc(&button_pen, x + 10, 10, 8, 11, 180, 180);
+        graphics.DrawLine(&button_pen, x + 10, 15, x + 10, 17);
+        graphics.DrawLine(&button_pen, x + 18, 15, x + 18, 17);
+      }
+    }
+    if (!lyrics_locked) {
+      const int close_x = LyricsControlX(LyricsControl::close, width);
+      graphics.FillEllipse(&button_bg, close_x + 2, 6, 24, 24);
+      graphics.DrawLine(&button_pen, close_x + 9, 13, close_x + 19, 23);
+      graphics.DrawLine(&button_pen, close_x + 19, 13, close_x + 9, 23);
+      for (auto control : {LyricsControl::smaller, LyricsControl::larger}) {
+        const int x = LyricsControlX(control, width);
+        graphics.FillEllipse(&button_bg, x + 2, 6, 24, 24);
+        DrawFontSizeIcon(graphics, x, control == LyricsControl::larger);
+      }
+      const int settings_x = LyricsControlX(LyricsControl::settings, width);
+      graphics.FillEllipse(&button_bg, settings_x + 2, 6, 24, 24);
+      graphics.DrawEllipse(&button_pen, settings_x + 9, 13, 10, 10);
+      for (int i = 0; i < 8; ++i) {
+        const double angle = i * 3.141592653589793 / 4;
+        graphics.DrawLine(&button_pen,
+            static_cast<float>(settings_x + 14 + 5 * std::cos(angle)), static_cast<float>(18 + 5 * std::sin(angle)),
+            static_cast<float>(settings_x + 14 + 8 * std::cos(angle)), static_cast<float>(18 + 8 * std::sin(angle)));
       }
     }
   }
@@ -168,28 +248,35 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_NCHITTEST: {
       POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
       RECT r; GetClientRect(window, &r);
-      return lyrics_locked || (p.x >= r.right - 68 && p.y <= 32) ? HTCLIENT : HTCAPTION;
+      return lyrics_locked || HitLyricsControl(p.x, p.y, r.right) != LyricsControl::none ? HTCLIENT : HTCAPTION;
     }
     case WM_LBUTTONUP: {
       RECT r; GetClientRect(window, &r);
       const int x = GET_X_LPARAM(lparam), y = GET_Y_LPARAM(lparam);
-      const bool in_close = x >= r.right - 36 && y >= 0 && y <= 32;
-      const bool in_lock = x >= r.right - 68 && x < r.right - 36 && y >= 0 && y <= 32;
+      const auto control = HitLyricsControl(x, y, r.right);
       if (lyrics_locked) {
-        if (lyrics_show_unlock && in_close) {
+        if (lyrics_show_unlock && control == LyricsControl::lock) {
           lyrics_locked = false;
           lyrics_show_unlock = false;
         } else {
           lyrics_show_unlock = true;
         }
         RenderLyrics();
-      } else if (in_lock) {
+      } else if (control == LyricsControl::lock) {
         lyrics_locked = true;
         lyrics_show_unlock = false;
         RenderLyrics();
-      } else if (in_close) {
+      } else if (control == LyricsControl::close) {
         ShowWindow(window, SW_HIDE);
         if (lyrics_channel) lyrics_channel->InvokeMethod("closed", std::make_unique<Value>());
+      } else if (control == LyricsControl::smaller || control == LyricsControl::larger) {
+        if (lyrics_channel) lyrics_channel->InvokeMethod("changeFontSize", std::make_unique<Value>(static_cast<int32_t>(control == LyricsControl::smaller ? -1 : 1)));
+      } else if (control == LyricsControl::settings) {
+        if (main_window) {
+          ShowWindow(main_window, IsIconic(main_window) ? SW_RESTORE : SW_SHOW);
+          SetForegroundWindow(main_window);
+        }
+        if (lyrics_channel) lyrics_channel->InvokeMethod("openSettings", std::make_unique<Value>());
       }
       return 0;
     }
@@ -200,7 +287,7 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
 void ResizeLyrics() {
   if (!lyrics_window) return;
   RECT r; GetWindowRect(lyrics_window, &r);
-  const int height = std::max(72, static_cast<int>(font_size * line_count * 1.45 + 24));
+  const int height = std::max(72, static_cast<int>(font_size * line_count * 1.45 + 44));
   SetWindowPos(lyrics_window, HWND_TOPMOST, r.left, r.top, r.right - r.left, height, SWP_NOACTIVATE);
   RenderLyrics();
 }
@@ -228,6 +315,7 @@ bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
+  main_window = GetHandle();
 
   RECT frame = GetClientArea();
 
@@ -278,6 +366,10 @@ bool FlutterWindow::OnCreate() {
       background_opacity = std::clamp(Number(Field(args, "backgroundOpacity"), 0), 0.0, 1.0);
       font_size = std::clamp(Number(Field(args, "fontSize"), 28), 16.0, 48.0);
       line_count = Number(Field(args, "lineCount"), 2) == 1 ? 1 : 2;
+      horizontal_offset = std::clamp(Number(Field(args, "horizontalOffset"), 0), -100.0, 200.0);
+      const auto* layout = Field(args, "alternatingLayout");
+      const auto* enabled = layout ? std::get_if<bool>(layout) : nullptr;
+      alternating_layout = enabled ? *enabled : true;
       ResizeLyrics();
     } else if (call.method_name() == "setText") {
       const auto* args = std::get_if<Map>(call.arguments());
@@ -321,6 +413,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  main_window = nullptr;
   if (lyrics_window) DestroyWindow(lyrics_window);
   lyrics_channel.reset();
   if (gdiplus_token) { Gdiplus::GdiplusShutdown(gdiplus_token); gdiplus_token = 0; }

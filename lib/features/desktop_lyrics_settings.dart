@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/desktop_lyrics.dart';
@@ -5,6 +6,60 @@ import '../core/desktop_lyrics.dart';
 class DesktopLyricsSettings extends StatelessWidget {
   const DesktopLyricsSettings({super.key, required this.lyrics});
   final DesktopLyrics lyrics;
+
+  Future<void> _chooseOffset(BuildContext context, double value) async {
+    var input = value.round().toString();
+    final result = await showDialog<double>(
+      context: context,
+      builder: (context) {
+        String? error;
+        return StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            title: const Text('左右错开距离'),
+            content: TextFormField(
+              initialValue: input,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
+              inputFormatters: [
+                TextInputFormatter.withFunction(
+                  (oldValue, newValue) =>
+                      RegExp(r'^-?\d*$').hasMatch(newValue.text)
+                      ? newValue
+                      : oldValue,
+                ),
+              ],
+              decoration: InputDecoration(
+                labelText: '正数拉远，负数靠近',
+                helperText: '输入 -100 到 200',
+                errorText: error,
+              ),
+              onChanged: (value) => input = value,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () {
+                  final value = int.tryParse(input);
+                  if (value == null || value < -100 || value > 200) {
+                    setState(() => error = '请输入 -100 到 200 之间的整数');
+                    return;
+                  }
+                  Navigator.pop(context, value.toDouble());
+                },
+                child: const Text('确定'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (result != null) {
+      lyrics.updateStyle(lyrics.style.copyWith(horizontalOffset: result));
+    }
+  }
 
   Future<void> _chooseColor(
     BuildContext context,
@@ -140,6 +195,34 @@ class DesktopLyricsSettings extends StatelessWidget {
                   lyrics.updateStyle(style.copyWith(lineCount: value.first)),
             ),
           ),
+          if (style.lineCount == 2) ...[
+            SwitchListTile(
+              title: const Text('左右交错布局'),
+              subtitle: const Text('双行歌词交替显示在左侧和右侧'),
+              value: style.alternatingLayout,
+              onChanged: (value) =>
+                  lyrics.updateStyle(style.copyWith(alternatingLayout: value)),
+            ),
+            if (style.alternatingLayout)
+              ListTile(
+                title: const Text('左右错开距离'),
+                subtitle: Slider(
+                  value: style.horizontalOffset,
+                  min: -100,
+                  max: 200,
+                  divisions: 300,
+                  label: style.horizontalOffset.round().toString(),
+                  onChanged: (value) => lyrics.updateStyle(
+                    style.copyWith(horizontalOffset: value),
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: () =>
+                      _chooseOffset(context, style.horizontalOffset),
+                  child: Text('${style.horizontalOffset.round()}'),
+                ),
+              ),
+          ],
           ListTile(
             title: const Text('字体大小'),
             subtitle: Slider(

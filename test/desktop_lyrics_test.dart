@@ -189,6 +189,117 @@ void main() {
     music.dispose();
   });
 
+  testWidgets('双行左右错开距离支持正负数并保存', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(player: SwitchingPlayer());
+    final overlay = DesktopLyrics(music, channel: channel)..start();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DesktopLyricsSettings(lyrics: overlay),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('桌面歌词'));
+    await tester.pumpAndSettle();
+    expect(overlay.style.alternatingLayout, isTrue);
+    expect(overlay.style.horizontalOffset, 0);
+    await tester.tap(find.text('左右交错布局'));
+    await tester.pumpAndSettle();
+    expect(overlay.style.alternatingLayout, isFalse);
+    expect((calls.last.arguments as Map)['alternatingLayout'], isFalse);
+    expect(find.text('左右错开距离'), findsNothing);
+    await tester.tap(find.text('左右交错布局'));
+    await tester.pumpAndSettle();
+
+    final insetRow = find.widgetWithText(ListTile, '左右错开距离');
+    await tester.tap(
+      find.descendant(of: insetRow, matching: find.byType(TextButton)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '201');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 -100 到 200 之间的整数'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '80');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(overlay.style.horizontalOffset, 80);
+    await tester.tap(
+      find.descendant(of: insetRow, matching: find.byType(TextButton)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '-80');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(overlay.style.horizontalOffset, -80);
+    expect((calls.last.arguments as Map)['horizontalOffset'], -80);
+    final slider = find.descendant(of: insetRow, matching: find.byType(Slider));
+    await tester.drag(slider, const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(overlay.style.horizontalOffset, greaterThan(-80));
+    final savedInset = overlay.style.horizontalOffset;
+    await tester.tap(find.text('单行'));
+    await tester.pumpAndSettle();
+    expect(find.text('左右交错布局'), findsNothing);
+    await tester.tap(find.text('双行'));
+    await tester.pumpAndSettle();
+    expect(overlay.style.horizontalOffset, savedInset);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    final restored = DesktopLyrics(music, channel: channel);
+    await restored.load();
+    expect(restored.style.alternatingLayout, isTrue);
+    expect(restored.style.horizontalOffset, savedInset);
+    await tester.pumpWidget(const SizedBox.shrink());
+    restored.dispose();
+    overlay.dispose();
+    music.dispose();
+  });
+
+  test(
+    'native font controls update, clamp, and persist the shared style',
+    () async {
+      final music = MusicController(player: SwitchingPlayer());
+      final overlay = DesktopLyrics(music, channel: channel)..start();
+      await overlay.toggle();
+      Future<void> change(int delta) async {
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              const StandardMethodCodec().encodeMethodCall(
+                MethodCall('changeFontSize', delta),
+              ),
+              (_) {},
+            );
+      }
+
+      await change(1);
+      expect(overlay.style.fontSize, 29);
+      expect((calls.last.arguments as Map)['fontSize'], 29);
+      await change(-1);
+      expect(overlay.style.fontSize, 28);
+      overlay.updateStyle(overlay.style.copyWith(fontSize: 48));
+      await change(1);
+      expect(overlay.style.fontSize, 48);
+      overlay.updateStyle(overlay.style.copyWith(fontSize: 16));
+      await change(-1);
+      expect(overlay.style.fontSize, 16);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final restored = DesktopLyrics(music, channel: channel);
+      await restored.load();
+      expect(restored.style.fontSize, 16);
+      restored.dispose();
+      overlay.dispose();
+      music.dispose();
+    },
+  );
+
   testWidgets('desktop lyric controls share their icon and state', (
     tester,
   ) async {
@@ -213,11 +324,7 @@ void main() {
       ),
     );
     expect(find.byTooltip('打开桌面歌词'), findsOneWidget);
-    expect(find.text('词'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('desktop_lyrics_disabled_slash')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('desktop_lyrics_off')), findsOneWidget);
     await tester.tap(find.text('测试歌曲'));
     await tester.pumpAndSettle();
     final playerPage = find.byKey(const ValueKey('player_page'));
@@ -237,25 +344,22 @@ void main() {
     await tester.tap(playerButton);
     await tester.pumpAndSettle();
     expect(overlay.visible, isTrue);
+    expect(find.byKey(const ValueKey('desktop_lyrics_off')), findsNothing);
     expect(
-      find.byKey(const ValueKey('desktop_lyrics_disabled_slash')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: playerPage, matching: find.text('词')),
+      find.descendant(
+        of: playerPage,
+        matching: find.byKey(const ValueKey('desktop_lyrics_on')),
+      ),
       findsOneWidget,
     );
     await tester.tap(find.byTooltip('关闭播放页'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭桌面歌词'), findsOneWidget);
-    expect(find.text('词'), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktop_lyrics_on')), findsOneWidget);
     await tester.tap(find.byTooltip('关闭桌面歌词'));
     await tester.pumpAndSettle();
     expect(overlay.visible, isFalse);
-    expect(
-      find.byKey(const ValueKey('desktop_lyrics_disabled_slash')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('desktop_lyrics_off')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     overlay.dispose();
     music.dispose();
