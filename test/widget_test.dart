@@ -420,6 +420,7 @@ void main() {
     final rail = find.byType(NavigationRail);
     expect(tester.widget<NavigationRail>(rail).extended, isTrue);
     expect(find.text('Rengar'), findsOneWidget);
+    expect(tester.getRect(rail).left, 12);
     expect(tester.getSize(rail).width, 144);
     expect(
       tester.getRect(find.byType(MusicSearchBar)).left -

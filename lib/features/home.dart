@@ -324,6 +324,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     children: [
                       SafeArea(
                         right: false,
+                        minimum: const EdgeInsets.only(left: 12),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(end: extendSideNavigation ? 80 : 0),
                           duration: kThemeAnimationDuration,
