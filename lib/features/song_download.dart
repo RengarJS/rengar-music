@@ -41,13 +41,7 @@ Future<void> showSongDownload(
     }
   }
 
-  try {
-    await music.downloads.load();
-  } catch (_) {
-    if (context.mounted) showDownloadMessage('读取下载任务失败');
-    return;
-  }
-  if (!context.mounted) return;
+  final loading = music.downloads.load();
   final notifications = GlobalNotifications.maybeOf(context);
   if (notifications?.atBottom == true && notifications?.inProgress == false) {
     notifications?.clear();
@@ -63,102 +57,118 @@ Future<void> showSongDownload(
     isScrollControlled: true,
     useSafeArea: true,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogBodyContext, setDialogState) => ListenableBuilder(
-        listenable: music.downloads,
-        builder: (dialogBodyContext, _) {
-          String? status(String? quality) {
-            final task = music.downloads.taskFor(song, quality);
-            return switch (task?.status) {
-              DownloadStatus.completed => '已下载',
-              DownloadStatus.downloading => '下载中',
-              DownloadStatus.failed => '下载失败，可在下载管理中重试',
-              DownloadStatus.missing => '文件不存在，可在下载管理中重新下载',
-              null => null,
-            };
-          }
+      builder: (dialogBodyContext, setDialogState) => FutureBuilder<void>(
+        future: loading,
+        builder: (dialogBodyContext, snapshot) => ListenableBuilder(
+          listenable: music.downloads,
+          builder: (dialogBodyContext, _) {
+            String? status(String? quality) {
+              final task = music.downloads.taskFor(song, quality);
+              return switch (task?.status) {
+                DownloadStatus.completed => '已下载',
+                DownloadStatus.downloading => '下载中',
+                DownloadStatus.failed => '下载失败，可在下载管理中重试',
+                DownloadStatus.missing => '文件不存在，可在下载管理中重新下载',
+                null => null,
+              };
+            }
 
-          Widget qualityOption(String? quality) {
-            final task = music.downloads.taskFor(song, quality);
-            final isSelected = quality == selected && task == null;
-            return ListTile(
-              title: Text(
-                quality == null
-                    ? '默认音质'
-                    : getQualityDisplayName(quality, platformId: song.source),
-              ),
-              subtitle: task == null ? null : Text(status(quality)!),
-              selected: isSelected,
-              trailing: task != null
-                  ? TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext, false);
-                        if (context.mounted) {
-                          openDownloadManagement(
-                            context,
-                            music,
-                            focusTaskId: task.id,
-                          );
-                        }
-                      },
-                      child: const Text('查看'),
-                    )
-                  : isSelected
-                  ? const Icon(Icons.check_rounded)
-                  : null,
-              onTap: task == null
-                  ? () => setDialogState(() => selected = quality)
-                  : null,
-            );
-          }
+            Widget qualityOption(String? quality) {
+              final task = music.downloads.taskFor(song, quality);
+              final isSelected = quality == selected && task == null;
+              return ListTile(
+                title: Text(
+                  quality == null
+                      ? '默认音质'
+                      : getQualityDisplayName(quality, platformId: song.source),
+                ),
+                subtitle: task == null ? null : Text(status(quality)!),
+                selected: isSelected,
+                trailing: task != null
+                    ? TextButton(
+                        onPressed: () {
+                          Navigator.pop(dialogContext, false);
+                          if (context.mounted) {
+                            openDownloadManagement(
+                              context,
+                              music,
+                              focusTaskId: task.id,
+                            );
+                          }
+                        },
+                        child: const Text('查看'),
+                      )
+                    : isSelected
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: task == null
+                    ? () => setDialogState(() => selected = quality)
+                    : null,
+              );
+            }
 
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(dialogBodyContext).height * .7,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SheetHeader(title: '选择下载音质'),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(dialogBodyContext).height * .7,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SheetHeader(title: '选择下载音质'),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (qualities.isEmpty)
+                              qualityOption(null)
+                            else
+                              for (final quality in qualities)
+                                qualityOption(quality),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (snapshot.connectionState != ConnectionState.done ||
+                        snapshot.hasError)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          snapshot.hasError ? '读取下载任务失败' : '正在读取下载任务…',
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          if (qualities.isEmpty)
-                            qualityOption(null)
-                          else
-                            for (final quality in qualities)
-                              qualityOption(quality),
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: const Text('取消'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed:
+                                snapshot.connectionState ==
+                                        ConnectionState.done &&
+                                    !snapshot.hasError &&
+                                    status(selected) == null
+                                ? () => Navigator.pop(dialogContext, true)
+                                : null,
+                            child: const Text('下载'),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext, false),
-                          child: const Text('取消'),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: status(selected) == null
-                              ? () => Navigator.pop(dialogContext, true)
-                              : null,
-                          child: const Text('下载'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     ),
   );

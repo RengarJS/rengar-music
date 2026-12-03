@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
+import 'package:rengar_music/core/local_playlists.dart' show sameSong;
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/queue_add_animation.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:rengar_music/features/song_item.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
@@ -56,7 +59,48 @@ class _DownloadsViewState extends State<DownloadsView> {
     super.dispose();
   }
 
-  Future<void> _play(DownloadTask task) async {
+  void _addToQueue(BuildContext rowContext, DownloadTask task) {
+    final music = widget.music;
+    final existed = music.queue.any((song) => sameSong(song, task.song));
+    animateSongToPlayer(rowContext, music, task.song);
+    music.addDownloadToQueue(task);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        persist: false,
+        content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表'),
+        action: music.current == null && music.resolvingSong == null
+            ? SnackBarAction(
+                label: '查看',
+                onPressed: () => showPlaybackQueue(context, music),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _play(BuildContext rowContext, DownloadTask task) async {
+    final music = widget.music;
+    void animate() => animateSongToPlayer(
+      rowContext,
+      music,
+      task.song,
+      destination: SongFlightDestination.playback,
+    );
+    void onSongReady() {
+      if (music.current != null && sameSong(music.current!, task.song)) {
+        music.removeListener(onSongReady);
+        if (rowContext.mounted) animate();
+      }
+    }
+
+    if (music.current == null && music.resolvingSong == null) {
+      music.addListener(onSongReady);
+    } else {
+      animate();
+    }
     try {
       final played = await widget.music.playDownload(task);
       if (!played && mounted) {
@@ -68,6 +112,8 @@ class _DownloadsViewState extends State<DownloadsView> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('请选择并授权系统下载文件夹')));
       }
+    } finally {
+      music.removeListener(onSongReady);
     }
   }
 
@@ -111,7 +157,8 @@ class _DownloadsViewState extends State<DownloadsView> {
               child: _DownloadTile(
                 task: task,
                 downloads: widget.music.downloads,
-                onPlay: () => _play(task),
+                onAdd: (rowContext) => _addToQueue(rowContext, task),
+                onPlay: (rowContext) => _play(rowContext, task),
                 onRetry: () => widget.music.downloads.retry(task),
                 onRemove: () => widget.music.downloads.remove(task),
               ),
@@ -127,6 +174,7 @@ class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.task,
     required this.downloads,
+    required this.onAdd,
     required this.onPlay,
     required this.onRetry,
     required this.onRemove,
@@ -134,7 +182,8 @@ class _DownloadTile extends StatelessWidget {
 
   final DownloadTask task;
   final DownloadManager downloads;
-  final VoidCallback onPlay;
+  final void Function(BuildContext) onAdd;
+  final void Function(BuildContext) onPlay;
   final VoidCallback onRetry;
   final VoidCallback onRemove;
 
@@ -145,7 +194,7 @@ class _DownloadTile extends StatelessWidget {
     final canPlay = task.status == DownloadStatus.completed;
     final missing = task.status == DownloadStatus.missing;
     final failed = task.status == DownloadStatus.failed;
-    final progress = task.total == null
+    final progress = task.total == null || task.total! <= 0
         ? null
         : (task.received / task.total!).clamp(0.0, 1.0);
     final size =
@@ -157,134 +206,139 @@ class _DownloadTile extends StatelessWidget {
     final sizeText = size != null && size > 0
         ? '${(size / (1024 * 1024)).toStringAsFixed(2)} MB'
         : null;
-    final statusText = switch (task.status) {
-      DownloadStatus.downloading =>
-        progress == null
-            ? '下载中'
-            : '下载中 ${(progress * 100).toStringAsFixed(0)}%',
-      DownloadStatus.completed || DownloadStatus.missing => null,
+    final detail = switch (task.status) {
+      DownloadStatus.downloading => [
+        ?sizeText,
+        progress == null ? '下载中' : '${(progress * 100).toStringAsFixed(0)}%',
+      ].join(' · '),
+      DownloadStatus.completed || DownloadStatus.missing => sizeText,
       DownloadStatus.failed => task.error ?? '下载失败',
     };
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: MusicSongItem(
-        onDoubleTap: canPlay ? onPlay : null,
-        actions: [
-          if (missing || failed)
-            SongItemAction(
-              label: missing ? '重新下载' : '重试下载',
-              icon: Icons.refresh_rounded,
-              onSelected: onRetry,
-            ),
-          SongItemAction(
-            label: '删除下载',
-            icon: Icons.delete_outline_rounded,
-            onSelected: onRemove,
-          ),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Opacity(
-            opacity: missing ? 0.55 : 1,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _DownloadArtwork(downloads: downloads, task: task),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              task.song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          PlatformIcon(id: task.song.source, size: 16),
-                          const SizedBox(width: 6),
-                          _DownloadTag(
-                            label: task.quality == null
-                                ? '默认音质'
-                                : getQualityDisplayName(
-                                    task.quality,
-                                    platformId: task.song.source,
-                                  ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              task.song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          if (sizeText != null && (canPlay || missing)) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              sizeText,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (statusText != null) ...[
-                        const SizedBox(height: 8),
-                        _StatusLine(
-                          status: task.status,
-                          text: statusText,
-                          color: failed
-                              ? colors.error
-                              : colors.onSurfaceVariant,
-                        ),
-                      ],
-                      if (sizeText != null && !canPlay && !missing) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          '文件大小：$sizeText',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      if (task.status == DownloadStatus.downloading) ...[
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(value: progress, minHeight: 3),
-                      ],
-                    ],
-                  ),
+      child: Stack(
+        children: [
+          MusicSongItem(
+            onTap: canPlay ? () => onAdd(context) : null,
+            onDoubleTap: canPlay ? () => onPlay(context) : null,
+            actions: [
+              if (missing || failed)
+                SongItemAction(
+                  label: missing ? '重新下载' : '重试下载',
+                  icon: Icons.refresh_rounded,
+                  onSelected: onRetry,
                 ),
-                if (failed)
-                  IconButton(
-                    tooltip: '重试下载',
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
+              SongItemAction(
+                label: '删除下载',
+                icon: Icons.delete_outline_rounded,
+                onSelected: onRemove,
+              ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Opacity(
+                opacity: missing ? 0.55 : 1,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _DownloadArtwork(downloads: downloads, task: task),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  task.song.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _DownloadTag(
+                                label: task.quality == null
+                                    ? '默认音质'
+                                    : getQualityDisplayName(
+                                        task.quality,
+                                        platformId: task.song.source,
+                                      ),
+                              ),
+                              const SizedBox(width: 6),
+                              PlatformIcon(id: task.song.source, size: 16),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  task.song.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (detail != null) ...[
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 120,
+                                  ),
+                                  child: Tooltip(
+                                    message: detail,
+                                    child: Text(
+                                      detail,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.end,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: failed
+                                                ? colors.error
+                                                : colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                  ),
-              ],
+                    if (failed)
+                      IconButton(
+                        tooltip: '重试下载',
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          if (task.status == DownloadStatus.downloading)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: LinearProgressIndicator(value: progress, minHeight: 3),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -337,51 +391,13 @@ class _DownloadArtworkState extends State<_DownloadArtwork> {
   );
 }
 
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({
-    required this.status,
-    required this.text,
-    required this.color,
-  });
-
-  final DownloadStatus status;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(_iconFor(status), size: 14, color: color),
-      const SizedBox(width: 4),
-      Expanded(
-        child: Tooltip(
-          message: text,
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: color),
-          ),
-        ),
-      ),
-    ],
-  );
-
-  IconData _iconFor(DownloadStatus status) => switch (status) {
-    DownloadStatus.completed => Icons.check_circle_outline_rounded,
-    DownloadStatus.downloading => Icons.arrow_downward_rounded,
-    DownloadStatus.missing => Icons.cloud_off_outlined,
-    DownloadStatus.failed => Icons.error_outline_rounded,
-  };
-}
-
 class _DownloadTag extends StatelessWidget {
   const _DownloadTag({required this.label});
   final String label;
 
   @override
   Widget build(BuildContext context) => Container(
+    width: 72,
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.secondaryContainer,
@@ -390,7 +406,8 @@ class _DownloadTag extends StatelessWidget {
     child: Text(
       label,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      softWrap: false,
+      overflow: TextOverflow.fade,
       style: Theme.of(context).textTheme.labelSmall
           ?.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),
     ),

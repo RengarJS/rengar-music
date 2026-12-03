@@ -1349,6 +1349,7 @@ exports.activate = async ctx => {};
     final player = FakePlayer();
     final controller = MusicController(
       player: player,
+      storage: storage,
       downloadManager: downloads,
     );
     final messenger =
@@ -1357,7 +1358,13 @@ exports.activate = async ctx => {};
     messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await downloads.load();
+    await controller.initialize();
+    expect(controller.addDownloadToQueue(task), 0);
+    await Future<void>.delayed(Duration.zero);
+    expect((await storage.readPlaybackQueue())?['localDownloadIds'], ['123']);
+    await controller.playQueueIndex(0);
+    expect(player.loaded.single.uri, File('${downloadDir.path}/123.mp3').uri);
+    player.loaded.clear();
     expect(await controller.playDownload(task), isTrue);
     expect(player.loaded, hasLength(1));
     expect(player.loaded.single.uri, File('${downloadDir.path}/123.mp3').uri);
@@ -1372,18 +1379,10 @@ exports.activate = async ctx => {};
     await controller.loadLyrics();
     expect(controller.lyrics.single.content, '本地歌词');
     expect(controller.playbackError, isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect((await storage.readPlaybackQueue())?['localDownloadIds'], ['123']);
     controller.dispose();
 
-    await storage.savePlaybackQueue({
-      'version': 1,
-      'songs': LocalPlaylist(
-        id: 'queue',
-        name: '',
-        songs: [song],
-      ).toJson()['songs'],
-      'index': 0,
-      'localDownloadIds': ['123'],
-    });
     final restoredDownloads = DownloadManager(
       storage: storage,
       directory: () async => dir,

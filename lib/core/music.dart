@@ -2075,6 +2075,16 @@ class MusicController extends ChangeNotifier {
     return true;
   }
 
+  /// Adds a downloaded song while keeping its local file as the playback source.
+  int addDownloadToQueue(DownloadTask task) {
+    _localDownloads = {..._localDownloads, _songKey(task.song): task};
+    final index = addToQueue(task.song);
+    // addToQueue may leave an existing queue unchanged, but the chosen local
+    // download still needs to be persisted.
+    unawaited(_saveQueue());
+    return index;
+  }
+
   int addToQueue(
     Song song, {
     bool next = false,
