@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rengar_music/features/startup_screen.dart';
 
 /// Blocks access to the app until the user has accepted the statement.
 class UsageStatementGate extends StatefulWidget {
@@ -79,17 +80,16 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
   Widget build(BuildContext context) {
     if (_accepted == true) return widget.child;
     if (_accepted == null) {
+      if (_error == null) return const StartupScreen();
       return Scaffold(
         body: Center(
-          child: _error == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!),
-                    TextButton(onPressed: _load, child: const Text('重试')),
-                  ],
-                ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!),
+              TextButton(onPressed: _load, child: const Text('重试')),
+            ],
+          ),
         ),
       );
     }

@@ -14,9 +14,14 @@ import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
+import 'package:rengar_music/features/startup_screen.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const _StartupApp());
+}
+
+Future<void> _initializeAudio() async {
   if (Platform.isIOS) {
     iosAudioHandler = await AudioService.init(
       builder: IosAudioHandler.new,
@@ -29,7 +34,48 @@ Future<void> main() async {
       androidNotificationOngoing: true,
     );
   }
-  runApp(const RengarApp());
+}
+
+class _StartupApp extends StatefulWidget {
+  const _StartupApp();
+
+  @override
+  State<_StartupApp> createState() => _StartupAppState();
+}
+
+class _StartupAppState extends State<_StartupApp> {
+  late Future<void> initialization = _initializeAudio();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: initialization,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('启动失败，请重试。'),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      initialization = _initializeAudio();
+                    }),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const MaterialApp(home: StartupScreen());
+      }
+      return const RengarApp();
+    },
+  );
 }
 
 class RengarApp extends StatelessWidget {
@@ -59,7 +105,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   Future<void>? initialization;
   StreamSubscription<String>? pluginErrors;
   StreamSubscription<({String unavailable, String selected, String source})>?
-      qualitySwitches;
+  qualitySwitches;
   @override
   void initState() {
     super.initState();
