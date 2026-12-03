@@ -550,6 +550,7 @@ class MusicMiniPlayer extends StatelessWidget {
     isScrollControlled: true,
     enableDrag: false,
     useSafeArea: false,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(),
     builder: (sheetContext) => Material(
@@ -560,6 +561,7 @@ class MusicMiniPlayer extends StatelessWidget {
           sheetContext,
         ).copyWith(padding: MediaQueryData.fromView(View.of(context)).padding),
         child: SizedBox(
+          width: double.infinity,
           height: MediaQuery.sizeOf(sheetContext).height,
           child: ListenableBuilder(
             listenable: music,

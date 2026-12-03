@@ -1802,6 +1802,45 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('桌面播放页占满窗口并随窗口大小变化', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: platform),
+          home: Scaffold(body: MusicMiniPlayer(music: controller)),
+        ),
+      );
+      await tester.tap(find.text('测试播放'));
+      await tester.pumpAndSettle();
+      for (final size in [const Size(1440, 900), const Size(1024, 700)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byKey(const ValueKey('player_page'))),
+          Offset.zero & size,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byTooltip('关闭播放页'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.physicalSize = const Size(1440, 900);
+    }
+    controller.dispose();
+  });
+
   testWidgets('播放页在不同屏幕高度下完整显示底部控制', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
