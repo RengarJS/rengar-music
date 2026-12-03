@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -311,6 +312,58 @@ const _mobileDevice = AppDeviceInfo(
 );
 
 void main() {
+  testWidgets('下载快捷入口使用设备宽屏布局并限制内容宽度', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1800, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = DownloadFeedbackController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    for (final type in [DeviceType.pad, DeviceType.pc, DeviceType.mobile]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: type,
+                operatingSystem: 'test',
+                operatingSystemVersion: 'test',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => openDownloadManagement(context, controller),
+                  child: const Text('打开下载'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开下载'));
+      await tester.pumpAndSettle();
+      final page = tester.widget<MusicPageScaffold>(
+        find.byType(MusicPageScaffold),
+      );
+      expect(page.wideLayout, type != DeviceType.mobile);
+      expect(
+        tester.getSize(find.byType(DownloadsView)).width,
+        type == DeviceType.mobile ? 1800 : 1200,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    controller.dispose();
+  });
+
   testWidgets('平板和电脑隐藏返回提示并保留无障碍标签，手机保留提示', (tester) async {
     tester.view.physicalSize = const Size(1024, 768);
     tester.view.devicePixelRatio = 1;
@@ -1491,12 +1544,14 @@ void main() {
       },
     );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: QueueSongTile(
-            music: controller,
-            song: target,
-            child: const ListTile(title: Text('歌单里的歌曲')),
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: QueueSongTile(
+              music: controller,
+              song: target,
+              child: const ListTile(title: Text('歌单里的歌曲')),
+            ),
           ),
         ),
       ),
@@ -1570,18 +1625,20 @@ void main() {
       );
     final notifications = GlobalNotificationController();
     await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => GlobalNotifications(
-          controller: notifications,
-          child: Stack(
-            children: [
-              child!,
-              GlobalNotificationView(controller: notifications),
-            ],
+      ProviderScope(
+        child: MaterialApp(
+          builder: (context, child) => GlobalNotifications(
+            controller: notifications,
+            child: Stack(
+              children: [
+                child!,
+                GlobalNotificationView(controller: notifications),
+              ],
+            ),
           ),
-        ),
-        home: Scaffold(
-          body: Center(child: MusicMiniPlayer(music: controller)),
+          home: Scaffold(
+            body: Center(child: MusicMiniPlayer(music: controller)),
+          ),
         ),
       ),
     );
@@ -1675,8 +1732,10 @@ void main() {
         ..status = DownloadStatus.completed,
     );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: MusicMiniPlayer(music: controller)),
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: MusicMiniPlayer(music: controller)),
+        ),
       ),
     );
     await tester.tap(find.text('测试播放'));
@@ -2252,7 +2311,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(useMaterial3: true, platform: platform),
-          home: Scaffold(body: MusicMiniPlayer(music: controller)),
+          home: Scaffold(
+            body: MusicMiniPlayer(music: controller, wideLayout: true),
+          ),
         ),
       );
       await tester.tap(find.text('测试播放'));
@@ -2264,8 +2325,23 @@ void main() {
           tester.getRect(find.byKey(const ValueKey('player_page'))),
           Offset.zero & size,
         );
+        expect(
+          find.byKey(const ValueKey('wide_player_content')),
+          findsOneWidget,
+        );
+        final cover = tester.getRect(
+          find.byKey(const ValueKey('player_cover')),
+        );
+        final lyrics = tester.getRect(
+          find.byKey(const ValueKey('player_lyrics_area')),
+        );
+        expect(cover.right, lessThan(lyrics.left));
         expect(tester.takeException(), isNull);
       }
+      tester.view.physicalSize = const Size(700, 800);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('wide_player_content')), findsNothing);
+      expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('关闭播放页'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
@@ -2486,7 +2562,11 @@ void main() {
         await tester.tap(find.text('搜索歌曲或歌手'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 1));
-        expect(find.byType(MusicSearchPage), findsOneWidget, reason: '$type $tab');
+        expect(
+          find.byType(MusicSearchPage),
+          findsOneWidget,
+          reason: '$type $tab',
+        );
         final searchBar = find.descendant(
           of: find.byType(MusicSearchPage),
           matching: find.byType(MusicSearchBar),

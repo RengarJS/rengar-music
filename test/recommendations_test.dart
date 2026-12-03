@@ -1562,6 +1562,8 @@ void main() {
     await check(1000, false, false);
     await check(700, true, false);
     await check(1000, true, true);
+    await check(1800, true, true);
+    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1200);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

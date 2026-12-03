@@ -2106,112 +2106,139 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
           leading: appBarBackButton(context),
         ),
         body: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: load,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification.depth == 0 &&
-                    _scrollingTowardEnd(notification) &&
-                    notification.metrics.extentAfter < 200 &&
-                    cursor != null &&
-                    !loading &&
-                    error == null) {
-                  unawaited(load(more: true));
-                }
-                return false;
-              },
-              child: CustomScrollView(
-                physics: const ClampingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
-                    sliver: SliverList.list(
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 118,
-                              height: 118,
-                              child: widget.heroTag == null
-                                  ? Artwork(url: widget.playlist.artwork)
-                                  : PlaylistCoverHero(
-                                      tag: widget.heroTag!,
-                                      child: Artwork(
-                                        url: widget.playlist.artwork,
-                                      ),
-                                    ),
-                            ),
-                            const SizedBox(width: 18),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    widget.playlist.title,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    widget.playlist.subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        if (loading && songs.isEmpty)
-                          const _PlaylistSongsSkeleton(showHeader: true)
-                        else ...[
+          child: WidePageContent(
+            wideLayout: widget.wideLayout,
+            child: RefreshIndicator(
+              onRefresh: load,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification.depth == 0 &&
+                      _scrollingTowardEnd(notification) &&
+                      notification.metrics.extentAfter < 200 &&
+                      cursor != null &&
+                      !loading &&
+                      error == null) {
+                    unawaited(load(more: true));
+                  }
+                  return false;
+                },
+                child: CustomScrollView(
+                  physics: const ClampingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
+                      sliver: SliverList.list(
+                        children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  '歌曲  ${songs.length}',
-                                  style: const TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                              FilledButton.icon(
-                                onPressed: songs.isEmpty
-                                    ? null
-                                    : () => widget.music.play(
-                                        songs.first,
-                                        songs: songs,
-                                        playlist: widget.playlist,
-                                        cursor: cursor,
+                              SizedBox(
+                                width: 118,
+                                height: 118,
+                                child: widget.heroTag == null
+                                    ? Artwork(url: widget.playlist.artwork)
+                                    : PlaylistCoverHero(
+                                        tag: widget.heroTag!,
+                                        child: Artwork(
+                                          url: widget.playlist.artwork,
+                                        ),
                                       ),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('播放全部'),
+                              ),
+                              const SizedBox(width: 18),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.playlist.title,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      widget.playlist.subtitle,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          if (songs.isEmpty && error == null)
-                            _status(
-                              context,
-                              Icons.music_off_outlined,
-                              '歌单里暂时没有歌曲',
-                              '试试其他歌单吧。',
-                            )
-                          else if (widget.wideLayout)
-                            SongListLayout(
-                              children: songs.map((song) {
+                          const SizedBox(height: 28),
+                          if (loading && songs.isEmpty)
+                            const _PlaylistSongsSkeleton(showHeader: true)
+                          else ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '歌曲  ${songs.length}',
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                FilledButton.icon(
+                                  onPressed: songs.isEmpty
+                                      ? null
+                                      : () => widget.music.play(
+                                          songs.first,
+                                          songs: songs,
+                                          playlist: widget.playlist,
+                                          cursor: cursor,
+                                        ),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: const Text('播放全部'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (songs.isEmpty && error == null)
+                              _status(
+                                context,
+                                Icons.music_off_outlined,
+                                '歌单里暂时没有歌曲',
+                                '试试其他歌单吧。',
+                              )
+                            else if (widget.wideLayout)
+                              SongListLayout(
+                                children: songs.map((song) {
+                                  return QueueSongTile(
+                                    music: widget.music,
+                                    playlist: widget.playlist,
+                                    song: song,
+                                    child: ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: SizedBox(
+                                        width: 52,
+                                        height: 52,
+                                        child: Artwork(
+                                          url: song.cover,
+                                          radius: 9,
+                                        ),
+                                      ),
+                                      minTileHeight: 72,
+                                      title: SongDetails(
+                                        song: song,
+                                        showAlbum: true,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              )
+                            else
+                              ...songs.map((song) {
                                 return QueueSongTile(
                                   music: widget.music,
                                   playlist: widget.playlist,
@@ -2233,57 +2260,40 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                     ),
                                   ),
                                 );
-                              }).toList(),
-                            )
-                          else
-                            ...songs.map((song) {
-                              return QueueSongTile(
-                                music: widget.music,
-                                playlist: widget.playlist,
-                                song: song,
-                                child: ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: SizedBox(
-                                    width: 52,
-                                    height: 52,
-                                    child: Artwork(url: song.cover, radius: 9),
-                                  ),
-                                  minTileHeight: 72,
-                                  title: SongDetails(
-                                    song: song,
-                                    showAlbum: true,
-                                  ),
+                              }),
+                          ],
+                          if (widget.music.playbackError != null)
+                            TextButton(
+                              onPressed: widget.music.retryPlayback,
+                              child: Text(
+                                widget.music.pluginPlaybackError
+                                    ? '重试'
+                                    : '${widget.music.playbackError} · 重试',
+                              ),
+                            ),
+                          if (error != null)
+                            TextButton(
+                              onPressed: () => load(more: failedMore),
+                              child: Text(
+                                error!.isEmpty ? '重试' : '$error · 重试',
+                              ),
+                            ),
+                          if (loading && loadingMore && songs.isNotEmpty)
+                            const _PlaylistSongsSkeleton()
+                          else if (cursor != null && error == null && !loading)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
                                 ),
-                              );
-                            }),
+                                child: Text('上拉加载更多'),
+                              ),
+                            ),
                         ],
-                        if (widget.music.playbackError != null)
-                          TextButton(
-                            onPressed: widget.music.retryPlayback,
-                            child: Text(
-                              widget.music.pluginPlaybackError
-                                  ? '重试'
-                                  : '${widget.music.playbackError} · 重试',
-                            ),
-                          ),
-                        if (error != null)
-                          TextButton(
-                            onPressed: () => load(more: failedMore),
-                            child: Text(error!.isEmpty ? '重试' : '$error · 重试'),
-                          ),
-                        if (loading && loadingMore && songs.isNotEmpty)
-                          const _PlaylistSongsSkeleton()
-                        else if (cursor != null && error == null && !loading)
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Text('上拉加载更多'),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

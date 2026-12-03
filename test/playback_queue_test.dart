@@ -11,6 +11,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/player_background.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -201,6 +202,17 @@ class QueueTestController extends MusicController {
 }
 
 Future<void> flush() => Future<void>.delayed(const Duration(milliseconds: 30));
+
+void expectMiniPlayerFillsTapArea(WidgetTester tester) {
+  final card = find.byType(MusicMiniPlayer);
+  final background = find.descendant(
+    of: card,
+    matching: find.byType(PlayerBackground),
+  );
+  final tapArea = find.ancestor(of: background, matching: find.byType(InkWell));
+  expect(tester.getRect(background), tester.getRect(tapArea));
+  expect(tester.widget<InkWell>(tapArea).hoverColor, Colors.transparent);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -711,6 +723,9 @@ void main() {
     var b = tester.getTopLeft(find.text('歌曲b'));
     expect(b.dx, greaterThan(a.dx));
     expect(b.dy, a.dy);
+    tester.view.physicalSize = const Size(1800, 1200);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1200);
     tester.view.physicalSize = const Size(700, 1200);
     await tester.pumpAndSettle();
     a = tester.getTopLeft(find.text('歌曲a'));
@@ -1042,6 +1057,7 @@ void main() {
     expect(music.current?.id, 'c');
     expect(music.resolvingSong?.id, 'c');
     final card = find.byType(MusicMiniPlayer);
+    expectMiniPlayerFillsTapArea(tester);
     expect(
       find.descendant(of: card, matching: find.text('歌曲c')),
       findsOneWidget,
@@ -1254,6 +1270,7 @@ void main() {
         ),
       ),
     );
+    expectMiniPlayerFillsTapArea(tester);
 
     await tester.tap(find.byTooltip('添加到我喜欢的音乐'));
     await tester.pumpAndSettle();

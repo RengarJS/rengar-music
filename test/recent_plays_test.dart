@@ -246,4 +246,61 @@ void main() {
     music.dispose();
     theme.dispose();
   });
+
+  testWidgets('平板和电脑的最近播放与排行随窗口宽度切换列数', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
+    final theme = AppThemeController();
+    await music.initialize();
+    await music.play(recentSong('a'));
+    await music.play(recentSong('b'));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          musicControllerOverrideProvider.overrideWithValue(music),
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.pad,
+              operatingSystem: 'test',
+              operatingSystemVersion: 'test',
+            ),
+          ),
+        ],
+        child: MaterialApp(home: MusicHome(themeController: theme)),
+      ),
+    );
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最近播放'));
+    await tester.pumpAndSettle();
+
+    void checkColumns(bool twoColumns) {
+      final a = tester.getTopLeft(find.text('歌曲a').first);
+      final b = tester.getTopLeft(find.text('歌曲b').first);
+      expect((a.dy - b.dy).abs() < 1, twoColumns);
+    }
+
+    checkColumns(true);
+    tester.view.physicalSize = const Size(700, 900);
+    await tester.pumpAndSettle();
+    checkColumns(false);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('听歌排行'));
+    await tester.pumpAndSettle();
+    checkColumns(false);
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    checkColumns(true);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+    theme.dispose();
+  });
 }

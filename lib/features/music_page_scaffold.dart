@@ -2,6 +2,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
 
+/// Limits secondary content on large screens while keeping it near the left edge.
+class WidePageContent extends StatelessWidget {
+  const WidePageContent({
+    super.key,
+    required this.wideLayout,
+    required this.child,
+  });
+
+  final bool wideLayout;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => wideLayout
+      ? Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: child,
+          ),
+        )
+      : child;
+}
+
 /// Keeps notifications on the page where they were created.
 class PageScaffoldMessenger extends StatefulWidget {
   const PageScaffoldMessenger({

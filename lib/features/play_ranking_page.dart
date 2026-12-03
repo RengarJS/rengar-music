@@ -7,9 +7,14 @@ import 'package:rengar_music/features/song_item.dart';
 
 /// A personal chart based on locally recorded playback starts.
 class PlayRankingPage extends StatelessWidget {
-  const PlayRankingPage({super.key, required this.music});
+  const PlayRankingPage({
+    super.key,
+    required this.music,
+    this.wideLayout = false,
+  });
 
   final MusicController music;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) {
@@ -87,62 +92,86 @@ class PlayRankingPage extends StatelessWidget {
         else
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList.builder(
-              itemCount: ranking.length,
-              itemBuilder: (context, index) {
-                final entry = ranking[index];
-                final song = entry.song;
-                return Material(
-                  color: Colors.transparent,
-                  child: QueueSongTile(
-                    music: music,
-                    song: song,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 9,
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 30,
-                            child: Text(
-                              '${index + 1}'.padLeft(2, '0'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: index < 3
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant.withValues(
-                                        alpha: .65,
-                                      ),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
+            sliver: SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final columns = wideLayout && constraints.crossAxisExtent >= 760
+                    ? 2
+                    : 1;
+                Widget buildItem(int index) {
+                  final entry = ranking[index];
+                  final song = entry.song;
+                  return Material(
+                    color: Colors.transparent,
+                    child: QueueSongTile(
+                      music: music,
+                      song: song,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 30,
+                              child: Text(
+                                '${index + 1}'.padLeft(2, '0'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: index < 3
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant.withValues(
+                                          alpha: .65,
+                                        ),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 52,
-                            height: 52,
-                            child: Artwork(url: song.cover, radius: 10),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: SongDetails(song: song, showAlbum: true),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${entry.count} 次',
-                            style: TextStyle(
-                              color: scheme.primary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: Artwork(url: song.cover, radius: 10),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: SongDetails(song: song, showAlbum: true),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${entry.count} 次',
+                              style: TextStyle(
+                                color: scheme.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  );
+                }
+
+                return SliverList.builder(
+                  itemCount: (ranking.length / columns).ceil(),
+                  itemBuilder: (context, row) {
+                    final index = row * columns;
+                    if (columns == 1) return buildItem(index);
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: buildItem(index)),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          child: index + 1 < ranking.length
+                              ? buildItem(index + 1)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             ),

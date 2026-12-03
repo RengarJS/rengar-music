@@ -20,6 +20,7 @@ import 'package:rengar_music/features/play_ranking_page.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
+import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
@@ -625,7 +626,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           music.loadPlayCounts();
                           openPage(
                             '听歌排行',
-                            () => PlayRankingPage(music: music),
+                            () => PlayRankingPage(
+                              music: music,
+                              wideLayout: sideNavigation,
+                            ),
                             showAppBar: false,
                             immersiveHeader: true,
                           );
@@ -664,6 +668,21 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget recentPlaysPage() {
     final songs = music.recentPlays;
+    final device = ref.read(deviceInfoProvider);
+    Widget songTile(Song song) => QueueSongTile(
+      music: music,
+      song: song,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: SizedBox(
+          width: 52,
+          height: 52,
+          child: Artwork(url: song.cover, radius: 9),
+        ),
+        minTileHeight: 72,
+        title: SongDetails(song: song, showAlbum: true),
+      ),
+    );
     return CustomScrollView(
       slivers: [
         const CollapsingTitleAppBar(title: '最近播放'),
@@ -696,23 +715,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   padding: EdgeInsets.symmetric(vertical: 48),
                   child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
                 )
+              else if (device.isPad || device.isPc)
+                SongListLayout(children: songs.map(songTile).toList())
               else
-                ...songs.map(
-                  (song) => QueueSongTile(
-                    music: music,
-                    song: song,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: Artwork(url: song.cover, radius: 9),
-                      ),
-                      minTileHeight: 72,
-                      title: SongDetails(song: song, showAlbum: true),
-                    ),
-                  ),
-                ),
+                ...songs.map(songTile),
             ],
           ),
         ),

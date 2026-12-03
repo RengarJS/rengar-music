@@ -504,20 +504,17 @@ class _MiniPlayerCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 16),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: PlayerBackground(
-          coverUrl: coverUrl,
-          opacity: .78,
-          adaptSystemUi: false,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(children: children),
-          ),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(18),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: PlayerBackground(
+        coverUrl: coverUrl,
+        opacity: .78,
+        adaptSystemUi: false,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(children: children),
         ),
       ),
     ),
@@ -593,8 +590,12 @@ class MusicMiniPlayer extends StatelessWidget {
                         ? Align(
                             alignment: Alignment.topCenter,
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 720),
-                              child: _PlayerSheet(music: music, cover: cover),
+                              constraints: const BoxConstraints(maxWidth: 1200),
+                              child: _PlayerSheet(
+                                music: music,
+                                cover: cover,
+                                wideLayout: true,
+                              ),
                             ),
                           )
                         : _PlayerSheet(music: music, cover: cover),
@@ -611,6 +612,7 @@ class MusicMiniPlayer extends StatelessWidget {
     if (resolvingSong != null) {
       return InkWell(
         onTap: () => _openPlayer(context),
+        hoverColor: Colors.transparent,
         child: _MiniPlayerCard(
           coverUrl: resolvingSong.cover,
           children: [
@@ -673,6 +675,7 @@ class MusicMiniPlayer extends StatelessWidget {
       music: music,
       child: InkWell(
         onTap: () => _openPlayer(context),
+        hoverColor: Colors.transparent,
         child: _MiniPlayerCard(
           coverUrl: music.current!.cover,
           children: [
@@ -779,9 +782,14 @@ class _PlayerMoreRow extends StatelessWidget {
 enum _PlayerAction { fetchLyrics, sleepTimer }
 
 class _PlayerSheet extends StatefulWidget {
-  const _PlayerSheet({required this.music, required this.cover});
+  const _PlayerSheet({
+    required this.music,
+    required this.cover,
+    this.wideLayout = false,
+  });
 
   final MusicController music;
+  final bool wideLayout;
   final Widget Function(BuildContext, Song, double) cover;
 
   @override
@@ -1033,6 +1041,110 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     super.dispose();
   }
 
+  Widget buildWideContent(BoxConstraints constraints) {
+    final coverSize = ((constraints.maxWidth - 100) / 2)
+        .clamp(100.0, 330.0)
+        .clamp(100.0, (constraints.maxHeight - 180).clamp(100.0, 330.0));
+    final lyricsHeight = (constraints.maxHeight - 84).clamp(160.0, 500.0);
+    return SingleChildScrollView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(30, 8, 30, 16),
+      child: Column(
+        children: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              Semantics(
+                label: '下滑关闭播放页',
+                child: Container(
+                  key: const ValueKey('player_drag_indicator'),
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: '关闭播放页',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            key: const ValueKey('wide_player_content'),
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    SizedBox(
+                      key: const ValueKey('player_cover'),
+                      width: coverSize,
+                      height: coverSize,
+                      child: RecordArtwork(
+                        key: const ValueKey('record_artwork'),
+                        player: music.player,
+                        artwork: widget.cover(
+                          context,
+                          music.current!,
+                          coverSize,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      music.current!.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      music.current!.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 32),
+              Expanded(
+                child: Listener(
+                  onPointerDown: (event) => lyricsPointer = event.pointer,
+                  child: SizedBox(
+                    key: const ValueKey('player_lyrics_area'),
+                    height: lyricsHeight,
+                    child: music.lyricsLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : music.lyrics.isNotEmpty
+                        ? LyricsView(
+                            key: ObjectKey(music.lyrics),
+                            player: music.player,
+                            lines: music.lyrics,
+                            offset: music.lyricsOffset,
+                          )
+                        : music.lyricsError == null ||
+                              music.lyricsError == '暂无歌词' ||
+                              music.lyricsError == '该音源暂不支持歌词'
+                        ? Center(child: Text(music.lyricsError ?? '暂无歌词'))
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: (event) {
@@ -1058,6 +1170,11 @@ class _PlayerSheetState extends State<_PlayerSheet> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
+                if (widget.wideLayout &&
+                    constraints.maxWidth >= 800 &&
+                    constraints.maxHeight >= 300) {
+                  return buildWideContent(constraints);
+                }
                 final maxCoverSize = (constraints.maxWidth - 60).clamp(
                   100.0,
                   330.0,
@@ -1340,118 +1457,134 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PlaybackProgress(key: ObjectKey(music.current), music: music),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _FavoriteButton(music: music),
-                    IconButton(
-                      tooltip: '下载',
-                      onPressed: () =>
-                          showSongDownload(context, music, music.current!),
-                      icon: const Icon(Icons.download_rounded),
-                    ),
-                    _VolumeButton(player: music.player),
-                    IconButton(
-                      tooltip: '添加到歌单',
-                      onPressed: () =>
-                          choosePlaylistForSong(context, music, music.current!),
-                      icon: const Icon(Icons.playlist_add_rounded),
-                    ),
-                    IconButton(
-                      tooltip: '更多',
-                      icon: const Icon(Icons.more_vert_rounded),
-                      onPressed: showMoreActions,
-                    ),
-                  ],
-                ),
-                if (music.playbackError != null && !music.pluginPlaybackError)
-                  Text(
-                    music.playbackError!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    PlaybackModeMenu(
+                    _PlaybackProgress(
+                      key: ObjectKey(music.current),
                       music: music,
-                      iconOnly: true,
-                      iconSize: 30,
                     ),
-                    IconButton(
-                      tooltip: '上一首',
-                      iconSize: 30,
-                      onPressed: music.canSkipTracks
-                          ? music.previousTrack
-                          : null,
-                      icon: const Icon(Icons.skip_previous_rounded),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _FavoriteButton(music: music),
+                        IconButton(
+                          tooltip: '下载',
+                          onPressed: () =>
+                              showSongDownload(context, music, music.current!),
+                          icon: const Icon(Icons.download_rounded),
+                        ),
+                        _VolumeButton(player: music.player),
+                        IconButton(
+                          tooltip: '添加到歌单',
+                          onPressed: () => choosePlaylistForSong(
+                            context,
+                            music,
+                            music.current!,
+                          ),
+                          icon: const Icon(Icons.playlist_add_rounded),
+                        ),
+                        IconButton(
+                          tooltip: '更多',
+                          icon: const Icon(Icons.more_vert_rounded),
+                          onPressed: showMoreActions,
+                        ),
+                      ],
                     ),
-                    StreamBuilder<PlayerState>(
-                      stream: music.player.playerStateStream,
-                      builder: (_, snapshot) => IconButton.filled(
-                        key: const ValueKey('player_playback_button'),
-                        iconSize: 38,
-                        onPressed: music.resolvingSong == null
-                            ? music.togglePlayback
-                            : null,
-                        icon: music.resolvingSong != null
-                            ? SizedBox(
-                                width: 38,
-                                height: 38,
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 26,
-                                    height: 26,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      semanticsLabel: 'Loading',
+                    if (music.playbackError != null &&
+                        !music.pluginPlaybackError)
+                      Text(
+                        music.playbackError!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        PlaybackModeMenu(
+                          music: music,
+                          iconOnly: true,
+                          iconSize: 30,
+                        ),
+                        IconButton(
+                          tooltip: '上一首',
+                          iconSize: 30,
+                          onPressed: music.canSkipTracks
+                              ? music.previousTrack
+                              : null,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                        ),
+                        StreamBuilder<PlayerState>(
+                          stream: music.player.playerStateStream,
+                          builder: (_, snapshot) => IconButton.filled(
+                            key: const ValueKey('player_playback_button'),
+                            iconSize: 38,
+                            onPressed: music.resolvingSong == null
+                                ? music.togglePlayback
+                                : null,
+                            icon: music.resolvingSong != null
+                                ? SizedBox(
+                                    width: 38,
+                                    height: 38,
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 26,
+                                        height: 26,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                          semanticsLabel: 'Loading',
+                                        ),
+                                      ),
                                     ),
+                                  )
+                                : Icon(
+                                    music.playbackError == null &&
+                                            snapshot.data?.playing == true &&
+                                            snapshot.data?.processingState !=
+                                                ProcessingState.completed
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onPrimary,
                                   ),
-                                ),
-                              )
-                            : Icon(
-                                music.playbackError == null &&
-                                        snapshot.data?.playing == true &&
-                                        snapshot.data?.processingState !=
-                                            ProcessingState.completed
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: Theme.of(context).colorScheme.onPrimary,
-                              ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '下一首',
-                      iconSize: 30,
-                      onPressed: music.canSkipTracks ? music.nextTrack : null,
-                      icon: const Icon(Icons.skip_next_rounded),
-                    ),
-                    IconButton(
-                      tooltip: '播放列表',
-                      iconSize: 30,
-                      icon: const Icon(Icons.queue_music_rounded),
-                      onPressed: () => showPlaybackQueue(
-                        context,
-                        music,
-                        initialIndex: music.queueIndex,
-                      ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '下一首',
+                          iconSize: 30,
+                          onPressed: music.canSkipTracks
+                              ? music.nextTrack
+                              : null,
+                          icon: const Icon(Icons.skip_next_rounded),
+                        ),
+                        IconButton(
+                          tooltip: '播放列表',
+                          iconSize: 30,
+                          icon: const Icon(Icons.queue_music_rounded),
+                          onPressed: () => showPlaybackQueue(
+                            context,
+                            music,
+                            initialIndex: music.queueIndex,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ],

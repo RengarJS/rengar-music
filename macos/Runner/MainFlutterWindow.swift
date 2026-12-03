@@ -3,6 +3,12 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var accessedDirectories: [String: URL] = [:]
+  private var statusItem: NSStatusItem?
+  private var statusChannel: FlutterMethodChannel?
+  private var singleClick: DispatchWorkItem?
+  private var hasSong = false
+  private var isPlaying = false
+  private var isFavorite = false
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -12,6 +18,8 @@ class MainFlutterWindow: NSWindow {
     self.contentMinSize = NSSize(width: 640, height: 480)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+
+    setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
 
     let channel = FlutterMethodChannel(name: "rengar_music/download_storage", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -53,6 +61,78 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  override func performClose(_ sender: Any?) {
+    orderOut(sender)
+  }
+
+  private func setupStatusItem(messenger: FlutterBinaryMessenger) {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    statusItem = item
+    if let button = item.button {
+      button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Rengar Music")
+      button.image?.isTemplate = true
+      button.target = self
+      button.action = #selector(statusItemClicked(_:))
+      button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+      button.toolTip = "Rengar Music"
+    }
+    let channel = FlutterMethodChannel(name: "rengar_music/macos_menu_bar", binaryMessenger: messenger)
+    statusChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(nil); return }
+      guard call.method == "setState", let state = call.arguments as? [String: Any] else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.hasSong = state["hasSong"] as? Bool ?? false
+      self.isPlaying = state["isPlaying"] as? Bool ?? false
+      self.isFavorite = state["isFavorite"] as? Bool ?? false
+      result(nil)
+    }
+  }
+
+  @objc private func statusItemClicked(_ sender: Any?) {
+    guard let event = NSApp.currentEvent else { return }
+    if event.type == .rightMouseUp || event.clickCount >= 2 {
+      singleClick?.cancel()
+      singleClick = nil
+      showStatusMenu()
+      return
+    }
+    singleClick?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self else { return }
+      self.deminiaturize(nil)
+      self.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+    }
+    singleClick = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+  }
+
+  private func showStatusMenu() {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for (title, action, enabled) in [
+      (isPlaying ? "暂停" : "播放", "togglePlayback", hasSong),
+      ("上一首", "previousTrack", hasSong),
+      ("下一首", "nextTrack", hasSong),
+      (isFavorite ? "已添加到我喜欢" : "添加到我喜欢", "addFavorite", hasSong && !isFavorite),
+    ] {
+      let entry = NSMenuItem(title: title, action: #selector(statusMenuAction(_:)), keyEquivalent: "")
+      entry.target = self
+      entry.representedObject = action
+      entry.isEnabled = enabled
+      menu.addItem(entry)
+    }
+    statusItem?.popUpMenu(menu)
+  }
+
+  @objc private func statusMenuAction(_ sender: NSMenuItem) {
+    guard let action = sender.representedObject as? String else { return }
+    statusChannel?.invokeMethod(action, arguments: nil)
   }
 
   private func accessDirectory(_ path: String) throws {

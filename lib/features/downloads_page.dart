@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/local_playlists.dart' show sameSong;
 import 'package:rengar_music/core/music.dart';
@@ -22,15 +24,25 @@ void openDownloadManagement(
   music.downloads.load();
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (context) => MusicPageScaffold(
-        music: music,
-        appBar: AppBar(
-          title: const Text('下载管理'),
-          leading: appBarBackButton(context),
-        ),
-        body: SafeArea(
-          child: DownloadsView(music: music, focusTaskId: focusTaskId),
-        ),
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          final device = ref.watch(deviceInfoProvider);
+          final wideLayout = device.isPad || device.isPc;
+          return MusicPageScaffold(
+            music: music,
+            wideLayout: wideLayout,
+            appBar: AppBar(
+              title: const Text('下载管理'),
+              leading: appBarBackButton(context),
+            ),
+            body: SafeArea(
+              child: WidePageContent(
+                wideLayout: wideLayout,
+                child: DownloadsView(music: music, focusTaskId: focusTaskId),
+              ),
+            ),
+          );
+        },
       ),
     ),
   );
