@@ -311,6 +311,89 @@ const _mobileDevice = AppDeviceInfo(
 );
 
 void main() {
+  testWidgets('平板和电脑隐藏返回提示并保留无障碍标签，手机保留提示', (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+
+    for (final type in [DeviceType.pad, DeviceType.pc, DeviceType.mobile]) {
+      final controller = SearchTestController();
+      await tester.pumpWidget(
+        RengarApp(
+          controller: controller,
+          deviceInfo: AppDeviceInfo(
+            type: type,
+            operatingSystem: 'test',
+            operatingSystemVersion: 'test',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      if (type == DeviceType.mobile) {
+        await tester.tap(find.text('我的'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(
+        type == DeviceType.mobile
+            ? find.byTooltip('设置')
+            : find.byIcon(Icons.settings_outlined).last,
+      );
+      await tester.pumpAndSettle();
+
+      final back = find.byType(BackButton);
+      final tooltip = find.descendant(of: back, matching: find.byType(Tooltip));
+      expect(tooltip, findsOneWidget);
+      expect(
+        tester.state<TooltipState>(tooltip).ensureTooltipVisible(),
+        type == DeviceType.mobile,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text('Back', findRichText: true),
+        type == DeviceType.mobile ? findsOneWidget : findsNothing,
+      );
+      if (type != DeviceType.mobile) {
+        expect(
+          tester.getSemantics(
+            find.byKey(const ValueKey('desktop_back_button')),
+          ),
+          matchesSemantics(label: 'Back', isButton: true, hasTapAction: true),
+        );
+      }
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsNothing);
+      if (type != DeviceType.mobile) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(MusicSidebarNavigation),
+            matching: find.text('我的'),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('最近播放'));
+      await tester.pumpAndSettle();
+      final sliverBackTooltip = find.descendant(
+        of: find.byType(BackButton),
+        matching: find.byType(Tooltip),
+      );
+      expect(
+        tester.state<TooltipState>(sliverBackTooltip).ensureTooltipVisible(),
+        type == DeviceType.mobile,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    }
+    semantics.dispose();
+  });
+
   testWidgets('平板和电脑使用左侧导航，手机保留底部导航', (tester) async {
     tester.view.physicalSize = const Size(1024, 768);
     tester.view.devicePixelRatio = 1;
@@ -595,7 +678,7 @@ void main() {
     await tester.tap(action(Icons.settings_outlined));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('theme_mode_dropdown')), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     final initialBrightness = Theme.of(tester.element(rail)).brightness;

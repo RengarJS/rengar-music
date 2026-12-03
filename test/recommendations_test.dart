@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -236,6 +237,35 @@ class ManyCategoriesMusic extends FakeMusic {
       'title': '分类$index',
       'ref': {'id': 'category$index', 'providerId': 'fixture'},
     },
+  );
+}
+
+class MouseScrollMusic extends ManyCategoriesMusic {
+  @override
+  Future<List<Map<String, dynamic>>> recommendationCharts(
+    String providerId,
+  ) async => List.generate(
+    24,
+    (index) => {
+      'title': '榜单$index',
+      'ref': {'id': 'chart$index', 'providerId': providerId},
+    },
+  );
+
+  @override
+  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async => (
+    List.generate(
+      12,
+      (index) => PlaylistEntry.fromCeru({
+        'title': '歌单$index',
+        'ref': {'id': 'playlist$index', 'providerId': providerId},
+      }, 'source'),
+    ),
+    null,
   );
 }
 
@@ -1183,6 +1213,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(music.playedIndices, [0, 1]);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('发现页横向列表支持鼠标拖动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(600, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final music = MouseScrollMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music, wideLayout: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final horizontalLists = find.byWidgetPredicate(
+      (widget) =>
+          (widget is SingleChildScrollView &&
+              widget.scrollDirection == Axis.horizontal) ||
+          (widget is ListView && widget.scrollDirection == Axis.horizontal),
+    );
+    expect(horizontalLists, findsNWidgets(3));
+    for (var index = 0; index < 3; index++) {
+      final list = horizontalLists.at(index);
+      await tester.ensureVisible(list);
+      await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      await tester.drag(
+        list,
+        const Offset(-250, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+    }
   });
 
   testWidgets('首页仅展示第一页，横向滑动后可打开歌单详情', (tester) async {

@@ -7,6 +7,7 @@ import 'package:rengar_music/core/local_playlists.dart' show sameSong;
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -22,9 +23,12 @@ void openDownloadManagement(
   music.downloads.load();
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => MusicPageScaffold(
+      builder: (context) => MusicPageScaffold(
         music: music,
-        appBar: AppBar(title: const Text('下载管理')),
+        appBar: AppBar(
+          title: const Text('下载管理'),
+          leading: appBarBackButton(context),
+        ),
         body: SafeArea(
           child: DownloadsView(music: music, focusTaskId: focusTaskId),
         ),

@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/app_bar_back_button.dart';
 
 /// A pinned navigation bar whose title moves and shrinks as its sliver scrolls.
 /// Place it first in a [CustomScrollView] that extends into the top safe area.
@@ -12,6 +13,7 @@ class CollapsingTitleAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverAppBar(
+    leading: appBarBackButton(context),
     pinned: true,
     expandedHeight: 120,
     backgroundColor: Colors.transparent,

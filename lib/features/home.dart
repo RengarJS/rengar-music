@@ -5,6 +5,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
+import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -447,7 +448,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           music: music,
           showPlayer: showPlayer,
           wideLayout: wideLayout,
-          appBar: showAppBar ? AppBar(title: Text(title)) : null,
+          appBar: showAppBar
+              ? AppBar(
+                  title: Text(title),
+                  leading: appBarBackButton(routeContext),
+                )
+              : null,
           body: SafeArea(
             top: !immersiveHeader,
             child: wideLayout

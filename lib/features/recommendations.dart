@@ -6,7 +6,9 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
+import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -587,27 +589,30 @@ class _RecommendationsState extends State<Recommendations> {
                                   Expanded(
                                     child: Stack(
                                       children: [
-                                        SingleChildScrollView(
-                                          controller: categoryScrollController,
-                                          scrollDirection: Axis.horizontal,
-                                          child: Row(
-                                            children: categories
-                                                .map(
-                                                  (category) => Padding(
-                                                    key: GlobalObjectKey(
-                                                      category,
+                                        MouseDraggableScroll(
+                                          child: SingleChildScrollView(
+                                            controller:
+                                                categoryScrollController,
+                                            scrollDirection: Axis.horizontal,
+                                            child: Row(
+                                              children: categories
+                                                  .map(
+                                                    (category) => Padding(
+                                                      key: GlobalObjectKey(
+                                                        category,
+                                                      ),
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            right: 8,
+                                                          ),
+                                                      child: categoryChip(
+                                                        category,
+                                                        scheme,
+                                                      ),
                                                     ),
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          right: 8,
-                                                        ),
-                                                    child: categoryChip(
-                                                      category,
-                                                      scheme,
-                                                    ),
-                                                  ),
-                                                )
-                                                .toList(),
+                                                  )
+                                                  .toList(),
+                                            ),
                                           ),
                                         ),
                                         Positioned.fill(
@@ -749,40 +754,48 @@ class _RecommendationsState extends State<Recommendations> {
                             height:
                                 190 +
                                 MediaQuery.textScalerOf(context).scale(42),
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.only(right: 22),
-                              itemCount: playlists.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final item = playlists[index];
-                                final heroTag = (playlistHeroScope, index);
-                                final platformId = providerId == 'mix'
-                                    ? _platformId(item.ref)
-                                    : null;
-                                return PlaylistCard(
-                                  width: 152,
-                                  playlist: item,
-                                  heroTag: heroTag,
-                                  cover: Artwork(url: item.artwork, radius: 14),
-                                  subtitle: _playlistSubtitle(item, platformId),
-                                  coverBadge: platformId == null
-                                      ? null
-                                      : _playlistPlatformBadge(platformId),
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => PlaylistDetail(
-                                        music: music,
-                                        playlist: item,
-                                        heroTag: heroTag,
-                                        wideLayout: widget.wideLayout,
+                            child: MouseDraggableScroll(
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.only(right: 22),
+                                itemCount: playlists.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 14),
+                                itemBuilder: (context, index) {
+                                  final item = playlists[index];
+                                  final heroTag = (playlistHeroScope, index);
+                                  final platformId = providerId == 'mix'
+                                      ? _platformId(item.ref)
+                                      : null;
+                                  return PlaylistCard(
+                                    width: 152,
+                                    playlist: item,
+                                    heroTag: heroTag,
+                                    cover: Artwork(
+                                      url: item.artwork,
+                                      radius: 14,
+                                    ),
+                                    subtitle: _playlistSubtitle(
+                                      item,
+                                      platformId,
+                                    ),
+                                    coverBadge: platformId == null
+                                        ? null
+                                        : _playlistPlatformBadge(platformId),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => PlaylistDetail(
+                                          music: music,
+                                          playlist: item,
+                                          heroTag: heroTag,
+                                          wideLayout: widget.wideLayout,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ],
@@ -852,24 +865,30 @@ class _RecommendationsState extends State<Recommendations> {
                                       Expanded(
                                         child: Stack(
                                           children: [
-                                            SingleChildScrollView(
-                                              controller: chartScrollController,
-                                              scrollDirection: Axis.horizontal,
-                                              child: Row(
-                                                children: charts
-                                                    .map(
-                                                      (chart) => Padding(
-                                                        key: GlobalObjectKey(
-                                                          chart,
+                                            MouseDraggableScroll(
+                                              child: SingleChildScrollView(
+                                                controller:
+                                                    chartScrollController,
+                                                scrollDirection:
+                                                    Axis.horizontal,
+                                                child: Row(
+                                                  children: charts
+                                                      .map(
+                                                        (chart) => Padding(
+                                                          key: GlobalObjectKey(
+                                                            chart,
+                                                          ),
+                                                          padding:
+                                                              const EdgeInsets.only(
+                                                                right: 8,
+                                                              ),
+                                                          child: chartChip(
+                                                            chart,
+                                                          ),
                                                         ),
-                                                        padding:
-                                                            const EdgeInsets.only(
-                                                              right: 8,
-                                                            ),
-                                                        child: chartChip(chart),
-                                                      ),
-                                                    )
-                                                    .toList(),
+                                                      )
+                                                      .toList(),
+                                                ),
                                               ),
                                             ),
                                             Positioned.fill(
@@ -2053,7 +2072,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       builder: (context, _) => MusicPageScaffold(
         music: widget.music,
         wideLayout: widget.wideLayout,
-        appBar: AppBar(title: const Text('歌单详情')),
+        appBar: AppBar(
+          title: const Text('歌单详情'),
+          leading: appBarBackButton(context),
+        ),
         body: SafeArea(
           child: RefreshIndicator(
             onRefresh: load,

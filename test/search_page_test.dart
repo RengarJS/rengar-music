@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -72,6 +74,67 @@ class InteractionSearchController extends SearchPageController {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('综合搜索结果的横向列表支持鼠标拖动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(600, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final music = SearchPageController()
+      ..results = List.generate(
+        8,
+        (index) => Song(
+          id: '$index',
+          title: '歌曲 $index',
+          artist: '歌手 $index',
+          album: '专辑 $index',
+          source: 'wy',
+        ),
+      )
+      ..playlistResults = List.generate(
+        8,
+        (index) => PlaylistEntry.fromCeru({
+          'title': '歌单 $index',
+          'ref': {'id': 'p$index', 'providerId': 'wy'},
+        }, 's'),
+      );
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MusicSearchPage(
+            music: music,
+            controller: input,
+            wideLayout: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final lists = find.byWidgetPredicate(
+      (widget) =>
+          widget is ListView && widget.scrollDirection == Axis.horizontal,
+    );
+    expect(lists, findsNWidgets(3));
+    for (var index = 0; index < 3; index++) {
+      final list = lists.at(index);
+      await tester.ensureVisible(list);
+      await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      await tester.drag(
+        list,
+        const Offset(-250, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('搜索结果滚动时搜索栏保持固定且可操作', (tester) async {
     final music = SearchPageController()

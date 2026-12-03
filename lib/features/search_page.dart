@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
@@ -762,49 +763,51 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     final entries = limit == null ? items.entries : items.entries.take(limit);
     return SizedBox(
       height: 178,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: entries.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, index) {
-          final item = entries.elementAt(index);
-          return InkWell(
-            onTap: () => showGroup(artist ? 2 : 3, item.key),
-            child: SizedBox(
-              width: 128,
-              child: Column(
-                crossAxisAlignment: artist
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  _artwork(
-                    item.value.cover,
-                    128,
-                    circle: artist,
-                    icon: artist ? Icons.person_rounded : Icons.album_rounded,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    artist ? item.key : item.value.album,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (!artist)
+      child: MouseDraggableScroll(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: entries.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (context, index) {
+            final item = entries.elementAt(index);
+            return InkWell(
+              onTap: () => showGroup(artist ? 2 : 3, item.key),
+              child: SizedBox(
+                width: 128,
+                child: Column(
+                  crossAxisAlignment: artist
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  children: [
+                    _artwork(
+                      item.value.cover,
+                      128,
+                      circle: artist,
+                      icon: artist ? Icons.person_rounded : Icons.album_rounded,
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      item.value.artist,
+                      artist ? item.key : item.value.album,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                ],
+                    if (!artist)
+                      Text(
+                        item.value.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -919,13 +922,15 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   Widget _playlists(List<PlaylistEntry> playlists) => SizedBox(
     height: 178,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      itemCount: playlists.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 14),
-      itemBuilder: (context, index) {
-        return _playlistCard(playlists[index], index, 128);
-      },
+    child: MouseDraggableScroll(
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: playlists.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (context, index) {
+          return _playlistCard(playlists[index], index, 128);
+        },
+      ),
     ),
   );
 

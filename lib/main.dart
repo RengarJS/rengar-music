@@ -16,6 +16,7 @@ import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
+import 'package:rengar_music/features/app_bar_back_button.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -143,6 +144,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
 
   @override
   Widget build(BuildContext context) {
+    final device = ref.watch(deviceInfoProvider);
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
@@ -151,13 +153,16 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
         theme: buildAppTheme(themeController.color, Brightness.light),
         darkTheme: buildAppTheme(themeController.color, Brightness.dark),
         themeMode: themeController.mode,
-        builder: (context, child) => GlobalNotifications(
-          controller: notifications,
-          child: Stack(
-            children: [
-              ?child,
-              GlobalNotificationView(controller: notifications),
-            ],
+        builder: (context, child) => BackTooltipPolicy(
+          hideTooltip: device.isPad || device.isPc,
+          child: GlobalNotifications(
+            controller: notifications,
+            child: Stack(
+              children: [
+                ?child,
+                GlobalNotificationView(controller: notifications),
+              ],
+            ),
           ),
         ),
         home: UsageStatementGate(
