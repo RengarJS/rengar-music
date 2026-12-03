@@ -15,7 +15,7 @@ class StartupScreen extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xff7563b8), Color(0xff303675)],
+                colors: [Color(0xff9387bf), Color(0xff596392)],
               ),
             ),
             child: SizedBox.expand(

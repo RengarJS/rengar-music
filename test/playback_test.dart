@@ -261,6 +261,23 @@ class SlowFallbackRuntime extends CeruRuntime {
   }
 }
 
+class PendingQualityRuntime extends CeruRuntime {
+  final requests = <(String?, Completer<Map<String, dynamic>>)>[];
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) {
+    final result = Completer<Map<String, dynamic>>();
+    requests.add((quality, result));
+    return result.future;
+  }
+}
+
 class DelayedRuntime extends CeruRuntime {
   final requests = <String, Completer<Map<String, dynamic>>>{};
   final tokens = <String, CeruCancellationToken?>{};
@@ -1032,6 +1049,163 @@ exports.activate = async ctx => {};
     await pending;
     expect(controller.currentSongQuality, '128k');
     expect(controller.qualityForPlatform(source, platform), 'flac');
+    controller.dispose();
+  });
+
+  test('自动降级加载时手动选音质会取消旧结果并继续播放', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-manual-fallback-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const platform = CeruProvider(
+      id: 'test',
+      name: 'Test',
+      protocols: ['music.resolve@1'],
+      qualities: ['128k', '320k', 'flac'],
+    );
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      platforms: [platform],
+    );
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '1',
+    }, sourceId: 'fixture');
+    for (final selected in ['flac', '128k']) {
+      SharedPreferences.setMockInitialValues({});
+      final runtime = SlowFallbackRuntime();
+      final player = FakePlayer();
+      final controller = MusicController(
+        player: player,
+        runtime: runtime,
+        audioCache: UnavailableAudioCache(),
+      );
+      final switches =
+          <({String unavailable, String selected, String source})>[];
+      final subscription = controller.qualitySwitches.listen(switches.add);
+      await controller.initialize();
+      controller.sources = [source];
+      final original = controller.play(song);
+      for (var i = 0; i < 100 && runtime.requests.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(runtime.requests, [('1', '320k'), ('1', '128k')]);
+      expect(controller.currentSongQuality, '128k');
+      await controller.selectSongQuality(selected);
+      expect(controller.currentSongQuality, selected);
+      runtime.pending.complete(
+        selected == '128k'
+            ? {'ok': true, 'url': 'https://example.com/1.mp3'}
+            : {'ok': false},
+      );
+      await original;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(player.playing, isTrue);
+      expect(controller.currentSongQuality, selected);
+      expect(controller.qualityForPlatform(source, platform), selected);
+      expect(controller.playbackError, isNull);
+      expect(switches, isEmpty);
+      await subscription.cancel();
+      controller.dispose();
+    }
+  });
+
+  test('连续手动切换加载中的音质保留暂停状态和原进度', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp('rengar-manual-quality-');
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      plugin.replaceFirst(
+        '"music.search@1","music.resolve@1"]',
+        '"music.search@1","music.resolve@1"],"qualities":["128k","320k","flac"]',
+      ),
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const platform = CeruProvider(
+      id: 'test',
+      name: 'Test',
+      protocols: ['music.resolve@1'],
+      qualities: ['128k', '320k', 'flac'],
+    );
+    const source = MusicSource(
+      id: 'fixture',
+      name: 'Test',
+      version: '',
+      author: '',
+      pluginId: 'test.plugin',
+      platforms: [platform],
+    );
+    final runtime = PendingQualityRuntime();
+    final player = SwitchingPlayer();
+    final controller = MusicController(
+      player: player,
+      runtime: runtime,
+      audioCache: UnavailableAudioCache(),
+    );
+    await controller.initialize();
+    controller.sources = [source];
+    final song = Song.fromCeru({
+      'ref': {'id': '1', 'providerId': 'test'},
+      'title': '1',
+    }, sourceId: 'fixture');
+    Future<void> waitForRequests(int count) async {
+      for (var i = 0; i < 100 && runtime.requests.length < count; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(runtime.requests.length, count);
+    }
+
+    final first = controller.play(song);
+    await waitForRequests(1);
+    runtime.requests[0].$2.complete({
+      'ok': true,
+      'url': 'https://example.com/first',
+    });
+    await first;
+    player.currentPosition = const Duration(seconds: 42);
+    await controller.togglePlayback();
+    final oldSwitch = controller.selectSongQuality('flac');
+    expect(controller.currentSongQuality, 'flac');
+    expect(controller.currentSongQualities, ['128k', '320k', 'flac']);
+    await waitForRequests(2);
+    player.currentPosition = Duration.zero;
+    final newSwitch = controller.selectSongQuality('128k');
+    expect(controller.currentSongQuality, '128k');
+    await waitForRequests(3);
+    runtime.requests[2].$2.complete({
+      'ok': true,
+      'url': 'https://example.com/new',
+    });
+    await newSwitch;
+    runtime.requests[1].$2.complete({'ok': false});
+    await oldSwitch;
+    expect(player.lastInitialPosition, const Duration(seconds: 42));
+    expect(player.playing, isFalse);
+    expect(controller.currentSongQuality, '128k');
+    expect(controller.qualityForPlatform(source, platform), '128k');
+    expect(controller.playbackError, isNull);
     controller.dispose();
   });
 

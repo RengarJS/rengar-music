@@ -153,6 +153,15 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
       backgrounds,
       foreground,
     );
+    // Keep overlays in the cover's palette while separating them subtly from
+    // the gradient behind them. All samples retain the same text contrast.
+    final surface = backgrounds[1];
+    final raisedSurface = Color.lerp(
+      surface,
+      dark ? Colors.black : Colors.white,
+      .06,
+    )!;
+    final shadow = Colors.black.withValues(alpha: dark ? .45 : .18);
     final scheme = theme.colorScheme.copyWith(
       primary: primary,
       onPrimary:
@@ -161,9 +170,36 @@ class _PlayerBackgroundState extends State<PlayerBackground> {
           : Colors.black,
       onSurface: foreground,
       onSurfaceVariant: secondary,
+      surface: surface,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: surface,
+      surfaceContainer: raisedSurface,
+      surfaceContainerHigh: raisedSurface,
+      surfaceContainerHighest: raisedSurface,
     );
     final playerTheme = theme.copyWith(
       colorScheme: scheme,
+      canvasColor: raisedSurface,
+      bottomSheetTheme: theme.bottomSheetTheme.copyWith(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        elevation: 8,
+        modalElevation: 8,
+        shadowColor: shadow,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: theme.dialogTheme.copyWith(
+        backgroundColor: raisedSurface,
+        elevation: 8,
+        shadowColor: shadow,
+        surfaceTintColor: Colors.transparent,
+      ),
+      popupMenuTheme: theme.popupMenuTheme.copyWith(
+        color: raisedSurface,
+        elevation: 6,
+        shadowColor: shadow,
+        surfaceTintColor: Colors.transparent,
+      ),
       textTheme: theme.textTheme.apply(
         bodyColor: foreground,
         displayColor: foreground,

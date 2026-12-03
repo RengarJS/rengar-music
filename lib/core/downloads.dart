@@ -96,11 +96,7 @@ class DownloadManager extends ChangeNotifier {
       if (downloads == null) throw StateError('无法找到系统下载目录');
       return downloads;
     }
-    if (Platform.isIOS) {
-      final path = await _storageChannel.invokeMethod<String>('root');
-      if (path == null) throw const DownloadDirectoryUnavailable();
-      return Directory(path);
-    }
+    if (Platform.isIOS) return getApplicationSupportDirectory();
     if (Platform.isAndroid) return getTemporaryDirectory();
     throw UnsupportedError('不支持的下载平台');
   }
@@ -124,9 +120,6 @@ class DownloadManager extends ChangeNotifier {
 
   Future<bool> ensureAccess() async {
     if (!_systemStorage) return true;
-    if (Platform.isIOS) {
-      return await _storageChannel.invokeMethod<String>('ensureAccess') != null;
-    }
     if (Platform.isAndroid) {
       return await _storageChannel.invokeMethod<bool>('ensureAccess') ?? false;
     }
@@ -211,12 +204,8 @@ class DownloadManager extends ChangeNotifier {
   Future<File?> fileFor(DownloadTask task) => _existingFile(task);
 
   Future<File?> _sidecar(DownloadTask task, String suffix) async {
-    try {
-      final dir = await _downloadDirectory();
-      return await _storedFile(dir, '${task.id}.$suffix');
-    } on DownloadDirectoryUnavailable {
-      return null;
-    }
+    final dir = await _downloadDirectory();
+    return _storedFile(dir, '${task.id}.$suffix');
   }
 
   Future<File?> coverFor(DownloadTask task) => _sidecar(task, 'cover');
@@ -255,11 +244,6 @@ class DownloadManager extends ChangeNotifier {
 
   /// Re-checks finished downloads, e.g. when the download page is opened.
   Future<void> verifyFiles() async {
-    if (_systemStorage &&
-        Platform.isIOS &&
-        await _storageChannel.invokeMethod<String>('root') == null) {
-      return;
-    }
     if (_androidPublic &&
         !(await _storageChannel.invokeMethod<bool>('hasAccess') ?? false)) {
       return;
@@ -313,30 +297,22 @@ class DownloadManager extends ChangeNotifier {
           if (task.status == DownloadStatus.downloading) {
             task.status = DownloadStatus.failed;
             task.error = '下载已中断，请重试';
-            try {
-              final dir = await _downloadDirectory();
-              final partial = File('${dir.path}/${task.id}.part');
-              if (await partial.exists()) await partial.delete();
-            } on DownloadDirectoryUnavailable {
-              // The directory can be reauthorized when the user downloads.
-            }
+            final dir = await _downloadDirectory();
+            final partial = File('${dir.path}/${task.id}.part');
+            if (await partial.exists()) await partial.delete();
           } else if (task.status == DownloadStatus.completed ||
               task.status == DownloadStatus.missing) {
             if (!canCheckAndroid) {
               _tasks.add(task);
               continue;
             }
-            try {
-              final file = await _fileOnDisk(task, materialize: false);
-              if (file == null) {
-                task.status = DownloadStatus.missing;
-                task.error = '文件不存在，可重新下载';
-              } else if (task.status == DownloadStatus.missing) {
-                task.status = DownloadStatus.completed;
-                task.error = null;
-              }
-            } on DownloadDirectoryUnavailable {
-              // Do not treat a folder that needs authorization as missing.
+            final file = await _fileOnDisk(task, materialize: false);
+            if (file == null) {
+              task.status = DownloadStatus.missing;
+              task.error = '文件不存在，可重新下载';
+            } else if (task.status == DownloadStatus.missing) {
+              task.status = DownloadStatus.completed;
+              task.error = null;
             }
           }
           _tasks.add(task);

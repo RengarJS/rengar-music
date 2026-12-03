@@ -119,6 +119,70 @@ void main() {
     ]);
   });
 
+  testWidgets('player overlays follow the gradient in light and dark themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.teal,
+              brightness: brightness,
+            ),
+          ),
+          home: PlayerBackground(
+            coverUrl: null,
+            child: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (sheetContext) => TextButton(
+                    onPressed: () => showDialog<void>(
+                      context: sheetContext,
+                      builder: (_) => const AlertDialog(title: Text('对话框')),
+                    ),
+                    child: const Text('面板'),
+                  ),
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final playerTheme = Theme.of(tester.element(find.text('打开')));
+      final decoration =
+          tester
+                  .widget<AnimatedContainer>(
+                    find.byKey(const ValueKey('player_background')),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      final gradient = decoration.gradient! as LinearGradient;
+      expect(playerTheme.colorScheme.surface, gradient.colors[1]);
+
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      final sheetTheme = Theme.of(tester.element(find.text('面板')));
+      expect(
+        sheetTheme.bottomSheetTheme.modalBackgroundColor,
+        gradient.colors[1],
+      );
+      expect(sheetTheme.bottomSheetTheme.modalElevation, greaterThan(0));
+
+      await tester.tap(find.text('面板'));
+      await tester.pumpAndSettle();
+      final dialogTheme = Theme.of(tester.element(find.text('对话框')));
+      expect(
+        dialogTheme.dialogTheme.backgroundColor,
+        playerTheme.colorScheme.surfaceContainer,
+      );
+      expect(dialogTheme.dialogTheme.elevation, greaterThan(0));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets(
     'uses theme colors when the cover is missing and follows theme changes',
     (tester) async {

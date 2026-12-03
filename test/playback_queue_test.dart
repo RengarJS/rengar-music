@@ -1579,6 +1579,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     final modeMenu = find.byKey(const ValueKey('playback_mode_menu'));
+    final playerScheme = Theme.of(tester.element(find.byTooltip('播放方式')))
+        .colorScheme;
+    expect(
+      tester.widget<Material>(modeMenu).color,
+      playerScheme.surfaceContainer,
+    );
     final initialTop = tester.getTopLeft(modeMenu).dy;
     await tester.pumpAndSettle();
     expect(initialTop, greaterThan(tester.getTopLeft(modeMenu).dy));
@@ -1769,6 +1775,10 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     final popup = find.byKey(const ValueKey('volume_popup'));
+    expect(
+      tester.widget<Material>(popup).color,
+      Theme.of(tester.element(button)).colorScheme.surfaceContainerHigh,
+    );
     final slider = find.byKey(const ValueKey('volume_slider'));
     expect(
       tester.getBottomLeft(popup).dy,

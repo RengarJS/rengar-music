@@ -138,7 +138,7 @@ class _SongQualitySelector extends StatelessWidget {
     final song = music.current;
     final platformId = song?.source;
     final qualities = music.currentSongQualities;
-    if (song == null || music.resolvingSong != null || qualities.length < 2) {
+    if (song == null || qualities.length < 2) {
       return;
     }
     final button = context.findRenderObject() as RenderBox;
@@ -159,6 +159,7 @@ class _SongQualitySelector extends StatelessWidget {
       8.0,
       overlay.size.width - menuWidth - 8,
     );
+    final playerTheme = Theme.of(context);
     final route = RawDialogRoute<String>(
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -169,79 +170,87 @@ class _SongQualitySelector extends StatelessWidget {
           parent: animation,
           curve: Curves.easeOutCubic,
         );
-        return Stack(
-          children: [
-            Positioned(
-              left: menuLeft,
-              top: buttonRect.top - menuHeight - 4,
-              width: menuWidth,
-              height: menuHeight,
-              child: FadeTransition(
-                opacity: progress,
-                child: AnimatedBuilder(
-                  animation: progress,
-                  builder: (context, child) => Transform.translate(
-                    offset: Offset(0, 12 * (1 - progress.value)),
-                    child: child,
-                  ),
-                  child: Material(
-                    key: const ValueKey('song_quality_menu'),
-                    color: Theme.of(dialogContext).colorScheme.surfaceContainer,
-                    elevation: 3,
-                    borderRadius: BorderRadius.circular(8),
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final quality in qualities)
-                            Semantics(
-                              selected: quality == music.currentSongQuality,
-                              child: InkWell(
-                                onTap: () =>
-                                    Navigator.of(dialogContext).pop(quality),
-                                child: SizedBox(
-                                  height: kMinInteractiveDimension,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            getQualityDisplayName(
-                                              quality,
-                                              platformId: platformId,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
+        return Theme(
+          data: playerTheme,
+          child: Stack(
+            children: [
+              Positioned(
+                left: menuLeft,
+                top: buttonRect.top - menuHeight - 4,
+                width: menuWidth,
+                height: menuHeight,
+                child: FadeTransition(
+                  opacity: progress,
+                  child: AnimatedBuilder(
+                    animation: progress,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, 12 * (1 - progress.value)),
+                      child: child,
+                    ),
+                    child: Material(
+                      key: const ValueKey('song_quality_menu'),
+                      color: playerTheme.colorScheme.surfaceContainer,
+                      elevation: 3,
+                      surfaceTintColor: Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.zero,
+                        child: ListenableBuilder(
+                          listenable: music,
+                          builder: (context, _) => Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final quality in qualities)
+                                Semantics(
+                                  selected: quality == music.currentSongQuality,
+                                  child: InkWell(
+                                    onTap: () =>
+                                        Navigator.of(dialogContext)
+                                            .pop(quality),
+                                    child: SizedBox(
+                                      height: kMinInteractiveDimension,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
                                         ),
-                                        if (quality ==
-                                            music.currentSongQuality) ...[
-                                          const SizedBox(width: 8),
-                                          const Icon(
-                                            Icons.check_rounded,
-                                            size: 18,
-                                          ),
-                                        ],
-                                      ],
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                getQualityDisplayName(
+                                                  quality,
+                                                  platformId: platformId,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (quality ==
+                                                music.currentSongQuality) ...[
+                                              const SizedBox(width: 8),
+                                              const Icon(
+                                                Icons.check_rounded,
+                                                size: 18,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -262,8 +271,7 @@ class _SongQualitySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final quality = music.currentSongQuality!;
     final platformId = music.current?.source;
-    final enabled =
-        music.resolvingSong == null && music.currentSongQualities.length > 1;
+    final enabled = music.currentSongQualities.length > 1;
     final color = Theme.of(context).colorScheme.primary;
     return Builder(
       builder: (buttonContext) => Tooltip(
@@ -371,6 +379,7 @@ class _VolumeButton extends StatelessWidget {
                   key: const ValueKey('volume_popup'),
                   color: Theme.of(context).colorScheme.surfaceContainerHigh,
                   elevation: 4,
+                  surfaceTintColor: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   child: StatefulBuilder(
                     builder: (context, setPopupState) => Row(

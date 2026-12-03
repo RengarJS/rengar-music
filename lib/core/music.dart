@@ -750,6 +750,7 @@ class MusicController extends ChangeNotifier {
   get qualitySwitches => _qualitySwitches.stream;
   final Set<String> _attemptedQualities = {};
   bool _qualityStartPlaying = true;
+  Duration _loadingPlaybackPosition = Duration.zero;
   bool _handlingPlayerError = false;
   int? _deferredPlayerFailure;
   AudioSource? _loadedCachedSource;
@@ -938,20 +939,36 @@ class MusicController extends ChangeNotifier {
 
   Future<void> selectSongQuality(String quality) async {
     final song = current;
-    if (song == null ||
-        resolvingSong != null ||
-        !currentSongQualities.contains(quality)) {
+    if (song == null || !currentSongQualities.contains(quality)) {
       return;
     }
     _setSongPlatformQuality(song, quality);
-    if (quality == _currentQuality) return;
-    final position = _restoredPlayback ? _restoredPosition : player.position;
+    if (quality == _currentQuality) {
+      _unavailableQuality = null;
+      if (resolvingSong != null) {
+        // The user has accepted the currently loading quality, including an
+        // automatic fallback. Future retries should start from that choice.
+        _qualityAnchor = quality;
+        _attemptedQualities
+          ..clear()
+          ..add(quality);
+      }
+      return;
+    }
+    final loading = resolvingSong != null;
+    final position = loading
+        ? _loadingPlaybackPosition
+        : _restoredPlayback
+        ? _restoredPosition
+        : player.position;
     await _playSong(
       song,
       _detachedCurrent ? -1 : queueIndex,
       position: position,
       requestedQuality: quality,
-      startPlaying: !_restoredPlayback && player.playing,
+      startPlaying: loading
+          ? _qualityStartPlaying
+          : !_restoredPlayback && player.playing,
     );
   }
 
@@ -2552,14 +2569,20 @@ class MusicController extends ChangeNotifier {
     bool preserveQualityAttempts = false,
   }) async {
     if (!preserveQualityAttempts) {
+      final keepQualities =
+          requestedQuality != null &&
+          _qualitySong != null &&
+          sameSong(_qualitySong!, song) &&
+          _songQualities.contains(requestedQuality);
       _qualitySong = song;
-      _songQualities = [];
-      _currentQuality = null;
+      if (!keepQualities) _songQualities = [];
+      _currentQuality = keepQualities ? requestedQuality : null;
       _qualityAnchor = null;
       _unavailableQuality = null;
       _attemptedQualities.clear();
     }
     _qualityStartPlaying = startPlaying;
+    _loadingPlaybackPosition = position ?? Duration.zero;
     final generation = ++_playGeneration;
     _cancelPlayRequest();
     final cancellation = CeruCancellationToken();

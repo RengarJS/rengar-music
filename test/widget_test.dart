@@ -903,6 +903,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     final menu = find.byKey(const ValueKey('song_quality_menu'));
+    final playerScheme = Theme.of(tester.element(qualityButton)).colorScheme;
+    expect(tester.widget<Material>(menu).color, playerScheme.surfaceContainer);
     final initialTop = tester.getTopLeft(menu).dy;
     await tester.pumpAndSettle();
     expect(initialTop, greaterThan(tester.getTopLeft(menu).dy));

@@ -110,7 +110,7 @@ class _DownloadsViewState extends State<DownloadsView> {
     } on DownloadDirectoryUnavailable {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('请选择并授权系统下载文件夹')));
+            .showSnackBar(const SnackBar(content: Text('无法访问下载目录，请授予存储权限')));
       }
     } finally {
       music.removeListener(onSongReady);

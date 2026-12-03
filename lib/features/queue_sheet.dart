@@ -107,6 +107,7 @@ class PlaybackModeMenu extends StatelessWidget {
       8.0,
       overlay.size.width - width - 8,
     );
+    final menuTheme = Theme.of(context);
     final selected = await showGeneralDialog<PlaybackMode>(
       context: context,
       useRootNavigator: false,
@@ -119,67 +120,73 @@ class PlaybackModeMenu extends StatelessWidget {
           parent: animation,
           curve: Curves.easeOutCubic,
         );
-        return Stack(
-          children: [
-            Positioned(
-              left: left,
-              top: buttonRect.top - height - 4,
-              width: width,
-              height: height,
-              child: FadeTransition(
-                opacity: progress,
-                child: AnimatedBuilder(
-                  animation: progress,
-                  builder: (context, child) => Transform.translate(
-                    offset: Offset(0, 12 * (1 - progress.value)),
-                    child: child,
-                  ),
-                  child: Material(
-                    key: const ValueKey('playback_mode_menu'),
-                    color: Theme.of(dialogContext).colorScheme.surfaceContainer,
-                    elevation: 3,
-                    borderRadius: BorderRadius.circular(8),
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final mode in modes)
-                            Semantics(
-                              selected: mode == music.playbackMode,
-                              child: InkWell(
-                                onTap: () =>
-                                    Navigator.of(dialogContext).pop(mode),
-                                child: SizedBox(
-                                  height: kMinInteractiveDimension,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(child: Text(_modeLabel(mode))),
-                                        if (mode == music.playbackMode)
-                                          const Icon(
-                                            Icons.check_rounded,
-                                            size: 18,
+        return Theme(
+          data: menuTheme,
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: buttonRect.top - height - 4,
+                width: width,
+                height: height,
+                child: FadeTransition(
+                  opacity: progress,
+                  child: AnimatedBuilder(
+                    animation: progress,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, 12 * (1 - progress.value)),
+                      child: child,
+                    ),
+                    child: Material(
+                      key: const ValueKey('playback_mode_menu'),
+                      color: menuTheme.colorScheme.surfaceContainer,
+                      elevation: 3,
+                      surfaceTintColor: Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final mode in modes)
+                              Semantics(
+                                selected: mode == music.playbackMode,
+                                child: InkWell(
+                                  onTap: () =>
+                                      Navigator.of(dialogContext).pop(mode),
+                                  child: SizedBox(
+                                    height: kMinInteractiveDimension,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(_modeLabel(mode)),
                                           ),
-                                      ],
+                                          if (mode == music.playbackMode)
+                                            const Icon(
+                                              Icons.check_rounded,
+                                              size: 18,
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

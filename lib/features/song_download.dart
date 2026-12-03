@@ -179,7 +179,7 @@ Future<void> showSongDownload(
     showDownloadMessage(added ? '已添加到下载队列' : '该音质已在下载管理中', showView: added);
   } on DownloadDirectoryUnavailable {
     if (context.mounted) {
-      showDownloadMessage('请选择并授权系统下载文件夹');
+      showDownloadMessage('无法访问下载目录，请授予存储权限');
     }
   } catch (_) {
     if (context.mounted) {
