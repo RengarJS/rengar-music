@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Build unsigned Apple release artifacts with an interactive version bump."""
+
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+PROJECT = Path(__file__).resolve().parent.parent
+PUBSPEC = PROJECT / "pubspec.yaml"
+VERSION_LINE = re.compile(
+    r"^(version:[ \t]*)(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\+([1-9]\d*)([ \t]*(?:#.*)?)$",
+    re.MULTILINE,
+)
+
+
+def read_version():
+    contents = PUBSPEC.read_text(encoding="utf-8")
+    matches = list(VERSION_LINE.finditer(contents))
+    if len(matches) != 1:
+        raise ValueError("pubspec.yaml 必须包含唯一的稳定版版本号，格式为 X.Y.Z+构建号。")
+    return contents, matches[0]
+
+
+def choose_version(major, minor, patch):
+    choices = {
+        "1": (major, minor, patch),
+        "2": (major, minor, patch + 1),
+        "3": (major, minor + 1, 0),
+        "4": (major + 1, 0, 0),
+    }
+    print(f"当前版本：{major}.{minor}.{patch}")
+    print("  1. 保持当前版本（重新打包）")
+    print("  2. 补丁版本（兼容的问题修复）")
+    print("  3. 次版本（向下兼容的新功能）")
+    print("  4. 主版本（不兼容的变更）")
+    while True:
+        selection = input("请选择版本更新方式 [1-4]：").strip()
+        if selection in choices:
+            return choices[selection]
+        print("请输入 1 到 4 之间的编号。")
+
+
+def run(command, env=None):
+    print("\n执行：" + " ".join(str(part) for part in command), flush=True)
+    subprocess.run(command, cwd=PROJECT, env=env, check=True)
+
+
+def verify_arm64(app):
+    plist_path = app / "Info.plist"
+    if not plist_path.is_file():
+        plist_path = app / "Contents/Info.plist"
+    with plist_path.open("rb") as stream:
+        executable = plistlib.load(stream)["CFBundleExecutable"]
+    if not isinstance(executable, str) or Path(executable).name != executable:
+        raise ValueError(f"应用的可执行文件名称无效：{app}")
+    binary = (app / executable if plist_path.parent == app
+              else app / "Contents/MacOS" / executable)
+    result = subprocess.run(["lipo", "-archs", str(binary)], cwd=PROJECT,
+                            check=True, capture_output=True, text=True)
+    if result.stdout.split() != ["arm64"]:
+        raise ValueError(f"{binary} 不是纯 arm64 构建：{result.stdout.strip()}")
+
+
+def clear_output_dir(output_dir):
+    if output_dir.is_symlink():
+        raise ValueError(f"产物目录不能是符号链接：{output_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for item in output_dir.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+
+
+def build_ipa(output):
+    run(["flutter", "build", "ios", "--release", "--no-codesign"])
+    app = PROJECT / "build/ios/iphoneos/Runner.app"
+    if not app.is_dir():
+        raise FileNotFoundError(f"找不到 iOS 构建产物：{app}")
+    verify_arm64(app)
+    with tempfile.TemporaryDirectory(prefix="rengar-ipa-") as temporary:
+        payload = Path(temporary) / "Payload"
+        payload.mkdir()
+        shutil.copytree(app, payload / app.name, symlinks=True)
+        run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(payload), str(output)])
+
+
+def build_dmg(output):
+    # Xcode treats this file as the highest-priority build settings override.
+    with tempfile.TemporaryDirectory(prefix="rengar-macos-") as temporary:
+        temporary = Path(temporary)
+        config = temporary / "unsigned.xcconfig"
+        config.write_text("CODE_SIGNING_ALLOWED = NO\nARCHS = arm64\nONLY_ACTIVE_ARCH = NO\n", encoding="utf-8")
+        env = os.environ.copy()
+        env["XCODE_XCCONFIG_FILE"] = str(config)
+        env["FLUTTER_MACOS_ARM64_ONLY"] = "true"
+        run(["flutter", "build", "macos", "--release"], env=env)
+        app_name_file = PROJECT / "macos/Flutter/ephemeral/.app_filename"
+        app_name = app_name_file.read_text(encoding="utf-8").strip()
+        if Path(app_name).name != app_name or not app_name.endswith(".app"):
+            raise ValueError("无法确定 macOS 应用名称。")
+        app = PROJECT / "build/macos/Build/Products/Release" / app_name
+        if not app.is_dir():
+            raise FileNotFoundError(f"找不到 macOS 构建产物：{app}")
+        verify_arm64(app)
+        staging = temporary / "dmg"
+        staging.mkdir()
+        shutil.copytree(app, staging / app.name, symlinks=True)
+        (staging / "Applications").symlink_to("/Applications")
+        run(["hdiutil", "create", "-volname", "Rengar Music", "-srcfolder", str(staging),
+             "-format", "UDZO", str(output)])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="交互式更新版本并构建未签名 IPA 和 DMG")
+    parser.parse_args()
+    if sys.platform != "darwin":
+        print("IPA 和 DMG 构建需要 macOS 和 Xcode。", file=sys.stderr)
+        return 1
+    missing = [command for command in ("flutter", "xcodebuild", "ditto", "hdiutil", "lipo")
+               if shutil.which(command) is None]
+    if missing:
+        print("缺少构建工具：" + ", ".join(missing), file=sys.stderr)
+        return 1
+    version_updated = False
+    try:
+        contents, match = read_version()
+        major, minor, patch, build_number = map(int, match.group(2, 3, 4, 5))
+        major, minor, patch = choose_version(major, minor, patch)
+        version = f"{major}.{minor}.{patch}"
+        build_number += 1
+        release = f"{version}+{build_number}"
+        output_dir = PROJECT / "build/installPackages"
+        clear_output_dir(output_dir)
+        updated = contents[:match.start()] + match.group(1) + release + match.group(6) + contents[match.end():]
+        PUBSPEC.write_text(updated, encoding="utf-8")
+        version_updated = True
+        print(f"版本已更新为 {release}；即使打包失败也会保留此版本。", flush=True)
+        failures = []
+        for name, platform, builder, extension in (("iOS", "ios", build_ipa, "ipa"),
+                                                    ("macOS", "macos", build_dmg, "dmg")):
+            output = output_dir / f"RengarMusic-{version}-{platform}-arm-64.{extension}"
+            try:
+                builder(output)
+                if not output.is_file():
+                    raise FileNotFoundError(f"未生成产物：{output}")
+                print(f"{name} 打包完成：{output}", flush=True)
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                output.unlink(missing_ok=True)
+                failures.append(name)
+                print(f"{name} 打包失败：{error}", file=sys.stderr, flush=True)
+        if failures:
+            print("打包失败的平台：" + "、".join(failures), file=sys.stderr)
+            return 1
+        return 0
+    except (EOFError, KeyboardInterrupt):
+        message = "已取消打包，已更新的版本会保留。" if version_updated else "已取消打包，版本未更新。"
+        print("\n" + message, file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as error:
+        print(f"无法开始打包：{error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

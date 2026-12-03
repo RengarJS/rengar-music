@@ -6,4 +6,5 @@ rengar_music_dev.egg-info/dependency_links.txt
 rengar_music_dev.egg-info/entry_points.txt
 rengar_music_dev.egg-info/top_level.txt
 tool/__init__.py
+tool/build.py
 tool/dev.py
