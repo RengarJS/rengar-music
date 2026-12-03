@@ -10,7 +10,6 @@ import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
-import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
 import 'package:rengar_music/features/song_item.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
@@ -81,24 +80,8 @@ class _DownloadsViewState extends State<DownloadsView> {
 
   void _addToQueue(BuildContext rowContext, DownloadTask task) {
     final music = widget.music;
-    final existed = music.queue.any((song) => sameSong(song, task.song));
     animateSongToPlayer(rowContext, music, task.song);
     music.addDownloadToQueue(task);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 3),
-        persist: false,
-        content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表'),
-        action: music.current == null && music.resolvingSong == null
-            ? SnackBarAction(
-                label: '查看',
-                onPressed: () => showPlaybackQueue(context, music),
-              )
-            : null,
-      ),
-    );
   }
 
   Future<void> _play(BuildContext rowContext, DownloadTask task) async {

@@ -812,7 +812,7 @@ void main() {
     music.dispose();
   });
 
-  testWidgets('首次单击加入队列并可通过提示查看，不显示播放卡片', (tester) async {
+  testWidgets('单击加入队列和重复加入时均不显示提示', (tester) async {
     final music = MusicController(
       player: FakePlayer(),
       audioCache: UnavailableAudioCache(),
@@ -834,120 +834,13 @@ void main() {
     expect(music.queue.map((song) => song.id), ['a']);
     expect(music.current, isNull);
     expect(find.byType(MusicMiniPlayer), findsNothing);
-    expect(find.byKey(const ValueKey('queue_add_flight')), findsNothing);
-    expect(find.text('已加入播放列表'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(find.text('查看'));
-    await tester.pumpAndSettle();
-    expect(find.text('播放列表 (1)'), findsOneWidget);
-    expect(find.text('歌曲a'), findsNWidgets(2));
-    final queueSheet = find.byType(BottomSheet);
-    expect(tester.widget<BottomSheet>(queueSheet).showDragHandle, isTrue);
-    await tester.dragFrom(
-      tester.getTopLeft(queueSheet) + const Offset(200, 20),
-      const Offset(0, 400),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('播放列表 (1)'), findsNothing);
-    expect(music.queue.map((song) => song.id), ['a']);
-    await tester.pumpWidget(const SizedBox.shrink());
-    music.dispose();
-  });
+    expect(find.byType(SnackBar), findsNothing);
 
-  testWidgets('带查看按钮的加入队列提示三秒后消失', (tester) async {
-    final music = MusicController(
-      player: FakePlayer(),
-      audioCache: UnavailableAudioCache(),
-    );
-    await music.initialize();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MusicPageScaffold(
-          music: music,
-          body: QueueSongTile(
-            music: music,
-            song: song('a'),
-            child: const Text('加入歌曲'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('加入歌曲'));
+    await tester.tap(find.text('歌曲a'));
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('已加入播放列表'), findsOneWidget);
-    expect(find.text('查看'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.text('已加入播放列表'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('已加入播放列表'), findsNothing);
-    expect(find.text('查看'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    music.dispose();
-  });
-
-  testWidgets('加入队列提示在页面跳转后消失', (tester) async {
-    final music = MusicController(
-      player: FakePlayer(),
-      audioCache: UnavailableAudioCache(),
-    );
-    await music.initialize();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => MusicPageScaffold(
-                    music: music,
-                    appBar: AppBar(title: const Text('歌曲页面')),
-                    body: Column(
-                      children: [
-                        QueueSongTile(
-                          music: music,
-                          song: song('a'),
-                          child: const Text('加入歌曲'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const Scaffold(body: Text('下一个页面')),
-                            ),
-                          ),
-                          child: const Text('前往下一页'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              child: const Text('打开歌曲页面'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('打开歌曲页面'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('加入歌曲'));
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('已加入播放列表'), findsOneWidget);
-    await tester.tap(find.text('前往下一页'));
-    await tester.pumpAndSettle();
-    expect(find.text('已加入播放列表'), findsNothing);
-    Navigator.of(tester.element(find.text('下一个页面'))).pop();
-    await tester.pumpAndSettle();
-    expect(find.text('已加入播放列表'), findsNothing);
-    await tester.tap(find.text('加入歌曲'));
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('歌曲已在播放列表中'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('歌曲已在播放列表中'), findsNothing);
-    expect(find.text('打开歌曲页面'), findsOneWidget);
+    await tester.pump();
+    expect(music.queue.map((song) => song.id), ['a']);
+    expect(find.byType(SnackBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
   });

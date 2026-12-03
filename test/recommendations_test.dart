@@ -1328,6 +1328,43 @@ void main() {
     await checkTransition();
   });
 
+  testWidgets('全部歌单在平板和电脑窗口缩放时调整列数并限制内容宽度', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MouseScrollMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Recommendations(music: music, wideLayout: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看全部 ›'));
+    await tester.pumpAndSettle();
+
+    void checkGrid(int columns, double maxRight) {
+      final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+      final delegate =
+          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+      expect(delegate.crossAxisCount, columns);
+      final first = tester.getRect(find.text('歌单0'));
+      final last = tester.getRect(find.text('歌单${columns - 1}'));
+      expect(last.top, first.top);
+      expect(last.right, lessThanOrEqualTo(maxRight));
+      expect(tester.takeException(), isNull);
+    }
+
+    checkGrid(6, 1200);
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+    checkGrid(4, 800);
+    tester.view.physicalSize = const Size(500, 900);
+    await tester.pumpAndSettle();
+    checkGrid(2, 500);
+  });
+
   testWidgets('查看全部复用分类歌单并支持分页重试和返回', (tester) async {
     tester.view.physicalSize = const Size(800, 650);
     tester.view.devicePixelRatio = 1;

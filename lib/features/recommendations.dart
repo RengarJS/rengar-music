@@ -1911,7 +1911,24 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
         top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final cardWidth = (constraints.maxWidth - 62) / 2;
+            const horizontalPadding = 24.0;
+            const spacing = 14.0;
+            final contentWidth = widget.wideLayout
+                ? constraints.maxWidth.clamp(0.0, 1200.0)
+                : constraints.maxWidth;
+            final gridWidth = (contentWidth - horizontalPadding * 2).clamp(
+              0.0,
+              double.infinity,
+            );
+            final columns = widget.wideLayout
+                ? ((gridWidth + spacing) / 190).floor().clamp(2, 6)
+                : 2;
+            final cardWidth =
+                (gridWidth - spacing * (columns - 1)).clamp(
+                  0.0,
+                  double.infinity,
+                ) /
+                columns;
             final cardHeight =
                 cardWidth + MediaQuery.textScalerOf(context).scale(72);
             return NotificationListener<ScrollNotification>(
@@ -1931,48 +1948,60 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                 slivers: [
                   CollapsingTitleAppBar(title: '${widget.category['title']}歌单'),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      12,
+                      horizontalPadding + constraints.maxWidth - contentWidth,
+                      0,
+                    ),
                     sliver: SliverGrid(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 14,
+                        crossAxisCount: columns,
+                        crossAxisSpacing: spacing,
                         mainAxisSpacing: 16,
                         mainAxisExtent: cardHeight,
                       ),
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        if (index >= playlists.length) {
-                          return const _PlaylistGridSkeletonCard();
-                        }
-                        final item = playlists[index];
-                        final heroTag = (playlistHeroScope, index);
-                        final platformId = widget.providerId == 'mix'
-                            ? _platformId(item.ref)
-                            : null;
-                        return PlaylistCard(
-                          playlist: item,
-                          heroTag: heroTag,
-                          cover: Artwork(url: item.artwork),
-                          subtitle: _playlistSubtitle(item, platformId),
-                          coverBadge: platformId == null
-                              ? null
-                              : _playlistPlatformBadge(platformId),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PlaylistDetail(
-                                music: widget.music,
-                                playlist: item,
-                                heroTag: heroTag,
-                                wideLayout: widget.wideLayout,
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          if (index >= playlists.length) {
+                            return const _PlaylistGridSkeletonCard();
+                          }
+                          final item = playlists[index];
+                          final heroTag = (playlistHeroScope, index);
+                          final platformId = widget.providerId == 'mix'
+                              ? _platformId(item.ref)
+                              : null;
+                          return PlaylistCard(
+                            playlist: item,
+                            heroTag: heroTag,
+                            cover: Artwork(url: item.artwork),
+                            subtitle: _playlistSubtitle(item, platformId),
+                            coverBadge: platformId == null
+                                ? null
+                                : _playlistPlatformBadge(platformId),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => PlaylistDetail(
+                                  music: widget.music,
+                                  playlist: item,
+                                  heroTag: heroTag,
+                                  wideLayout: widget.wideLayout,
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      }, childCount: playlists.length + (loading ? 2 : 0)),
+                          );
+                        },
+                        childCount: playlists.length + (loading ? columns : 0),
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      padding: EdgeInsets.only(
+                        top: 24,
+                        right: constraints.maxWidth - contentWidth,
+                        bottom: 24,
+                      ),
                       child: Center(
                         child: loading
                             ? const SizedBox.shrink()

@@ -1969,11 +1969,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(controller.queue.map((song) => song.id), ['1']);
+    expect(find.byType(SnackBar), findsNothing);
     expect(flight, findsOneWidget);
     final queueTarget = tester.getCenter(find.byTooltip('播放列表'));
     await tester.pump(const Duration(milliseconds: 600));
     expect((tester.getCenter(flight) - queueTarget).distance, lessThan(3));
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+
+    await tester.tap(find.text('本地歌曲'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(controller.queue.map((song) => song.id), ['1']);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
 
     await tester.tap(find.text('本地歌曲'));

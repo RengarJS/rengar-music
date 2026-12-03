@@ -390,27 +390,11 @@ class QueueSongTile extends StatelessWidget {
         ),
     ],
     onTap: () {
-      final existed = music.queue.any((item) => sameSong(item, song));
       animateSongToPlayer(context, music, song);
       music.addToQueue(
         song,
         playlist: playlist,
         localPlaylistId: localPlaylistId,
-      );
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      messenger?.hideCurrentSnackBar();
-      messenger?.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 3),
-          persist: false,
-          content: Text(existed ? '歌曲已在播放列表中' : '已加入播放列表'),
-          action: music.current == null && music.resolvingSong == null
-              ? SnackBarAction(
-                  label: '查看',
-                  onPressed: () => showPlaybackQueue(context, music),
-                )
-              : null,
-        ),
       );
     },
     onDoubleTap: () {
