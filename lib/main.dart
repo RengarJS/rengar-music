@@ -71,7 +71,10 @@ class _StartupAppState extends State<_StartupApp> {
         );
       }
       if (snapshot.connectionState != ConnectionState.done) {
-        return const MaterialApp(home: StartupScreen());
+        return MaterialApp(
+          darkTheme: ThemeData.dark(),
+          home: const StartupScreen(),
+        );
       }
       return const RengarApp();
     },
