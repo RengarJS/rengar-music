@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
@@ -221,6 +222,87 @@ void main() {
         );
         expect(
           await File('${dir.path}/RengarMusic/$id.lyrics.json').exists(),
+          isFalse,
+        );
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+    manager.dispose();
+  });
+
+  test('公共下载目录中的文件可在缓存清除后恢复播放，并检测外部删除', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cache = await Directory.systemTemp.createTemp('rengar-cache-');
+    final public = await Directory.systemTemp.createTemp('rengar-public-');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    const channel = MethodChannel('rengar_music/download_storage');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasAccess') return true;
+      final args = Map<String, dynamic>.from(call.arguments as Map);
+      final file = File('${public.path}/${args['name']}');
+      switch (call.method) {
+        case 'write':
+          await File(args['path'] as String).copy(file.path);
+          return true;
+        case 'read':
+          if (!await file.exists()) return false;
+          await file.copy(args['path'] as String);
+          return true;
+        case 'exists':
+          return file.exists();
+        case 'delete':
+          if (await file.exists()) await file.delete();
+          return true;
+      }
+      return null;
+    });
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await server.close(force: true);
+      await cache.delete(recursive: true);
+      await public.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add([1, 2, 3]);
+      await request.response.close();
+    });
+    final manager = DownloadManager(
+      storage: MusicStorage(),
+      directory: () async => cache,
+      androidPublicStorage: true,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+      resolveLyrics: (_) async => {
+        'lines': [
+          {'startTimeMs': 0, 'text': '歌词'},
+        ],
+      },
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        await manager.enqueue(song, null);
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.completed,
+        );
+        final task = manager.tasks.single;
+        final publicAudio = File('${public.path}/${task.fileName}');
+        expect(await publicAudio.readAsBytes(), [1, 2, 3]);
+        expect(
+          await File('${public.path}/${task.id}.lyrics.json').exists(),
+          isTrue,
+        );
+        await Directory('${cache.path}/RengarMusic').delete(recursive: true);
+        expect(await (await manager.fileFor(task))!.readAsBytes(), [1, 2, 3]);
+        expect((await manager.lyricsFor(task))!['lines'][0]['text'], '歌词');
+        await publicAudio.delete();
+        await manager.verifyFiles();
+        expect(task.status, DownloadStatus.missing);
+        await manager.remove(task);
+        expect(
+          await File('${public.path}/${task.id}.lyrics.json').exists(),
           isFalse,
         );
       },

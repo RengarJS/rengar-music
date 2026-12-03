@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
@@ -73,23 +74,112 @@ typedef DownloadLyricsResolver = Future<Map<String, dynamic>?> Function(
   Song song,
 );
 
+class DownloadDirectoryUnavailable implements Exception {
+  const DownloadDirectoryUnavailable();
+}
+
 class DownloadManager extends ChangeNotifier {
   DownloadManager({
     required this.storage,
     required this.resolve,
     this.resolveLyrics,
     Future<Directory> Function()? directory,
-  }) : _directory = directory ?? getApplicationSupportDirectory;
+    @visibleForTesting this.androidPublicStorage,
+  }) : _directory = directory ?? _defaultDownloadRoot,
+       _systemStorage = directory == null;
+
+  static const _storageChannel = MethodChannel('rengar_music/download_storage');
+
+  static Future<Directory> _defaultDownloadRoot() async {
+    if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+      final downloads = await getDownloadsDirectory();
+      if (downloads == null) throw StateError('无法找到系统下载目录');
+      return downloads;
+    }
+    if (Platform.isIOS) {
+      final path = await _storageChannel.invokeMethod<String>('root');
+      if (path == null) throw const DownloadDirectoryUnavailable();
+      return Directory(path);
+    }
+    if (Platform.isAndroid) return getTemporaryDirectory();
+    throw UnsupportedError('不支持的下载平台');
+  }
+
   final MusicStorage storage;
   final DownloadResolver resolve;
   final DownloadLyricsResolver? resolveLyrics;
   final Future<Directory> Function() _directory;
+  final bool _systemStorage;
+  @visibleForTesting
+  final bool? androidPublicStorage;
+  int _readSequence = 0;
+  bool get _androidPublic =>
+      androidPublicStorage ?? (_systemStorage && Platform.isAndroid);
   final List<DownloadTask> _tasks = [];
   final Map<String, HttpClient> _clients = {};
   Future<void>? _loading;
   bool _disposed = false;
   bool _readable = true;
   List<DownloadTask> get tasks => List.unmodifiable(_tasks);
+
+  Future<bool> ensureAccess() async {
+    if (!_systemStorage) return true;
+    if (Platform.isIOS) {
+      return await _storageChannel.invokeMethod<String>('ensureAccess') != null;
+    }
+    if (Platform.isAndroid) {
+      return await _storageChannel.invokeMethod<bool>('ensureAccess') ?? false;
+    }
+    return true;
+  }
+
+  Future<File?> _storedFile(
+    Directory dir,
+    String name, {
+    bool materialize = true,
+  }) async {
+    final file = File('${dir.path}/$name');
+    if (_androidPublic) {
+      final exists =
+          await _storageChannel.invokeMethod<bool>('exists', {'name': name}) ??
+          false;
+      if (!exists) return null;
+      if (!materialize) return file;
+      if (!await file.exists()) {
+        final temporary = File('${file.path}.${_readSequence++}.cachepart');
+        try {
+          final copied =
+              await _storageChannel.invokeMethod<bool>('read', {
+                'name': name,
+                'path': temporary.path,
+              }) ??
+              false;
+          if (!copied) return null;
+          await temporary.rename(file.path);
+        } finally {
+          if (await temporary.exists()) await temporary.delete();
+        }
+      }
+    }
+    return await file.exists() ? file : null;
+  }
+
+  Future<void> _publishFile(File file) async {
+    if (!_androidPublic) return;
+    await _storageChannel.invokeMethod<bool>('write', {
+      'name': file.uri.pathSegments.last,
+      'path': file.path,
+    });
+  }
+
+  Future<void> _deleteStoredFile(File file) async {
+    if (_androidPublic) {
+      await _storageChannel.invokeMethod<bool>('delete', {
+        'name': file.uri.pathSegments.last,
+      });
+    }
+    if (await file.exists()) await file.delete();
+  }
 
   DownloadTask? taskFor(Song song, String? quality) => _tasks
       .where(
@@ -105,11 +195,13 @@ class DownloadManager extends ChangeNotifier {
     return Directory('${root.path}/RengarMusic').create(recursive: true);
   }
 
-  Future<File?> _fileOnDisk(DownloadTask task) async {
+  Future<File?> _fileOnDisk(
+    DownloadTask task, {
+    bool materialize = true,
+  }) async {
     if (task.fileName == null) return null;
     final dir = await _downloadDirectory();
-    final file = File('${dir.path}/${task.fileName}');
-    return await file.exists() ? file : null;
+    return _storedFile(dir, task.fileName!, materialize: materialize);
   }
 
   Future<File?> _existingFile(DownloadTask task) async =>
@@ -119,9 +211,12 @@ class DownloadManager extends ChangeNotifier {
   Future<File?> fileFor(DownloadTask task) => _existingFile(task);
 
   Future<File?> _sidecar(DownloadTask task, String suffix) async {
-    final dir = await _downloadDirectory();
-    final file = File('${dir.path}/${task.id}.$suffix');
-    return await file.exists() ? file : null;
+    try {
+      final dir = await _downloadDirectory();
+      return await _storedFile(dir, '${task.id}.$suffix');
+    } on DownloadDirectoryUnavailable {
+      return null;
+    }
   }
 
   Future<File?> coverFor(DownloadTask task) => _sidecar(task, 'cover');
@@ -141,7 +236,7 @@ class DownloadManager extends ChangeNotifier {
   ///
   /// Returns whether the file can be played locally.
   Future<bool> verifyFile(DownloadTask task) async {
-    final file = await _fileOnDisk(task);
+    final file = await _fileOnDisk(task, materialize: false);
     if (task.status == DownloadStatus.completed && file == null) {
       task.status = DownloadStatus.missing;
       task.error = '文件不存在，可重新下载';
@@ -160,13 +255,22 @@ class DownloadManager extends ChangeNotifier {
 
   /// Re-checks finished downloads, e.g. when the download page is opened.
   Future<void> verifyFiles() async {
+    if (_systemStorage &&
+        Platform.isIOS &&
+        await _storageChannel.invokeMethod<String>('root') == null) {
+      return;
+    }
+    if (_androidPublic &&
+        !(await _storageChannel.invokeMethod<bool>('hasAccess') ?? false)) {
+      return;
+    }
     var changed = false;
     for (final task in List<DownloadTask>.of(_tasks)) {
       if (task.status != DownloadStatus.completed &&
           task.status != DownloadStatus.missing) {
         continue;
       }
-      final file = await _fileOnDisk(task);
+      final file = await _fileOnDisk(task, materialize: false);
       if (task.status == DownloadStatus.completed && file == null) {
         task.status = DownloadStatus.missing;
         task.error = '文件不存在，可重新下载';
@@ -190,6 +294,9 @@ class DownloadManager extends ChangeNotifier {
         if (data['version'] != 1 || data['tasks'] is! List) {
           throw const FormatException();
         }
+        final canCheckAndroid =
+            !_androidPublic ||
+            (await _storageChannel.invokeMethod<bool>('hasAccess') ?? false);
         for (final item in data['tasks'] as List) {
           final task = DownloadTask.fromJson(
             Map<String, dynamic>.from(item as Map),
@@ -206,18 +313,30 @@ class DownloadManager extends ChangeNotifier {
           if (task.status == DownloadStatus.downloading) {
             task.status = DownloadStatus.failed;
             task.error = '下载已中断，请重试';
-            final dir = await _downloadDirectory();
-            final partial = File('${dir.path}/${task.id}.part');
-            if (await partial.exists()) await partial.delete();
+            try {
+              final dir = await _downloadDirectory();
+              final partial = File('${dir.path}/${task.id}.part');
+              if (await partial.exists()) await partial.delete();
+            } on DownloadDirectoryUnavailable {
+              // The directory can be reauthorized when the user downloads.
+            }
           } else if (task.status == DownloadStatus.completed ||
               task.status == DownloadStatus.missing) {
-            final file = await _fileOnDisk(task);
-            if (file == null) {
-              task.status = DownloadStatus.missing;
-              task.error = '文件不存在，可重新下载';
-            } else if (task.status == DownloadStatus.missing) {
-              task.status = DownloadStatus.completed;
-              task.error = null;
+            if (!canCheckAndroid) {
+              _tasks.add(task);
+              continue;
+            }
+            try {
+              final file = await _fileOnDisk(task, materialize: false);
+              if (file == null) {
+                task.status = DownloadStatus.missing;
+                task.error = '文件不存在，可重新下载';
+              } else if (task.status == DownloadStatus.missing) {
+                task.status = DownloadStatus.completed;
+                task.error = null;
+              }
+            } on DownloadDirectoryUnavailable {
+              // Do not treat a folder that needs authorization as missing.
             }
           }
           _tasks.add(task);
@@ -239,6 +358,8 @@ class DownloadManager extends ChangeNotifier {
     if (taskFor(song, quality) != null) {
       return false;
     }
+    if (!await ensureAccess()) throw const DownloadDirectoryUnavailable();
+    if (_disposed) return false;
     var id = DateTime.now().microsecondsSinceEpoch.toString();
     while (_tasks.any((t) => t.id == id)) {
       id = (int.parse(id) + 1).toString();
@@ -257,6 +378,7 @@ class DownloadManager extends ChangeNotifier {
             task.status != DownloadStatus.missing)) {
       return;
     }
+    if (!await ensureAccess()) return;
     task.status = DownloadStatus.downloading;
     task.received = 0;
     task.total = null;
@@ -267,6 +389,7 @@ class DownloadManager extends ChangeNotifier {
   }
 
   Future<void> remove(DownloadTask task) async {
+    if (!await ensureAccess()) return;
     if (!_tasks.remove(task)) return;
     _clients.remove(task.id)?.close(force: true);
     notifyListeners();
@@ -274,13 +397,13 @@ class DownloadManager extends ChangeNotifier {
     final dir = await _downloadDirectory();
     if (task.fileName != null) {
       final file = File('${dir.path}/${task.fileName}');
-      if (await file.exists()) await file.delete();
+      await _deleteStoredFile(file);
     }
     final partial = File('${dir.path}/${task.id}.part');
     if (await partial.exists()) await partial.delete();
     for (final suffix in ['cover', 'lyrics.json']) {
       final file = File('${dir.path}/${task.id}.$suffix');
-      if (await file.exists()) await file.delete();
+      await _deleteStoredFile(file);
     }
   }
 
@@ -314,7 +437,8 @@ class DownloadManager extends ChangeNotifier {
           if (active() && bytes.isNotEmpty) {
             final file = File('${dir.path}/${task.id}.cover');
             await file.writeAsBytes(bytes, flush: true);
-            if (!active() && await file.exists()) await file.delete();
+            if (active()) await _publishFile(file);
+            if (!active()) await _deleteStoredFile(file);
           }
         } else {
           await response.drain<void>();
@@ -328,7 +452,8 @@ class DownloadManager extends ChangeNotifier {
       if (active() && document != null) {
         final file = File('${dir.path}/${task.id}.lyrics.json');
         await file.writeAsString(jsonEncode(document), flush: true);
-        if (!active() && await file.exists()) await file.delete();
+        if (active()) await _publishFile(file);
+        if (!active()) await _deleteStoredFile(file);
       }
     } catch (_) {}
   }
@@ -419,9 +544,10 @@ class DownloadManager extends ChangeNotifier {
       final destination = File('${dir.path}/${task.fileName}');
       if (await destination.exists()) await destination.delete();
       await partial.rename(destination.path);
+      if (active()) await _publishFile(destination);
       if (!active()) {
         final file = File('${dir.path}/${task.fileName}');
-        if (await file.exists()) await file.delete();
+        await _deleteStoredFile(file);
         return;
       }
       task.status = DownloadStatus.completed;

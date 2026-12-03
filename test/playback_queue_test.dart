@@ -1148,6 +1148,24 @@ void main() {
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(find.descendant(of: card, matching: find.text('歌曲c')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    expect(playerPage, findsOneWidget);
+    expect(
+      find.descendant(of: playerPage, matching: find.text('歌曲c')),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('player_playback_button')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('关闭播放页'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.drag(card, const Offset(-120, 0));
     await tester.pump();
     expect(music.isFavorite(c), isTrue);
@@ -1241,7 +1259,29 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MusicMiniPlayer),
+        matching: find.text('歌曲a'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final playerPage = find.byKey(const ValueKey('player_page'));
+    expect(playerPage, findsOneWidget);
+    expect(
+      find.descendant(of: playerPage, matching: find.text('歌曲a')),
+      findsWidgets,
+    );
+    expect(music.resolvingSong?.id, 'a');
+
     player.pending!.completeError(StateError('failed'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: playerPage, matching: find.text('歌曲a')),
+      findsWidgets,
+    );
+    await tester.tap(find.byTooltip('关闭播放页'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
     expect(find.text('播放失败，请检查网络或重试'), findsOneWidget);

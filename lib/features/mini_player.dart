@@ -534,117 +534,120 @@ class MusicMiniPlayer extends StatelessWidget {
             ),
     ),
   );
+  void _openPlayer(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    enableDrag: false,
+    useSafeArea: false,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetContext) => Material(
+      key: const ValueKey('player_page'),
+      color: Theme.of(sheetContext).colorScheme.surface,
+      child: MediaQuery(
+        data: MediaQuery.of(
+          sheetContext,
+        ).copyWith(padding: MediaQueryData.fromView(View.of(context)).padding),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height,
+          child: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => music.current == null
+                ? SafeArea(
+                    child: Column(
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            tooltip: '关闭播放器',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          ),
+                        ),
+                        const Expanded(
+                          child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                        ),
+                      ],
+                    ),
+                  )
+                : PlayerBackground(
+                    coverUrl: music.current!.cover,
+                    child: _PlayerSheet(music: music, cover: cover),
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final resolvingSong = music.resolvingSong;
     if (resolvingSong != null) {
-      return _MiniPlayerCard(
-        coverUrl: resolvingSong.cover,
-        children: [
-          ClipOval(child: cover(context, resolvingSong, 46)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  resolvingSong.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  resolvingSong.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
+      return InkWell(
+        onTap: () => _openPlayer(context),
+        child: _MiniPlayerCard(
+          coverUrl: resolvingSong.cover,
+          children: [
+            ClipOval(child: cover(context, resolvingSong, 46)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    resolvingSong.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    resolvingSong.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
             ),
-          ),
-          _FavoriteButton(music: music, mini: true, song: resolvingSong),
-          PlaybackAnimationTarget(
-            key: const ValueKey('mini_playback_animation_target'),
-            music: music,
-            destination: SongFlightDestination.playback,
-            child: const SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    semanticsLabel: 'Loading',
+            _FavoriteButton(music: music, mini: true, song: resolvingSong),
+            PlaybackAnimationTarget(
+              key: const ValueKey('mini_playback_animation_target'),
+              music: music,
+              destination: SongFlightDestination.playback,
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      semanticsLabel: 'Loading',
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          PlaybackAnimationTarget(
-            music: music,
-            child: IconButton(
-              tooltip: '播放列表',
-              onPressed: () => showPlaybackQueue(context, music),
-              icon: const Icon(Icons.queue_music_rounded),
+            PlaybackAnimationTarget(
+              music: music,
+              child: IconButton(
+                tooltip: '播放列表',
+                onPressed: () => showPlaybackQueue(context, music),
+                icon: const Icon(Icons.queue_music_rounded),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
     if (music.current == null) return const SizedBox.shrink();
     return _TrackSwipeDetector(
       music: music,
       child: InkWell(
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          enableDrag: false,
-          useSafeArea: false,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          shape: const RoundedRectangleBorder(),
-          builder: (sheetContext) => Material(
-            key: const ValueKey('player_page'),
-            color: Theme.of(sheetContext).colorScheme.surface,
-            child: MediaQuery(
-              data: MediaQuery.of(sheetContext).copyWith(
-                padding: MediaQueryData.fromView(View.of(context)).padding,
-              ),
-              child: SizedBox(
-                height: MediaQuery.sizeOf(sheetContext).height,
-                child: ListenableBuilder(
-                  listenable: music,
-                  builder: (context, _) => music.current == null
-                      ? SafeArea(
-                          child: Column(
-                            children: [
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconButton(
-                                  tooltip: '关闭播放器',
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                  ),
-                                ),
-                              ),
-                              const Expanded(
-                                child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
-                              ),
-                            ],
-                          ),
-                        )
-                      : PlayerBackground(
-                          coverUrl: music.current!.cover,
-                          child: _PlayerSheet(music: music, cover: cover),
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        onTap: () => _openPlayer(context),
         child: _MiniPlayerCard(
           coverUrl: music.current!.cover,
           children: [

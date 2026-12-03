@@ -57,10 +57,17 @@ class _DownloadsViewState extends State<DownloadsView> {
   }
 
   Future<void> _play(DownloadTask task) async {
-    final played = await widget.music.playDownload(task);
-    if (!played && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('本地文件不存在，请重新下载')));
+    try {
+      final played = await widget.music.playDownload(task);
+      if (!played && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('本地文件不存在，请重新下载')));
+      }
+    } on DownloadDirectoryUnavailable {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('请选择并授权系统下载文件夹')));
+      }
     }
   }
 

@@ -167,6 +167,10 @@ Future<void> showSongDownload(
     final added = await music.downloads.enqueue(song, selected);
     if (!context.mounted) return;
     showDownloadMessage(added ? '已添加到下载队列' : '该音质已在下载管理中', showView: added);
+  } on DownloadDirectoryUnavailable {
+    if (context.mounted) {
+      showDownloadMessage('请选择并授权系统下载文件夹');
+    }
   } catch (_) {
     if (context.mounted) {
       showDownloadMessage('添加下载任务失败');

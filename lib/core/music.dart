@@ -2041,6 +2041,9 @@ class MusicController extends ChangeNotifier {
   /// Returns false when the file is gone, after refreshing its status.
   Future<bool> playDownload(DownloadTask task) async {
     await downloads.load();
+    if (!await downloads.ensureAccess()) {
+      throw const DownloadDirectoryUnavailable();
+    }
     if (_disposed) return false;
     final local = <(String, String, String?), DownloadTask>{};
     final songs = <Song>[];
