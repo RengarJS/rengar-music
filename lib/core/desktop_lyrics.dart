@@ -163,6 +163,7 @@ class DesktopLyrics extends ChangeNotifier {
     final position = music.player.position + music.lyricsOffset;
     var text = '';
     var next = '';
+    int? lineIndex;
     final segments = <Map<String, dynamic>>[];
     if (music.current == null) {
       text = '暂无播放';
@@ -178,6 +179,7 @@ class DesktopLyrics extends ChangeNotifier {
         if (lines[i].time > position) break;
         index = i;
       }
+      lineIndex = index;
       if (index < 0) {
         text = music.current!.title;
         next = lines.first.content.split('\n').first;
@@ -215,7 +217,12 @@ class DesktopLyrics extends ChangeNotifier {
         }
       }
     }
-    final payload = {'text': text, 'next': next, 'segments': segments};
+    final payload = {
+      'text': text,
+      'next': next,
+      'lineIndex': lineIndex,
+      'segments': segments,
+    };
     final encoded = jsonEncode(payload);
     if (encoded == _lastPayload) return;
     _lastPayload = encoded;

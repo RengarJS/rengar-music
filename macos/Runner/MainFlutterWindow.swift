@@ -244,8 +244,12 @@ private class DesktopLyricsView: NSView {
   private var background = NSColor.clear
   private var text = "暂无歌词"
   private var next = ""
+  private var lineIndex: Int?
   private var segments: [[String: Any]] = []
   private let closeButton = DesktopLyricsCloseButton()
+  private let lockButton = DesktopLyricsCloseButton()
+  private var locked = false
+  private var showUnlock = false
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -258,15 +262,43 @@ private class DesktopLyricsView: NSView {
     closeButton.target = self
     closeButton.action = #selector(closeLyrics)
     addSubview(closeButton)
+    lockButton.image = NSImage(systemSymbolName: "lock", accessibilityDescription: "锁定桌面歌词")
+    lockButton.imagePosition = .imageOnly
+    lockButton.contentTintColor = .white
+    lockButton.isBordered = false
+    lockButton.toolTip = "锁定桌面歌词"
+    lockButton.target = self
+    lockButton.action = #selector(toggleLock)
+    addSubview(lockButton)
   }
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   override var isFlipped: Bool { true }
   override func layout() {
     super.layout()
     closeButton.frame = NSRect(x: bounds.width - 34, y: 4, width: 28, height: 28)
+    lockButton.frame = NSRect(x: bounds.width - (locked ? 34 : 66), y: 4, width: 28, height: 28)
   }
   @objc private func closeLyrics() { onClose?() }
-  override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+  @objc private func toggleLock() {
+    locked.toggle()
+    showUnlock = false
+    closeButton.isHidden = locked
+    lockButton.isHidden = locked
+    lockButton.image = NSImage(systemSymbolName: locked ? "lock.open" : "lock", accessibilityDescription: locked ? "解锁桌面歌词" : "锁定桌面歌词")
+    lockButton.toolTip = locked ? "解锁桌面歌词" : "锁定桌面歌词"
+    needsLayout = true
+    needsDisplay = true
+  }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) {
+    if locked {
+      showUnlock = true
+      lockButton.isHidden = false
+      needsDisplay = true
+    } else {
+      window?.performDrag(with: event)
+    }
+  }
 
   private func color(_ value: Any?, fallback: NSColor, alpha: CGFloat = 1) -> NSColor {
     guard let number = value as? NSNumber else { return fallback }
@@ -285,6 +317,7 @@ private class DesktopLyricsView: NSView {
   func setText(_ data: [String: Any]) {
     text = data["text"] as? String ?? ""
     next = data["next"] as? String ?? ""
+    lineIndex = (data["lineIndex"] as? NSNumber)?.intValue
     segments = data["segments"] as? [[String: Any]] ?? []
     needsDisplay = true
   }
@@ -295,16 +328,27 @@ private class DesktopLyricsView: NSView {
       NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
     }
     NSColor.black.withAlphaComponent(0.6).setFill()
-    NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
+    if !locked {
+      NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
+      NSBezierPath(ovalIn: NSRect(x: bounds.width - 64, y: 6, width: 24, height: 24)).fill()
+    } else if showUnlock {
+      NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
+    }
     let rowHeight = fontSize * 1.45
-    let count = lineCount == 2 && !next.isEmpty ? 2 : 1
+    let alternating = lineCount == 2 && lineIndex != nil
+    let count = alternating ? 2 : 1
     let top = (bounds.height - CGFloat(count) * rowHeight) / 2
-    drawLine(text, at: top, highlighted: true)
-    if count == 2 { drawLine(next, at: top + rowHeight, highlighted: false) }
+    if alternating, let index = lineIndex {
+      let currentOnTop = index % 2 == 0
+      drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnTop ? .left : .right, highlighted: true)
+      drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnTop ? .right : .left, highlighted: false)
+    } else {
+      drawLine(text, at: top, alignment: .center, highlighted: true)
+    }
   }
-  private func drawLine(_ line: String, at y: CGFloat, highlighted: Bool) {
+  private func drawLine(_ line: String, at y: CGFloat, alignment: NSTextAlignment, highlighted: Bool) {
     guard !line.isEmpty else { return }
-    let available = max(1, bounds.width - 70)
+    let available = max(1, bounds.width - 102)
     var size = fontSize
     var font = NSFont.systemFont(ofSize: size, weight: .semibold)
     while size > 12 && (line as NSString).size(withAttributes: [.font: font]).width > available {
@@ -318,7 +362,12 @@ private class DesktopLyricsView: NSView {
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor, .shadow: shadow]
     let ns = line as NSString
     let width = ns.size(withAttributes: attributes).width
-    let x = (bounds.width - width) / 2
+    let x: CGFloat
+    switch alignment {
+    case .left: x = 20
+    case .right: x = bounds.width - 50 - width
+    default: x = (bounds.width - width) / 2
+    }
     let point = NSPoint(x: x, y: y + (fontSize * 1.45 - font.ascender + font.descender) / 2)
     ns.draw(at: point, withAttributes: attributes)
     guard highlighted, let context = NSGraphicsContext.current?.cgContext else { return }

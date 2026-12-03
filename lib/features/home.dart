@@ -465,7 +465,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: switch (title) {
-                          '设置' || '音源与音质' || '数据管理' || '关于' => 840,
+                          '设置' || '桌面歌词设置' || '音源与音质' || '数据管理' || '关于' => 840,
                           _ => 1200,
                         },
                       ),
@@ -1055,10 +1055,18 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           const SizedBox(height: 8),
           Card(
             clipBehavior: Clip.antiAlias,
-            child: ExpansionTile(
+            child: ListTile(
               leading: const Icon(Icons.lyrics_outlined),
               title: const Text('桌面歌词设置'),
-              children: [DesktopLyricsSettings(lyrics: lyrics)],
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPage(
+                '桌面歌词设置',
+                () => SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                  child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
+                ),
+                showPlayer: false,
+              ),
             ),
           ),
         ],

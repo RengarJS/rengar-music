@@ -55,14 +55,18 @@ void main() {
     expect(overlay.visible, isTrue);
     expect(calls.map((call) => call.method), ['setStyle', 'show', 'setText']);
     expect((calls.last.arguments as Map)['text'], '歌曲');
+    expect((calls.last.arguments as Map)['lineIndex'], -1);
 
     player.currentPosition = const Duration(milliseconds: 1500);
     player.playbackPositions.add(player.currentPosition);
     await Future<void>.delayed(Duration.zero);
     expect((calls.last.arguments as Map)['text'], '第一句');
+    expect((calls.last.arguments as Map)['next'], '第二句');
+    expect((calls.last.arguments as Map)['lineIndex'], 0);
 
     music.adjustLyricsOffset(5);
     expect((calls.last.arguments as Map)['text'], '第二句');
+    expect((calls.last.arguments as Map)['lineIndex'], 1);
     player.currentPosition = Duration.zero;
     player.playbackPositions.add(player.currentPosition);
     await Future<void>.delayed(Duration.zero);
@@ -71,6 +75,7 @@ void main() {
     music.lyricsLoading = true;
     music.adjustLyricsOffset(0);
     expect((calls.last.arguments as Map)['text'], '正在加载歌词…');
+    expect((calls.last.arguments as Map)['lineIndex'], isNull);
     await overlay.toggle();
     expect(overlay.visible, isFalse);
     expect(calls.last.method, 'hide');

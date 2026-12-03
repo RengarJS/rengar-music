@@ -27,6 +27,8 @@ std::vector<Segment> lyrics_segments;
 int text_color = 0xffffff, highlight_color = 0x56caff, background_color = 0;
 double background_opacity = 0, font_size = 28;
 int line_count = 2;
+std::optional<int> lyrics_line_index;
+bool lyrics_locked = false, lyrics_show_unlock = false;
 
 const Value* Field(const Map* map, const char* key) {
   if (!map) return nullptr;
@@ -53,7 +55,7 @@ Gdiplus::Color ColorOf(int rgb, BYTE alpha = 255) {
 }
 
 void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
-                    float y, float width, bool highlighted) {
+                    float y, float width, int alignment, bool highlighted) {
   if (text.empty()) return;
   using namespace Gdiplus;
   float size = static_cast<float>(font_size);
@@ -65,13 +67,14 @@ void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
     Font font(&family, size, FontStyleBold, UnitPixel);
     graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                            PointF(0, 0), &format, &measured);
-    if (measured.Width <= width - 70) break;
+    if (measured.Width <= width - 102) break;
     size -= 1;
   }
   Font font(&family, size, FontStyleBold, UnitPixel);
   graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                          PointF(0, 0), &format, &measured);
-  const float x = (width - measured.Width) / 2;
+  const float x = alignment < 0 ? 20.0f : alignment > 0
+      ? width - 50.0f - measured.Width : (width - measured.Width) / 2;
   SolidBrush shadow(Color(190, 0, 0, 0)), normal(ColorOf(text_color)), active(ColorOf(highlight_color));
   graphics.DrawString(text.c_str(), static_cast<INT>(text.length()), &font, PointF(x + 1, y + 2), &format, &shadow);
   graphics.DrawString(text.c_str(), static_cast<INT>(text.length()), &font, PointF(x, y), &format, &normal);
@@ -100,20 +103,43 @@ void RenderLyrics() {
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
     graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     graphics.Clear(Color(0, 0, 0, 0));
-    if (background_opacity > 0) {
-      SolidBrush bg(ColorOf(background_color, static_cast<BYTE>(std::clamp(background_opacity, 0.0, 1.0) * 255)));
-      graphics.FillRectangle(&bg, 0, 0, width, height);
-    }
+    // Layered windows ignore mouse input on fully transparent pixels.
+    const BYTE background_alpha = static_cast<BYTE>(std::max(1.0, std::clamp(background_opacity, 0.0, 1.0) * 255));
+    SolidBrush bg(ColorOf(background_color, background_alpha));
+    graphics.FillRectangle(&bg, 0, 0, width, height);
     const float row = static_cast<float>(font_size * 1.45);
-    const int count = line_count == 2 && !lyrics_next.empty() ? 2 : 1;
+    const bool alternating = line_count == 2 && lyrics_line_index.has_value();
+    const int count = alternating ? 2 : 1;
     const float top = (static_cast<float>(height) - row * static_cast<float>(count)) / 2;
-    DrawLyricsLine(graphics, lyrics_text, top, static_cast<float>(width), true);
-    if (count == 2) DrawLyricsLine(graphics, lyrics_next, top + row, static_cast<float>(width), false);
-    SolidBrush close_bg(Color(150, 0, 0, 0));
-    graphics.FillEllipse(&close_bg, width - 32, 4, 24, 24);
-    Pen close_pen(Color(255, 255, 255, 255), 1.8f);
-    graphics.DrawLine(&close_pen, width - 25, 11, width - 15, 21);
-    graphics.DrawLine(&close_pen, width - 15, 11, width - 25, 21);
+    if (alternating) {
+      const bool current_on_top = *lyrics_line_index % 2 == 0;
+      DrawLyricsLine(graphics, lyrics_text, current_on_top ? top : top + row,
+                     static_cast<float>(width), current_on_top ? -1 : 1, true);
+      DrawLyricsLine(graphics, lyrics_next, current_on_top ? top + row : top,
+                     static_cast<float>(width), current_on_top ? 1 : -1, false);
+    } else {
+      DrawLyricsLine(graphics, lyrics_text, top, static_cast<float>(width), 0, true);
+    }
+    SolidBrush button_bg(Color(150, 0, 0, 0));
+    Pen button_pen(Color(255, 255, 255, 255), 1.8f);
+    if (!lyrics_locked) {
+      graphics.FillEllipse(&button_bg, width - 32, 4, 24, 24);
+      graphics.DrawLine(&button_pen, width - 25, 11, width - 15, 21);
+      graphics.DrawLine(&button_pen, width - 15, 11, width - 25, 21);
+    }
+    if (!lyrics_locked || lyrics_show_unlock) {
+      const int x = width - (lyrics_locked ? 32 : 64);
+      graphics.FillEllipse(&button_bg, x, 4, 24, 24);
+      graphics.DrawRectangle(&button_pen, x + 7, 15, 10, 8);
+      if (lyrics_locked) {
+        graphics.DrawArc(&button_pen, x + 6, 6, 8, 10, 180, 180);
+        graphics.DrawLine(&button_pen, x + 6, 11, x + 6, 15);
+      } else {
+        graphics.DrawArc(&button_pen, x + 8, 8, 8, 11, 180, 180);
+        graphics.DrawLine(&button_pen, x + 8, 13, x + 8, 15);
+        graphics.DrawLine(&button_pen, x + 16, 13, x + 16, 15);
+      }
+    }
   }
   BITMAPINFO info = {}; info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
   info.bmiHeader.biWidth = width; info.bmiHeader.biHeight = -height;
@@ -142,12 +168,31 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_NCHITTEST: {
       POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
       RECT r; GetClientRect(window, &r);
-      return p.x >= r.right - 36 && p.y <= 32 ? HTCLIENT : HTCAPTION;
+      return lyrics_locked || (p.x >= r.right - 68 && p.y <= 32) ? HTCLIENT : HTCAPTION;
     }
-    case WM_LBUTTONUP:
-      ShowWindow(window, SW_HIDE);
-      if (lyrics_channel) lyrics_channel->InvokeMethod("closed", std::make_unique<Value>());
+    case WM_LBUTTONUP: {
+      RECT r; GetClientRect(window, &r);
+      const int x = GET_X_LPARAM(lparam), y = GET_Y_LPARAM(lparam);
+      const bool in_close = x >= r.right - 36 && y >= 0 && y <= 32;
+      const bool in_lock = x >= r.right - 68 && x < r.right - 36 && y >= 0 && y <= 32;
+      if (lyrics_locked) {
+        if (lyrics_show_unlock && in_close) {
+          lyrics_locked = false;
+          lyrics_show_unlock = false;
+        } else {
+          lyrics_show_unlock = true;
+        }
+        RenderLyrics();
+      } else if (in_lock) {
+        lyrics_locked = true;
+        lyrics_show_unlock = false;
+        RenderLyrics();
+      } else if (in_close) {
+        ShowWindow(window, SW_HIDE);
+        if (lyrics_channel) lyrics_channel->InvokeMethod("closed", std::make_unique<Value>());
+      }
       return 0;
+    }
     case WM_DESTROY: lyrics_window = nullptr; return 0;
   }
   return DefWindowProc(window, message, wparam, lparam);
@@ -236,6 +281,9 @@ bool FlutterWindow::OnCreate() {
       ResizeLyrics();
     } else if (call.method_name() == "setText") {
       const auto* args = std::get_if<Map>(call.arguments());
+      const auto* line_index = Field(args, "lineIndex");
+      lyrics_line_index = line_index && !std::holds_alternative<std::monostate>(*line_index)
+          ? std::optional<int>(static_cast<int>(Number(line_index, 0))) : std::nullopt;
       if (const auto* value = Field(args, "text")) {
         if (const auto* text = std::get_if<std::string>(value)) lyrics_text = LyricsUtf16(*text);
       }

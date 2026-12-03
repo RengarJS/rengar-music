@@ -10,10 +10,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/home.dart';
@@ -312,6 +314,55 @@ const _mobileDevice = AppDeviceInfo(
 );
 
 void main() {
+  testWidgets('桌面歌词设置在独立页面打开并可返回设置', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 600);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = SearchTestController();
+    final lyrics = DesktopLyrics(controller);
+    final themeController = AppThemeController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          musicControllerOverrideProvider.overrideWithValue(controller),
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.pc,
+              operatingSystem: 'test',
+              operatingSystemVersion: 'test',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          builder: (context, child) =>
+              DesktopLyricsScope(controller: lyrics, child: child!),
+          home: MusicHome(themeController: themeController),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('theme_mode_dropdown')), findsOneWidget);
+    expect(find.text('显示行数'), findsNothing);
+    await tester.tap(find.text('桌面歌词设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('显示行数'), findsOneWidget);
+    expect(find.text('主题色'), findsNothing);
+    await tester.ensureVisible(find.text('背景不透明度'));
+    await tester.pumpAndSettle();
+    expect(find.text('背景不透明度'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('桌面歌词设置'), findsOneWidget);
+    expect(find.text('显示行数'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    themeController.dispose();
+    lyrics.dispose();
+    controller.dispose();
+  });
+
   testWidgets('下载快捷入口使用设备宽屏布局并限制内容宽度', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1800, 900);
