@@ -318,46 +318,63 @@ class LocalPlaylists extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 14),
-      ...music.localPlaylists.map(
-        (playlist) => Builder(
-          builder: (cardContext) => GestureDetector(
-            onLongPress: () => showActions(cardContext, playlist),
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: CircleAvatar(
-                  child: Icon(
-                    playlist.isFavorites
-                        ? Icons.favorite_rounded
-                        : Icons.queue_music_rounded,
-                  ),
-                ),
-                title: Text(
-                  playlist.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text('${playlist.songs.length} 首歌曲'),
-                trailing: playlist.isFavorites
-                    ? const Icon(Icons.chevron_right_rounded)
-                    : IconButton(
-                        tooltip: '歌单操作',
-                        icon: const Icon(Icons.more_vert_rounded),
-                        onPressed: () => showActions(cardContext, playlist),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = wideLayout
+              ? ((constraints.maxWidth + 12) / 320).floor().clamp(1, 3)
+              : 1;
+          final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 12,
+            children: music.localPlaylists
+                .map(
+                  (playlist) => SizedBox(
+                    width: width,
+                    child: Builder(
+                      builder: (cardContext) => GestureDetector(
+                        onLongPress: () => showActions(cardContext, playlist),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              child: Icon(
+                                playlist.isFavorites
+                                    ? Icons.favorite_rounded
+                                    : Icons.queue_music_rounded,
+                              ),
+                            ),
+                            title: Text(
+                              playlist.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text('${playlist.songs.length} 首歌曲'),
+                            trailing: playlist.isFavorites
+                                ? const Icon(Icons.chevron_right_rounded)
+                                : IconButton(
+                                    tooltip: '歌单操作',
+                                    icon: const Icon(Icons.more_vert_rounded),
+                                    onPressed: () =>
+                                        showActions(cardContext, playlist),
+                                  ),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => LocalPlaylistDetail(
+                                  music: music,
+                                  id: playlist.id,
+                                  wideLayout: wideLayout,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => LocalPlaylistDetail(
-                      music: music,
-                      id: playlist.id,
-                      wideLayout: wideLayout,
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        ),
+                )
+                .toList(),
+          );
+        },
       ),
     ],
   );
@@ -384,6 +401,7 @@ class LocalPlaylistDetail extends StatelessWidget {
       final songs = playlist?.songs ?? <Song>[];
       return MusicPageScaffold(
         music: music,
+        wideLayout: wideLayout,
         body: SafeArea(
           top: false,
           child: CustomScrollView(

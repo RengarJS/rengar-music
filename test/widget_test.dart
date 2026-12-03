@@ -2524,4 +2524,83 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
+  testWidgets('个人页在桌面随窗口调整列数，收起的侧栏显示提示', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = SearchTestController();
+    await tester.pumpWidget(
+      RengarApp(
+        controller: controller,
+        deviceInfo: const AppDeviceInfo(
+          type: DeviceType.pc,
+          operatingSystem: 'test',
+          operatingSystemVersion: 'test',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MusicSidebarNavigation),
+        matching: find.text('我的'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('最近播放')).dy,
+      tester.getTopLeft(find.text('听歌排行')).dy,
+    );
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('最近播放')).dy,
+      lessThan(tester.getTopLeft(find.text('听歌排行')).dy),
+    );
+    expect(find.byTooltip('我的'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+  testWidgets('桌面音源卡片提供可点击操作菜单', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 768);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = MultipleSourcesTestController();
+    await tester.pumpWidget(
+      RengarApp(
+        controller: controller,
+        deviceInfo: const AppDeviceInfo(
+          type: DeviceType.pc,
+          operatingSystem: 'test',
+          operatingSystemVersion: 'test',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MusicSidebarNavigation),
+        matching: find.byIcon(Icons.settings_outlined),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('音源与音质'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('音源操作'), findsWidgets);
+    await tester.tap(find.byTooltip('音源操作').first);
+    await tester.pumpAndSettle();
+    expect(find.text('更新音源'), findsOneWidget);
+    expect(find.text('删除音源'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
 }

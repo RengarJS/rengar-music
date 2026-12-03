@@ -1887,6 +1887,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
   Widget build(BuildContext context) {
     return MusicPageScaffold(
       music: widget.music,
+      wideLayout: widget.wideLayout,
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -2051,6 +2052,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       listenable: widget.music,
       builder: (context, _) => MusicPageScaffold(
         music: widget.music,
+        wideLayout: widget.wideLayout,
         appBar: AppBar(title: const Text('歌单详情')),
         body: SafeArea(
           child: RefreshIndicator(

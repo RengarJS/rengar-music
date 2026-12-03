@@ -692,4 +692,51 @@ void main() {
     expect(find.text('独唱歌曲'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('宽布局搜索网格随可用宽度调整，手机保留两列', (tester) async {
+    final music = SearchPageController();
+    final input = TextEditingController(text: '晴天');
+    addTearDown(music.dispose);
+    addTearDown(input.dispose);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Future<void> showSearch(bool wide, double width) async {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MusicSearchPage(
+              key: ValueKey(wide),
+              music: music,
+              controller: input,
+              wideLayout: wide,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('search_tab_2')));
+      await tester.pumpAndSettle();
+    }
+
+    int columns() =>
+        (tester
+                    .widget<GridView>(
+                      find.byKey(const ValueKey('search_result_grid')),
+                    )
+                    .gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount;
+
+    await showSearch(true, 1200);
+    expect(columns(), 6);
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    expect(columns(), 3);
+    await showSearch(false, 1200);
+    expect(columns(), 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

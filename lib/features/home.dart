@@ -230,8 +230,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
-  Future<void> showSourceMenu(MusicSource source, Offset position) async {
-    HapticFeedback.mediumImpact();
+  Future<void> showSourceMenu(
+    MusicSource source,
+    Offset position, {
+    bool haptic = true,
+  }) async {
+    if (haptic) HapticFeedback.mediumImpact();
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final action = await showMenu<String>(
       context: context,
@@ -377,7 +381,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                   left: false,
                                   child: Padding(
                                     padding: const EdgeInsets.only(bottom: 12),
-                                    child: MusicMiniPlayer(music: music),
+                                    child: MusicMiniPlayer(
+                                      music: music,
+                                      wideLayout: true,
+                                    ),
                                   ),
                                 ),
                             ],
@@ -434,11 +441,30 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     Widget buildPage(BuildContext routeContext) => Consumer(
       builder: (routeContext, ref, _) {
         final music = ref.watch(musicControllerProvider);
+        final device = ref.watch(deviceInfoProvider);
+        final wideLayout = device.isPad || device.isPc;
         return MusicPageScaffold(
           music: music,
           showPlayer: showPlayer,
+          wideLayout: wideLayout,
           appBar: showAppBar ? AppBar(title: Text(title)) : null,
-          body: SafeArea(top: !immersiveHeader, child: content()),
+          body: SafeArea(
+            top: !immersiveHeader,
+            child: wideLayout
+                ? Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: switch (title) {
+                          '设置' || '音源与音质' || '数据管理' || '关于' => 840,
+                          _ => 1200,
+                        },
+                      ),
+                      child: content(),
+                    ),
+                  )
+                : content(),
+          ),
         );
       },
     );
@@ -507,98 +533,136 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     searchBar: searchEntry(showAppLogo: music.selectedSource == null),
   );
 
-  Widget playlistPage(bool sideNavigation) => CustomScrollView(
-    slivers: [
-      SliverPadding(
-        padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
-        sliver: SliverList.list(
-          children: [
-            searchEntry(),
-            const SizedBox(height: 30),
-            LocalPlaylists(music: music, wideLayout: sideNavigation),
-          ],
+  Widget playlistPage(bool sideNavigation) => LayoutBuilder(
+    builder: (context, constraints) => CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            sideNavigation ? 12 : 24,
+            16,
+            sideNavigation
+                ? (constraints.maxWidth - 1212).clamp(24, double.infinity)
+                : 24,
+            32,
+          ),
+          sliver: SliverList.list(
+            children: [
+              searchEntry(),
+              const SizedBox(height: 30),
+              LocalPlaylists(music: music, wideLayout: sideNavigation),
+            ],
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
-  Widget profilePage(bool sideNavigation) => CustomScrollView(
-    slivers: [
-      SliverPadding(
-        padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
-        sliver: SliverList.list(
-          children: [
-            Row(
-              children: [
-                Expanded(child: searchEntry()),
-                const SizedBox(width: 10),
-                IconButton(
-                  tooltip: '设置',
-                  onPressed: () =>
-                      openPage('设置', settingsPage, showPlayer: false),
-                  icon: const Icon(Icons.settings_outlined),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest
-                        .withValues(alpha: .55),
-                    minimumSize: const Size(54, 54),
+  Widget profilePage(bool sideNavigation) => LayoutBuilder(
+    builder: (context, constraints) => CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            sideNavigation ? 12 : 24,
+            16,
+            sideNavigation
+                ? (constraints.maxWidth - 1212).clamp(24, double.infinity)
+                : 24,
+            32,
+          ),
+          sliver: SliverList.list(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: searchEntry()),
+                  const SizedBox(width: 10),
+                  IconButton(
+                    tooltip: '设置',
+                    onPressed: () =>
+                        openPage('设置', settingsPage, showPlayer: false),
+                    icon: const Icon(Icons.settings_outlined),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: .55),
+                      minimumSize: const Size(54, 54),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.history_rounded)),
-                title: const Text('最近播放'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  music.loadRecentPlays();
-                  openPage(
-                    '最近播放',
-                    recentPlaysPage,
-                    showAppBar: false,
-                    immersiveHeader: true,
+                ],
+              ),
+              const SizedBox(height: 30),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = sideNavigation && constraints.maxWidth >= 680
+                      ? 2
+                      : 1;
+                  final width =
+                      (constraints.maxWidth - 12 * (columns - 1)) / columns;
+                  final cards = <Widget>[
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.history_rounded),
+                        ),
+                        title: const Text('最近播放'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          music.loadRecentPlays();
+                          openPage(
+                            '最近播放',
+                            recentPlaysPage,
+                            showAppBar: false,
+                            immersiveHeader: true,
+                          );
+                        },
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.leaderboard_rounded),
+                        ),
+                        title: const Text('听歌排行'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          music.loadPlayCounts();
+                          openPage(
+                            '听歌排行',
+                            () => PlayRankingPage(music: music),
+                            showAppBar: false,
+                            immersiveHeader: true,
+                          );
+                        },
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.download_rounded),
+                        ),
+                        title: const Text('下载管理'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          music.downloads.load();
+                          openPage('下载管理', () => DownloadsView(music: music));
+                        },
+                      ),
+                    ),
+                  ];
+                  return Wrap(
+                    spacing: 12,
+                    children: [
+                      for (final card in cards)
+                        SizedBox(width: width, child: card),
+                    ],
                   );
                 },
               ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.leaderboard_rounded),
-                ),
-                title: const Text('听歌排行'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  music.loadPlayCounts();
-                  openPage(
-                    '听歌排行',
-                    () => PlayRankingPage(music: music),
-                    showAppBar: false,
-                    immersiveHeader: true,
-                  );
-                },
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.download_rounded),
-                ),
-                title: const Text('下载管理'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  music.downloads.load();
-                  openPage('下载管理', () => DownloadsView(music: music));
-                },
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   Widget recentPlaysPage() {
@@ -678,12 +742,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ...music.sources.map((source) {
           final selected = music.selectedSource?.id == source.id;
           final scheme = Theme.of(context).colorScheme;
+          final device = ref.read(deviceInfoProvider);
+          final wideLayout = device.isPad || device.isPc;
           return Semantics(
             selected: selected,
             child: GestureDetector(
               onTap: source.pluginId.isNotEmpty && !selected
                   ? () => music.selectSource(source)
                   : null,
+              onSecondaryTapDown: (details) =>
+                  showSourceMenu(source, details.globalPosition, haptic: false),
               onLongPressStart: (details) =>
                   showSourceMenu(source, details.globalPosition),
               child: Card(
@@ -737,6 +805,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               ),
                             ),
                           ],
+                          if (wideLayout)
+                            Builder(
+                              builder: (buttonContext) => IconButton(
+                                tooltip: '音源操作',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.more_horiz_rounded),
+                                onPressed: () {
+                                  final box =
+                                      buttonContext.findRenderObject()
+                                          as RenderBox;
+                                  showSourceMenu(
+                                    source,
+                                    box.localToGlobal(
+                                      Offset(0, box.size.height),
+                                    ),
+                                    haptic: false,
+                                  );
+                                },
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -1228,16 +1316,19 @@ class MusicSidebarNavigation extends StatelessWidget {
                 child: Column(
                   children: [
                     for (var index = 0; index < destinations.length; index++)
-                      _SidebarDestinationButton(
-                        width: width,
-                        progress: progress,
-                        iconSize: iconSize,
-                        label: destinations[index].label,
-                        icon: destinations[index].icon,
-                        selectedIcon: destinations[index].selectedIcon,
-                        selected: selectedIndex == index,
-                        indicatorExtension: indicatorExtension,
-                        onTap: () => onDestinationSelected(index),
+                      Tooltip(
+                        message: extended ? '' : destinations[index].label,
+                        child: _SidebarDestinationButton(
+                          width: width,
+                          progress: progress,
+                          iconSize: iconSize,
+                          label: destinations[index].label,
+                          icon: destinations[index].icon,
+                          selectedIcon: destinations[index].selectedIcon,
+                          selected: selectedIndex == index,
+                          indicatorExtension: indicatorExtension,
+                          onTap: () => onDestinationSelected(index),
+                        ),
                       ),
                   ],
                 ),

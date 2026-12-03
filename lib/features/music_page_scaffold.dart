@@ -50,12 +50,14 @@ class MusicPageScaffold extends StatelessWidget {
     required this.body,
     this.appBar,
     this.showPlayer = true,
+    this.wideLayout = false,
   });
 
   final MusicController music;
   final Widget body;
   final PreferredSizeWidget? appBar;
   final bool showPlayer;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) => PageScaffoldMessenger(
@@ -71,7 +73,7 @@ class MusicPageScaffold extends StatelessWidget {
             : SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: MusicMiniPlayer(music: music),
+                  child: MusicMiniPlayer(music: music, wideLayout: wideLayout),
                 ),
               ),
       ),

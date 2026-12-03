@@ -814,14 +814,17 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     required Widget Function(int, double) itemBuilder,
   }) => LayoutBuilder(
     builder: (context, constraints) {
-      final width = (constraints.maxWidth - 16) / 2;
+      final columns = widget.wideLayout
+          ? ((constraints.maxWidth + 16) / 190).floor().clamp(1, 6)
+          : 2;
+      final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
       return GridView.builder(
         key: const ValueKey('search_result_grid'),
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: count,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+          crossAxisCount: columns,
           crossAxisSpacing: 16,
           mainAxisSpacing: 20,
           mainAxisExtent: width + 62,

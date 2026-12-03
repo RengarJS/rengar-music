@@ -17,7 +17,7 @@ class SongItemAction {
 }
 
 /// Presents a song row and delegates its gestures and menu actions to its owner.
-class MusicSongItem extends StatelessWidget {
+class MusicSongItem extends StatefulWidget {
   const MusicSongItem({
     super.key,
     required this.child,
@@ -31,6 +31,14 @@ class MusicSongItem extends StatelessWidget {
   final VoidCallback? onDoubleTap;
   final List<SongItemAction> actions;
 
+  @override
+  State<MusicSongItem> createState() => _MusicSongItemState();
+}
+
+class _MusicSongItemState extends State<MusicSongItem> {
+  bool hovering = false;
+  bool menuOpen = false;
+
   Future<void> _showActions(BuildContext context) async {
     HapticFeedback.mediumImpact();
     final selected = await showModalBottomSheet<SongItemAction>(
@@ -42,7 +50,7 @@ class MusicSongItem extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final action in actions)
+              for (final action in widget.actions)
                 ListTile(
                   leading: Icon(action.icon),
                   title: Text(action.label),
@@ -57,13 +65,66 @@ class MusicSongItem extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    enableFeedback: false,
-    onTap: onTap,
-    onDoubleTap: onDoubleTap,
-    onLongPress: actions.isEmpty ? null : () => _showActions(context),
-    child: child,
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => hovering = true),
+    onExit: (_) => setState(() => hovering = false),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      enableFeedback: false,
+      onTap: widget.onTap,
+      onDoubleTap: widget.onDoubleTap,
+      onLongPress: widget.actions.isEmpty ? null : () => _showActions(context),
+      onSecondaryTapDown: widget.actions.isEmpty
+          ? null
+          : (details) => _showPointerMenu(context, details.globalPosition),
+      child: Row(
+        children: [
+          Expanded(child: widget.child),
+          if ((hovering || menuOpen) && widget.actions.isNotEmpty)
+            PopupMenuButton<SongItemAction>(
+              tooltip: '歌曲操作',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onOpened: () => setState(() => menuOpen = true),
+              onCanceled: () => setState(() => menuOpen = false),
+              onSelected: (action) {
+                setState(() => menuOpen = false);
+                action.onSelected();
+              },
+              itemBuilder: (_) => _menuItems(),
+            ),
+        ],
+      ),
+    ),
   );
+
+  List<PopupMenuEntry<SongItemAction>> _menuItems() => [
+    for (final action in widget.actions)
+      PopupMenuItem(
+        value: action,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(action.icon),
+            const SizedBox(width: 12),
+            Text(action.label),
+          ],
+        ),
+      ),
+  ];
+
+  Future<void> _showPointerMenu(BuildContext context, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final localPosition = overlay.globalToLocal(position);
+    final selected = await showMenu<SongItemAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        localPosition & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: _menuItems(),
+    );
+    if (context.mounted) selected?.onSelected();
+  }
 }
 
 /// Song title and platform share the first line; artist and duration the second.

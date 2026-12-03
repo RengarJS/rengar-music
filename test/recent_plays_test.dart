@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -190,7 +191,16 @@ void main() {
     await music.initialize();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [musicControllerOverrideProvider.overrideWithValue(music)],
+        overrides: [
+          musicControllerOverrideProvider.overrideWithValue(music),
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.mobile,
+              operatingSystem: 'test',
+              operatingSystemVersion: 'test',
+            ),
+          ),
+        ],
         child: MaterialApp(home: MusicHome(themeController: theme)),
       ),
     );

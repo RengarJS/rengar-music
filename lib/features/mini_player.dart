@@ -526,9 +526,14 @@ class _MiniPlayerCard extends StatelessWidget {
 }
 
 class MusicMiniPlayer extends StatelessWidget {
-  const MusicMiniPlayer({super.key, required this.music});
+  const MusicMiniPlayer({
+    super.key,
+    required this.music,
+    this.wideLayout = false,
+  });
 
   final MusicController music;
+  final bool wideLayout;
 
   Widget cover(BuildContext context, Song song, double size) => ClipRRect(
     borderRadius: BorderRadius.circular(13),
@@ -585,7 +590,15 @@ class MusicMiniPlayer extends StatelessWidget {
                   )
                 : PlayerBackground(
                     coverUrl: music.current!.cover,
-                    child: _PlayerSheet(music: music, cover: cover),
+                    child: wideLayout
+                        ? Align(
+                            alignment: Alignment.topCenter,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 720),
+                              child: _PlayerSheet(music: music, cover: cover),
+                            ),
+                          )
+                        : _PlayerSheet(music: music, cover: cover),
                   ),
           ),
         ),
