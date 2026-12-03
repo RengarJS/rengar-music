@@ -179,6 +179,18 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      // Keep the Flutter content area usable at any display scale.
+      const UINT dpi = GetDpiForWindow(hwnd);
+      RECT minimum = {0, 0, Scale(640, dpi / 96.0),
+                      Scale(480, dpi / 96.0)};
+      AdjustWindowRectExForDpi(&minimum, GetWindowLong(hwnd, GWL_STYLE),
+                               FALSE, GetWindowLong(hwnd, GWL_EXSTYLE), dpi);
+      auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+      info->ptMinTrackSize.x = minimum.right - minimum.left;
+      info->ptMinTrackSize.y = minimum.bottom - minimum.top;
+      return 0;
+    }
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

@@ -15,6 +15,7 @@ import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
@@ -522,6 +523,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(await backgroundPixel('发现'), unselected);
     expect(await backgroundPixel('歌单'), selected);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('侧栏底部快捷入口切换外观并打开搜索和设置', (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = SearchTestController();
+    const device = AppDeviceInfo(
+      type: DeviceType.pc,
+      operatingSystem: 'test',
+      operatingSystemVersion: 'test',
+    );
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: device),
+    );
+    await tester.pumpAndSettle();
+
+    final rail = find.byType(MusicSidebarNavigation);
+    double iconCenterX(IconData icon) => tester
+        .getCenter(find.descendant(of: rail, matching: find.byIcon(icon)))
+        .dx;
+
+    expect(
+      iconCenterX(Icons.explore_rounded),
+      iconCenterX(Icons.brightness_6_outlined),
+    );
+    expect(
+      iconCenterX(Icons.search_rounded),
+      iconCenterX(Icons.explore_rounded),
+    );
+    expect(
+      iconCenterX(Icons.settings_outlined),
+      iconCenterX(Icons.explore_rounded),
+    );
+
+    Finder action(IconData icon) =>
+        find.descendant(of: rail, matching: find.byIcon(icon));
+
+    for (final label in ['外观', '搜索', '设置']) {
+      expect(
+        find.descendant(of: rail, matching: find.text(label)),
+        findsNothing,
+      );
+    }
+
+    await tester.tap(action(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicSearchPage), findsOneWidget);
+    expect(rail, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(MusicSearchPage)).dx,
+      greaterThanOrEqualTo(tester.getTopRight(rail).dx),
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicSearchPage), findsNothing);
+
+    await tester.tap(action(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: rail, matching: find.text('歌单')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicSearchPage), findsNothing);
+
+    await tester.tap(action(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('theme_mode_dropdown')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final initialBrightness = Theme.of(tester.element(rail)).brightness;
+    await tester.tap(action(Icons.brightness_6_outlined));
+    await tester.pumpAndSettle();
+    final expectedMode = initialBrightness == Brightness.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      expectedMode,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getString('theme_mode'),
+      expectedMode.name,
+    );
+    await tester.tap(action(Icons.brightness_6_outlined));
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(rail)).brightness, initialBrightness);
+
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

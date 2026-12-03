@@ -36,6 +36,7 @@ class MusicHome extends ConsumerStatefulWidget {
 
 class _MusicHomeState extends ConsumerState<MusicHome> {
   int tab = 0;
+  bool showingSearch = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
   bool clearingAudioCache = false;
@@ -305,7 +306,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               ScaffoldMessenger.of(context).clearSnackBars();
               ScaffoldMessenger.of(context).removeCurrentSnackBar();
             }
-            setState(() => tab = value);
+            setState(() {
+              tab = value;
+              showingSearch = false;
+            });
           }
 
           final pages = IndexedStack(
@@ -318,78 +322,101 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           );
           final showPlayer =
               music.current != null || music.resolvingSong != null;
-          return Scaffold(
-            body: useSideNavigation
-                ? Row(
-                    children: [
-                      SafeArea(
-                        right: false,
-                        minimum: const EdgeInsets.only(left: 12),
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween(end: extendSideNavigation ? 80 : 0),
-                          duration: kThemeAnimationDuration,
-                          curve: Curves.easeInOut,
-                          builder: (context, indicatorExtension, _) =>
-                              MusicSidebarNavigation(
-                                selectedIndex: tab,
-                                onDestinationSelected: selectTab,
-                                extended: extendSideNavigation,
-                                width: 56 + indicatorExtension * (88 / 80),
-                                indicatorExtension: indicatorExtension,
-                              ),
+          return PopScope(
+            canPop: !useSideNavigation || !showingSearch,
+            onPopInvokedWithResult: (didPop, result) {
+              if (!didPop && showingSearch) closeSearch();
+            },
+            child: Scaffold(
+              body: useSideNavigation
+                  ? Row(
+                      children: [
+                        SafeArea(
+                          right: false,
+                          minimum: const EdgeInsets.only(left: 12),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: extendSideNavigation ? 80 : 0),
+                            duration: kThemeAnimationDuration,
+                            curve: Curves.easeInOut,
+                            builder: (context, indicatorExtension, _) =>
+                                MusicSidebarNavigation(
+                                  selectedIndex: tab,
+                                  onDestinationSelected: selectTab,
+                                  onAppearance: toggleAppearance,
+                                  onSearch: openSearch,
+                                  onSettings: () => openPage(
+                                    '设置',
+                                    settingsPage,
+                                    showPlayer: false,
+                                  ),
+                                  extended: extendSideNavigation,
+                                  width: 56 + indicatorExtension * (88 / 80),
+                                  indicatorExtension: indicatorExtension,
+                                ),
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: SafeArea(left: false, child: pages),
-                            ),
-                            if (showPlayer)
-                              SafeArea(
-                                top: false,
-                                left: false,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: MusicMiniPlayer(music: music),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: SafeArea(
+                                  left: false,
+                                  child: showingSearch
+                                      ? MusicSearchPage(
+                                          music: music,
+                                          controller: search,
+                                          onCancel: closeSearch,
+                                          wideLayout: true,
+                                        )
+                                      : pages,
                                 ),
                               ),
+                              if (showPlayer)
+                                SafeArea(
+                                  top: false,
+                                  left: false,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: MusicMiniPlayer(music: music),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : SafeArea(child: pages),
+              bottomNavigationBar: useSideNavigation
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (showPlayer) MusicMiniPlayer(music: music),
+                        NavigationBar(
+                          selectedIndex: tab,
+                          onDestinationSelected: selectTab,
+                          destinations: const [
+                            NavigationDestination(
+                              icon: Icon(Icons.explore_outlined),
+                              selectedIcon: Icon(Icons.explore_rounded),
+                              label: '发现',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.library_music_outlined),
+                              selectedIcon: Icon(Icons.library_music_rounded),
+                              label: '歌单',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.person_outline_rounded),
+                              selectedIcon: Icon(Icons.person_rounded),
+                              label: '我的',
+                            ),
                           ],
                         ),
-                      ),
-                    ],
-                  )
-                : SafeArea(child: pages),
-            bottomNavigationBar: useSideNavigation
-                ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (showPlayer) MusicMiniPlayer(music: music),
-                      NavigationBar(
-                        selectedIndex: tab,
-                        onDestinationSelected: selectTab,
-                        destinations: const [
-                          NavigationDestination(
-                            icon: Icon(Icons.explore_outlined),
-                            selectedIcon: Icon(Icons.explore_rounded),
-                            label: '发现',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.library_music_outlined),
-                            selectedIcon: Icon(Icons.library_music_rounded),
-                            label: '歌单',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.person_outline_rounded),
-                            selectedIcon: Icon(Icons.person_rounded),
-                            label: '我的',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-            backgroundColor: scheme.surface,
+                      ],
+                    ),
+              backgroundColor: scheme.surface,
+            ),
           );
         },
       ),
@@ -443,8 +470,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
   }
 
-  void openSearch() =>
+  void openSearch() {
+    final device = ref.read(deviceInfoProvider);
+    if (device.isPad || device.isPc) {
+      setState(() => showingSearch = true);
+    } else {
       openPage('搜索音乐', searchPage, showAppBar: false, slideUp: true);
+    }
+  }
+
+  void closeSearch() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => showingSearch = false);
+  }
+
+  void toggleAppearance() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    widget.themeController.selectMode(
+      isDark ? ThemeMode.light : ThemeMode.dark,
+    );
+  }
 
   Widget searchEntry({bool showAppLogo = false}) => MusicSearchBar(
     providers: music.searchProviders,
@@ -458,6 +503,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget recommendPage(bool sideNavigation) => Recommendations(
     music: music,
     leftPadding: sideNavigation ? 12 : 22,
+    wideLayout: sideNavigation,
     searchBar: searchEntry(showAppLogo: music.selectedSource == null),
   );
 
@@ -469,7 +515,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           children: [
             searchEntry(),
             const SizedBox(height: 30),
-            LocalPlaylists(music: music),
+            LocalPlaylists(music: music, wideLayout: sideNavigation),
           ],
         ),
       ),
@@ -1052,6 +1098,9 @@ class MusicSidebarNavigation extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    required this.onAppearance,
+    required this.onSearch,
+    required this.onSettings,
     required this.extended,
     required this.width,
     required this.indicatorExtension,
@@ -1059,6 +1108,9 @@ class MusicSidebarNavigation extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final VoidCallback onAppearance;
+  final VoidCallback onSearch;
+  final VoidCallback onSettings;
   final bool extended;
   final double width;
   final double indicatorExtension;
@@ -1085,6 +1137,11 @@ class MusicSidebarNavigation extends StatelessWidget {
         icon: Icons.person_outline_rounded,
         selectedIcon: Icons.person_rounded,
       ),
+    ];
+    final actions = [
+      (label: '外观', icon: Icons.brightness_6_outlined, onTap: onAppearance),
+      (label: '搜索', icon: Icons.search_rounded, onTap: onSearch),
+      (label: '设置', icon: Icons.settings_outlined, onTap: onSettings),
     ];
 
     return SizedBox(
@@ -1171,22 +1228,45 @@ class MusicSidebarNavigation extends StatelessWidget {
                 child: Column(
                   children: [
                     for (var index = 0; index < destinations.length; index++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: _SidebarDestinationButton(
-                          width: width,
-                          progress: progress,
-                          iconSize: iconSize,
-                          label: destinations[index].label,
-                          icon: destinations[index].icon,
-                          selectedIcon: destinations[index].selectedIcon,
-                          selected: selectedIndex == index,
-                          indicatorExtension: indicatorExtension,
-                          onTap: () => onDestinationSelected(index),
-                        ),
+                      _SidebarDestinationButton(
+                        width: width,
+                        progress: progress,
+                        iconSize: iconSize,
+                        label: destinations[index].label,
+                        icon: destinations[index].icon,
+                        selectedIcon: destinations[index].selectedIcon,
+                        selected: selectedIndex == index,
+                        indicatorExtension: indicatorExtension,
+                        onTap: () => onDestinationSelected(index),
                       ),
                   ],
                 ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                children: [
+                  for (final action in actions)
+                    Tooltip(
+                      message: action.label,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _SidebarDestinationButton(
+                          width: 56,
+                          progress: 0,
+                          showLabel: false,
+                          iconSize: iconSize,
+                          label: action.label,
+                          icon: action.icon,
+                          selectedIcon: action.icon,
+                          selected: false,
+                          indicatorExtension: 0,
+                          onTap: action.onTap,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -1200,6 +1280,7 @@ class _SidebarDestinationButton extends StatelessWidget {
   const _SidebarDestinationButton({
     required this.width,
     required this.progress,
+    this.showLabel = true,
     required this.iconSize,
     required this.label,
     required this.icon,
@@ -1211,6 +1292,7 @@ class _SidebarDestinationButton extends StatelessWidget {
 
   final double width;
   final double progress;
+  final bool showLabel;
   final double iconSize;
   final String label;
   final IconData icon;
@@ -1274,25 +1356,26 @@ class _SidebarDestinationButton extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Expanded(
-                        child: ClipRect(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Opacity(
-                              opacity: progress,
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textStyle?.copyWith(
-                                  fontSize: (textStyle?.fontSize ?? 12) + 2,
-                                  color: scheme.onSurface,
+                      if (showLabel)
+                        Expanded(
+                          child: ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Opacity(
+                                opacity: progress,
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textStyle?.copyWith(
+                                    fontSize: (textStyle.fontSize ?? 12) + 2,
+                                    color: scheme.onSurface,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ],

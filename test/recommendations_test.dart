@@ -142,6 +142,35 @@ class FakeMusic extends MusicController {
   );
 }
 
+class MultiChartMusic extends FakeMusic {
+  @override
+  Future<(List<Song>, String?)> recommendationChartSongs(
+    String providerId,
+    Map<String, dynamic> ref, {
+    String? cursor,
+  }) async => (
+    [
+      const Song(id: 'a', title: '榜单歌曲 A', artist: '歌手', source: 'fixture'),
+      const Song(id: 'b', title: '榜单歌曲 B', artist: '歌手', source: 'fixture'),
+    ],
+    null,
+  );
+}
+
+class MultiPlaylistMusic extends FakeMusic {
+  @override
+  Future<(List<Song>, String?)> playlistSongs(
+    PlaylistEntry playlist, {
+    String? cursor,
+  }) async => (
+    [
+      const Song(id: 'a', title: '歌单歌曲 A', artist: '歌手', source: 'fixture'),
+      const Song(id: 'b', title: '歌单歌曲 B', artist: '歌手', source: 'fixture'),
+    ],
+    null,
+  );
+}
+
 class PagedCategoryMusic extends FakeMusic {
   bool failNext = true;
   final cursors = <String?>[];
@@ -498,6 +527,40 @@ void main() {
     final items = (result['items'] as List).cast<Map>();
     expect(items.map((item) => (item['ref'] as Map)['id']), contains('tx'));
     expect(items.map((item) => (item['ref'] as Map)['id']), contains('wy'));
+  });
+
+  testWidgets('发现页仅在宽屏平板或电脑上将榜单排列为双列', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MultiChartMusic();
+    addTearDown(music.dispose);
+
+    Future<void> check(double width, bool wideLayout, bool twoColumns) async {
+      tester.view.physicalSize = Size(width, 1600);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Recommendations(music: music, wideLayout: wideLayout),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final a = tester.getTopLeft(find.text('榜单歌曲 A'));
+      final b = tester.getTopLeft(find.text('榜单歌曲 B'));
+      if (twoColumns) {
+        expect(b.dx, greaterThan(a.dx));
+        expect(b.dy, a.dy);
+      } else {
+        expect(b.dx, a.dx);
+        expect(b.dy, greaterThan(a.dy));
+      }
+    }
+
+    await check(1000, false, false);
+    await check(700, true, false);
+    await check(1000, true, true);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('无音源时发现页只展示静态内容，恢复音源后显示推荐', (tester) async {
@@ -1360,6 +1423,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(music.moreCalls, 2);
     expect(find.text('第二页榜单歌曲'), findsOneWidget);
+  });
+
+  testWidgets('歌单详情在宽屏平板和电脑上双列展示歌曲', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MultiPlaylistMusic();
+    addTearDown(music.dispose);
+    Future<void> check(double width, bool wideLayout, bool twoColumns) async {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlaylistDetail(
+            music: music,
+            playlist: testPlaylist(),
+            wideLayout: wideLayout,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final a = tester.getTopLeft(find.text('歌单歌曲 A'));
+      final b = tester.getTopLeft(find.text('歌单歌曲 B'));
+      if (twoColumns) {
+        expect(b.dx, greaterThan(a.dx));
+        expect(b.dy, a.dy);
+      } else {
+        expect(b.dx, a.dx);
+        expect(b.dy, greaterThan(a.dy));
+      }
+    }
+
+    await check(1000, false, false);
+    await check(700, true, false);
+    await check(1000, true, true);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('歌单详情加载时显示骨架屏，完成后显示歌曲', (tester) async {

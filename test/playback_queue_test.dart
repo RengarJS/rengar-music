@@ -689,6 +689,39 @@ void main() {
     restored.dispose();
   });
 
+  testWidgets('本地歌单详情随平板或电脑窗口宽度切换列数', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 1200);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final music = MusicController(
+      player: FakePlayer(),
+      audioCache: UnavailableAudioCache(),
+    );
+    await music.initialize();
+    await music.createLocalPlaylist('测试歌单', initialSong: song('a'));
+    final id = music.localPlaylists.last.id;
+    await music.addSongToPlaylist(id, song('b'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalPlaylistDetail(music: music, id: id, wideLayout: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    var a = tester.getTopLeft(find.text('歌曲a'));
+    var b = tester.getTopLeft(find.text('歌曲b'));
+    expect(b.dx, greaterThan(a.dx));
+    expect(b.dy, a.dy);
+    tester.view.physicalSize = const Size(700, 1200);
+    await tester.pumpAndSettle();
+    a = tester.getTopLeft(find.text('歌曲a'));
+    b = tester.getTopLeft(find.text('歌曲b'));
+    expect(b.dx, a.dx);
+    expect(b.dy, greaterThan(a.dy));
+    await tester.pumpWidget(const SizedBox.shrink());
+    music.dispose();
+  });
+
   testWidgets('单击飞向播放列表，双击飞向播放按钮', (tester) async {
     final music = MusicController(
       player: FakePlayer(),

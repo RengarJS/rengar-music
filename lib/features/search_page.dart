@@ -16,10 +16,14 @@ class MusicSearchPage extends StatefulWidget {
     super.key,
     required this.music,
     required this.controller,
+    this.onCancel,
+    this.wideLayout = false,
   });
 
   final MusicController music;
   final TextEditingController controller;
+  final VoidCallback? onCancel;
+  final bool wideLayout;
 
   @override
   State<MusicSearchPage> createState() => _MusicSearchPageState();
@@ -368,7 +372,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed:
+                      widget.onCancel ?? () => Navigator.of(context).pop(),
                   child: const Text('取消'),
                 ),
               ],
@@ -902,6 +907,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
             music: music,
             playlist: playlist,
             heroTag: heroTag,
+            wideLayout: widget.wideLayout,
           ),
         ),
       ),

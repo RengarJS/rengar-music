@@ -4,6 +4,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
+import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
@@ -151,8 +152,13 @@ Future<void> choosePlaylistForSong(
 enum _PlaylistAction { first, up, down, last, edit, delete }
 
 class LocalPlaylists extends StatelessWidget {
-  const LocalPlaylists({super.key, required this.music});
+  const LocalPlaylists({
+    super.key,
+    required this.music,
+    this.wideLayout = false,
+  });
   final MusicController music;
+  final bool wideLayout;
 
   Future<void> delete(BuildContext context, LocalPlaylist playlist) async {
     final confirmed = await showDialog<bool>(
@@ -341,8 +347,11 @@ class LocalPlaylists extends StatelessWidget {
                       ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        LocalPlaylistDetail(music: music, id: playlist.id),
+                    builder: (_) => LocalPlaylistDetail(
+                      music: music,
+                      id: playlist.id,
+                      wideLayout: wideLayout,
+                    ),
                   ),
                 ),
               ),
@@ -355,9 +364,15 @@ class LocalPlaylists extends StatelessWidget {
 }
 
 class LocalPlaylistDetail extends StatelessWidget {
-  const LocalPlaylistDetail({super.key, required this.music, required this.id});
+  const LocalPlaylistDetail({
+    super.key,
+    required this.music,
+    required this.id,
+    this.wideLayout = false,
+  });
   final MusicController music;
   final String id;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -411,6 +426,31 @@ class LocalPlaylistDetail extends StatelessWidget {
                             textAlign: TextAlign.center,
                           ),
                         ),
+                      )
+                    else if (wideLayout)
+                      SongListLayout(
+                        children: songs
+                            .map(
+                              (song) => QueueSongTile(
+                                music: music,
+                                song: song,
+                                localPlaylistId: id,
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: SizedBox(
+                                    width: 52,
+                                    height: 52,
+                                    child: Artwork(url: song.cover, radius: 9),
+                                  ),
+                                  minTileHeight: 72,
+                                  title: SongDetails(
+                                    song: song,
+                                    showAlbum: true,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
                       )
                     else
                       ...songs.map(

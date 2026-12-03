@@ -119,6 +119,7 @@ void animateSongToPlayer(
       break;
     }
   });
+  WidgetsBinding.instance.ensureVisualUpdate();
 }
 
 class _QueueFlight extends StatelessWidget {
