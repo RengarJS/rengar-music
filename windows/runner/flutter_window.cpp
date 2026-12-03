@@ -1,8 +1,12 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <shlobj.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +29,22 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/download_storage",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "musicDirectory") {
+      result->NotImplemented();
+      return;
+    }
+    PWSTR path = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Music, 0, nullptr, &path))) {
+      result->Success(flutter::EncodableValue(Utf8FromUtf16(path)));
+      CoTaskMemFree(path);
+    } else {
+      result->Error("directory_unavailable", "Unable to find the Music folder");
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

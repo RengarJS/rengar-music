@@ -2,6 +2,8 @@ package com.RengarJS.RengarMusic
 
 import android.Manifest
 import android.content.ContentValues
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -9,6 +11,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,18 +21,52 @@ import java.util.concurrent.Executors
 class MainActivity : AudioServiceActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var permissionResult: MethodChannel.Result? = null
+    private var directoryResult: MethodChannel.Result? = null
     private val folder = "${Environment.DIRECTORY_DOWNLOADS}/RengarMusic/"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/download_storage")
             .setMethodCallHandler { call, result ->
+                if (call.method == "chooseDirectory") {
+                    if (directoryResult != null) {
+                        result.error("busy", "正在选择目录", null)
+                    } else {
+                        directoryResult = result
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            )
+                            startActivityForResult(intent, 9015)
+                        } catch (error: Exception) {
+                            directoryResult = null
+                            result.error("directory_picker", error.message, null)
+                        }
+                    }
+                    return@setMethodCallHandler
+                }
+                val directory = call.argument<String>("directory")
                 if (call.method == "hasAccess") {
+                    if (directory != null) {
+                        val uri = Uri.parse(directory)
+                        result.success(contentResolver.persistedUriPermissions.any {
+                            it.uri == uri && it.isReadPermission && it.isWritePermission
+                        })
+                        return@setMethodCallHandler
+                    }
                     result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
                         checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)
                     return@setMethodCallHandler
                 }
                 if (call.method == "ensureAccess") {
+                    if (directory != null) {
+                        val uri = Uri.parse(directory)
+                        result.success(contentResolver.persistedUriPermissions.any {
+                            it.uri == uri && it.isReadPermission && it.isWritePermission
+                        })
+                        return@setMethodCallHandler
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
                         checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
                         result.success(true)
@@ -50,9 +87,9 @@ class MainActivity : AudioServiceActivity() {
                 executor.execute {
                     try {
                         val value: Any? = when (call.method) {
-                            "exists" -> find(name) != null
+                            "exists" -> find(name, directory) != null
                             "read" -> {
-                                val source = find(name)
+                                val source = find(name, directory)
                                 if (source == null || path == null) false else {
                                     openInput(source).use { input -> File(path).outputStream().use { input.copyTo(it) } }
                                     true
@@ -60,10 +97,10 @@ class MainActivity : AudioServiceActivity() {
                             }
                             "write" -> {
                                 requireNotNull(path)
-                                write(name, File(path))
+                                write(name, File(path), directory)
                                 true
                             }
-                            "delete" -> { find(name)?.let { delete(it) }; true }
+                            "delete" -> { find(name, directory)?.let { delete(it) }; true }
                             else -> throw IllegalArgumentException("Unknown method")
                         }
                         Handler(Looper.getMainLooper()).post { result.success(value) }
@@ -74,6 +111,25 @@ class MainActivity : AudioServiceActivity() {
             }
     }
 
+    @Deprecated("Android activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 9015) return
+        val result = directoryResult ?: return
+        directoryResult = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            result.success(uri.toString())
+        } catch (error: Exception) {
+            result.error("directory_access", error.message, null)
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 9014) {
@@ -82,7 +138,17 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun find(name: String): Uri? {
+    private fun find(name: String, directory: String?): Uri? {
+        if (directory != null) {
+            val tree = Uri.parse(directory)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+                while (it.moveToNext()) {
+                    if (it.getString(1) == name) return DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                }
+            }
+            return null
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "RengarMusic/$name")
             return if (file.isFile) Uri.fromFile(file) else null
@@ -100,17 +166,31 @@ class MainActivity : AudioServiceActivity() {
 
     private fun delete(uri: Uri) {
         if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
+        else if (DocumentsContract.isDocumentUri(this, uri)) DocumentsContract.deleteDocument(contentResolver, uri)
         else contentResolver.delete(uri, null, null)
     }
 
-    private fun write(name: String, source: File) {
+    private fun write(name: String, source: File, directory: String?) {
+        if (directory != null) {
+            val tree = Uri.parse(directory)
+            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            val existing = find(name, directory)
+            val target = existing ?: requireNotNull(DocumentsContract.createDocument(contentResolver, parent, "application/octet-stream", name))
+            try {
+                source.inputStream().use { input -> requireNotNull(contentResolver.openOutputStream(target, "wt")).use { input.copyTo(it) } }
+            } catch (error: Exception) {
+                if (existing == null) DocumentsContract.deleteDocument(contentResolver, target)
+                throw error
+            }
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "RengarMusic")
             check(dir.mkdirs() || dir.isDirectory)
             source.inputStream().use { input -> File(dir, name).outputStream().use { input.copyTo(it) } }
             return
         }
-        val existing = find(name)
+        val existing = find(name, null)
         if (existing != null) {
             source.inputStream().use { input -> requireNotNull(contentResolver.openOutputStream(existing, "wt")).use { input.copyTo(it) } }
             return

@@ -27,6 +27,141 @@ void main() {
     sourceId: 'source',
   );
 
+  test('下载记录在目录变更后仍读取各自位置，包括旧版记录', () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-locations-');
+    addTearDown(() => root.delete(recursive: true));
+    final old = await Directory('${root.path}/RengarMusic').create();
+    final first = await Directory('${root.path}/first').create();
+    final second = await Directory('${root.path}/second').create();
+    final tasks = [
+      DownloadTask(id: '1', song: song, quality: null)
+        ..fileName = '1.mp3'
+        ..status = DownloadStatus.completed,
+      DownloadTask(id: '2', song: song, quality: null)
+        ..fileName = '2.mp3'
+        ..directory = first.path
+        ..status = DownloadStatus.completed,
+      DownloadTask(id: '3', song: song, quality: null)
+        ..fileName = '3.mp3'
+        ..directory = second.path
+        ..status = DownloadStatus.completed,
+    ];
+    for (final (index, dir) in [old, first, second].indexed) {
+      await File('${dir.path}/${tasks[index].fileName}')
+          .writeAsString('$index');
+    }
+    final storage = MusicStorage();
+    await storage.saveDownloads({
+      'version': 1,
+      'directory': second.path,
+      'tasks': tasks.map((task) => task.toJson()).toList(),
+    });
+    final manager = DownloadManager(
+      storage: storage,
+      directory: () async => root,
+      resolve: (_, _) async => throw StateError('unused'),
+    );
+    await manager.load();
+    expect(manager.selectedDirectory, second.path);
+    for (final (index, task) in manager.tasks.indexed) {
+      expect(task.status, DownloadStatus.completed);
+      expect(await (await manager.fileFor(task))!.readAsString(), '$index');
+    }
+    await manager.remove(manager.tasks[1]);
+    expect(await File('${first.path}/2.mp3').exists(), isFalse);
+    expect(await File('${old.path}/1.mp3').exists(), isTrue);
+    expect(await File('${second.path}/3.mp3').exists(), isTrue);
+    manager.dispose();
+  });
+
+  test('macOS 下载目录设置持久化，切换只影响新任务', () async {
+    if (!Platform.isMacOS) return;
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-setting-');
+    final music = await Directory('${root.path}/Music').create();
+    final custom = await Directory('${root.path}/custom').create();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('rengar_music/download_storage');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'musicDirectory':
+          return music.path;
+        case 'chooseDirectory':
+          return custom.path;
+        case 'accessDirectory':
+          return null;
+      }
+      throw MissingPluginException();
+    });
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add([1, 2, 3]);
+      await request.response.close();
+    });
+    final storage = MusicStorage();
+    DownloadManager createManager() => DownloadManager(
+      storage: storage,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        final manager = createManager();
+        expect(await manager.directoryLabel(), '${music.path}/RengarMusic');
+        await manager.enqueue(song, null);
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.completed,
+        );
+        final first = manager.tasks.single;
+        expect(
+          (await manager.fileFor(first))!.path,
+          startsWith('${music.path}/RengarMusic/'),
+        );
+        expect(await manager.chooseDirectory(), isTrue);
+        const another = Song(
+          id: '2',
+          title: '另一首',
+          artist: '歌手',
+          source: 'test',
+        );
+        await manager.enqueue(another, null);
+        await waitUntil(
+          () => manager.tasks.first.status == DownloadStatus.completed,
+        );
+        final second = manager.tasks.first;
+        expect(
+          (await manager.fileFor(second))!.path,
+          startsWith('${custom.path}/'),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        manager.dispose();
+
+        final restored = createManager();
+        await restored.load();
+        expect(restored.selectedDirectory, custom.path);
+        expect(
+          restored.tasks.every(
+            (task) => task.status == DownloadStatus.completed,
+          ),
+          isTrue,
+        );
+        await restored.resetDirectory();
+        expect(await restored.directoryLabel(), '${music.path}/RengarMusic');
+        expect(await restored.fileFor(restored.tasks.first), isNotNull);
+        restored.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
   test('下载携带请求头并展示进度，完成后恢复记录和删除文件', () async {
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-download-');

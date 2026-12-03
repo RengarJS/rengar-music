@@ -46,6 +46,22 @@ class _DownloadsViewState extends State<DownloadsView> {
   final _scrollController = AutoScrollController(suggestedRowHeight: 92);
   bool _focusScheduled = false;
 
+  Future<void> _changeDirectory({bool reset = false}) async {
+    try {
+      if (reset) {
+        await widget.music.downloads.resetDirectory();
+      } else {
+        await widget.music.downloads.chooseDirectory();
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法设置下载目录，请重试')));
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -123,9 +139,6 @@ class _DownloadsViewState extends State<DownloadsView> {
       listenable: widget.music.downloads,
       builder: (context, _) {
         final tasks = widget.music.downloads.tasks;
-        if (tasks.isEmpty) {
-          return const Center(child: Text('暂无下载任务'));
-        }
         final focusIndex = tasks.indexWhere(
           (task) => task.id == widget.focusTaskId,
         );
@@ -144,26 +157,68 @@ class _DownloadsViewState extends State<DownloadsView> {
             }
           });
         }
-        return ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-          itemCount: tasks.length,
-          itemBuilder: (context, index) {
-            final task = tasks[index];
-            return AutoScrollTag(
-              key: ValueKey('download_task_${task.id}'),
-              controller: _scrollController,
-              index: index,
-              child: _DownloadTile(
-                task: task,
-                downloads: widget.music.downloads,
-                onAdd: (rowContext) => _addToQueue(rowContext, task),
-                onPlay: (rowContext) => _play(rowContext, task),
-                onRetry: () => widget.music.downloads.retry(task),
-                onRemove: () => widget.music.downloads.remove(task),
+        final list = tasks.isEmpty
+            ? const Center(child: Text('暂无下载任务'))
+            : ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+                itemCount: tasks.length,
+                itemBuilder: (context, index) {
+                  final task = tasks[index];
+                  return AutoScrollTag(
+                    key: ValueKey('download_task_${task.id}'),
+                    controller: _scrollController,
+                    index: index,
+                    child: _DownloadTile(
+                      task: task,
+                      downloads: widget.music.downloads,
+                      onAdd: (rowContext) => _addToQueue(rowContext, task),
+                      onPlay: (rowContext) => _play(rowContext, task),
+                      onRetry: () => widget.music.downloads.retry(task),
+                      onRemove: () => widget.music.downloads.remove(task),
+                    ),
+                  );
+                },
+              );
+        if (!widget.music.downloads.canChangeDirectory) return list;
+        return Column(
+          children: [
+            FutureBuilder<String>(
+              future: widget.music.downloads.directoryLabel(),
+              builder: (context, snapshot) => ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('下载目录'),
+                subtitle: Text(
+                  snapshot.data ?? (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
+                ),
+                trailing: Wrap(
+                  children: [
+                    if (widget.music.downloads.selectedDirectory != null)
+                      TextButton(
+                        onPressed: widget.music.downloads.hasActiveDownloads
+                            ? null
+                            : () => _changeDirectory(reset: true),
+                        child: const Text('恢复默认'),
+                      ),
+                    TextButton(
+                      onPressed: widget.music.downloads.hasActiveDownloads
+                          ? null
+                          : _changeDirectory,
+                      child: const Text('更改'),
+                    ),
+                  ],
+                ),
               ),
-            );
-          },
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('更改目录只影响之后的下载'),
+              ),
+            ),
+            Expanded(child: list),
+          ],
         );
       },
     );
