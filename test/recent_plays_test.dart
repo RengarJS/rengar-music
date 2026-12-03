@@ -177,7 +177,7 @@ void main() {
     restored.dispose();
   });
 
-  testWidgets('我的页面可打开听歌排行并播放排行中的歌曲', (tester) async {
+  testWidgets('听歌排行单击加入播放列表、双击播放并飞向对应按钮', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -200,13 +200,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('你的排行还在等待第一首歌'), findsOneWidget);
     await music.play(recentSong('a'));
+    await music.play(recentSong('b'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('1 次'), findsOneWidget);
+    expect(find.text('1 次'), findsNWidgets(2));
+    await tester.tap(find.text('歌曲a').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(music.queue.map((song) => song.id), ['b', 'a']);
+    expect(music.current?.id, 'b');
+    final flight = find.byKey(const ValueKey('queue_add_flight'));
+    expect(flight, findsOneWidget);
+    final queueTarget = tester.getCenter(find.byTooltip('播放列表'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect((tester.getCenter(flight) - queueTarget).distance, lessThan(3));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+
+    await tester.tap(find.text('歌曲a').first);
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('歌曲a').first);
     await tester.pump();
+    await tester.pump();
+    expect(flight, findsOneWidget);
+    final playbackTarget = tester.getCenter(
+      find.byKey(const ValueKey('mini_playback_animation_target')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect((tester.getCenter(flight) - playbackTarget).distance, lessThan(3));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(music.playRanking.single.count, 2);
+    await tester.pump();
+    expect(music.current?.id, 'a');
+    expect(music.playRanking.first.count, 2);
     await tester.pumpWidget(const SizedBox.shrink());
     music.dispose();
     theme.dispose();

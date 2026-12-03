@@ -131,30 +131,13 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness brightness) {
-      final scheme = ColorScheme.fromSeed(
-        seedColor: themeController.color.seed,
-        brightness: brightness,
-      );
-      return ThemeData(
-        useMaterial3: true,
-        colorScheme: scheme,
-        chipTheme: const ChipThemeData(showCheckmark: false),
-        scaffoldBackgroundColor: scheme.surface,
-        fontFamily: '.AppleSystem',
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: scheme.surface,
-        ),
-      );
-    }
-
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
         title: 'Rengar Music',
         debugShowCheckedModeBanner: false,
-        theme: theme(Brightness.light),
-        darkTheme: theme(Brightness.dark),
+        theme: buildAppTheme(themeController.color, Brightness.light),
+        darkTheme: buildAppTheme(themeController.color, Brightness.dark),
         themeMode: themeController.mode,
         builder: (context, child) => GlobalNotifications(
           controller: notifications,

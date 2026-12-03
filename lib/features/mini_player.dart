@@ -189,7 +189,9 @@ class _SongQualitySelector extends StatelessWidget {
                     ),
                     child: Material(
                       key: const ValueKey('song_quality_menu'),
-                      color: playerTheme.colorScheme.surfaceContainer,
+                      color:
+                          playerTheme.popupMenuTheme.color ??
+                          playerTheme.colorScheme.surfaceContainer,
                       elevation: 3,
                       surfaceTintColor: Colors.transparent,
                       borderRadius: BorderRadius.circular(8),

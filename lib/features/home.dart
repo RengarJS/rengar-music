@@ -779,6 +779,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             trailing: DropdownButtonHideUnderline(
               child: DropdownButton<ThemeMode>(
                 key: const ValueKey('theme_mode_dropdown'),
+                dropdownColor: Theme.of(context).popupMenuTheme.color,
                 value: widget.themeController.mode,
                 items: const [
                   DropdownMenuItem(
@@ -830,6 +831,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             trailing: DropdownButtonHideUnderline(
               child: DropdownButton<AppThemeColor>(
                 key: const ValueKey('theme_color_dropdown'),
+                dropdownColor: Theme.of(context).popupMenuTheme.color,
                 value: widget.themeController.color,
                 items: AppThemeColor.values
                     .map(

@@ -61,8 +61,10 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
       child: Container(
         width: width,
         padding: const EdgeInsets.all(12),
-        color: Theme.of(context).colorScheme.surfaceContainerHigh
-            .withValues(alpha: .78),
+        color:
+            (Theme.of(context).popupMenuTheme.color ??
+                    Theme.of(context).colorScheme.surfaceContainerHigh)
+                .withValues(alpha: .78),
         child: child,
       ),
     ),

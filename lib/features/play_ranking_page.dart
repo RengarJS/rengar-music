@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/song_item.dart';
 
@@ -93,9 +94,9 @@ class PlayRankingPage extends StatelessWidget {
                 final song = entry.song;
                 return Material(
                   color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => music.play(song, songs: songs),
+                  child: QueueSongTile(
+                    music: music,
+                    song: song,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,

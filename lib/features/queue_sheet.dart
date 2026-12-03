@@ -139,7 +139,9 @@ class PlaybackModeMenu extends StatelessWidget {
                     ),
                     child: Material(
                       key: const ValueKey('playback_mode_menu'),
-                      color: menuTheme.colorScheme.surfaceContainer,
+                      color:
+                          menuTheme.popupMenuTheme.color ??
+                          menuTheme.colorScheme.surfaceContainer,
                       elevation: 3,
                       surfaceTintColor: Colors.transparent,
                       borderRadius: BorderRadius.circular(8),

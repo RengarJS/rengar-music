@@ -14,6 +14,40 @@ enum AppThemeColor {
   final Color seed;
 }
 
+/// Builds the application theme, including gently tinted overlay surfaces.
+ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: color.seed,
+    brightness: brightness,
+  );
+  final overlayColor = Color.lerp(
+    scheme.surfaceContainerHigh,
+    scheme.primary,
+    brightness == Brightness.dark ? .12 : .10,
+  )!;
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    chipTheme: const ChipThemeData(showCheckmark: false),
+    scaffoldBackgroundColor: scheme.surface,
+    fontFamily: '.AppleSystem',
+    navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface),
+    dialogTheme: DialogThemeData(
+      backgroundColor: overlayColor,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: overlayColor,
+      modalBackgroundColor: overlayColor,
+      surfaceTintColor: Colors.transparent,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: overlayColor,
+      surfaceTintColor: Colors.transparent,
+    ),
+  );
+}
+
 class AppThemeController extends ChangeNotifier {
   static const preferenceKey = 'theme_color';
   static const modePreferenceKey = 'theme_mode';
