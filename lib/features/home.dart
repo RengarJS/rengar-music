@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
+import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
@@ -1049,6 +1051,17 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ),
           ),
         ),
+        if (DesktopLyricsScope.maybeOf(context) case final lyrics?) ...[
+          const SizedBox(height: 8),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: const Icon(Icons.lyrics_outlined),
+              title: const Text('桌面歌词设置'),
+              children: [DesktopLyricsSettings(lyrics: lyrics)],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Card(
           clipBehavior: Clip.antiAlias,

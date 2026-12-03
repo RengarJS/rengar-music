@@ -1,27 +1,136 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'lyrics.dart';
 import 'music.dart';
+
+class DesktopLyricsStyle {
+  const DesktopLyricsStyle({
+    this.textColor = 0xffffffff,
+    this.highlightColor = 0xff56caff,
+    this.backgroundColor = 0xff000000,
+    this.backgroundOpacity = 0,
+    this.fontSize = 28,
+    this.lineCount = 2,
+  });
+
+  final int textColor;
+  final int highlightColor;
+  final int backgroundColor;
+  final double backgroundOpacity;
+  final double fontSize;
+  final int lineCount;
+
+  DesktopLyricsStyle copyWith({
+    int? textColor,
+    int? highlightColor,
+    int? backgroundColor,
+    double? backgroundOpacity,
+    double? fontSize,
+    int? lineCount,
+  }) => DesktopLyricsStyle(
+    textColor: textColor ?? this.textColor,
+    highlightColor: highlightColor ?? this.highlightColor,
+    backgroundColor: backgroundColor ?? this.backgroundColor,
+    backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
+    fontSize: fontSize ?? this.fontSize,
+    lineCount: lineCount ?? this.lineCount,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'textColor': textColor,
+    'highlightColor': highlightColor,
+    'backgroundColor': backgroundColor,
+    'backgroundOpacity': backgroundOpacity,
+    'fontSize': fontSize,
+    'lineCount': lineCount,
+  };
+
+  factory DesktopLyricsStyle.fromJson(Map<String, dynamic> data) =>
+      DesktopLyricsStyle(
+        textColor: (data['textColor'] as num?)?.toInt() ?? 0xffffffff,
+        highlightColor: (data['highlightColor'] as num?)?.toInt() ?? 0xff56caff,
+        backgroundColor:
+            (data['backgroundColor'] as num?)?.toInt() ?? 0xff000000,
+        backgroundOpacity:
+            ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0).clamp(0, 1),
+        fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
+        lineCount: data['lineCount'] == 1 ? 1 : 2,
+      );
+}
 
 /// Keeps the native desktop overlay in sync with the existing player.
 class DesktopLyrics extends ChangeNotifier {
   DesktopLyrics(this.music, {MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('rengar_music/desktop_lyrics');
 
+  static const preferenceKey = 'desktop_lyrics_style';
   final MusicController music;
   final MethodChannel _channel;
   StreamSubscription<Duration>? _positions;
+  Timer? _progressTimer;
+  Timer? _saveTimer;
   bool _visible = false;
   bool _disposed = false;
   bool _changing = false;
-  String? _lastText;
+  bool _styleChanged = false;
+  String? _lastPayload;
+  DesktopLyricsStyle _style = const DesktopLyricsStyle();
   bool get visible => _visible;
+  DesktopLyricsStyle get style => _style;
 
   void start() {
+    _channel.setMethodCallHandler(_handleNative);
     music.addListener(_sync);
     _positions = music.player.positionStream.listen((_) => _sync());
+    _progressTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      if (_visible && music.player.playing) _sync();
+    });
+  }
+
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed || _styleChanged) return;
+      final saved = prefs.getString(preferenceKey);
+      if (saved == null) return;
+      final data = jsonDecode(saved);
+      if (data is! Map<String, dynamic>) return;
+      _style = DesktopLyricsStyle.fromJson(data);
+      notifyListeners();
+      if (_visible || _changing) unawaited(_sendStyle());
+    } catch (error) {
+      debugPrint('Desktop lyrics settings: $error');
+    }
+  }
+
+  void updateStyle(DesktopLyricsStyle style) {
+    _styleChanged = true;
+    _style = style;
+    notifyListeners();
+    if (_visible || _changing) unawaited(_sendStyle());
+    _saveTimer?.cancel();
+    _saveTimer = Timer(
+      const Duration(milliseconds: 250),
+      () => unawaited(_save()),
+    );
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(preferenceKey, jsonEncode(_style.toJson()));
+  }
+
+  Future<void> _handleNative(MethodCall call) async {
+    if (call.method != 'closed') throw MissingPluginException();
+    if (_disposed || !_visible) return;
+    _visible = false;
+    _lastPayload = null;
+    notifyListeners();
   }
 
   Future<void> toggle() async {
@@ -29,13 +138,14 @@ class DesktopLyrics extends ChangeNotifier {
     _changing = true;
     final visible = !_visible;
     try {
+      if (visible) await _sendStyle();
       await _channel.invokeMethod<void>(visible ? 'show' : 'hide');
       if (_disposed) {
         if (visible) await _hide();
         return;
       }
       _visible = visible;
-      _lastText = null;
+      _lastPayload = null;
       notifyListeners();
       if (visible) _sync();
     } on PlatformException catch (error) {
@@ -51,7 +161,9 @@ class DesktopLyrics extends ChangeNotifier {
     if (!_visible || _disposed) return;
     final lines = music.lyrics;
     final position = music.player.position + music.lyricsOffset;
-    String text;
+    var text = '';
+    var next = '';
+    final segments = <Map<String, dynamic>>[];
     if (music.current == null) {
       text = '暂无播放';
     } else if (music.lyricsLoading) {
@@ -66,16 +178,55 @@ class DesktopLyrics extends ChangeNotifier {
         if (lines[i].time > position) break;
         index = i;
       }
-      text = index < 0 ? music.current!.title : lines[index].content;
+      if (index < 0) {
+        text = music.current!.title;
+        next = lines.first.content.split('\n').first;
+      } else {
+        final line = lines[index];
+        text = line.content.split('\n').first;
+        if (index + 1 < lines.length) {
+          next = lines[index + 1].content.split('\n').first;
+        }
+        if (line is TimedLyricLine) {
+          var start = 0;
+          for (var i = 0; i < line.words.length; i++) {
+            final word = line.words[i];
+            final end =
+                word.endTime ??
+                (i + 1 < line.words.length
+                    ? line.words[i + 1].time
+                    : word.time + const Duration(milliseconds: 300));
+            final duration = (end - word.time).inMicroseconds;
+            final progress = duration <= 0
+                ? (position >= word.time ? 1.0 : 0.0)
+                : ((position - word.time).inMicroseconds / duration).clamp(
+                    0.0,
+                    1.0,
+                  );
+            segments.add({
+              'start': start,
+              'length': word.text.length,
+              'progress': progress,
+            });
+            start += word.text.length;
+          }
+        } else {
+          segments.add({'start': 0, 'length': text.length, 'progress': 1.0});
+        }
+      }
     }
-    if (text == _lastText) return;
-    _lastText = text;
-    unawaited(_sendText(text));
+    final payload = {'text': text, 'next': next, 'segments': segments};
+    final encoded = jsonEncode(payload);
+    if (encoded == _lastPayload) return;
+    _lastPayload = encoded;
+    unawaited(_invoke('setText', payload));
   }
 
-  Future<void> _sendText(String text) async {
+  Future<void> _sendStyle() => _invoke('setStyle', _style.toJson());
+
+  Future<void> _invoke(String method, Map<String, dynamic> args) async {
     try {
-      await _channel.invokeMethod<void>('setText', {'text': text});
+      await _channel.invokeMethod<void>(method, args);
     } on PlatformException catch (error) {
       debugPrint('Desktop lyrics: ${error.message}');
     } on MissingPluginException {
@@ -87,9 +238,9 @@ class DesktopLyrics extends ChangeNotifier {
     try {
       await _channel.invokeMethod<void>('hide');
     } on PlatformException {
-      // The host may already be shutting down.
+      /* The host may already be shutting down. */
     } on MissingPluginException {
-      // The host may already be shutting down.
+      /* The host may already be shutting down. */
     }
   }
 
@@ -98,9 +249,13 @@ class DesktopLyrics extends ChangeNotifier {
     _disposed = true;
     music.removeListener(_sync);
     _positions?.cancel();
-    if (_visible) {
-      unawaited(_hide());
+    _progressTimer?.cancel();
+    _channel.setMethodCallHandler(null);
+    if (_saveTimer?.isActive == true) {
+      _saveTimer?.cancel();
+      unawaited(_save());
     }
+    if (_visible) unawaited(_hide());
     super.dispose();
   }
 }
@@ -112,11 +267,9 @@ class DesktopLyricsScope extends InheritedWidget {
     required super.child,
   });
   final DesktopLyrics? controller;
-
   static DesktopLyrics? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<DesktopLyricsScope>()
       ?.controller;
-
   @override
   bool updateShouldNotify(DesktopLyricsScope oldWidget) =>
       controller != oldWidget.controller;

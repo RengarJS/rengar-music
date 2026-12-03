@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/music.dart';
@@ -73,6 +74,7 @@ const _song = Song(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('rengar_music/macos_menu_bar_test');
+  const lyricsChannel = MethodChannel('rengar_music/desktop_lyrics_test');
   const codec = StandardMethodCodec();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -89,7 +91,14 @@ void main() {
       });
       final player = _Player();
       final music = _Music(player);
-      final menu = MacosMenuBar(music, channel: channel)..start();
+      final lyricCalls = <String>[];
+      messenger.setMockMethodCallHandler(lyricsChannel, (call) async {
+        lyricCalls.add(call.method);
+        return null;
+      });
+      final lyrics = DesktopLyrics(music, channel: lyricsChannel)..start();
+      final menu = MacosMenuBar(music, desktopLyrics: lyrics, channel: channel)
+        ..start();
 
       Future<void> action(String name) async {
         final result = Completer<ByteData?>();
@@ -106,9 +115,17 @@ void main() {
         'hasSong': false,
         'isPlaying': false,
         'isFavorite': false,
+        'lyricsVisible': false,
+        'lyricsAvailable': true,
       });
       await action('nextTrack');
       expect(music.actions, isEmpty);
+      await action('toggleDesktopLyrics');
+      expect(lyricCalls, contains('show'));
+      expect(states.last['lyricsVisible'], isTrue);
+      await lyrics.toggle();
+      expect(lyricCalls, contains('hide'));
+      expect(states.last['lyricsVisible'], isFalse);
 
       music.setCurrent(_song);
       player.update(true, ProcessingState.ready);
@@ -117,6 +134,8 @@ void main() {
         'hasSong': true,
         'isPlaying': true,
         'isFavorite': false,
+        'lyricsVisible': false,
+        'lyricsAvailable': true,
       });
       for (final name in [
         'togglePlayback',
@@ -139,8 +158,10 @@ void main() {
       expect(states.last['isPlaying'], isFalse);
 
       menu.dispose();
+      lyrics.dispose();
       music.dispose();
       messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(lyricsChannel, null);
     },
   );
 }

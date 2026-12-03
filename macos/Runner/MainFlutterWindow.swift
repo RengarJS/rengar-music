@@ -3,7 +3,9 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var desktopLyricsPanel: NSPanel?
-  private var desktopLyricsLabel: NSTextField?
+  private var desktopLyricsView: DesktopLyricsView?
+  private var desktopLyricsChannel: FlutterMethodChannel?
+  private var desktopLyricsStyle: [String: Any] = [:]
   private var accessedDirectories: [String: URL] = [:]
   private var statusItem: NSStatusItem?
   private var statusChannel: FlutterMethodChannel?
@@ -11,6 +13,8 @@ class MainFlutterWindow: NSWindow {
   private var hasSong = false
   private var isPlaying = false
   private var isFavorite = false
+  private var lyricsVisible = false
+  private var lyricsAvailable = false
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -18,6 +22,10 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
     self.contentMinSize = NSSize(width: 640, height: 480)
+    self.styleMask.insert(.fullSizeContentView)
+    self.titleVisibility = .hidden
+    self.titlebarAppearsTransparent = true
+    self.isMovableByWindowBackground = true
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -72,6 +80,7 @@ class MainFlutterWindow: NSWindow {
 
   private func setupDesktopLyrics(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "rengar_music/desktop_lyrics", binaryMessenger: messenger)
+    desktopLyricsChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
@@ -79,45 +88,50 @@ class MainFlutterWindow: NSWindow {
         if self.desktopLyricsPanel == nil {
           let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
           let width = min(720, screen.width)
-          let panel = NSPanel(contentRect: NSRect(x: screen.midX - width / 2, y: screen.minY + 80, width: width, height: 100), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+          let panel = NSPanel(contentRect: NSRect(x: screen.midX - width / 2, y: screen.minY + 80, width: width, height: 110), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
           panel.isOpaque = false
-          panel.backgroundColor = NSColor.black.withAlphaComponent(0.72)
-          panel.hasShadow = true
+          panel.backgroundColor = .clear
+          panel.hasShadow = false
           panel.level = .floating
           panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-          panel.isMovableByWindowBackground = true
           panel.hidesOnDeactivate = false
           panel.isReleasedWhenClosed = false
-          panel.contentView?.wantsLayer = true
-          panel.contentView?.layer?.cornerRadius = 12
-          let label = NSTextField(wrappingLabelWithString: "暂无歌词")
-          label.alignment = .center
-          label.textColor = .white
-          label.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
-          label.maximumNumberOfLines = 3
-          label.lineBreakMode = .byTruncatingTail
-          label.translatesAutoresizingMaskIntoConstraints = false
-          panel.contentView?.addSubview(label)
-          NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: panel.contentView!.leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(equalTo: panel.contentView!.trailingAnchor, constant: -20),
-            label.centerYAnchor.constraint(equalTo: panel.contentView!.centerYAnchor),
-          ])
+          let view = DesktopLyricsView(frame: NSRect(x: 0, y: 0, width: width, height: 110))
+          view.onClose = { [weak self] in
+            self?.desktopLyricsPanel?.orderOut(nil)
+            self?.desktopLyricsChannel?.invokeMethod("closed", arguments: nil)
+          }
+          panel.contentView = view
           self.desktopLyricsPanel = panel
-          self.desktopLyricsLabel = label
+          self.desktopLyricsView = view
+          self.updateDesktopLyricsStyle()
         }
         self.desktopLyricsPanel?.orderFrontRegardless()
         result(nil)
       case "hide":
         self.desktopLyricsPanel?.orderOut(nil)
         result(nil)
+      case "setStyle":
+        self.desktopLyricsStyle = call.arguments as? [String: Any] ?? [:]
+        self.updateDesktopLyricsStyle()
+        result(nil)
       case "setText":
-        self.desktopLyricsLabel?.stringValue = (call.arguments as? [String: Any])?["text"] as? String ?? ""
+        self.desktopLyricsView?.setText(call.arguments as? [String: Any] ?? [:])
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private func updateDesktopLyricsStyle() {
+    guard let panel = desktopLyricsPanel, let view = desktopLyricsView else { return }
+    view.setStyle(desktopLyricsStyle)
+    let height = max(72, view.fontSize * CGFloat(view.lineCount) * 1.45 + 24)
+    var frame = panel.frame
+    frame.origin.y += frame.height - height
+    frame.size.height = height
+    panel.setFrame(frame, display: true)
   }
 
   private func setupStatusItem(messenger: FlutterBinaryMessenger) {
@@ -142,6 +156,8 @@ class MainFlutterWindow: NSWindow {
       self.hasSong = state["hasSong"] as? Bool ?? false
       self.isPlaying = state["isPlaying"] as? Bool ?? false
       self.isFavorite = state["isFavorite"] as? Bool ?? false
+      self.lyricsVisible = state["lyricsVisible"] as? Bool ?? false
+      self.lyricsAvailable = state["lyricsAvailable"] as? Bool ?? false
       result(nil)
     }
   }
@@ -168,18 +184,28 @@ class MainFlutterWindow: NSWindow {
   private func showStatusMenu() {
     let menu = NSMenu()
     menu.autoenablesItems = false
-    for (title, action, enabled) in [
-      (isPlaying ? "暂停" : "播放", "togglePlayback", hasSong),
-      ("上一首", "previousTrack", hasSong),
-      ("下一首", "nextTrack", hasSong),
-      (isFavorite ? "已添加到我喜欢" : "添加到我喜欢", "addFavorite", hasSong && !isFavorite),
+    for (title, action, symbol, enabled) in [
+      (isPlaying ? "暂停" : "播放", "togglePlayback", isPlaying ? "pause.fill" : "play.fill", hasSong),
+      ("上一首", "previousTrack", "backward.end.fill", hasSong),
+      ("下一首", "nextTrack", "forward.end.fill", hasSong),
+      (isFavorite ? "已添加到我喜欢" : "添加到我喜欢", "addFavorite", isFavorite ? "heart.fill" : "heart", hasSong && !isFavorite),
+      (lyricsVisible ? "关闭桌面歌词" : "开启桌面歌词", "toggleDesktopLyrics", lyricsVisible ? "text.bubble.fill" : "text.bubble", lyricsAvailable),
     ] {
       let entry = NSMenuItem(title: title, action: #selector(statusMenuAction(_:)), keyEquivalent: "")
       entry.target = self
       entry.representedObject = action
       entry.isEnabled = enabled
+      entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+      entry.image?.isTemplate = true
       menu.addItem(entry)
     }
+    menu.addItem(.separator())
+    let quit = NSMenuItem(title: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    quit.target = NSApp
+    quit.isEnabled = true
+    quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: "退出")
+    quit.image?.isTemplate = true
+    menu.addItem(quit)
     guard let item = statusItem else { return }
     item.menu = menu
     item.button?.performClick(nil)
@@ -206,4 +232,115 @@ class MainFlutterWindow: NSWindow {
       UserDefaults.standard.set(bookmarks, forKey: "downloadDirectoryBookmarks")
     }
   }
+}
+
+/// A transparent floating view that draws the same word timing as the player.
+private class DesktopLyricsView: NSView {
+  var onClose: (() -> Void)?
+  var fontSize: CGFloat = 28
+  var lineCount = 2
+  private var textColor = NSColor.white
+  private var highlightColor = NSColor.cyan
+  private var background = NSColor.clear
+  private var text = "暂无歌词"
+  private var next = ""
+  private var segments: [[String: Any]] = []
+  private let closeButton = DesktopLyricsCloseButton()
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    closeButton.title = "×"
+    closeButton.font = .systemFont(ofSize: 20, weight: .medium)
+    closeButton.contentTintColor = .white
+    closeButton.bezelStyle = .circular
+    closeButton.isBordered = false
+    closeButton.toolTip = "关闭桌面歌词"
+    closeButton.target = self
+    closeButton.action = #selector(closeLyrics)
+    addSubview(closeButton)
+  }
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+  override var isFlipped: Bool { true }
+  override func layout() {
+    super.layout()
+    closeButton.frame = NSRect(x: bounds.width - 34, y: 4, width: 28, height: 28)
+  }
+  @objc private func closeLyrics() { onClose?() }
+  override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+
+  private func color(_ value: Any?, fallback: NSColor, alpha: CGFloat = 1) -> NSColor {
+    guard let number = value as? NSNumber else { return fallback }
+    let n = number.uint32Value
+    return NSColor(srgbRed: CGFloat((n >> 16) & 255) / 255, green: CGFloat((n >> 8) & 255) / 255, blue: CGFloat(n & 255) / 255, alpha: alpha)
+  }
+  func setStyle(_ style: [String: Any]) {
+    fontSize = CGFloat((style["fontSize"] as? NSNumber)?.doubleValue ?? 28)
+    lineCount = (style["lineCount"] as? NSNumber)?.intValue == 1 ? 1 : 2
+    textColor = color(style["textColor"], fallback: .white)
+    highlightColor = color(style["highlightColor"], fallback: .cyan)
+    let alpha = CGFloat((style["backgroundOpacity"] as? NSNumber)?.doubleValue ?? 0)
+    background = color(style["backgroundColor"], fallback: .clear, alpha: alpha)
+    needsDisplay = true
+  }
+  func setText(_ data: [String: Any]) {
+    text = data["text"] as? String ?? ""
+    next = data["next"] as? String ?? ""
+    segments = data["segments"] as? [[String: Any]] ?? []
+    needsDisplay = true
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    if background.alphaComponent > 0 {
+      background.setFill()
+      NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+    }
+    NSColor.black.withAlphaComponent(0.6).setFill()
+    NSBezierPath(ovalIn: NSRect(x: bounds.width - 32, y: 6, width: 24, height: 24)).fill()
+    let rowHeight = fontSize * 1.45
+    let count = lineCount == 2 && !next.isEmpty ? 2 : 1
+    let top = (bounds.height - CGFloat(count) * rowHeight) / 2
+    drawLine(text, at: top, highlighted: true)
+    if count == 2 { drawLine(next, at: top + rowHeight, highlighted: false) }
+  }
+  private func drawLine(_ line: String, at y: CGFloat, highlighted: Bool) {
+    guard !line.isEmpty else { return }
+    let available = max(1, bounds.width - 70)
+    var size = fontSize
+    var font = NSFont.systemFont(ofSize: size, weight: .semibold)
+    while size > 12 && (line as NSString).size(withAttributes: [.font: font]).width > available {
+      size -= 1
+      font = NSFont.systemFont(ofSize: size, weight: .semibold)
+    }
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.85)
+    shadow.shadowBlurRadius = 3
+    shadow.shadowOffset = NSSize(width: 0, height: 1)
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor, .shadow: shadow]
+    let ns = line as NSString
+    let width = ns.size(withAttributes: attributes).width
+    let x = (bounds.width - width) / 2
+    let point = NSPoint(x: x, y: y + (fontSize * 1.45 - font.ascender + font.descender) / 2)
+    ns.draw(at: point, withAttributes: attributes)
+    guard highlighted, let context = NSGraphicsContext.current?.cgContext else { return }
+    var highlightAttributes = attributes
+    highlightAttributes[.foregroundColor] = highlightColor
+    for segment in segments {
+      let start = (segment["start"] as? NSNumber)?.intValue ?? 0
+      let length = (segment["length"] as? NSNumber)?.intValue ?? 0
+      let progress = CGFloat((segment["progress"] as? NSNumber)?.doubleValue ?? 0)
+      guard start >= 0, length > 0, start + length <= ns.length, progress > 0 else { continue }
+      let prefix = ns.substring(to: start) as NSString
+      let word = ns.substring(with: NSRange(location: start, length: length)) as NSString
+      let left = prefix.size(withAttributes: attributes).width
+      let wordWidth = word.size(withAttributes: attributes).width
+      context.saveGState()
+      context.clip(to: CGRect(x: x + left, y: y - 5, width: wordWidth * min(1, progress), height: fontSize * 1.6 + 10))
+      ns.draw(at: point, withAttributes: highlightAttributes)
+      context.restoreGState()
+    }
+  }
+}
+
+private class DesktopLyricsCloseButton: NSButton {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

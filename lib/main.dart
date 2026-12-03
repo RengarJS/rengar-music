@@ -126,12 +126,17 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   @override
   void initState() {
     super.initState();
-    if (Platform.isMacOS) {
-      menuBar = MacosMenuBar(ref.read(musicControllerProvider))..start();
-    }
     final device = ref.read(deviceInfoProvider);
     if (device.isPc && (Platform.isMacOS || Platform.isWindows)) {
-      desktopLyrics = DesktopLyrics(ref.read(musicControllerProvider))..start();
+      desktopLyrics = DesktopLyrics(ref.read(musicControllerProvider))
+        ..start()
+        ..load();
+    }
+    if (Platform.isMacOS) {
+      menuBar = MacosMenuBar(
+        ref.read(musicControllerProvider),
+        desktopLyrics: desktopLyrics,
+      )..start();
     }
     pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
     qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
@@ -172,11 +177,19 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
             hideTooltip: device.isPad || device.isPc,
             child: GlobalNotifications(
               controller: notifications,
-              child: Stack(
-                children: [
-                  ?child,
-                  GlobalNotificationView(controller: notifications),
-                ],
+              child: ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: device.operatingSystem == 'macos' ? 28 : 0,
+                  ),
+                  child: Stack(
+                    children: [
+                      ?child,
+                      GlobalNotificationView(controller: notifications),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
