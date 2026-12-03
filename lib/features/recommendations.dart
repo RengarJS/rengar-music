@@ -72,9 +72,15 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
 }
 
 class Recommendations extends StatefulWidget {
-  const Recommendations({super.key, required this.music, this.searchBar});
+  const Recommendations({
+    super.key,
+    required this.music,
+    this.searchBar,
+    this.leftPadding = 22,
+  });
   final MusicController music;
   final Widget? searchBar;
+  final double leftPadding;
 
   @override
   State<Recommendations> createState() => _RecommendationsState();
@@ -497,7 +503,7 @@ class _RecommendationsState extends State<Recommendations> {
           ),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 0, 36),
+              padding: EdgeInsets.fromLTRB(widget.leftPadding, 16, 0, 36),
               sliver: SliverList.list(
                 children: [
                   if (widget.searchBar != null)

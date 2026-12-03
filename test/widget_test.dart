@@ -3,10 +3,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/audio_cache.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -301,13 +303,231 @@ class ImportTestController extends SearchTestController {
   }
 }
 
+const _mobileDevice = AppDeviceInfo(
+  type: DeviceType.mobile,
+  operatingSystem: 'ios',
+  operatingSystemVersion: 'test',
+);
+
 void main() {
+  testWidgets('平板和电脑使用左侧导航，手机保留底部导航', (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+
+    for (final type in [DeviceType.pad, DeviceType.pc, DeviceType.mobile]) {
+      final controller = SearchTestController()
+        ..resolvingSong = const Song(
+          id: 'navigation-test',
+          title: '正在播放',
+          artist: '测试歌手',
+          source: 'test',
+        );
+      await tester.pumpWidget(
+        RengarApp(
+          controller: controller,
+          deviceInfo: AppDeviceInfo(
+            type: type,
+            operatingSystem: 'test',
+            operatingSystemVersion: 'test',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final isSide = type != DeviceType.mobile;
+      expect(
+        find.byType(NavigationRail),
+        isSide ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byType(NavigationBar),
+        isSide ? findsNothing : findsOneWidget,
+      );
+      expect(find.byType(MusicMiniPlayer), findsOneWidget);
+      if (isSide) {
+        final rail = find.byType(NavigationRail);
+        final brand = find.descendant(of: rail, matching: find.text('Rengar'));
+        expect(brand, findsOneWidget);
+        expect(
+          find.descendant(
+            of: rail,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Image &&
+                  widget.image is AssetImage &&
+                  (widget.image as AssetImage).assetName ==
+                      'assets/app_icon.png',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(brand).bottom,
+          lessThan(
+            tester
+                .getRect(find.descendant(of: rail, matching: find.text('发现')))
+                .top,
+          ),
+        );
+        expect(
+          tester.getRect(rail).right,
+          lessThanOrEqualTo(tester.getRect(find.byType(MusicMiniPlayer)).left),
+        );
+      }
+      final navigation = find.byType(isSide ? NavigationRail : NavigationBar);
+      for (final (index, label) in [(1, '歌单'), (2, '我的'), (0, '发现')]) {
+        await tester.tap(
+          find.descendant(of: navigation, matching: find.text(label)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        final selected = isSide
+            ? tester.widget<NavigationRail>(navigation).selectedIndex
+            : tester.widget<NavigationBar>(navigation).selectedIndex;
+        expect(selected, index);
+        expect(find.byType(MusicMiniPlayer), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    }
+  });
+
+  testWidgets('平板和电脑侧栏随窗口宽度滑动收起和展开', (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = SearchTestController();
+    const device = AppDeviceInfo(
+      type: DeviceType.pc,
+      operatingSystem: 'test',
+      operatingSystemVersion: 'test',
+    );
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: device),
+    );
+    await tester.pumpAndSettle();
+    final rail = find.byType(NavigationRail);
+    expect(tester.widget<NavigationRail>(rail).extended, isTrue);
+    expect(find.text('Rengar'), findsOneWidget);
+    expect(tester.getSize(rail).width, 144);
+    expect(
+      tester.getRect(find.byType(MusicSearchBar)).left -
+          tester.getRect(rail).right,
+      12,
+    );
+    expect(tester.widget<NavigationRail>(rail).selectedIconTheme?.size, 24);
+
+    tester.view.physicalSize = const Size(700, 768);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(rail).width, inExclusiveRange(56, 144));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationRail>(rail).extended, isFalse);
+    expect(tester.getSize(rail).width, 56);
+    expect(find.text('Rengar'), findsNothing);
+    expect(tester.widget<NavigationRail>(rail).selectedIconTheme?.size, 20);
+    expect(
+      tester.getRect(find.byType(MusicSearchBar)).left -
+          tester.getRect(rail).right,
+      12,
+    );
+    await tester.tap(find.byIcon(Icons.library_music_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationRail>(rail).selectedIndex, 1);
+
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(rail).width, inExclusiveRange(56, 144));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationRail>(rail).extended, isTrue);
+    expect(tester.getSize(rail).width, 144);
+    expect(find.text('Rengar'), findsOneWidget);
+    expect(tester.widget<NavigationRail>(rail).selectedIndex, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('展开侧栏的选中背景覆盖文字并随导航切换', (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = SearchTestController();
+    const device = AppDeviceInfo(
+      type: DeviceType.pc,
+      operatingSystem: 'test',
+      operatingSystemVersion: 'test',
+    );
+    final boundaryKey = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: RengarApp(controller: controller, deviceInfo: device),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rail = find.byType(NavigationRail);
+    Finder label(String text) =>
+        find.descendant(of: rail, matching: find.text(text));
+
+    Future<int> backgroundPixel(String text) async {
+      final rect = tester.getRect(label(text));
+      final value = await tester.runAsync(() async {
+        final image =
+            await (boundaryKey.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 1);
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final x = rect.center.dx.floor();
+        final y = (rect.center.dy - 13).floor();
+        final offset = (y * image.width + x) * 4;
+        final pixels = data!.buffer.asUint8List();
+        final pixel =
+            (pixels[offset] << 24) |
+            (pixels[offset + 1] << 16) |
+            (pixels[offset + 2] << 8) |
+            pixels[offset + 3];
+        image.dispose();
+        return pixel;
+      });
+      return value!;
+    }
+
+    final selected = await backgroundPixel('发现');
+    final unselected = await backgroundPixel('歌单');
+    expect(selected, isNot(unselected));
+    await tester.tap(label('歌单'));
+    await tester.pumpAndSettle();
+    expect(await backgroundPixel('发现'), unselected);
+    expect(await backgroundPixel('歌单'), selected);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('自动切换音质时显示全局提示并自动消失', (tester) async {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
     final controller = QualityNotificationTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     controller.changes.add((
       unavailable: 'flac',
@@ -328,7 +548,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = ImportTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -364,7 +586,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = MultipleSourcesTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -466,7 +690,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = MultipleSourcesTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -515,7 +741,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = MultipleSourcesTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     const longName = '这是一个很长很长很长很长很长很长很长很长很长的音源名称';
     controller.sources = [
@@ -564,7 +792,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = CacheTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -597,7 +827,9 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final controller = SearchTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -631,7 +863,9 @@ void main() {
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
@@ -674,7 +908,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = SearchTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
@@ -719,7 +955,9 @@ void main() {
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(
@@ -777,7 +1015,9 @@ void main() {
         artist: '歌手',
         source: 'test',
       );
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
@@ -1985,7 +2225,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = SearchTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('搜索歌曲或歌手'));
@@ -2040,7 +2282,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = SearchTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('切换搜索平台'));
@@ -2124,7 +2368,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
-    await tester.pumpWidget(const RengarApp());
+    await tester.pumpWidget(const RengarApp(deviceInfo: _mobileDevice));
     await tester.pumpAndSettle();
     expect(find.text('音乐，让每一刻更动听'), findsOneWidget);
     await tester.tap(find.text('音乐，让每一刻更动听'));
@@ -2160,7 +2404,9 @@ void main() {
       UsageStatementGate.preferenceKey: true,
     });
     final controller = SearchTestController();
-    await tester.pumpWidget(RengarApp(controller: controller));
+    await tester.pumpWidget(
+      RengarApp(controller: controller, deviceInfo: _mobileDevice),
+    );
     await tester.pumpAndSettle();
     for (final tab in ['发现', '歌单', '我的']) {
       await tester.tap(

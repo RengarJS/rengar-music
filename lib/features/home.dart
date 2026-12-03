@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/data_management_page.dart';
@@ -291,52 +292,243 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   @override
   Widget build(BuildContext context) {
     ref.watch(musicControllerProvider);
+    final device = ref.watch(deviceInfoProvider);
+    final useSideNavigation = device.isPad || device.isPc;
+    final extendSideNavigation = MediaQuery.sizeOf(context).width >= 800;
     return PageScaffoldMessenger(
       messengerKey: _messengerKey,
       child: Builder(
         builder: (context) {
           final scheme = Theme.of(context).colorScheme;
+          void selectTab(int value) {
+            if (value != tab) {
+              ScaffoldMessenger.of(context).clearSnackBars();
+              ScaffoldMessenger.of(context).removeCurrentSnackBar();
+            }
+            setState(() => tab = value);
+          }
+
+          final pages = IndexedStack(
+            index: tab,
+            children: [
+              recommendPage(useSideNavigation),
+              playlistPage(useSideNavigation),
+              profilePage(useSideNavigation),
+            ],
+          );
+          final showPlayer =
+              music.current != null || music.resolvingSong != null;
           return Scaffold(
-            body: SafeArea(
-              child: IndexedStack(
-                index: tab,
-                children: [recommendPage(), playlistPage(), profilePage()],
-              ),
-            ),
-            bottomNavigationBar: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (music.current != null || music.resolvingSong != null)
-                  MusicMiniPlayer(music: music),
-                NavigationBar(
-                  selectedIndex: tab,
-                  onDestinationSelected: (value) {
-                    if (value != tab) {
-                      ScaffoldMessenger.of(context).clearSnackBars();
-                      ScaffoldMessenger.of(context).removeCurrentSnackBar();
-                    }
-                    setState(() => tab = value);
-                  },
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.explore_outlined),
-                      selectedIcon: Icon(Icons.explore_rounded),
-                      label: '发现',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.library_music_outlined),
-                      selectedIcon: Icon(Icons.library_music_rounded),
-                      label: '歌单',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.person_outline_rounded),
-                      selectedIcon: Icon(Icons.person_rounded),
-                      label: '我的',
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            body: useSideNavigation
+                ? Row(
+                    children: [
+                      SafeArea(
+                        right: false,
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: extendSideNavigation ? 80 : 0),
+                          duration: kThemeAnimationDuration,
+                          curve: Curves.easeInOut,
+                          builder: (context, indicatorExtension, _) =>
+                              NavigationRail(
+                                indicatorShape: _SidebarIndicatorBorder(
+                                  indicatorExtension,
+                                ),
+                                backgroundColor: scheme.surface,
+                                selectedIndex: tab,
+                                onDestinationSelected: selectTab,
+                                extended: extendSideNavigation,
+                                minWidth: 56,
+                                minExtendedWidth: 144,
+                                selectedIconTheme: IconThemeData(
+                                  size: extendSideNavigation ? 24 : 20,
+                                ),
+                                unselectedIconTheme: IconThemeData(
+                                  size: extendSideNavigation ? 24 : 20,
+                                ),
+                                scrollable: true,
+                                leading: AnimatedContainer(
+                                  duration: kThemeAnimationDuration,
+                                  curve: Curves.easeInOut,
+                                  width: extendSideNavigation ? 144 : 56,
+                                  height: 76,
+                                  child: ClipRect(
+                                    child: OverflowBox(
+                                      alignment: Alignment.centerLeft,
+                                      minWidth: 144,
+                                      maxWidth: 144,
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          16,
+                                          8,
+                                          24,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            SizedBox(
+                                              width: 32,
+                                              height: 36,
+                                              child: Center(
+                                                child: AnimatedContainer(
+                                                  duration:
+                                                      kThemeAnimationDuration,
+                                                  curve: Curves.easeInOut,
+                                                  width: extendSideNavigation
+                                                      ? 32
+                                                      : 26,
+                                                  height: extendSideNavigation
+                                                      ? 32
+                                                      : 26,
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          7,
+                                                        ),
+                                                    child: Image.asset(
+                                                      'assets/app_icon.png',
+                                                      excludeFromSemantics:
+                                                          true,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: ExcludeSemantics(
+                                                excluding:
+                                                    !extendSideNavigation,
+                                                child: AnimatedSwitcher(
+                                                  duration:
+                                                      kThemeAnimationDuration,
+                                                  transitionBuilder:
+                                                      (
+                                                        child,
+                                                        animation,
+                                                      ) => FadeTransition(
+                                                        opacity: animation,
+                                                        child: SlideTransition(
+                                                          position:
+                                                              Tween<Offset>(
+                                                                begin:
+                                                                    const Offset(
+                                                                      -.2,
+                                                                      0,
+                                                                    ),
+                                                                end:
+                                                                    Offset.zero,
+                                                              ).animate(
+                                                                animation,
+                                                              ),
+                                                          child: child,
+                                                        ),
+                                                      ),
+                                                  child: extendSideNavigation
+                                                      ? Text(
+                                                          'Rengar',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          key: const ValueKey(
+                                                            'sidebar_brand',
+                                                          ),
+                                                          style:
+                                                              Theme.of(context)
+                                                                  .textTheme
+                                                                  .titleMedium
+                                                                  ?.copyWith(
+                                                                    fontSize:
+                                                                        14,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold,
+                                                                  ),
+                                                        )
+                                                      : const SizedBox.shrink(),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                destinations: const [
+                                  NavigationRailDestination(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    icon: Icon(Icons.explore_outlined),
+                                    selectedIcon: Icon(Icons.explore_rounded),
+                                    label: Text('发现'),
+                                  ),
+                                  NavigationRailDestination(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    icon: Icon(Icons.library_music_outlined),
+                                    selectedIcon: Icon(
+                                      Icons.library_music_rounded,
+                                    ),
+                                    label: Text('歌单'),
+                                  ),
+                                  NavigationRailDestination(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    icon: Icon(Icons.person_outline_rounded),
+                                    selectedIcon: Icon(Icons.person_rounded),
+                                    label: Text('我的'),
+                                  ),
+                                ],
+                              ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: SafeArea(left: false, child: pages),
+                            ),
+                            if (showPlayer)
+                              SafeArea(
+                                top: false,
+                                left: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: MusicMiniPlayer(music: music),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : SafeArea(child: pages),
+            bottomNavigationBar: useSideNavigation
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showPlayer) MusicMiniPlayer(music: music),
+                      NavigationBar(
+                        selectedIndex: tab,
+                        onDestinationSelected: selectTab,
+                        destinations: const [
+                          NavigationDestination(
+                            icon: Icon(Icons.explore_outlined),
+                            selectedIcon: Icon(Icons.explore_rounded),
+                            label: '发现',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.library_music_outlined),
+                            selectedIcon: Icon(Icons.library_music_rounded),
+                            label: '歌单',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.person_outline_rounded),
+                            selectedIcon: Icon(Icons.person_rounded),
+                            label: '我的',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
             backgroundColor: scheme.surface,
           );
         },
@@ -403,15 +595,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     hintText: showAppLogo ? '音乐，让每一刻更动听' : '搜索歌曲或歌手',
   );
 
-  Widget recommendPage() => Recommendations(
+  Widget recommendPage(bool sideNavigation) => Recommendations(
     music: music,
+    leftPadding: sideNavigation ? 12 : 22,
     searchBar: searchEntry(showAppLogo: music.selectedSource == null),
   );
 
-  Widget playlistPage() => CustomScrollView(
+  Widget playlistPage(bool sideNavigation) => CustomScrollView(
     slivers: [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
         sliver: SliverList.list(
           children: [
             searchEntry(),
@@ -423,10 +616,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ],
   );
 
-  Widget profilePage() => CustomScrollView(
+  Widget profilePage(bool sideNavigation) => CustomScrollView(
     slivers: [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
         sliver: SliverList.list(
           children: [
             Row(
@@ -992,4 +1185,43 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     ),
   );
+}
+
+/// Extends the rail's selection indicator behind the label when expanded.
+class _SidebarIndicatorBorder extends ShapeBorder {
+  const _SidebarIndicatorBorder(this.extension);
+
+  final double extension;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    final expanded = textDirection == TextDirection.rtl
+        ? Rect.fromLTRB(
+            rect.left - extension,
+            rect.top,
+            rect.right,
+            rect.bottom,
+          )
+        : Rect.fromLTRB(
+            rect.left,
+            rect.top,
+            rect.right + extension,
+            rect.bottom,
+          );
+    return Path()
+      ..addRRect(RRect.fromRectAndRadius(expanded, const Radius.circular(16)));
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => _SidebarIndicatorBorder(extension * t);
 }
