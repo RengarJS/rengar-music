@@ -162,6 +162,237 @@ void main() {
     );
   });
 
+  test('文件名包含平台和音质，并避免覆盖已有文件和并发下载', () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-names-');
+    final directory = await Directory('${root.path}/RengarMusic').create();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType('audio', 'mpeg');
+      request.response.add([1, 2, 3]);
+      await request.response.close();
+    });
+    const base = '歌手 - 歌曲 - wy - 320K';
+    for (var number = 1; number <= 10; number++) {
+      final suffix = number == 1 ? '' : ' ($number)';
+      await File('${directory.path}/$base$suffix.mp3').writeAsString('已有文件');
+    }
+    final storage = MusicStorage();
+    DownloadManager createManager() => DownloadManager(
+      storage: storage,
+      directory: () async => root,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+    );
+    const first = Song(id: '1', title: '歌曲', artist: '歌手', source: 'wy');
+    const second = Song(id: '2', title: '歌曲', artist: '歌手', source: 'wy');
+    const third = Song(id: '3', title: '歌曲', artist: '歌手', source: 'tx');
+    await HttpOverrides.runZoned(
+      () async {
+        final manager = createManager();
+        await Future.wait([
+          manager.enqueue(first, '320k'),
+          manager.enqueue(second, '320k'),
+          manager.enqueue(third, 'flac'),
+        ]);
+        await waitUntil(
+          () =>
+              manager.tasks.length == 3 &&
+              manager.tasks.every(
+                (task) => task.status == DownloadStatus.completed,
+              ),
+        );
+        expect(manager.tasks.map((task) => task.fileName).toSet(), {
+          '$base (11).mp3',
+          '$base (12).mp3',
+          '歌手 - 歌曲 - tx - FLAC.mp3',
+        });
+        expect(
+          await File('${directory.path}/$base.mp3').readAsString(),
+          '已有文件',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        manager.dispose();
+        final restored = createManager();
+        await restored.load();
+        expect(
+          restored.tasks.every(
+            (task) => task.status == DownloadStatus.completed,
+          ),
+          isTrue,
+        );
+        for (final task in List.of(restored.tasks)) {
+          expect(await (await restored.fileFor(task))!.readAsBytes(), [
+            1,
+            2,
+            3,
+          ]);
+          await restored.remove(task);
+        }
+        expect(
+          await File('${directory.path}/$base.mp3').readAsString(),
+          '已有文件',
+        );
+        restored.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
+  test('文件名清理非法字符并限制长度', () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-safe-names-');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add([1]);
+      await request.response.close();
+    });
+    final manager = DownloadManager(
+      storage: MusicStorage(),
+      directory: () async => root,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        const unsafe = Song(
+          id: '1',
+          title: '../歌\\曲:*',
+          artist: '歌/手?',
+          source: 'wy',
+        );
+        final long = Song(
+          id: '2',
+          title: '🎵' * 100,
+          artist: '歌' * 100,
+          source: 'tx',
+        );
+        await manager.enqueue(unsafe, '320k');
+        await manager.enqueue(long, 'flac');
+        await waitUntil(
+          () => manager.tasks.every(
+            (task) => task.status == DownloadStatus.completed,
+          ),
+        );
+        expect(
+          manager.taskFor(unsafe, '320k')!.fileName,
+          '歌 手 - 歌 曲 - wy - 320K.mp3',
+        );
+        expect(manager.taskFor(long, 'flac')!.fileName!.length, lessThan(150));
+        manager.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
+  test('下载过程中出现的同名歌词文件不会被覆盖或删除', () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-sidecar-race-');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add([1]);
+      await request.response.close();
+    });
+    final existing = File(
+      '${root.path}/RengarMusic/歌手 - 歌曲 - test - 320K.lyrics.json',
+    );
+    final manager = DownloadManager(
+      storage: MusicStorage(),
+      directory: () async => root,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+      resolveLyrics: (_) async {
+        await existing.writeAsString('用户文件');
+        return {'lines': []};
+      },
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        await manager.enqueue(song, '320k');
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.completed,
+        );
+        final task = manager.tasks.single;
+        expect(task.hasLyrics, isFalse);
+        expect(await manager.lyricsFor(task), isNull);
+        await manager.remove(task);
+        expect(await existing.readAsString(), '用户文件');
+        manager.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
+  test('Android 发布时出现同名文件不会覆盖或删除该文件', () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('rengar-public-race-');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    const channel = MethodChannel('rengar_music/download_storage');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final existing = File('${root.path}/external.mp3');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasAccess':
+          return true;
+        case 'exists':
+          return false;
+        case 'write':
+          await existing.writeAsString('用户文件');
+          throw PlatformException(code: 'storage_error');
+        case 'delete':
+          throw StateError('不可删除未创建的文件');
+      }
+      return null;
+    });
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    });
+    server.listen((request) async {
+      request.response.add([1]);
+      await request.response.close();
+    });
+    final manager = DownloadManager(
+      storage: MusicStorage(),
+      directory: () async => root,
+      androidPublicStorage: true,
+      resolve: (_, _) async =>
+          DownloadAddress('http://127.0.0.1:${server.port}/song.mp3'),
+    );
+    await HttpOverrides.runZoned(
+      () async {
+        await manager.enqueue(song, '320k');
+        await waitUntil(
+          () => manager.tasks.single.status == DownloadStatus.failed,
+        );
+        final task = manager.tasks.single;
+        expect(task.fileName, isNull);
+        await manager.remove(task);
+        expect(await existing.readAsString(), '用户文件');
+        manager.dispose();
+      },
+      createHttpClient: (context) =>
+          RealHttpOverrides().createHttpClient(context),
+    );
+  });
+
   test('下载携带请求头并展示进度，完成后恢复记录和删除文件', () async {
     SharedPreferences.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('rengar-download-');
@@ -214,6 +445,7 @@ void main() {
         expect(await manager.enqueue(song, 'flac'), isFalse);
         release.complete();
         await waitUntil(() => task.status == DownloadStatus.completed);
+        expect(task.fileName, '歌手 - 歌曲 - test - FLAC.mp3');
         await waitUntil(
           () => File('${dir.path}/RengarMusic/${task.fileName}').existsSync(),
         );
@@ -349,14 +581,17 @@ void main() {
         final task = manager.tasks.single;
         expect(await (await manager.coverFor(task))!.readAsBytes(), [4, 5, 6]);
         expect((await manager.lyricsFor(task))!['lines'][0]['text'], '歌词');
-        final id = task.id;
+        final stem = task.fileName!.substring(
+          0,
+          task.fileName!.lastIndexOf('.'),
+        );
         await manager.remove(task);
         expect(
-          await File('${dir.path}/RengarMusic/$id.cover').exists(),
+          await File('${dir.path}/RengarMusic/$stem.cover').exists(),
           isFalse,
         );
         expect(
-          await File('${dir.path}/RengarMusic/$id.lyrics.json').exists(),
+          await File('${dir.path}/RengarMusic/$stem.lyrics.json').exists(),
           isFalse,
         );
       },
@@ -423,12 +658,13 @@ void main() {
           () => manager.tasks.single.status == DownloadStatus.completed,
         );
         final task = manager.tasks.single;
+        final stem = task.fileName!.substring(
+          0,
+          task.fileName!.lastIndexOf('.'),
+        );
         final publicAudio = File('${public.path}/${task.fileName}');
         expect(await publicAudio.readAsBytes(), [1, 2, 3]);
-        expect(
-          await File('${public.path}/${task.id}.lyrics.json').exists(),
-          isTrue,
-        );
+        expect(await File('${public.path}/$stem.lyrics.json').exists(), isTrue);
         await Directory('${cache.path}/RengarMusic').delete(recursive: true);
         expect(await (await manager.fileFor(task))!.readAsBytes(), [1, 2, 3]);
         expect((await manager.lyricsFor(task))!['lines'][0]['text'], '歌词');
@@ -437,7 +673,7 @@ void main() {
         expect(task.status, DownloadStatus.missing);
         await manager.remove(task);
         expect(
-          await File('${public.path}/${task.id}.lyrics.json').exists(),
+          await File('${public.path}/$stem.lyrics.json').exists(),
           isFalse,
         );
       },

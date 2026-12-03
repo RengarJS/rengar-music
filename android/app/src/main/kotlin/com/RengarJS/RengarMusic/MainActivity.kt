@@ -79,7 +79,8 @@ class MainActivity : AudioServiceActivity() {
                     return@setMethodCallHandler
                 }
                 val name = call.argument<String>("name")
-                if (name == null || !name.matches(Regex("[0-9]+\\.(?:[a-z0-9]+|lyrics\\.json)"))) {
+                if (name == null || name.startsWith(".") || name.toByteArray(Charsets.UTF_8).size > 220 ||
+                    !name.matches(Regex("""[^<>:"/\\|?*\x00-\x1F\x7F-\x9F]+\.(?:[a-z0-9]+|lyrics\.json)"""))) {
                     result.error("invalid_name", "无效的文件名", null)
                     return@setMethodCallHandler
                 }
@@ -170,16 +171,32 @@ class MainActivity : AudioServiceActivity() {
         else contentResolver.delete(uri, null, null)
     }
 
+    private fun mimeType(name: String) = when {
+        name.endsWith(".json") -> "application/json"
+        name.endsWith(".mp3") -> "audio/mpeg"
+        name.endsWith(".flac") -> "audio/flac"
+        name.endsWith(".m4a") -> "audio/mp4"
+        name.endsWith(".ogg") -> "audio/ogg"
+        name.endsWith(".wav") -> "audio/wav"
+        name.endsWith(".aac") -> "audio/aac"
+        name.endsWith(".opus") -> "audio/opus"
+        else -> "application/octet-stream"
+    }
+
     private fun write(name: String, source: File, directory: String?) {
         if (directory != null) {
             val tree = Uri.parse(directory)
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val existing = find(name, directory)
-            val target = existing ?: requireNotNull(DocumentsContract.createDocument(contentResolver, parent, "application/octet-stream", name))
+            check(find(name, directory) == null) { "文件已存在" }
+            val target = requireNotNull(DocumentsContract.createDocument(contentResolver, parent, mimeType(name), name))
             try {
+                val actualName = contentResolver.query(target, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                check(actualName == name) { "无法使用指定的文件名" }
                 source.inputStream().use { input -> requireNotNull(contentResolver.openOutputStream(target, "wt")).use { input.copyTo(it) } }
             } catch (error: Exception) {
-                if (existing == null) DocumentsContract.deleteDocument(contentResolver, target)
+                DocumentsContract.deleteDocument(contentResolver, target)
                 throw error
             }
             return
@@ -187,26 +204,21 @@ class MainActivity : AudioServiceActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "RengarMusic")
             check(dir.mkdirs() || dir.isDirectory)
-            source.inputStream().use { input -> File(dir, name).outputStream().use { input.copyTo(it) } }
+            val target = File(dir, name)
+            check(target.createNewFile()) { "文件已存在" }
+            try {
+                source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+            } catch (error: Exception) {
+                target.delete()
+                throw error
+            }
             return
         }
-        val existing = find(name, null)
-        if (existing != null) {
-            source.inputStream().use { input -> requireNotNull(contentResolver.openOutputStream(existing, "wt")).use { input.copyTo(it) } }
-            return
-        }
+        check(find(name, null) == null) { "文件已存在" }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
-            put(MediaStore.MediaColumns.MIME_TYPE, when {
-                name.endsWith(".json") -> "application/json"
-                name.endsWith(".mp3") -> "audio/mpeg"
-                name.endsWith(".flac") -> "audio/flac"
-                name.endsWith(".m4a") -> "audio/mp4"
-                name.endsWith(".ogg") -> "audio/ogg"
-                name.endsWith(".wav") -> "audio/wav"
-                else -> "application/octet-stream"
-            })
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType(name))
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = requireNotNull(contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))

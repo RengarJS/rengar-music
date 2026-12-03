@@ -12,6 +12,45 @@ import 'package:rengar_music/core/music_storage.dart';
 
 enum DownloadStatus { downloading, completed, failed, missing }
 
+String _safeFilePart(String value, String fallback, {int maxBytes = 60}) {
+  final cleaned = value
+      .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r'^[. ]+|[. ]+$'), '');
+  final result = StringBuffer();
+  var size = 0;
+  for (final rune in cleaned.runes) {
+    final character = String.fromCharCode(rune);
+    final length = utf8.encode(character).length;
+    if (size + length > maxBytes) break;
+    result.write(character);
+    size += length;
+  }
+  final part = result.toString().replaceAll(RegExp(r'[. ]+$'), '');
+  return part.isEmpty ? fallback : part;
+}
+
+String _songFileStem(DownloadTask task) {
+  final platform = task.song.source;
+  return '${_safeFilePart(task.song.artist, '未知歌手')} - '
+      '${_safeFilePart(task.song.title, '未知歌曲')} - '
+      '${_safeFilePart(platform, '未知平台', maxBytes: 20)} - '
+      '${_safeFilePart(task.quality?.toUpperCase() ?? '', '默认音质', maxBytes: 20)}';
+}
+
+String _taskFileStem(DownloadTask task) {
+  final name = task.fileName;
+  return name == null ? task.id : name.substring(0, name.lastIndexOf('.'));
+}
+
+bool _validTaskFileName(DownloadTask task, String name) {
+  final legacy = RegExp('^${RegExp.escape(task.id)}\\.[a-z0-9]+\$');
+  final stem = RegExp.escape(_songFileStem(task));
+  return legacy.hasMatch(name) ||
+      RegExp('^$stem(?: \\((?:[2-9]|[1-9][0-9]+)\\))?\\.[a-z0-9]+\$')
+          .hasMatch(name);
+}
+
 class DownloadTask {
   DownloadTask({required this.id, required this.song, required this.quality});
   final String id;
@@ -22,6 +61,8 @@ class DownloadTask {
   int? total;
   String? fileName;
   String? directory;
+  bool? hasCover;
+  bool? hasLyrics;
   String? error;
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +77,8 @@ class DownloadTask {
     'total': total,
     'fileName': fileName,
     'directory': directory,
+    'hasCover': hasCover,
+    'hasLyrics': hasLyrics,
     'error': error,
   };
 
@@ -59,6 +102,8 @@ class DownloadTask {
     task.total = (json['total'] as num?)?.toInt();
     task.fileName = json['fileName'] as String?;
     task.directory = json['directory'] as String?;
+    task.hasCover = json['hasCover'] as bool?;
+    task.hasLyrics = json['hasLyrics'] as bool?;
     task.error = json['error'] as String?;
     return task;
   }
@@ -127,6 +172,8 @@ class DownloadManager extends ChangeNotifier {
       androidPublicStorage ?? (_systemStorage && Platform.isAndroid);
   final List<DownloadTask> _tasks = [];
   final Map<String, HttpClient> _clients = {};
+  Future<void> _nameReservation = Future.value();
+  final Map<String, String> _pendingNames = {};
   Future<void>? _loading;
   bool _disposed = false;
   bool _readable = true;
@@ -248,11 +295,12 @@ class DownloadManager extends ChangeNotifier {
 
   Future<void> _publishFile(File file, String? directory) async {
     if (!_androidPublic) return;
-    await _storageChannel.invokeMethod<bool>('write', {
+    final written = await _storageChannel.invokeMethod<bool>('write', {
       'name': file.uri.pathSegments.last,
       'path': file.path,
       'directory': directory,
     });
+    if (written != true) throw const DownloadDirectoryUnavailable();
   }
 
   Future<void> _deleteStoredFile(File file, String? directory) async {
@@ -308,8 +356,68 @@ class DownloadManager extends ChangeNotifier {
   Future<File?> fileFor(DownloadTask task) => _existingFile(task);
 
   Future<File?> _sidecar(DownloadTask task, String suffix) async {
+    if ((suffix == 'cover' && task.hasCover == false) ||
+        (suffix == 'lyrics.json' && task.hasLyrics == false)) {
+      return null;
+    }
     final dir = await _downloadDirectory(task);
-    return _storedFile(dir, '${task.id}.$suffix', directory: task.directory);
+    return _storedFile(
+      dir,
+      '${_taskFileStem(task)}.$suffix',
+      directory: task.directory,
+    );
+  }
+
+  Future<String> _reserveFileName(
+    DownloadTask task,
+    Directory dir,
+    String extension,
+  ) async {
+    final previous = _nameReservation;
+    final done = Completer<void>();
+    _nameReservation = done.future;
+    await previous;
+    try {
+      final base = _songFileStem(task);
+      for (var number = 1; ; number++) {
+        final stem = number == 1 ? base : '$base ($number)';
+        final reserved = _tasks.any(
+          (other) =>
+              !identical(other, task) &&
+              other.fileName != null &&
+              _taskFileStem(other).toLowerCase() == stem.toLowerCase(),
+        );
+        if (reserved ||
+            _pendingNames.values.any(
+              (name) => name.toLowerCase() == stem.toLowerCase(),
+            )) {
+          continue;
+        }
+        var exists = false;
+        for (final name in [
+          '$stem.$extension',
+          '$stem.cover',
+          '$stem.lyrics.json',
+        ]) {
+          if (await File('${dir.path}/$name').exists() ||
+              await _storedFile(
+                    dir,
+                    name,
+                    materialize: false,
+                    directory: task.directory,
+                  ) !=
+                  null) {
+            exists = true;
+            break;
+          }
+        }
+        if (exists) continue;
+        _pendingNames[task.id] = stem;
+        return '$stem.$extension';
+      }
+    } finally {
+      done.complete();
+    }
   }
 
   Future<File?> coverFor(DownloadTask task) => _sidecar(task, 'cover');
@@ -404,8 +512,7 @@ class DownloadManager extends ChangeNotifier {
           }
           // Only accept filenames created by this manager.
           if (task.fileName != null &&
-              (!RegExp(r'^[0-9]+\.[a-z0-9]+$').hasMatch(task.fileName!) ||
-                  !task.fileName!.startsWith('${task.id}.'))) {
+              !_validTaskFileName(task, task.fileName!)) {
             task.fileName = null;
           }
           if (task.status == DownloadStatus.downloading) {
@@ -466,7 +573,9 @@ class DownloadManager extends ChangeNotifier {
     while (_tasks.any((t) => t.id == id)) {
       id = (int.parse(id) + 1).toString();
     }
-    final task = DownloadTask(id: id, song: song, quality: quality);
+    final task = DownloadTask(id: id, song: song, quality: quality)
+      ..hasCover = false
+      ..hasLyrics = false;
     if (_systemStorage && !Platform.isIOS) {
       task.directory = _androidPublic
           ? _selectedDirectory
@@ -509,7 +618,11 @@ class DownloadManager extends ChangeNotifier {
     final partial = File('${dir.path}/${task.id}.part');
     if (await partial.exists()) await partial.delete();
     for (final suffix in ['cover', 'lyrics.json']) {
-      final file = File('${dir.path}/${task.id}.$suffix');
+      if ((suffix == 'cover' && task.hasCover == false) ||
+          (suffix == 'lyrics.json' && task.hasLyrics == false)) {
+        continue;
+      }
+      final file = File('${dir.path}/${_taskFileStem(task)}.$suffix');
       await _deleteStoredFile(file, task.directory);
     }
   }
@@ -542,10 +655,7 @@ class DownloadManager extends ChangeNotifier {
             if (bytes.length > 10 * 1024 * 1024) throw const FormatException();
           }
           if (active() && bytes.isNotEmpty) {
-            final file = File('${dir.path}/${task.id}.cover');
-            await file.writeAsBytes(bytes, flush: true);
-            if (active()) await _publishFile(file, task.directory);
-            if (!active()) await _deleteStoredFile(file, task.directory);
+            await _writeMetadata(task, dir, 'cover', bytes, active);
           }
         } else {
           await response.drain<void>();
@@ -557,12 +667,50 @@ class DownloadManager extends ChangeNotifier {
       final document = await resolveLyrics!(task.song)
           .timeout(const Duration(seconds: 20));
       if (active() && document != null) {
-        final file = File('${dir.path}/${task.id}.lyrics.json');
-        await file.writeAsString(jsonEncode(document), flush: true);
-        if (active()) await _publishFile(file, task.directory);
-        if (!active()) await _deleteStoredFile(file, task.directory);
+        await _writeMetadata(
+          task,
+          dir,
+          'lyrics.json',
+          utf8.encode(jsonEncode(document)),
+          active,
+        );
       }
     } catch (_) {}
+  }
+
+  Future<void> _writeMetadata(
+    DownloadTask task,
+    Directory dir,
+    String suffix,
+    List<int> bytes,
+    bool Function() active,
+  ) async {
+    final file = File('${dir.path}/${_taskFileStem(task)}.$suffix');
+    await file.create(exclusive: true);
+    var published = false;
+    var recorded = false;
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+      if (!active()) return;
+      await _publishFile(file, task.directory);
+      published = true;
+      if (!active()) return;
+      if (suffix == 'cover') {
+        task.hasCover = true;
+      } else {
+        task.hasLyrics = true;
+      }
+      recorded = true;
+      await _save();
+    } finally {
+      if (!recorded) {
+        if (published) {
+          await _deleteStoredFile(file, task.directory);
+        } else if (await file.exists()) {
+          await file.delete();
+        }
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -621,8 +769,6 @@ class DownloadManager extends ChangeNotifier {
           (task.total != null && task.received != task.total)) {
         throw const FormatException('下载不完整');
       }
-      await _downloadMetadata(task, dir, client, active);
-      if (!active()) return;
       final ext = RegExp(r'\.([a-zA-Z0-9]{1,5})$')
           .firstMatch(uri.path)
           ?.group(1)
@@ -648,22 +794,43 @@ class DownloadManager extends ChangeNotifier {
               ? ext!
               : 'audio'),
       };
-      task.fileName = '${task.id}.$extension';
-      final destination = File('${dir.path}/${task.fileName}');
-      if (await destination.exists()) await destination.delete();
-      await partial.rename(destination.path);
-      if (active()) await _publishFile(destination, task.directory);
+      final name = await _reserveFileName(task, dir, extension);
+      if (!active()) return;
+      final destination = File('${dir.path}/$name');
+      await destination.create(exclusive: true);
+      try {
+        await partial.rename(destination.path);
+      } catch (_) {
+        if (await destination.exists()) await destination.delete();
+        rethrow;
+      }
       if (!active()) {
-        final file = File('${dir.path}/${task.fileName}');
-        await _deleteStoredFile(file, task.directory);
+        if (await destination.exists()) await destination.delete();
         return;
       }
+      try {
+        await _publishFile(destination, task.directory);
+      } catch (_) {
+        if (await destination.exists()) await destination.delete();
+        rethrow;
+      }
+      if (!active()) {
+        await _deleteStoredFile(destination, task.directory);
+        return;
+      }
+      task.fileName = name;
+      task.hasCover = false;
+      task.hasLyrics = false;
+      await _save();
+      await _downloadMetadata(task, dir, client, active);
+      if (!active()) return;
       task.status = DownloadStatus.completed;
       notifyListeners();
       await _save();
     } catch (_) {
       failed = true;
     } finally {
+      _pendingNames.remove(task.id);
       await output?.close();
       client?.close(force: true);
       if (identical(_clients[task.id], client)) _clients.remove(task.id);
