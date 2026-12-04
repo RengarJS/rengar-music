@@ -720,15 +720,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                         ),
                       ],
                     ),
-                    if (music.playbackError != null &&
-                        !music.pluginPlaybackError)
-                      Text(
-                        music.playbackError!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -719,9 +719,7 @@ class MusicMiniPlayer extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    music.pluginPlaybackError
-                        ? music.current!.artist
-                        : music.playbackError ?? music.current!.artist,
+                    music.current!.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),

@@ -1225,7 +1225,7 @@ void main() {
     await tester.tap(find.byTooltip('关闭播放页'));
     await tester.pumpAndSettle();
     expect(find.byType(MusicMiniPlayer), findsOneWidget);
-    expect(find.text('播放失败，请检查网络或重试'), findsOneWidget);
+    expect(find.text('播放失败，请检查网络或重试'), findsNothing);
     expect(music.current?.id, 'a');
     player.pending = null;
     final playButton = find.descendant(
@@ -1415,6 +1415,10 @@ void main() {
     expect(find.descendant(of: page, matching: find.text('歌曲b')), findsWidgets);
     expect(find.descendant(of: page, matching: find.text('歌曲a')), findsNothing);
     expect(find.descendant(of: page, matching: find.text('重试')), findsNothing);
+    expect(
+      find.descendant(of: page, matching: find.text('播放失败，请检查网络或重试')),
+      findsNothing,
+    );
     final playButton = find.byKey(const ValueKey('player_playback_button'));
     expect(
       find.descendant(
