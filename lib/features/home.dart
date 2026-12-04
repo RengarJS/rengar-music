@@ -28,6 +28,17 @@ import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/search_page.dart';
 
+const _themeModeOptions = [
+  (mode: ThemeMode.system, icon: Icons.brightness_auto_outlined, label: '跟随系统'),
+  (mode: ThemeMode.light, icon: Icons.light_mode_outlined, label: '浅色模式'),
+  (mode: ThemeMode.dark, icon: Icons.dark_mode_outlined, label: '深色模式'),
+];
+
+Widget _themeModeLabel(IconData icon, String label) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [Icon(icon, size: 18), const SizedBox(width: 8), Text(label)],
+);
+
 class MusicHome extends ConsumerStatefulWidget {
   const MusicHome({
     super.key,
@@ -368,7 +379,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 MusicSidebarNavigation(
                                   selectedIndex: tab,
                                   onDestinationSelected: selectTab,
-                                  onAppearance: toggleAppearance,
+                                  themeController: widget.themeController,
                                   onSearch: openSearch,
                                   onSettings: () => openPage(
                                     '设置',
@@ -543,13 +554,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   void closeSearch() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => showingSearch = false);
-  }
-
-  void toggleAppearance() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    widget.themeController.selectMode(
-      isDark ? ThemeMode.light : ThemeMode.dark,
-    );
   }
 
   Widget searchEntry({bool showAppLogo = false}) => MusicSearchBar(
@@ -1009,40 +1013,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 key: const ValueKey('theme_mode_dropdown'),
                 dropdownColor: Theme.of(context).popupMenuTheme.color,
                 value: widget.themeController.mode,
-                items: const [
-                  DropdownMenuItem(
-                    value: ThemeMode.system,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.brightness_auto_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('跟随系统'),
-                      ],
+                items: [
+                  for (final option in _themeModeOptions)
+                    DropdownMenuItem(
+                      value: option.mode,
+                      child: _themeModeLabel(option.icon, option.label),
                     ),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.light,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.light_mode_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('浅色模式'),
-                      ],
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.dark,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.dark_mode_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('深色模式'),
-                      ],
-                    ),
-                  ),
                 ],
                 onChanged: (mode) {
                   if (mode != null) widget.themeController.selectMode(mode);
@@ -1239,7 +1215,7 @@ class MusicSidebarNavigation extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
-    required this.onAppearance,
+    required this.themeController,
     required this.onSearch,
     required this.onSettings,
     required this.extended,
@@ -1249,7 +1225,7 @@ class MusicSidebarNavigation extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
-  final VoidCallback onAppearance;
+  final AppThemeController themeController;
   final VoidCallback onSearch;
   final VoidCallback onSettings;
   final bool extended;
@@ -1257,6 +1233,35 @@ class MusicSidebarNavigation extends StatelessWidget {
   final double indicatorExtension;
 
   double get iconSize => extended ? 24 : 20;
+
+  Future<void> _showAppearanceMenu(BuildContext context) async {
+    final button = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(
+          button.size.bottomRight(Offset.zero),
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+    final mode = await showMenu<ThemeMode>(
+      context: context,
+      position: position,
+      initialValue: themeController.mode,
+      items: [
+        for (final option in _themeModeOptions)
+          PopupMenuItem(
+            value: option.mode,
+            child: _themeModeLabel(option.icon, option.label),
+          ),
+      ],
+    );
+    if (context.mounted && mode != null) await themeController.selectMode(mode);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1280,7 +1285,6 @@ class MusicSidebarNavigation extends StatelessWidget {
       ),
     ];
     final actions = [
-      (label: '外观', icon: Icons.brightness_6_outlined, onTap: onAppearance),
       (label: '搜索', icon: Icons.search_rounded, onTap: onSearch),
       (label: '设置', icon: Icons.settings_outlined, onTap: onSettings),
     ];
@@ -1391,6 +1395,26 @@ class MusicSidebarNavigation extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(
                 children: [
+                  Tooltip(
+                    message: '外观',
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Builder(
+                        builder: (context) => _SidebarDestinationButton(
+                          width: 56,
+                          progress: 0,
+                          showLabel: false,
+                          iconSize: iconSize,
+                          label: '外观',
+                          icon: Icons.brightness_6_outlined,
+                          selectedIcon: Icons.brightness_6_outlined,
+                          selected: false,
+                          indicatorExtension: 0,
+                          onTap: () => _showAppearanceMenu(context),
+                        ),
+                      ),
+                    ),
+                  ),
                   for (final action in actions)
                     Tooltip(
                       message: action.label,

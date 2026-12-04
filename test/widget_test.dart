@@ -740,6 +740,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     SharedPreferences.setMockInitialValues({
       UsageStatementGate.preferenceKey: true,
     });
@@ -806,24 +808,49 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    final initialBrightness = Theme.of(tester.element(rail)).brightness;
-    await tester.tap(action(Icons.brightness_6_outlined));
+    for (final option in [
+      (mode: ThemeMode.dark, label: '深色模式'),
+      (mode: ThemeMode.light, label: '浅色模式'),
+      (mode: ThemeMode.system, label: '跟随系统'),
+    ]) {
+      await tester.tap(action(Icons.brightness_6_outlined));
+      await tester.pumpAndSettle();
+      for (final icon in [
+        Icons.brightness_auto_outlined,
+        Icons.light_mode_outlined,
+        Icons.dark_mode_outlined,
+      ]) {
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+      await tester.tap(find.text(option.label));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        option.mode,
+      );
+      expect(
+        (await SharedPreferences.getInstance()).getString('theme_mode'),
+        option.mode.name,
+      );
+    }
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpAndSettle();
-    final expectedMode = initialBrightness == Brightness.dark
-        ? ThemeMode.light
-        : ThemeMode.dark;
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      expectedMode,
-    );
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(
-      (await SharedPreferences.getInstance()).getString('theme_mode'),
-      expectedMode.name,
-    );
-    await tester.tap(action(Icons.brightness_6_outlined));
+    expect(Theme.of(tester.element(rail)).brightness, Brightness.dark);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await tester.pumpAndSettle();
-    expect(Theme.of(tester.element(rail)).brightness, initialBrightness);
+    expect(Theme.of(tester.element(rail)).brightness, Brightness.light);
+
+    await tester.tap(action(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<DropdownButton<ThemeMode>>(
+            find.byKey(const ValueKey('theme_mode_dropdown')),
+          )
+          .value,
+      ThemeMode.system,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
