@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
@@ -15,6 +16,8 @@ import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_download.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/sheet_header.dart';
+
+final playerSheetVisible = ValueNotifier<bool>(false);
 
 String _formatPlaybackTime(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -547,65 +550,82 @@ class MusicMiniPlayer extends StatelessWidget {
             ),
     ),
   );
-  void _openPlayer(BuildContext context) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    enableDrag: false,
-    useSafeArea: false,
-    constraints: const BoxConstraints(maxWidth: double.infinity),
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(),
-    builder: (sheetContext) => Material(
-      key: const ValueKey('player_page'),
-      color: Theme.of(sheetContext).colorScheme.surface,
-      child: MediaQuery(
-        data: MediaQuery.of(
-          sheetContext,
-        ).copyWith(padding: MediaQueryData.fromView(View.of(context)).padding),
-        child: SizedBox(
-          width: double.infinity,
-          height: MediaQuery.sizeOf(sheetContext).height,
-          child: ListenableBuilder(
-            listenable: music,
-            builder: (context, _) => music.current == null
-                ? SafeArea(
-                    child: Column(
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: '关闭播放器',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                          ),
-                        ),
-                        const Expanded(
-                          child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
-                        ),
-                      ],
-                    ),
-                  )
-                : PlayerBackground(
-                    coverUrl: music.current!.cover,
-                    child: wideLayout
-                        ? Align(
-                            alignment: Alignment.topCenter,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 1200),
-                              child: _PlayerSheet(
-                                music: music,
-                                cover: cover,
-                                wideLayout: true,
+  Future<void> _openPlayer(BuildContext context) async {
+    if (playerSheetVisible.value) return;
+    playerSheetVisible.value = true;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        enableDrag: false,
+        useSafeArea: false,
+        constraints: const BoxConstraints(maxWidth: double.infinity),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: const RoundedRectangleBorder(),
+        builder: (sheetContext) => Material(
+          key: const ValueKey('player_page'),
+          color: Theme.of(sheetContext).colorScheme.surface,
+          child: MediaQuery(
+            data: MediaQuery.of(sheetContext).copyWith(
+              padding: MediaQueryData.fromView(View.of(context)).padding
+                  .copyWith(
+                    top: Platform.isMacOS
+                        ? 28
+                        : MediaQueryData.fromView(View.of(context)).padding.top,
+                  ),
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: MediaQuery.sizeOf(sheetContext).height,
+              child: ListenableBuilder(
+                listenable: music,
+                builder: (context, _) => music.current == null
+                    ? SafeArea(
+                        child: Column(
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                tooltip: '关闭播放器',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                ),
                               ),
                             ),
-                          )
-                        : _PlayerSheet(music: music, cover: cover),
-                  ),
+                            const Expanded(
+                              child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                            ),
+                          ],
+                        ),
+                      )
+                    : PlayerBackground(
+                        coverUrl: music.current!.cover,
+                        child: wideLayout
+                            ? Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 1200,
+                                  ),
+                                  child: _PlayerSheet(
+                                    music: music,
+                                    cover: cover,
+                                    wideLayout: true,
+                                  ),
+                                ),
+                              )
+                            : _PlayerSheet(music: music, cover: cover),
+                      ),
+              ),
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
+    } finally {
+      playerSheetVisible.value = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
