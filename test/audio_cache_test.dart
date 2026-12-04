@@ -294,4 +294,29 @@ void main() {
     expect(requests, 1);
     await Future<void>.delayed(const Duration(milliseconds: 300));
   });
+
+  test('清空缓存时保留尚未读取完的响应，读取结束后再清理', () async {
+    final root = await Directory.systemTemp.createTemp('music-pending-');
+    addTearDown(() => root.delete(recursive: true));
+    final cache = AudioCache(directory: () async => root);
+    final file = await cache.fileFor(['source', 'song']);
+    await file.writeAsBytes([1, 2, 3, 4]);
+    final source = await cache.source(
+      file: file,
+      uri: Uri.parse('http://127.0.0.1:1/unavailable'),
+    );
+    final response = await source.request();
+    await cache.clear();
+    expect(await file.exists(), isTrue);
+    expect(await response.stream.expand((chunk) => chunk).toList(), [
+      1,
+      2,
+      3,
+      4,
+    ]);
+    for (var i = 0; i < 50 && await file.exists(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(await file.exists(), isFalse);
+  });
 }

@@ -189,8 +189,11 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
     super.headers,
     super.cacheFile,
     super.tag,
+    this.onIdle,
   });
 
+  final void Function()? onIdle;
+  int pendingRequests = 0;
   Future<String?>? _format;
 
   Future<StreamAudioResponse> _requestWithRenameRetry(
@@ -229,6 +232,40 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
 
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
+    pendingRequests++;
+    try {
+      late StreamAudioResponse response;
+      try {
+        response = await _request(start, end);
+      } on PathNotFoundException catch (error) {
+        final completed = await cacheFile;
+        if (error.path != '${completed.path}.part' ||
+            !await completed.exists()) {
+          rethrow;
+        }
+        // Opening the buffered response can race with the same rename even
+        // after super.request has already returned.
+        _format = null;
+        response = await _request(start, end);
+      }
+      Stream<List<int>> tracked() async* {
+        try {
+          yield* response.stream;
+        } finally {
+          pendingRequests--;
+          if (pendingRequests == 0) onIdle?.call();
+        }
+      }
+
+      return _withFormat(response, null, tracked());
+    } catch (_) {
+      pendingRequests--;
+      if (pendingRequests == 0) onIdle?.call();
+      rethrow;
+    }
+  }
+
+  Future<StreamAudioResponse> _request(int? start, int? end) async {
     if (_format == null && (start == null || start == 0)) {
       final detected = Completer<String?>();
       _format = detected.future;
@@ -395,11 +432,15 @@ class AudioCache {
     }
     final existing = _active[file.path];
     if (existing != null) return existing;
-    final source = _FormatAwareCachingAudioSource(
+    late final _FormatAwareCachingAudioSource source;
+    source = _FormatAwareCachingAudioSource(
       uri,
       headers: headers,
       cacheFile: file,
       tag: tag,
+      onIdle: () {
+        unawaited(_releaseWhenComplete(file, source).catchError((Object _) {}));
+      },
     );
     _active[file.path] = source;
     late StreamSubscription<double> subscription;
@@ -495,12 +536,13 @@ class AudioCache {
 
   Future<void> _releaseWhenComplete(
     File file,
-    LockCachingAudioSource source,
+    _FormatAwareCachingAudioSource source,
   ) async {
     // just_audio can emit 100% before renaming its partial file. Do not
     // remove its directory while that final write is still in progress.
     for (var attempt = 0; attempt < 100; attempt++) {
       if (await file.exists()) {
+        if (source.pendingRequests > 0) return;
         if (identical(_active[file.path], source)) _active.remove(file.path);
         await _cleanRetired();
         return;
