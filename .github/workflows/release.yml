@@ -22,13 +22,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          persist-credentials: false
       - name: Validate version and release tag
         id: version
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             version="$(python3 -c 'from tool.publish import release_version; print(release_version())')"
           else
+            # Checkout can materialize a tag ref as its peeled commit. Fetch
+            # the actual annotated tag object before validating its type.
+            git fetch --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
             version="$(python3 -m tool.publish --check-release "$GITHUB_REF_NAME")"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
