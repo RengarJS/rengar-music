@@ -39,6 +39,21 @@ class UnavailableAudioCache extends AudioCache {
       Future.error(StateError('Cache unavailable in widget tests'));
 }
 
+// Keep the resolved URL visible to the fake player on Darwin, where the real
+// cache normally replaces it with an isolated loopback proxy URL.
+class QualityTestAudioCache extends AudioCache {
+  QualityTestAudioCache({super.directory});
+
+  @override
+  Future<UriAudioSource> isolatedSource({
+    required File file,
+    required Uri uri,
+    Map<String, String>? headers,
+    Object? tag,
+    bool preferPreciseTiming = false,
+  }) async => AudioSource.uri(uri, headers: headers, tag: tag);
+}
+
 class FakePlayer extends AudioPlayer {
   final states = StreamController<ProcessingState>.broadcast();
   final errors = StreamController<PlayerException>.broadcast();
@@ -498,7 +513,11 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final runtime = SwitchingRuntime()..failResolve.addAll(['320k', '128k']);
     final player = SwitchingPlayer()..failLoad.add('flac');
-    final controller = MusicController(player: player, runtime: runtime);
+    final controller = MusicController(
+      player: player,
+      runtime: runtime,
+      audioCache: QualityTestAudioCache(directory: () async => dir),
+    );
     final switches = <({String unavailable, String selected, String source})>[];
     final switchSubscription = controller.qualitySwitches.listen(switches.add);
     addTearDown(switchSubscription.cancel);
@@ -593,7 +612,7 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     final controller = MusicController(
       player: player,
       runtime: runtime,
-      audioCache: AudioCache(directory: () async => dir),
+      audioCache: QualityTestAudioCache(directory: () async => dir),
       sourceLoadTimeout: const Duration(milliseconds: 30),
     );
     await controller.initialize();

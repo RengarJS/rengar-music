@@ -314,6 +314,8 @@ const _mobileDevice = AppDeviceInfo(
 );
 
 void main() {
+  setUp(() => playerSheetVisible.value = false);
+
   testWidgets('桌面歌词设置在独立页面打开并可返回设置', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1000, 600);
