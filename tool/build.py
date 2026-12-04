@@ -162,23 +162,22 @@ def build_dmg(output):
 def configure_dmg_finder_window(volume_root, app_name):
     """Store the standard drag-to-Applications layout in the image's .DS_Store."""
     script = f'''tell application "Finder"
-  tell disk "RengarMusic"
-    open
-    set dmgWindow to container window
-    set current view of dmgWindow to icon view
-    set toolbar visible of dmgWindow to false
-    set statusbar visible of dmgWindow to false
-    set bounds of dmgWindow to {{100, 100, 820, 560}}
-    set viewOptions to icon view options of dmgWindow
-    set arrangement of viewOptions to not arranged
-    set icon size of viewOptions to 96
-    set background picture of viewOptions to POSIX file {apple_script_string(str(volume_root / ".background" / "background.png"))}
-    set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 260}}
-    set position of item "Applications" of dmgWindow to {{540, 260}}
-    update without registering applications
-    delay 1
-    close dmgWindow
-  end tell
+  set dmgFolder to (POSIX file {apple_script_string(str(volume_root))}) as alias
+  open dmgFolder
+  set dmgWindow to container window of dmgFolder
+  set current view of dmgWindow to icon view
+  set toolbar visible of dmgWindow to false
+  set statusbar visible of dmgWindow to false
+  set bounds of dmgWindow to {{100, 100, 820, 560}}
+  set viewOptions to icon view options of dmgWindow
+  set arrangement of viewOptions to not arranged
+  set icon size of viewOptions to 96
+  set background picture of viewOptions to POSIX file {apple_script_string(str(volume_root / ".background" / "background.png"))}
+  set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 260}}
+  set position of item "Applications" of dmgWindow to {{540, 260}}
+  update without registering applications
+  delay 1
+  close dmgWindow
 end tell
 '''
     run(["osascript", "-e", script])
