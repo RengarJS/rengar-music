@@ -48,7 +48,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: python3 -m tool.build --ci
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apple-packages
           path: build/installPackages/*
@@ -86,7 +86,7 @@ jobs:
           flutter build apk --release
           mkdir -p build/installPackages
           cp build/app/outputs/flutter-apk/app-release.apk "build/installPackages/RengarMusic-${VERSION}-android-universal.apk"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-package
           path: build/installPackages/*.apk
@@ -128,7 +128,7 @@ jobs:
           if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
           & $iscc "/DAppVersion=$env:VERSION" 'windows/installer/setup.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-package
           path: build/installPackages/*.exe
