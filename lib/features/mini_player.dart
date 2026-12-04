@@ -805,6 +805,7 @@ class _DesktopLyricsIconPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5 * scale,
     );
+    // Keep the font's natural line metrics so CJK fallback glyphs stay centered.
     final text = TextPainter(
       text: TextSpan(
         text: '词',
@@ -812,7 +813,6 @@ class _DesktopLyricsIconPainter extends CustomPainter {
           color: color,
           fontSize: 13.5 * scale,
           fontWeight: FontWeight.w600,
-          height: 1,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -820,7 +820,10 @@ class _DesktopLyricsIconPainter extends CustomPainter {
     )..layout();
     text.paint(
       canvas,
-      Offset((size.width - text.width) / 2, (size.height - text.height) / 2),
+      Offset(
+        (size.width - text.width) / 2 + .3 * scale,
+        (size.height - text.height) / 2,
+      ),
     );
     text.dispose();
     if (!active) {

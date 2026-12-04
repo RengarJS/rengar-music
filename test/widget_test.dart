@@ -762,8 +762,8 @@ void main() {
         .dx;
 
     expect(
+      iconCenterX(Icons.brightness_auto_outlined),
       iconCenterX(Icons.explore_rounded),
-      iconCenterX(Icons.brightness_6_outlined),
     );
     expect(
       iconCenterX(Icons.search_rounded),
@@ -773,16 +773,63 @@ void main() {
       iconCenterX(Icons.settings_outlined),
       iconCenterX(Icons.explore_rounded),
     );
+    expect(
+      tester.getBottomLeft(rail).dy -
+          tester
+              .getCenter(
+                find.descendant(
+                  of: rail,
+                  matching: find.byIcon(Icons.settings_outlined),
+                ),
+              )
+              .dy,
+      closeTo(32, 1),
+    );
 
     Finder action(IconData icon) =>
         find.descendant(of: rail, matching: find.byIcon(icon));
 
-    for (final label in ['外观', '搜索', '设置']) {
+    for (final label in ['跟随系统', '浅色模式', '深色模式', '搜索', '设置']) {
       expect(
         find.descendant(of: rail, matching: find.text(label)),
         findsNothing,
       );
     }
+    expect(find.byTooltip('跟随系统'), findsOneWidget);
+    expect(action(Icons.light_mode_outlined), findsNothing);
+    expect(action(Icons.dark_mode_outlined), findsNothing);
+
+    for (final width in [1024.0, 700.0]) {
+      tester.view.physicalSize = Size(width, 768);
+      await tester.pumpAndSettle();
+      for (final entry in [
+        (icon: Icons.brightness_auto_outlined, label: '跟随系统'),
+        (icon: Icons.search_rounded, label: '搜索'),
+        (icon: Icons.settings_outlined, label: '设置'),
+      ]) {
+        final mouse = await tester.createGesture(
+          kind: ui.PointerDeviceKind.mouse,
+        );
+        final icon = action(entry.icon);
+        await mouse.addPointer(location: tester.getCenter(icon));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        final label = find.text(entry.label);
+        expect(label, findsOneWidget);
+        expect(
+          tester.getTopLeft(label).dx,
+          greaterThan(tester.getTopRight(icon).dx),
+        );
+        expect(
+          tester.getCenter(label).dy,
+          closeTo(tester.getCenter(icon).dy, 1),
+        );
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+      }
+    }
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pumpAndSettle();
 
     await tester.tap(action(Icons.search_rounded));
     await tester.pumpAndSettle();
@@ -809,21 +856,31 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final option in [
-      (mode: ThemeMode.dark, label: '深色模式'),
-      (mode: ThemeMode.light, label: '浅色模式'),
-      (mode: ThemeMode.system, label: '跟随系统'),
+      (
+        previousIcon: Icons.brightness_auto_outlined,
+        mode: ThemeMode.light,
+        label: '浅色模式',
+        icon: Icons.light_mode_outlined,
+      ),
+      (
+        previousIcon: Icons.light_mode_outlined,
+        mode: ThemeMode.dark,
+        label: '深色模式',
+        icon: Icons.dark_mode_outlined,
+      ),
+      (
+        previousIcon: Icons.dark_mode_outlined,
+        mode: ThemeMode.system,
+        label: '跟随系统',
+        icon: Icons.brightness_auto_outlined,
+      ),
     ]) {
-      await tester.tap(action(Icons.brightness_6_outlined));
+      await tester.tap(action(option.previousIcon));
       await tester.pumpAndSettle();
-      for (final icon in [
-        Icons.brightness_auto_outlined,
-        Icons.light_mode_outlined,
-        Icons.dark_mode_outlined,
-      ]) {
-        expect(find.byIcon(icon), findsOneWidget);
-      }
-      await tester.tap(find.text(option.label));
-      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuItem<ThemeMode>), findsNothing);
+      expect(action(option.previousIcon), findsNothing);
+      expect(action(option.icon), findsOneWidget);
+      expect(find.byTooltip(option.label), findsOneWidget);
       expect(
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
         option.mode,
@@ -849,6 +906,20 @@ void main() {
             find.byKey(const ValueKey('theme_mode_dropdown')),
           )
           .value,
+      ThemeMode.system,
+    );
+    await tester.tap(find.byKey(const ValueKey('theme_mode_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深色模式').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(action(Icons.dark_mode_outlined), findsOneWidget);
+    await tester.tap(action(Icons.dark_mode_outlined));
+    await tester.pumpAndSettle();
+    expect(action(Icons.brightness_auto_outlined), findsOneWidget);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.system,
     );
 
