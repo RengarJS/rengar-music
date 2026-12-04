@@ -65,7 +65,9 @@ def make_notes(version):
     if not subjects:
         lines.extend(["## 更新内容", "", "- 此版本没有新的提交记录。", ""])
     lines += ["## 安装说明", "", "- iOS IPA 未签名，需要使用有效证书和描述文件重新签名后安装。",
-              "- macOS DMG 仅支持 Apple 芯片，未使用开发者证书签名或公证，系统可能阻止打开。", ""]
+              "- macOS DMG 仅支持 Apple 芯片，未使用开发者证书签名或公证，系统可能阻止打开。",
+              "- Android APK 使用项目发布密钥签名。",
+              "- Windows 安装程序支持 x64，未签名，系统可能显示安全提示。", ""]
     return "\n".join(lines)
 
 

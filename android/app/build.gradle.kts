@@ -29,11 +29,30 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseStorePath = System.getenv("RENGAR_ANDROID_KEYSTORE")
+    val releaseStorePassword = System.getenv("RENGAR_ANDROID_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("RENGAR_ANDROID_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("RENGAR_ANDROID_KEY_PASSWORD")
+    val releaseCredentials = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    val hasReleaseCredentials = releaseCredentials.all { !it.isNullOrBlank() }
+    if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) } && !hasReleaseCredentials) {
+        throw GradleException("Android 发布构建需要配置 RENGAR_ANDROID_* 签名环境变量。")
+    }
+
+    signingConfigs {
+        if (hasReleaseCredentials) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storeType = "PKCS12"
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseCredentials) signingConfig = signingConfigs.getByName("release")
         }
     }
 }

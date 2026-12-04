@@ -1,0 +1,34 @@
+#ifndef AppVersion
+  #error AppVersion must be supplied by the build workflow
+#endif
+
+[Setup]
+AppId={{7A7E9DCE-9860-4EB9-B760-5B70A37B8B36}
+AppName=RengarMusic
+AppVersion={#AppVersion}
+AppPublisher=RengarJS
+DefaultDirName={autopf}\RengarMusic
+DefaultGroupName=RengarMusic
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\..\build\installPackages
+OutputBaseFilename=RengarMusic-{#AppVersion}-windows-x64-setup
+SetupIconFile=..\runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\RengarMusic.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+
+[Files]
+Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\RengarMusic"; Filename: "{app}\RengarMusic.exe"
+Name: "{autodesktop}\RengarMusic"; Filename: "{app}\RengarMusic.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\RengarMusic.exe"; Description: "Launch RengarMusic"; Flags: nowait postinstall skipifsilent

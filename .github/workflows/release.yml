@@ -4,13 +4,14 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: macos-15
+  validate:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
@@ -19,35 +20,128 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate release tag
+      - name: Validate version and release tag
         id: version
         run: |
-          version="$(python3 -m tool.publish --check-release "$GITHUB_REF_NAME")"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version="$(python3 -c 'from tool.publish import release_version; print(release_version())')"
+          else
+            version="$(python3 -m tool.publish --check-release "$GITHUB_REF_NAME")"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: python3 -m unittest discover -s tool/tests
+
+  apple:
+    needs: validate
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: '3.50.1'
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: python3 -m unittest discover -s tool/tests
       - run: flutter analyze
       - run: flutter test
       - run: python3 -m tool.build --ci
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-packages
+          name: apple-packages
           path: build/installPackages/*
           if-no-files-found: error
 
+  android:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Build signed Android APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RENGAR_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RENGAR_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RENGAR_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$RENGAR_ANDROID_STORE_PASSWORD" && test -n "$RENGAR_ANDROID_KEY_ALIAS" && test -n "$RENGAR_ANDROID_KEY_PASSWORD" || { echo 'Android signing secrets are missing.' >&2; exit 1; }
+          export RENGAR_ANDROID_KEYSTORE="$RUNNER_TEMP/rengar-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RENGAR_ANDROID_KEYSTORE"
+          flutter build apk --release
+          mkdir -p build/installPackages
+          cp build/app/outputs/flutter-apk/app-release.apk "build/installPackages/RengarMusic-${VERSION}-android-universal.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-package
+          path: build/installPackages/*.apk
+          if-no-files-found: error
+
+  windows:
+    needs: validate
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build windows --release
+      - name: Create Windows installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $PWD 'build/windows/x64/runner/Release'
+          if (!(Test-Path (Join-Path $bundle 'RengarMusic.exe'))) { throw 'Windows executable not found' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio C++ redistributables not found' }
+          $crt = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC') -Recurse -Filter 'msvcp140.dll' | Where-Object { $_.FullName -match '[\\/]x64[\\/]Microsoft\.VC[0-9]+\.CRT[\\/]' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$crt) { throw 'x64 Visual C++ runtime not found' }
+          foreach ($name in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            $file = Join-Path $crt.DirectoryName $name
+            if (!(Test-Path $file)) { throw "Missing runtime: $name" }
+            Copy-Item $file $bundle
+          }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
+          & $iscc "/DAppVersion=$env:VERSION" 'windows/installer/setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-package
+          path: build/installPackages/*.exe
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [validate, apple, android, windows]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: release-${{ needs.build.outputs.version }}
+      group: release-${{ needs.validate.outputs.version }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -55,13 +149,14 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-packages
+          pattern: '*-package*'
           path: packages
+          merge-multiple: true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-          RELEASE_SHA: ${{ needs.build.outputs.commit }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_SHA: ${{ needs.validate.outputs.commit }}
         shell: bash
         run: |
           set -euo pipefail
@@ -72,6 +167,10 @@ jobs:
             echo "Tag ${tag} is missing, is not annotated, or points to a different commit." >&2
             exit 1
           fi
+          for file in "RengarMusic-${VERSION}-ios-arm-64.ipa" "RengarMusic-${VERSION}-macos-arm-64.dmg" "RengarMusic-${VERSION}-android-universal.apk" "RengarMusic-${VERSION}-windows-x64-setup.exe"; do
+            test -f "packages/$file" || { echo "Missing release package: $file" >&2; exit 1; }
+          done
+          (cd packages && sha256sum ./* > SHA256SUMS.txt)
           if gh release view "$tag" --json isDraft --jq .isDraft > release-state.txt 2>/dev/null; then
             if [[ "$(cat release-state.txt)" != true ]]; then
               echo "Release ${tag} has already been published." >&2

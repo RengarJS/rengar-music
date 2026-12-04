@@ -36,6 +36,15 @@ void main() {
     }
   });
 
+  test('本地文件封面使用文件加载器', () {
+    final fileUri = File('cover.jpg').absolute.uri;
+    expect(artworkImageProvider(fileUri.toString()), isA<FileImage>());
+    expect(
+      artworkImageProvider(fileUri.replace(host: 'localhost').toString()),
+      isA<FileImage>(),
+    );
+  });
+
   test('网易云图片请求只发送浏览器 User-Agent 并成功解码', () async {
     await HttpOverrides.runWithHttpOverrides(() async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

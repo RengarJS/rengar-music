@@ -51,7 +51,19 @@ uv run build
 
 ## 发布到 GitHub
 
-发布工作流由版本标签触发，需要在仓库中启用 GitHub Actions 并允许发布任务写入仓库内容。当前发布两个现有产物：未签名的 iOS IPA 和 macOS Apple 芯片 DMG，安装限制与上面的本地构建相同。GitHub Actions 使用固定的 Flutter 3.50.1，先执行分析和测试，再打包；全部成功后才创建并发布 Release。日常分支推送和 PR 也会运行独立的检查。
+发布工作流由版本标签触发，需要在仓库中启用 GitHub Actions 并允许发布任务写入仓库内容。GitHub Actions 使用固定的 Flutter 3.50.1，先执行分析和测试，再打包；全部成功后才创建并发布 Release。日常分支推送和 PR 也会运行独立的检查。发布产物包括：
+
+- iOS ARM64 IPA：未签名，安装前需要有效证书和描述文件重新签名。
+- macOS Apple 芯片 DMG：未使用开发者证书签名或公证，系统可能阻止打开。
+- Android 通用 APK：使用项目发布密钥签名。
+- Windows x64 EXE 安装程序：包含 Flutter 运行文件及 Visual C++ 运行库；未签名，系统可能显示安全提示。
+- `SHA256SUMS.txt`：各安装包的 SHA-256 校验值。
+
+也可以在 Actions 页面手动运行 `Build and publish release`：手动运行只验证和构建当前选定分支的产物，供检查和下载，不创建标签或 Release。
+
+Android 发布构建需要仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`（PKCS#12 格式密钥库的 Base64 内容）、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。本地发布签名密钥及密码文件应安全备份，切勿提交到 Git；后续版本必须使用同一签名密钥才能覆盖安装。仓库没有配置这些 Secrets 时，Android 构建会失败，整次 Release 不会发布。
+
+本地构建 Android release 时，通过环境变量提供同一密钥：`RENGAR_ANDROID_KEYSTORE`（密钥库绝对路径）、`RENGAR_ANDROID_STORE_PASSWORD`、`RENGAR_ANDROID_KEY_ALIAS`、`RENGAR_ANDROID_KEY_PASSWORD`。没有配置时 release 构建会停止，不会使用调试密钥代替。
 
 1. 先检查并提交所有希望包含在本次发布中的代码，使工作区干净。脚本不会自动提交其他改动，包含未跟踪文件时也会停止。同步远程分支和标签，避免基于旧版本或旧日志发布：
 
@@ -76,7 +88,7 @@ uv run build
 
    普通 `git push` 默认可能不推送标签；`--follow-tags` 会推送此次推送范围内所有远程尚未拥有的附注标签，不仅限于本版本。请先确认标签是否符合预期。对于需要通过 PR 合并到默认分支的仓库，应先合并代码，再在默认分支创建发布提交和标签，避免标签指向合并前的提交。
 
-4. 在仓库的 Actions 页面查看执行状态。工作流检查标签、发布提交、版本和日志一致，再构建并向 Release 上传两个安装包。失败时可以在 Actions 中重新运行失败的工作流；若 Release 草稿已创建，重试会继续上传并发布。已有正式 Release、标签被更改或被删除时会停止，需先人工检查。
+4. 在仓库的 Actions 页面查看执行状态。工作流检查标签、发布提交、版本和日志一致，再构建并向 Release 上传四个平台的安装包。失败时可以在 Actions 中重新运行失败的工作流；若 Release 草稿已创建，重试会继续上传并发布。已有正式 Release、标签被更改或被删除时会停止，需先人工检查。
 
 更新日志以本地可达的最近一个 `v` 开头的版本标签为起点，逐条列出其后 Git 提交的标题，并跳过之前的发布提交。`feat:` 和 `fix:` 提交会分别归入新功能和问题修复，其他标题归入其他变更。首次发布没有标签时会列出整个历史；日志内容取决于提交信息，建议在确认前整理为面向用户的说明。工作流使用提交到仓库的日志，不依赖 GitHub 的 PR 自动生成日志。远程标签需要同步到本地后，下一次才会以上次发布为起点。
 

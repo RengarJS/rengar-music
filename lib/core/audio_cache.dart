@@ -193,6 +193,23 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
 
   Future<String?>? _format;
 
+  Future<StreamAudioResponse> _requestWithRenameRetry(
+    int? start,
+    int? end,
+  ) async {
+    try {
+      return await super.request(start, end);
+    } on PathNotFoundException catch (error) {
+      // just_audio can rename the completed .part file between queuing a
+      // response and opening it. Retry only when that completed cache exists.
+      final completed = await cacheFile;
+      if (error.path != '${completed.path}.part' || !await completed.exists()) {
+        rethrow;
+      }
+      return super.request(start, end);
+    }
+  }
+
   String? _detectFormat(List<int> prefix) {
     bool startsWith(List<int> bytes, [int offset = 0]) =>
         prefix.length >= offset + bytes.length &&
@@ -220,7 +237,10 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
       StreamIterator<List<int>>? iterator;
       try {
         final shortRange = start == 0 && end != null && end < 12;
-        final response = await super.request(start, shortRange ? 12 : end);
+        final response = await _requestWithRenameRetry(
+          start,
+          shortRange ? 12 : end,
+        );
         iterator = StreamIterator(response.stream);
         final chunks = <List<int>>[];
         final prefix = <int>[];
@@ -272,10 +292,10 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
       final detected = Completer<String?>();
       _format = detected.future;
       detected.future.ignore();
-      final pendingRange = super.request(start, end);
+      final pendingRange = _requestWithRenameRetry(start, end);
       pendingRange.ignore();
       try {
-        final beginning = await super.request(0, 12);
+        final beginning = await _requestWithRenameRetry(0, 12);
         final iterator = StreamIterator(beginning.stream);
         final bytes = <int>[];
         try {
@@ -295,7 +315,7 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
       }
     }
     final format = await _format;
-    final response = await super.request(start, end);
+    final response = await _requestWithRenameRetry(start, end);
     return _withFormat(response, format, response.stream);
   }
 

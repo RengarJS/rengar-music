@@ -9,7 +9,11 @@ import 'package:flutter/painting.dart';
 /// default User-Agent, which causes NetEase's CDN to reject the request.
 ImageProvider artworkImageProvider(String url) {
   final uri = Uri.tryParse(url);
-  if (uri?.scheme == 'file') return FileImage(File.fromUri(uri!));
+  if (uri != null &&
+      uri.scheme == 'file' &&
+      (uri.host.isEmpty || uri.host.toLowerCase() == 'localhost')) {
+    return FileImage(File.fromUri(uri.replace(host: '')));
+  }
   final host = uri?.host.toLowerCase();
   if (uri != null &&
       (uri.scheme == 'http' || uri.scheme == 'https') &&

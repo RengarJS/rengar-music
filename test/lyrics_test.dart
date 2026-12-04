@@ -222,9 +222,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.text('第二句')).style?.color,
-      Theme.of(tester.element(find.text('第二句')))
-          .colorScheme
-          .onSurfaceVariant
+      Theme.of(tester.element(find.text('第二句'))).colorScheme.onSurfaceVariant
           .withValues(alpha: .55),
     );
     await tester.tap(find.text('第二句'));
@@ -413,12 +411,23 @@ void main() {
     while (!runtime.requests.containsKey('2')) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
+    final newLyricsReady = Completer<void>();
+    void onLyricsChanged() {
+      if (music.lyrics.isNotEmpty &&
+          music.lyrics.first.content == '新歌词' &&
+          !newLyricsReady.isCompleted) {
+        newLyricsReady.complete();
+      }
+    }
+
+    music.addListener(onLyricsChanged);
     runtime.requests['2']!.complete({
       'lines': [
         {'startTimeMs': 0, 'text': '新歌词'},
       ],
     });
-    await Future<void>.delayed(Duration.zero);
+    await newLyricsReady.future.timeout(const Duration(seconds: 5));
+    music.removeListener(onLyricsChanged);
     runtime.requests['1']!.complete({
       'lines': [
         {'startTimeMs': 0, 'text': '旧歌词'},
