@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <vector>
 #include <gdiplus.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <windowsx.h>
 #include <flutter/method_channel.h>
@@ -22,6 +23,7 @@ using Map = flutter::EncodableMap;
 HWND lyrics_window = nullptr;
 HWND main_window = nullptr;
 std::unique_ptr<flutter::MethodChannel<Value>> lyrics_channel;
+std::unique_ptr<flutter::MethodChannel<Value>> update_channel;
 ULONG_PTR gdiplus_token = 0;
 std::wstring lyrics_text = L"暂无歌词", lyrics_next;
 struct Segment { int start, length; double progress; };
@@ -398,6 +400,90 @@ bool FlutterWindow::OnCreate() {
     }
     result->Success();
   });
+  update_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/app_update",
+      &flutter::StandardMethodCodec::GetInstance());
+  update_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "getAppVersion") {
+#if defined(FLUTTER_VERSION_MAJOR) && defined(FLUTTER_VERSION_MINOR) && defined(FLUTTER_VERSION_PATCH)
+      const std::string version =
+          std::to_string(FLUTTER_VERSION_MAJOR) + "." +
+          std::to_string(FLUTTER_VERSION_MINOR) + "." +
+          std::to_string(FLUTTER_VERSION_PATCH);
+#elif defined(FLUTTER_VERSION)
+      const std::string version = FLUTTER_VERSION;
+#else
+      const std::string version = "";
+#endif
+#if defined(FLUTTER_VERSION_BUILD)
+      const std::string build_number = std::to_string(FLUTTER_VERSION_BUILD);
+#else
+      const std::string build_number = "";
+#endif
+      Map response;
+      response[Value("version")] = Value(version);
+      response[Value("buildNumber")] = Value(build_number);
+      result->Success(Value(response));
+      return;
+    }
+    const auto* args = std::get_if<Map>(call.arguments());
+    if (call.method_name() == "installUpdate") {
+      const auto* path_value = Field(args, "path");
+      const auto* path = path_value ? std::get_if<std::string>(path_value) : nullptr;
+      if (!path || path->empty()) {
+        result->Error("invalid_path", "安装包路径无效");
+        return;
+      }
+      const std::wstring wide_path = LyricsUtf16(*path);
+      const DWORD attrs = GetFileAttributesW(wide_path.c_str());
+      if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        result->Error("invalid_file", "安装包不存在");
+        return;
+      }
+      const auto launched = reinterpret_cast<INT_PTR>(
+          ShellExecuteW(main_window, L"open", wide_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+      if (launched <= 32) {
+        result->Error("install_failed", "无法启动安装程序");
+        return;
+      }
+      Map response;
+      response[Value("status")] = Value("started");
+      response[Value("shouldExit")] = Value(true);
+      result->Success(Value(response));
+      return;
+    }
+    if (call.method_name() == "revealFile") {
+      const auto* path_value = Field(args, "path");
+      const auto* path = path_value ? std::get_if<std::string>(path_value) : nullptr;
+      if (!path || path->empty()) {
+        result->Error("invalid_path", "文件路径无效");
+        return;
+      }
+      const std::wstring wide_path = LyricsUtf16(*path);
+      const std::wstring params = L"/select,\"" + wide_path + L"\"";
+      ShellExecuteW(main_window, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "openUrl") {
+      const auto* url_value = Field(args, "url");
+      const auto* url = url_value ? std::get_if<std::string>(url_value) : nullptr;
+      if (!url || (url->rfind("https://", 0) != 0 && url->rfind("http://", 0) != 0)) {
+        result->Error("invalid_url", "不支持的链接地址");
+        return;
+      }
+      const std::wstring wide_url = LyricsUtf16(*url);
+      const auto opened = reinterpret_cast<INT_PTR>(
+          ShellExecuteW(main_window, L"open", wide_url.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+      if (opened <= 32) {
+        result->Error("open_url_failed", "无法打开链接");
+        return;
+      }
+      result->Success();
+      return;
+    }
+    result->NotImplemented();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -416,6 +502,7 @@ void FlutterWindow::OnDestroy() {
   main_window = nullptr;
   if (lyrics_window) DestroyWindow(lyrics_window);
   lyrics_channel.reset();
+  update_channel.reset();
   if (gdiplus_token) { Gdiplus::GdiplusShutdown(gdiplus_token); gdiplus_token = 0; }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

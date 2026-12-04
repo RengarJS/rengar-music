@@ -16,6 +16,7 @@ import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/local_playlists.dart';
@@ -26,6 +27,7 @@ import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
+import 'package:rengar_music/features/about_page.dart';
 import 'package:rengar_music/features/search_page.dart';
 
 const _themeModeOptions = [
@@ -107,6 +109,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (source != null) await updateSource(source, automatic: true);
     } catch (_) {
       // Startup and update checks must not interrupt normal app use.
+    }
+    if (!mounted) return;
+    await _checkAppUpdateOnStartup();
+  }
+
+  Future<void> _checkAppUpdateOnStartup() async {
+    try {
+      final service = ref.read(appUpdateServiceProvider);
+      final result = await service.checkForUpdate(
+        requireKnownCurrentVersion: true,
+      );
+      if (!mounted || !result.hasUpdate) return;
+      await showAppUpdateDialog(
+        context,
+        service: service,
+        checkResult: result,
+        onMessage: message,
+      );
+    } catch (_) {
+      // Silent startup check must never disturb normal app use.
     }
   }
 
@@ -1147,57 +1169,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ),
   );
 
-  Widget aboutPage() {
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
-      children: [
-        Center(
-          child: CircleAvatar(
-            radius: 36,
-            backgroundColor: theme.colorScheme.primaryContainer,
-            foregroundColor: theme.colorScheme.onPrimaryContainer,
-            child: const Icon(Icons.music_note_rounded, size: 36),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'RengarMusic',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '一款音乐管理与播放工具',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 32),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('在这里管理音乐、歌单和音源，享受属于你的聆听时光。'),
-          ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.tonalIcon(
-          onPressed: null,
-          icon: const Icon(Icons.system_update_alt_rounded),
-          label: const Text('版本更新'),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '版本更新暂未开放',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget aboutPage() => const AboutPage();
 
   Widget empty(
     IconData icon,

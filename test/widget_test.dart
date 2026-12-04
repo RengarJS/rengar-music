@@ -2861,11 +2861,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('关于'), findsOneWidget);
     expect(find.text('RengarMusic'), findsOneWidget);
-    expect(find.text('版本更新'), findsOneWidget);
-    expect(find.text('版本更新暂未开放'), findsOneWidget);
+    expect(find.byKey(const ValueKey('about_version_badge')), findsOneWidget);
+    expect(find.text('获取更新'), findsOneWidget);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
+      isNotNull,
     );
     await tester.pageBack();
     await tester.pumpAndSettle();

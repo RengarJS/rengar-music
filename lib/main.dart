@@ -14,6 +14,7 @@ import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
@@ -92,9 +93,15 @@ class _StartupAppState extends State<_StartupApp> {
 }
 
 class RengarApp extends StatelessWidget {
-  const RengarApp({super.key, this.controller, this.deviceInfo});
+  const RengarApp({
+    super.key,
+    this.controller,
+    this.deviceInfo,
+    this.appUpdateService,
+  });
   final MusicController? controller;
   final AppDeviceInfo? deviceInfo;
+  final AppUpdateService? appUpdateService;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
@@ -102,6 +109,8 @@ class RengarApp extends StatelessWidget {
       if (deviceInfo != null) deviceInfoProvider.overrideWithValue(deviceInfo!),
       if (controller != null)
         musicControllerOverrideProvider.overrideWithValue(controller),
+      if (appUpdateService != null)
+        appUpdateServiceProvider.overrideWithValue(appUpdateService!),
     ],
     child: const _RengarAppContent(),
   );

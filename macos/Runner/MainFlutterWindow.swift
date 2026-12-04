@@ -31,6 +31,7 @@ class MainFlutterWindow: NSWindow {
 
     setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
     setupDesktopLyrics(messenger: flutterViewController.engine.binaryMessenger)
+    setupAppUpdate(messenger: flutterViewController.engine.binaryMessenger)
 
     let channel = FlutterMethodChannel(name: "rengar_music/download_storage", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -76,6 +77,58 @@ class MainFlutterWindow: NSWindow {
 
   override func performClose(_ sender: Any?) {
     orderOut(sender)
+  }
+
+  private func setupAppUpdate(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "rengar_music/app_update", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "getAppVersion":
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        result(["version": version, "buildNumber": buildNumber])
+      case "installUpdate":
+        guard let args = call.arguments as? [String: Any],
+              let path = args["path"] as? String,
+              !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else {
+          result(FlutterError(code: "invalid_file", message: "安装包不存在", details: nil))
+          return
+        }
+        let url = URL(fileURLWithPath: path)
+        if NSWorkspace.shared.open(url) {
+          result(["status": "opened"])
+        } else {
+          result(FlutterError(code: "open_failed", message: "无法打开安装包", details: nil))
+        }
+      case "revealFile":
+        guard let args = call.arguments as? [String: Any],
+              let path = args["path"] as? String,
+              !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else {
+          result(FlutterError(code: "invalid_file", message: "安装包不存在", details: nil))
+          return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        result(nil)
+      case "openUrl":
+        guard let args = call.arguments as? [String: Any],
+              let raw = args["url"] as? String,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+          result(FlutterError(code: "invalid_url", message: "不支持的链接地址", details: nil))
+          return
+        }
+        if NSWorkspace.shared.open(url) {
+          result(nil)
+        } else {
+          result(FlutterError(code: "open_url_failed", message: "无法打开链接", details: nil))
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 
   private func setupDesktopLyrics(messenger: FlutterBinaryMessenger) {

@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.DocumentsContract
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -37,6 +39,87 @@ class MainActivity : AudioServiceActivity() {
                         "model" to Build.MODEL,
                         "smallestWidthDp" to resources.configuration.smallestScreenWidthDp
                     ))
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/app_update")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppVersion" -> {
+                        try {
+                            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            val buildNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                info.longVersionCode.toString()
+                            } else {
+                                @Suppress("DEPRECATION")
+                                info.versionCode.toString()
+                            }
+                            result.success(mapOf(
+                                "version" to (info.versionName ?: ""),
+                                "buildNumber" to buildNumber
+                            ))
+                        } catch (error: Exception) {
+                            result.error("version_error", error.message, null)
+                        }
+                    }
+                    "installUpdate" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("invalid_path", "安装包路径无效", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(path).canonicalFile
+                            val cacheUpdates = File(cacheDir, "updates").canonicalFile
+                            val filesUpdates = File(filesDir, "updates").canonicalFile
+                            val inAllowedDir = file.path.startsWith("${cacheUpdates.path}${File.separator}") ||
+                                file.path.startsWith("${filesUpdates.path}${File.separator}")
+                            if (!file.isFile || !inAllowedDir || !file.name.endsWith(".apk", ignoreCase = true)) {
+                                result.error("invalid_file", "无效的安装包文件", null)
+                                return@setMethodCallHandler
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                                val settingsIntent = Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(settingsIntent)
+                                result.success(mapOf(
+                                    "status" to "permission_required",
+                                    "message" to "请先允许安装未知应用，返回后再次点击“安装更新”"
+                                ))
+                                return@setMethodCallHandler
+                            }
+                            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(installIntent)
+                            result.success(mapOf("status" to "started"))
+                        } catch (error: Exception) {
+                            result.error("install_failed", error.message ?: "无法启动安装程序", null)
+                        }
+                    }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url")
+                        val uri = url?.let { Uri.parse(it) }
+                        if (uri == null || (uri.scheme != "https" && uri.scheme != "http")) {
+                            result.error("invalid_url", "不支持的链接地址", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(null)
+                        } catch (error: Exception) {
+                            result.error("open_url_failed", error.message ?: "无法打开链接", null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/download_storage")
