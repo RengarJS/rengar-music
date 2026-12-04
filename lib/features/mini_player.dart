@@ -20,6 +20,8 @@ import 'package:rengar_music/features/sheet_header.dart';
 part 'player_sheet.dart';
 
 final playerSheetVisible = ValueNotifier<bool>(false);
+Route<dynamic>? _playerSheetRoute;
+Object? _playerSheetSession;
 
 String _formatPlaybackTime(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -553,7 +555,15 @@ class MusicMiniPlayer extends StatelessWidget {
     ),
   );
   Future<void> _openPlayer(BuildContext context) async {
-    if (playerSheetVisible.value) return;
+    final previousRoute = _playerSheetRoute;
+    if (playerSheetVisible.value && previousRoute == null) return;
+    final session = Object();
+    _playerSheetSession = session;
+    if (previousRoute != null && previousRoute.isActive) {
+      previousRoute.navigator?.removeRoute(previousRoute);
+    }
+    _playerSheetRoute = null;
+    final viewPadding = MediaQueryData.fromView(View.of(context)).padding;
     playerSheetVisible.value = true;
     try {
       await showModalBottomSheet<void>(
@@ -564,68 +574,72 @@ class MusicMiniPlayer extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: double.infinity),
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(),
-        builder: (sheetContext) => Material(
-          key: const ValueKey('player_page'),
-          color: Theme.of(sheetContext).colorScheme.surface,
-          child: MediaQuery(
-            data: MediaQuery.of(sheetContext).copyWith(
-              padding: MediaQueryData.fromView(View.of(context)).padding
-                  .copyWith(
-                    top: Platform.isMacOS
-                        ? 28
-                        : MediaQueryData.fromView(View.of(context)).padding.top,
-                  ),
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              height: MediaQuery.sizeOf(sheetContext).height,
-              child: ListenableBuilder(
-                listenable: music,
-                builder: (context, _) => music.current == null
-                    ? SafeArea(
-                        child: Column(
-                          children: [
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: IconButton(
-                                tooltip: '关闭播放器',
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
+        builder: (sheetContext) {
+          _playerSheetRoute = ModalRoute.of(sheetContext);
+          return Material(
+            key: const ValueKey('player_page'),
+            color: Theme.of(sheetContext).colorScheme.surface,
+            child: MediaQuery(
+              data: MediaQuery.of(sheetContext).copyWith(
+                padding: viewPadding.copyWith(
+                  top: Platform.isMacOS ? 28 : viewPadding.top,
+                ),
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                height: MediaQuery.sizeOf(sheetContext).height,
+                child: ListenableBuilder(
+                  listenable: music,
+                  builder: (context, _) => music.current == null
+                      ? SafeArea(
+                          child: Column(
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton(
+                                  tooltip: '关闭播放器',
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const Expanded(
-                              child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
-                            ),
-                          ],
+                              const Expanded(
+                                child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                              ),
+                            ],
+                          ),
+                        )
+                      : PlayerBackground(
+                          coverUrl: music.current!.cover,
+                          child: wideLayout
+                              ? Align(
+                                  alignment: Alignment.topCenter,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 1200,
+                                    ),
+                                    child: _PlayerSheet(
+                                      music: music,
+                                      cover: cover,
+                                      wideLayout: true,
+                                    ),
+                                  ),
+                                )
+                              : _PlayerSheet(music: music, cover: cover),
                         ),
-                      )
-                    : PlayerBackground(
-                        coverUrl: music.current!.cover,
-                        child: wideLayout
-                            ? Align(
-                                alignment: Alignment.topCenter,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 1200,
-                                  ),
-                                  child: _PlayerSheet(
-                                    music: music,
-                                    cover: cover,
-                                    wideLayout: true,
-                                  ),
-                                ),
-                              )
-                            : _PlayerSheet(music: music, cover: cover),
-                      ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       );
     } finally {
-      playerSheetVisible.value = false;
+      if (identical(_playerSheetSession, session)) {
+        _playerSheetRoute = null;
+        _playerSheetSession = null;
+        playerSheetVisible.value = false;
+      }
     }
   }
 

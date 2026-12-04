@@ -139,8 +139,9 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "show":
         if self.desktopLyricsPanel == nil {
-          let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
-          let width = min(720, screen.width)
+          let display = self.screen ?? NSScreen.main
+          let screen = display?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
+          let width = (display?.frame.width ?? screen.width) * 0.8
           let panel = NSPanel(contentRect: NSRect(x: screen.midX - width / 2, y: screen.minY + 80, width: width, height: 110), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
           panel.isOpaque = false
           panel.backgroundColor = .clear
@@ -342,8 +343,7 @@ private class DesktopLyricsView: NSView {
   var onOpenSettings: (() -> Void)?
   var fontSize: CGFloat = 28
   var lineCount = 2
-  private var alternatingLayout = true
-  private var horizontalOffset: CGFloat = 0
+  private var horizontalOffset: CGFloat = 14
   private var textColor = NSColor.white
   private var highlightColor = NSColor.cyan
   private var background = NSColor.clear
@@ -357,6 +357,8 @@ private class DesktopLyricsView: NSView {
   private let largerButton = DesktopLyricsCloseButton()
   private let settingsButton = DesktopLyricsCloseButton()
   private var locked = false
+  private var hovering = false
+  private var hoverTrackingArea: NSTrackingArea?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -421,10 +423,25 @@ private class DesktopLyricsView: NSView {
   }
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   override var isFlipped: Bool { true }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let area = hoverTrackingArea { removeTrackingArea(area) }
+    let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+    addTrackingArea(area)
+    hoverTrackingArea = area
+  }
+  override func mouseEntered(with event: NSEvent) {
+    hovering = true
+    needsDisplay = true
+  }
+  override func mouseExited(with event: NSEvent) {
+    hovering = false
+    needsDisplay = true
+  }
   override func layout() {
     super.layout()
-    closeButton.frame = NSRect(x: bounds.width - 34, y: 4, width: 28, height: 28)
-    lockButton.frame = NSRect(x: 4, y: 4, width: 28, height: 28)
+    closeButton.frame = NSRect(x: bounds.midX + 50, y: 4, width: 28, height: 28)
+    lockButton.frame = NSRect(x: bounds.midX - 78, y: 4, width: 28, height: 28)
     smallerButton.frame = NSRect(x: bounds.midX - 46, y: 4, width: 28, height: 28)
     largerButton.frame = NSRect(x: bounds.midX - 14, y: 4, width: 28, height: 28)
     settingsButton.frame = NSRect(x: bounds.midX + 18, y: 4, width: 28, height: 28)
@@ -463,8 +480,7 @@ private class DesktopLyricsView: NSView {
   func setStyle(_ style: [String: Any]) {
     fontSize = CGFloat((style["fontSize"] as? NSNumber)?.doubleValue ?? 28)
     lineCount = (style["lineCount"] as? NSNumber)?.intValue == 1 ? 1 : 2
-    alternatingLayout = (style["alternatingLayout"] as? Bool) ?? true
-    horizontalOffset = min(200, max(-100, CGFloat((style["horizontalOffset"] as? NSNumber)?.doubleValue ?? 0)))
+    horizontalOffset = min(50, max(0, CGFloat((style["horizontalOffsetPercent"] as? NSNumber)?.doubleValue ?? 14)))
     textColor = color(style["textColor"], fallback: .white)
     highlightColor = color(style["highlightColor"], fallback: .cyan)
     let alpha = CGFloat((style["backgroundOpacity"] as? NSNumber)?.doubleValue ?? 0)
@@ -484,6 +500,14 @@ private class DesktopLyricsView: NSView {
       background.setFill()
       NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
     }
+    if hovering && !locked {
+      let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
+      NSColor.black.withAlphaComponent(0.18).setFill()
+      outline.fill()
+      NSColor.white.withAlphaComponent(0.75).setStroke()
+      outline.lineWidth = 2
+      outline.stroke()
+    }
     NSColor.black.withAlphaComponent(0.6).setFill()
     let buttons = [lockButton, smallerButton, largerButton, settingsButton, closeButton]
     for button in buttons where !button.isHidden {
@@ -493,7 +517,7 @@ private class DesktopLyricsView: NSView {
     let doubleLine = lineCount == 2 && lineIndex != nil
     let count = doubleLine ? 2 : 1
     let top = 36 + (bounds.height - 36 - CGFloat(count) * rowHeight) / 2
-    if doubleLine && alternatingLayout, let index = lineIndex {
+    if doubleLine && horizontalOffset > 0, let index = lineIndex {
       let currentOnTop = index % 2 == 0
       drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnTop ? .left : .right, highlighted: true)
       drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnTop ? .right : .left, highlighted: false)
@@ -521,7 +545,7 @@ private class DesktopLyricsView: NSView {
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor, .shadow: shadow]
     let ns = line as NSString
     let width = ns.size(withAttributes: attributes).width
-    let offset = min(max(0, 100 + horizontalOffset), max(0, (available - width) / 2))
+    let offset = min(bounds.width * horizontalOffset / 100, max(0, (available - width) / 2))
     let centerX = (bounds.width - width) / 2
     let x: CGFloat
     switch alignment {

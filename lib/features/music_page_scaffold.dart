@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
@@ -86,19 +88,30 @@ class MusicPageScaffold extends StatelessWidget {
   Widget build(BuildContext context) => PageScaffoldMessenger(
     child: ListenableBuilder(
       listenable: music,
-      builder: (context, _) => Scaffold(
-        appBar: appBar,
-        body: body,
-        bottomNavigationBar:
-            !showPlayer ||
-                (music.current == null && music.resolvingSong == null)
-            ? null
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: MusicMiniPlayer(music: music, wideLayout: wideLayout),
-                ),
-              ),
+      builder: (context, _) => ValueListenableBuilder<bool>(
+        valueListenable: playerSheetVisible,
+        builder: (context, playerVisible, child) => Padding(
+          padding: EdgeInsets.only(
+            top: Platform.isMacOS && playerVisible ? 28 : 0,
+          ),
+          child: Scaffold(
+            appBar: appBar,
+            body: body,
+            bottomNavigationBar:
+                !showPlayer ||
+                    (music.current == null && music.resolvingSong == null)
+                ? null
+                : SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: MusicMiniPlayer(
+                        music: music,
+                        wideLayout: wideLayout,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
       ),
     ),
   );

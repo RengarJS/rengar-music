@@ -207,46 +207,37 @@ void main() {
     );
     await tester.tap(find.text('桌面歌词'));
     await tester.pumpAndSettle();
-    expect(overlay.style.alternatingLayout, isTrue);
-    expect(overlay.style.horizontalOffset, 0);
-    await tester.tap(find.text('左右交错布局'));
-    await tester.pumpAndSettle();
-    expect(overlay.style.alternatingLayout, isFalse);
-    expect((calls.last.arguments as Map)['alternatingLayout'], isFalse);
-    expect(find.text('左右错开距离'), findsNothing);
-    await tester.tap(find.text('左右交错布局'));
-    await tester.pumpAndSettle();
-
+    expect(overlay.style.horizontalOffset, 14);
     final insetRow = find.widgetWithText(ListTile, '左右错开距离');
     await tester.tap(
       find.descendant(of: insetRow, matching: find.byType(TextButton)),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), '201');
+    await tester.enterText(find.byType(TextFormField), '51');
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
-    expect(find.text('请输入 -100 到 200 之间的整数'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField), '80');
+    expect(find.text('请输入 0 到 50 之间的整数'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '40');
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
-    expect(overlay.style.horizontalOffset, 80);
+    expect(overlay.style.horizontalOffset, 40);
     await tester.tap(
       find.descendant(of: insetRow, matching: find.byType(TextButton)),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), '-80');
+    await tester.enterText(find.byType(TextFormField), '10');
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
-    expect(overlay.style.horizontalOffset, -80);
-    expect((calls.last.arguments as Map)['horizontalOffset'], -80);
+    expect(overlay.style.horizontalOffset, 10);
+    expect((calls.last.arguments as Map)['horizontalOffsetPercent'], 10);
     final slider = find.descendant(of: insetRow, matching: find.byType(Slider));
     await tester.drag(slider, const Offset(80, 0));
     await tester.pumpAndSettle();
-    expect(overlay.style.horizontalOffset, greaterThan(-80));
+    expect(overlay.style.horizontalOffset, greaterThan(10));
     final savedInset = overlay.style.horizontalOffset;
     await tester.tap(find.text('单行'));
     await tester.pumpAndSettle();
-    expect(find.text('左右交错布局'), findsNothing);
+    expect(find.text('左右错开距离'), findsNothing);
     await tester.tap(find.text('双行'));
     await tester.pumpAndSettle();
     expect(overlay.style.horizontalOffset, savedInset);
@@ -254,7 +245,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final restored = DesktopLyrics(music, channel: channel);
     await restored.load();
-    expect(restored.style.alternatingLayout, isTrue);
     expect(restored.style.horizontalOffset, savedInset);
     await tester.pumpWidget(const SizedBox.shrink());
     restored.dispose();
