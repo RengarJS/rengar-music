@@ -67,6 +67,24 @@ def verify_arm64(app):
         raise ValueError(f"{binary} 不是纯 arm64 构建：{result.stdout.strip()}")
 
 
+def verify_macos_entitlements(app):
+    expected_path = PROJECT / "macos/Runner/Release.entitlements"
+    with expected_path.open("rb") as stream:
+        expected = plistlib.load(stream)
+    result = subprocess.run(
+        ["codesign", "-d", "--entitlements", ":-", str(app)],
+        cwd=PROJECT,
+        check=True,
+        capture_output=True,
+    )
+    if not result.stdout.strip():
+        raise ValueError(f"macOS 应用缺少签名权限（entitlements）：{app}")
+    actual = plistlib.loads(result.stdout)
+    missing = [key for key, value in expected.items() if actual.get(key) != value]
+    if missing:
+        raise ValueError(f"macOS 应用缺少必需的权限：{', '.join(missing)}")
+
+
 def clear_output_dir(output_dir):
     if output_dir.is_symlink():
         raise ValueError(f"产物目录不能是符号链接：{output_dir}")
@@ -95,8 +113,16 @@ def build_dmg(output):
     # Xcode treats this file as the highest-priority build settings override.
     with tempfile.TemporaryDirectory(prefix="rengar-macos-") as temporary:
         temporary = Path(temporary)
-        config = temporary / "unsigned.xcconfig"
-        config.write_text("CODE_SIGNING_ALLOWED = NO\nARCHS = arm64\nONLY_ACTIVE_ARCH = NO\n", encoding="utf-8")
+        config = temporary / "adhoc.xcconfig"
+        config.write_text(
+            "CODE_SIGN_STYLE = Manual\n"
+            "CODE_SIGN_IDENTITY = -\n"
+            "DEVELOPMENT_TEAM =\n"
+            "PROVISIONING_PROFILE_SPECIFIER =\n"
+            "ARCHS = arm64\n"
+            "ONLY_ACTIVE_ARCH = NO\n",
+            encoding="utf-8",
+        )
         env = os.environ.copy()
         env["XCODE_XCCONFIG_FILE"] = str(config)
         env["FLUTTER_MACOS_ARM64_ONLY"] = "true"
@@ -109,6 +135,7 @@ def build_dmg(output):
         if not app.is_dir():
             raise FileNotFoundError(f"找不到 macOS 构建产物：{app}")
         verify_arm64(app)
+        verify_macos_entitlements(app)
         staging = temporary / "dmg"
         staging.mkdir()
         shutil.copytree(app, staging / app.name, symlinks=True)
@@ -169,7 +196,7 @@ def main():
     if sys.platform != "darwin":
         print("IPA 和 DMG 构建需要 macOS 和 Xcode。", file=sys.stderr)
         return 1
-    missing = [command for command in ("flutter", "xcodebuild", "ditto", "hdiutil", "lipo")
+    missing = [command for command in ("flutter", "xcodebuild", "codesign", "ditto", "hdiutil", "lipo")
                if shutil.which(command) is None]
     if missing:
         print("缺少构建工具：" + ", ".join(missing), file=sys.stderr)

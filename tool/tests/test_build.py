@@ -118,6 +118,28 @@ class BuildTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         build.read_version()
 
+    def test_macos_entitlements_validation(self):
+        entitlements_path = self.project / "macos/Runner/Release.entitlements"
+        entitlements_path.parent.mkdir(parents=True)
+        expected = {
+            "com.apple.security.app-sandbox": True,
+            "com.apple.security.files.user-selected.read-write": True,
+        }
+        entitlements_path.write_bytes(plistlib.dumps(expected))
+        app = self.project / "RengarMusic.app"
+        app.mkdir()
+        with patch.object(build, "PROJECT", self.project), patch.object(build.subprocess, "run") as run:
+            run.return_value.stdout = plistlib.dumps(expected)
+            build.verify_macos_entitlements(app)
+            self.assertEqual(
+                run.call_args.args[0],
+                ["codesign", "-d", "--entitlements", ":-", str(app)],
+            )
+            for payload in (b"", plistlib.dumps({"com.apple.security.app-sandbox": True})):
+                run.return_value.stdout = payload
+                with self.assertRaises(ValueError):
+                    build.verify_macos_entitlements(app)
+
     def test_ipa_and_dmg_packaging_commands(self):
         ios_app = self.project / "build/ios/iphoneos/Runner.app"
         ios_app.mkdir(parents=True)
@@ -130,7 +152,15 @@ class BuildTests(unittest.TestCase):
 
         def capture(command, env=None):
             if env is not None:
-                self.assertEqual(Path(env["XCODE_XCCONFIG_FILE"]).read_text(), "CODE_SIGNING_ALLOWED = NO\nARCHS = arm64\nONLY_ACTIVE_ARCH = NO\n")
+                self.assertEqual(
+                    Path(env["XCODE_XCCONFIG_FILE"]).read_text(),
+                    "CODE_SIGN_STYLE = Manual\n"
+                    "CODE_SIGN_IDENTITY = -\n"
+                    "DEVELOPMENT_TEAM =\n"
+                    "PROVISIONING_PROFILE_SPECIFIER =\n"
+                    "ARCHS = arm64\n"
+                    "ONLY_ACTIVE_ARCH = NO\n",
+                )
                 self.assertEqual(env["FLUTTER_MACOS_ARM64_ONLY"], "true")
             if command[0] == "ditto":
                 self.assertTrue((Path(command[-2]) / "Runner.app").is_dir())
@@ -146,10 +176,12 @@ class BuildTests(unittest.TestCase):
             commands.append(command)
 
         with patch.object(build, "PROJECT", self.project), patch.object(build, "run", side_effect=capture), \
-             patch.object(build, "verify_arm64") as verify:
+             patch.object(build, "verify_arm64") as verify, \
+             patch.object(build, "verify_macos_entitlements") as verify_entitlements:
             build.build_ipa(self.project / "app.ipa")
             build.build_dmg(self.project / "app.dmg")
             self.assertEqual([call.args[0] for call in verify.call_args_list], [ios_app, mac_app])
+            verify_entitlements.assert_called_once_with(mac_app)
         self.assertEqual(commands[0], ["flutter", "build", "ios", "--release", "--no-codesign"])
         self.assertEqual(commands[2], ["flutter", "build", "macos", "--release"])
         self.assertEqual(commands[1][0], "ditto")
