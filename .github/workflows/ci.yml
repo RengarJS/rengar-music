@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PUB_HOSTED_URL: https://pub.flutter-io.cn
+
 jobs:
   test:
     runs-on: macos-15
