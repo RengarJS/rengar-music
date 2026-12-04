@@ -2862,7 +2862,7 @@ void main() {
     expect(find.text('关于'), findsOneWidget);
     expect(find.text('RengarMusic'), findsOneWidget);
     expect(find.byKey(const ValueKey('about_version_badge')), findsOneWidget);
-    expect(find.text('获取更新'), findsOneWidget);
+    expect(find.text('检查更新'), findsOneWidget);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNotNull,

@@ -342,7 +342,7 @@ class AppUpdateService {
           .join()
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 404) {
-        throw const AppUpdateException('暂未找到已发布的版本');
+        throw const AppUpdateException('无法获取发布信息，请确认仓库已公开且存在正式版本');
       }
       if (response.statusCode == 403 &&
           response.headers.value('x-ratelimit-remaining') == '0') {

@@ -41,7 +41,6 @@ class _AboutPageState extends State<AboutPage> {
   AppUpdateService? _resolvedService;
   AppVersionInfo? _version;
   bool _checking = false;
-  String? _statusText;
 
   AppUpdateService get _updateService => _resolvedService!;
 
@@ -71,21 +70,12 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   void _notify(String text) {
-    final notifications = GlobalNotifications.maybeOf(context);
-    if (notifications != null) {
-      notifications.showMessage(text);
-    }
-    if (mounted) {
-      setState(() => _statusText = text);
-    }
+    GlobalNotifications.maybeOf(context)?.showMessage(text);
   }
 
   Future<void> _checkForUpdates() async {
     if (_checking) return;
-    setState(() {
-      _checking = true;
-      _statusText = '正在从 GitHub 检查更新…';
-    });
+    setState(() => _checking = true);
     try {
       final result = await _updateService.checkForUpdate(
         currentVersion: _version,
@@ -102,9 +92,6 @@ class _AboutPageState extends State<AboutPage> {
         _notify('当前已是最新版本$currentLabel');
         return;
       }
-      setState(() {
-        _statusText = '发现新版本 ${result.latestRelease.displayVersion}';
-      });
       await showAppUpdateDialog(
         context,
         service: _updateService,
@@ -188,18 +175,8 @@ class _AboutPageState extends State<AboutPage> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.system_update_alt_rounded),
-          label: Text(_checking ? '正在检查更新…' : '获取更新'),
+          label: Text(_checking ? '正在检查更新…' : '检查更新'),
         ),
-        if (_statusText != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _statusText!,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
       ],
     );
   }

@@ -350,9 +350,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('当前版本 v1.0.0'), findsOneWidget);
-        expect(find.text('获取更新'), findsOneWidget);
+        expect(find.text('检查更新'), findsOneWidget);
 
-        await tester.tap(find.text('获取更新'));
+        await tester.tap(find.text('检查更新'));
         await tester.pumpAndSettle();
 
         expect(find.text('当前已是最新版本（v1.0.0）'), findsWidgets);
@@ -419,11 +419,17 @@ void main() {
         await tester.pumpWidget(_wrapAboutPage(service, notifications));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('获取更新'));
+        await tester.tap(find.text('检查更新'));
         await tester.pumpAndSettle();
 
         // Changelog confirmation dialog should appear before download starts.
-        expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('发现新版本 v1.2.0'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('更新日志'), findsOneWidget);
         expect(find.textContaining('新增应用内更新检查'), findsOneWidget);
         expect(find.text('暂不更新'), findsOneWidget);
@@ -507,7 +513,7 @@ void main() {
       await tester.pumpWidget(_wrapAboutPage(service, notifications));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('获取更新'));
+      await tester.tap(find.text('检查更新'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('立即更新'));
       await tester.pumpAndSettle();
@@ -556,7 +562,7 @@ void main() {
       await tester.pumpWidget(_wrapAboutPage(service, notifications));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('获取更新'));
+      await tester.tap(find.text('检查更新'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('立即更新'));
       await tester.pumpAndSettle();
@@ -614,7 +620,7 @@ void main() {
       await tester.pumpWidget(_wrapAboutPage(service, notifications));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('获取更新'));
+      await tester.tap(find.text('检查更新'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('立即更新'));
       await tester.pumpAndSettle();
@@ -653,10 +659,16 @@ void main() {
         await tester.pumpWidget(_wrapAboutPage(service, notifications));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('获取更新'));
+        await tester.tap(find.text('检查更新'));
         await tester.pumpAndSettle();
 
-        expect(find.text('发现新版本 v1.2.0'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('发现新版本 v1.2.0'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('更新日志'), findsOneWidget);
         expect(find.text('前往发布页'), findsOneWidget);
         expect(find.text('复制链接'), findsOneWidget);
