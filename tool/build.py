@@ -113,8 +113,53 @@ def build_dmg(output):
         staging.mkdir()
         shutil.copytree(app, staging / app.name, symlinks=True)
         (staging / "Applications").symlink_to("/Applications")
+        background = staging / ".background"
+        background.mkdir()
+        shutil.copyfile(PROJECT / "assets/macos/dmg-background.png",
+                        background / "background.png")
+        writable_image = temporary / "RengarMusic-rw.dmg"
+        mountpoint = temporary / "mounted"
+        mountpoint.mkdir()
         run(["hdiutil", "create", "-volname", "RengarMusic", "-srcfolder", str(staging),
-             "-format", "UDZO", str(output)])
+             "-format", "UDRW", str(writable_image)])
+        run(["hdiutil", "attach", "-readwrite", "-noverify", "-noautoopen",
+             "-mountpoint", str(mountpoint), str(writable_image)])
+        try:
+            configure_dmg_finder_window(mountpoint, app.name)
+        finally:
+            run(["hdiutil", "detach", "-quiet", str(mountpoint)])
+        run(["hdiutil", "convert", str(writable_image), "-format", "UDZO",
+             "-imagekey", "zlib-level=9", "-o", str(output)])
+
+
+def configure_dmg_finder_window(volume_root, app_name):
+    """Store the standard drag-to-Applications layout in the image's .DS_Store."""
+    script = f'''tell application "Finder"
+  tell disk "RengarMusic"
+    open
+    set dmgWindow to container window
+    set current view of dmgWindow to icon view
+    set toolbar visible of dmgWindow to false
+    set statusbar visible of dmgWindow to false
+    set bounds of dmgWindow to {{100, 100, 820, 560}}
+    set viewOptions to icon view options of dmgWindow
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 96
+    set background picture of viewOptions to POSIX file {apple_script_string(str(volume_root / ".background" / "background.png"))}
+    set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 260}}
+    set position of item "Applications" of dmgWindow to {{540, 260}}
+    update without registering applications
+    delay 1
+    close dmgWindow
+  end tell
+end tell
+'''
+    run(["osascript", "-e", script])
+
+
+def apple_script_string(value):
+    """Quote a Python string as an AppleScript string literal."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def main():

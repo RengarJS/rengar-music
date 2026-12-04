@@ -17,6 +17,9 @@ class BuildTests(unittest.TestCase):
         self.project = Path(self.temporary.name)
         self.pubspec = self.project / "pubspec.yaml"
         self.pubspec.write_text("name: test\nversion: 0.2.9+7 # release\n\nother: value\n")
+        background = self.project / "assets/macos/dmg-background.png"
+        background.parent.mkdir(parents=True)
+        background.write_bytes(b"background")
 
     def run_build(self, inputs, ios, macos):
         out, err = io.StringIO(), io.StringIO()
@@ -131,10 +134,15 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(env["FLUTTER_MACOS_ARM64_ONLY"], "true")
             if command[0] == "ditto":
                 self.assertTrue((Path(command[-2]) / "Runner.app").is_dir())
-            if command[0] == "hdiutil":
+            if command[0] == "hdiutil" and "-srcfolder" in command:
                 staging = Path(command[command.index("-srcfolder") + 1])
                 self.assertTrue((staging / "Music.app").is_dir())
                 self.assertEqual((staging / "Applications").readlink(), Path("/Applications"))
+                self.assertTrue((staging / ".background/background.png").is_file())
+            if command[0] == "osascript":
+                self.assertIn('set bounds of dmgWindow to {100, 100, 820, 560}', command[-1])
+                self.assertIn('set position of item "Music.app" of dmgWindow', command[-1])
+                self.assertIn(".background/background.png", command[-1])
             commands.append(command)
 
         with patch.object(build, "PROJECT", self.project), patch.object(build, "run", side_effect=capture), \
@@ -146,6 +154,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(commands[2], ["flutter", "build", "macos", "--release"])
         self.assertEqual(commands[1][0], "ditto")
         self.assertEqual(commands[3][0], "hdiutil")
+        self.assertEqual(commands[-1][1], "convert")
+        self.assertEqual(commands[-1][commands[-1].index("-format") + 1], "UDZO")
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ uv run build
 脚本将选择的版本和构建号写入 `pubspec.yaml`，然后分别尝试构建两个平台，每次选择版本后都会清空 `build/installPackages/`，本次产物统一输出到该目录：
 
 - `RengarMusic-<版本>-ios-arm-64.ipa`：未签名的 iOS ARM 64 位设备版应用。
-- `RengarMusic-<版本>-macos-arm-64.dmg`：包含未使用开发者证书签名的 macOS 应用和 Applications 快捷方式，仅支持 Apple 芯片 Mac。
+- `RengarMusic-<版本>-macos-arm-64.dmg`：包含未使用开发者证书签名的 macOS 应用、Applications 快捷方式，以及带拖拽箭头的 Finder 安装窗口，仅支持 Apple 芯片 Mac。
 
 文件名不包含构建号；脚本会检查两种应用的主程序架构是否仅为 arm64。IPA 需要使用有效的 Apple 证书和描述文件重新签名后才能安装到设备。DMG 没有开发者签名或 Apple 公证，macOS 可能阻止打开；禁用签名也意味着应用的签名权限和沙盒设置不会生效，实际运行情况需在目标系统验证。
 
