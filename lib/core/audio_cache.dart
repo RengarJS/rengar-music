@@ -382,9 +382,9 @@ class AudioCache {
   late Directory _root;
   late String _generation;
   final Map<String, LockCachingAudioSource> _active = {};
-  final Map<String, ({String token, UriAudioSource source})> _iosActive = {};
-  final Map<String, Future<UriAudioSource>> _iosPending = {};
-  Future<_IsolatedAudioProxy>? _iosProxy;
+  final Map<String, ({String token, UriAudioSource source})> _darwinActive = {};
+  final Map<String, Future<UriAudioSource>> _darwinPending = {};
+  Future<_IsolatedAudioProxy>? _darwinProxy;
   bool _disposed = false;
   final Set<String> _retired = {};
 
@@ -452,7 +452,7 @@ class AudioCache {
     return source;
   }
 
-  /// The iOS native player must not depend on a proxy on Flutter's UI thread.
+  /// The iOS and macOS native players must not depend on a proxy on Flutter's UI thread.
   ///
   /// Lossless/VBR sources such as FLAC need AVFoundation's precise duration and
   /// timing option. Without it the reported timeline is approximate and the
@@ -468,18 +468,18 @@ class AudioCache {
     if (_disposed || file.parent.path != '${_root.path}/$_generation') {
       throw AudioCacheInvalidated();
     }
-    final existing = _iosActive[file.path];
+    final existing = _darwinActive[file.path];
     if (existing != null) return existing.source;
-    final pending = _iosPending[file.path];
+    final pending = _darwinPending[file.path];
     if (pending != null) return pending;
     final request = () async {
-      final proxy = await (_iosProxy ??= _IsolatedAudioProxy.start((
+      final proxy = await (_darwinProxy ??= _IsolatedAudioProxy.start((
         token,
         path,
       ) {
-        final active = _iosActive[path];
+        final active = _darwinActive[path];
         if (active?.token == token) {
-          _iosActive.remove(path);
+          _darwinActive.remove(path);
           unawaited(_cleanRetired().catchError((Object _) {}));
         }
       }));
@@ -511,17 +511,17 @@ class AudioCache {
               ),
             )
           : AudioSource.uri(local, tag: tag);
-      _iosActive[file.path] = (token: token, source: source);
+      _darwinActive[file.path] = (token: token, source: source);
       // A complete cache can report completion before registration's reply is
       // delivered to this isolate.
-      if (await file.exists()) _iosActive.remove(file.path);
+      if (await file.exists()) _darwinActive.remove(file.path);
       return source;
     }();
-    _iosPending[file.path] = request;
+    _darwinPending[file.path] = request;
     try {
       return await request;
     } finally {
-      _iosPending.remove(file.path);
+      _darwinPending.remove(file.path);
       if (_retired.isNotEmpty) {
         unawaited(_cleanRetired().catchError((Object _) {}));
       }
@@ -531,7 +531,7 @@ class AudioCache {
   /// Forget a failed source so the next attempt can use a fresh address.
   void discard(AudioSource source) {
     _active.removeWhere((_, active) => identical(active, source));
-    _iosActive.removeWhere((_, active) => identical(active.source, source));
+    _darwinActive.removeWhere((_, active) => identical(active.source, source));
   }
 
   Future<void> _releaseWhenComplete(
@@ -570,10 +570,10 @@ class AudioCache {
       if (_active.keys.any(
             (key) => key.startsWith('$path${Platform.pathSeparator}'),
           ) ||
-          _iosActive.keys.any(
+          _darwinActive.keys.any(
             (key) => key.startsWith('$path${Platform.pathSeparator}'),
           ) ||
-          _iosPending.keys.any(
+          _darwinPending.keys.any(
             (key) => key.startsWith('$path${Platform.pathSeparator}'),
           )) {
         continue;
@@ -586,7 +586,7 @@ class AudioCache {
 
   void dispose() {
     _disposed = true;
-    final proxy = _iosProxy;
+    final proxy = _darwinProxy;
     if (proxy != null) {
       unawaited(
         proxy.then((value) => value.dispose()).catchError((Object _) {}),

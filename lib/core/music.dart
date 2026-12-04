@@ -17,6 +17,21 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 
+ProgressiveAudioSource _preciseDarwinSource(
+  Uri uri, {
+  Map<String, String>? headers,
+  Object? tag,
+}) => ProgressiveAudioSource(
+  uri,
+  headers: headers,
+  tag: tag,
+  options: const ProgressiveAudioSourceOptions(
+    darwinAssetOptions: DarwinAssetOptions(
+      preferPreciseDurationAndTiming: true,
+    ),
+  ),
+);
+
 class Song {
   const Song({
     required this.id,
@@ -826,6 +841,7 @@ class MusicController extends ChangeNotifier {
     ).firstMatch(quality);
     if (bitrate != null) return int.tryParse(bitrate[1]!);
     return switch (quality.toLowerCase()) {
+      'lossless' => 1000,
       'flac' => 1000,
       'flac24bit' => 2000,
       'hires' => 3000,
@@ -2775,46 +2791,37 @@ class MusicController extends ChangeNotifier {
           artUri: song.cover == null ? null : Uri.tryParse(song.cover!),
         );
         final preciseTiming = _needsPreciseTiming(_currentQuality);
+        final needsPreciseDarwinTiming =
+            (Platform.isIOS || Platform.isMacOS) && preciseTiming;
         final AudioSource audioSource;
         if (localFile != null) {
-          audioSource = Platform.isIOS
-              ? ProgressiveAudioSource(
-                  localFile.uri,
-                  tag: tag,
-                  options: const ProgressiveAudioSourceOptions(
-                    darwinAssetOptions: DarwinAssetOptions(
-                      preferPreciseDurationAndTiming: true,
-                    ),
-                  ),
-                )
+          audioSource = Platform.isIOS || needsPreciseDarwinTiming
+              ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
         } else if (cacheFile != null) {
           final cacheUri = url ?? Uri.parse('https://cache.invalid/');
-          audioSource = Platform.isIOS
-              ? await audioCache.isolatedSource(
-                  file: cacheFile,
-                  uri: cacheUri,
-                  headers: headers.isEmpty ? null : headers,
-                  tag: tag,
-                  preferPreciseTiming: preciseTiming,
-                )
-              : await audioCache.source(
-                  file: cacheFile,
-                  uri: cacheUri,
-                  headers: headers.isEmpty ? null : headers,
-                  tag: tag,
-                );
+          if (Platform.isIOS || (Platform.isMacOS && preciseTiming)) {
+            audioSource = await audioCache.isolatedSource(
+              file: cacheFile,
+              uri: cacheUri,
+              headers: headers.isEmpty ? null : headers,
+              tag: tag,
+              preferPreciseTiming: preciseTiming,
+            );
+          } else {
+            audioSource = await audioCache.source(
+              file: cacheFile,
+              uri: cacheUri,
+              headers: headers.isEmpty ? null : headers,
+              tag: tag,
+            );
+          }
           attemptedCachedSource = audioSource;
-        } else if (Platform.isIOS && preciseTiming) {
-          audioSource = ProgressiveAudioSource(
+        } else if (needsPreciseDarwinTiming) {
+          audioSource = _preciseDarwinSource(
             url!,
             headers: headers.isEmpty ? null : headers,
             tag: tag,
-            options: const ProgressiveAudioSourceOptions(
-              darwinAssetOptions: DarwinAssetOptions(
-                preferPreciseDurationAndTiming: true,
-              ),
-            ),
           );
         } else {
           audioSource = AudioSource.uri(
