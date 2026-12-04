@@ -47,7 +47,7 @@ uv run build
 
 ## 发布到 GitHub
 
-先提交工作区里的改动并同步远程标签，然后运行 `uv run publish`。选择版本并确认更新日志后，脚本会创建发布提交和版本标签。执行 `git push --follow-tags` 推送提交和标签，GitHub Actions 会自动构建 iOS、Android、macOS 和 Windows 安装包并发布 Release。发布流程、签名要求及更新日志的生成方式见[发布说明](docs/DEVELOPMENT.md#发布到-github)。
+先提交工作区里的改动并同步远程标签，然后运行 `uv run publish`。选择版本并确认更新日志后，脚本会创建发布提交和版本标签。执行 `git push --follow-tags` 推送提交和标签，GitHub Actions 会自动构建 iOS 和 macOS 安装包并发布 Release。发布流程、签名要求及更新日志的生成方式见[发布说明](docs/DEVELOPMENT.md#发布到-github)。
 
 ## 音源插件
 

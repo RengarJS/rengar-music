@@ -66,8 +66,7 @@ def make_notes(version):
         lines.extend(["## 更新内容", "", "- 此版本没有新的提交记录。", ""])
     lines += ["## 安装说明", "", "- iOS IPA 未签名，需要使用有效证书和描述文件重新签名后安装。",
               "- macOS DMG 仅支持 Apple 芯片，未使用开发者证书签名或公证，系统可能阻止打开。",
-              "- Android APK 使用项目发布密钥签名。",
-              "- Windows 安装程序支持 x64，未签名，系统可能显示安全提示。", ""]
+              ""]
     return "\n".join(lines)
 
 
@@ -105,13 +104,13 @@ def prepare():
     contents, match = build.read_version()
     major, minor, patch, number = map(int, match.group(2, 3, 4, 5))
     print(f"当前版本：{major}.{minor}.{patch}")
-    print("  1. 补丁版本  2. 次版本  3. 主版本")
+    print("  0. 当前版本  1. 补丁版本  2. 次版本  3. 主版本")
     while True:
-        choice = input("请选择发布版本 [1-3]：").strip()
-        if choice in ("1", "2", "3"):
+        choice = input("请选择发布版本 [0-3]：").strip()
+        if choice in ("0", "1", "2", "3"):
             break
-        print("请输入 1 到 3 之间的编号。")
-    versions = {"1": (major, minor, patch + 1), "2": (major, minor + 1, 0), "3": (major + 1, 0, 0)}
+        print("请输入 0 到 3 之间的编号。")
+    versions = {"0": (major, minor, patch), "1": (major, minor, patch + 1), "2": (major, minor + 1, 0), "3": (major + 1, 0, 0)}
     version = ".".join(map(str, versions[choice]))
     tag = f"v{version}"
     if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
