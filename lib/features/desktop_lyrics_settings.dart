@@ -19,18 +19,19 @@ class DesktopLyricsSettings extends StatelessWidget {
             content: TextFormField(
               initialValue: input,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(signed: true),
+              keyboardType: TextInputType.number,
               inputFormatters: [
                 TextInputFormatter.withFunction(
                   (oldValue, newValue) =>
-                      RegExp(r'^-?\d*$').hasMatch(newValue.text)
+                      RegExp(r'^\d*$').hasMatch(newValue.text)
                       ? newValue
                       : oldValue,
                 ),
               ],
               decoration: InputDecoration(
-                labelText: '正数拉远，负数靠近',
-                helperText: '输入 -100 到 200',
+                labelText: '窗口宽度百分比（0 为居中）',
+                helperText: '输入 0 到 50',
+                suffixText: '%',
                 errorText: error,
               ),
               onChanged: (value) => input = value,
@@ -43,8 +44,8 @@ class DesktopLyricsSettings extends StatelessWidget {
               TextButton(
                 onPressed: () {
                   final value = int.tryParse(input);
-                  if (value == null || value < -100 || value > 200) {
-                    setState(() => error = '请输入 -100 到 200 之间的整数');
+                  if (value == null || value < 0 || value > 50) {
+                    setState(() => error = '请输入 0 到 50 之间的整数');
                     return;
                   }
                   Navigator.pop(context, value.toDouble());
@@ -196,32 +197,22 @@ class DesktopLyricsSettings extends StatelessWidget {
             ),
           ),
           if (style.lineCount == 2) ...[
-            SwitchListTile(
-              title: const Text('左右交错布局'),
-              subtitle: const Text('双行歌词交替显示在左侧和右侧'),
-              value: style.alternatingLayout,
-              onChanged: (value) =>
-                  lyrics.updateStyle(style.copyWith(alternatingLayout: value)),
-            ),
-            if (style.alternatingLayout)
-              ListTile(
-                title: const Text('左右错开距离'),
-                subtitle: Slider(
-                  value: style.horizontalOffset,
-                  min: -100,
-                  max: 200,
-                  divisions: 300,
-                  label: style.horizontalOffset.round().toString(),
-                  onChanged: (value) => lyrics.updateStyle(
-                    style.copyWith(horizontalOffset: value),
-                  ),
-                ),
-                trailing: TextButton(
-                  onPressed: () =>
-                      _chooseOffset(context, style.horizontalOffset),
-                  child: Text('${style.horizontalOffset.round()}'),
-                ),
+            ListTile(
+              title: const Text('左右错开距离'),
+              subtitle: Slider(
+                value: style.horizontalOffset,
+                min: 0,
+                max: 50,
+                divisions: 50,
+                label: '${style.horizontalOffset.round()}%',
+                onChanged: (value) =>
+                    lyrics.updateStyle(style.copyWith(horizontalOffset: value)),
               ),
+              trailing: TextButton(
+                onPressed: () => _chooseOffset(context, style.horizontalOffset),
+                child: Text('${style.horizontalOffset.round()}%'),
+              ),
+            ),
           ],
           ListTile(
             title: const Text('字体大小'),

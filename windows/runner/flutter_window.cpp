@@ -30,21 +30,21 @@ struct Segment { int start, length; double progress; };
 std::vector<Segment> lyrics_segments;
 int text_color = 0xffffff, highlight_color = 0x56caff, background_color = 0;
 double background_opacity = 0, font_size = 28;
-double horizontal_offset = 0;
-bool alternating_layout = true;
+double horizontal_offset = 14;
 int line_count = 2;
 std::optional<int> lyrics_line_index;
 bool lyrics_locked = false, lyrics_show_unlock = false;
+bool lyrics_hovering = false;
 
 enum class LyricsControl { none, lock, smaller, larger, settings, close };
 
 int LyricsControlX(LyricsControl control, int width) {
   switch (control) {
-    case LyricsControl::lock: return 4;
+    case LyricsControl::lock: return width / 2 - 78;
     case LyricsControl::smaller: return width / 2 - 46;
     case LyricsControl::larger: return width / 2 - 14;
     case LyricsControl::settings: return width / 2 + 18;
-    case LyricsControl::close: return width - 34;
+    case LyricsControl::close: return width / 2 + 50;
     default: return 0;
   }
 }
@@ -128,7 +128,7 @@ void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
   Font font(&family, size, FontStyleBold, UnitPixel);
   graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                          PointF(0, 0), &format, &measured);
-  const float offset = std::min(std::max(0.0f, 100.0f + static_cast<float>(horizontal_offset)),
+  const float offset = std::min(width * static_cast<float>(horizontal_offset) / 100.0f,
                                 std::max(0.0f, (available - measured.Width) / 2));
   const float center_x = (width - measured.Width) / 2;
   const float x = alignment < 0 ? center_x - offset : alignment > 0
@@ -171,11 +171,17 @@ void RenderLyrics() {
     const BYTE background_alpha = static_cast<BYTE>(std::max(1.0, std::clamp(background_opacity, 0.0, 1.0) * 255));
     SolidBrush bg(ColorOf(background_color, background_alpha));
     graphics.FillRectangle(&bg, 0, 0, width, height);
+    if (lyrics_hovering && !lyrics_locked) {
+      SolidBrush hover_bg(Color(46, 0, 0, 0));
+      graphics.FillRectangle(&hover_bg, 0, 0, width, height);
+      Pen outline(Color(190, 255, 255, 255), 2.0f);
+      graphics.DrawRectangle(&outline, 1, 1, width - 2, height - 2);
+    }
     const float row = static_cast<float>(font_size * 1.45);
     const bool double_line = line_count == 2 && lyrics_line_index.has_value();
     const int count = double_line ? 2 : 1;
     const float top = 36 + (static_cast<float>(height) - 36 - row * static_cast<float>(count)) / 2;
-    if (double_line && alternating_layout) {
+    if (double_line && horizontal_offset > 0) {
       const bool current_on_top = *lyrics_line_index % 2 == 0;
       DrawLyricsLine(graphics, lyrics_text, current_on_top ? top : top + row,
                      static_cast<float>(width), current_on_top ? -1 : 1, true);
@@ -247,6 +253,22 @@ void RenderLyrics() {
 
 LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
+    case WM_MOUSEMOVE:
+    case WM_NCMOUSEMOVE: {
+      TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT),
+          static_cast<DWORD>(TME_LEAVE | (message == WM_NCMOUSEMOVE ? TME_NONCLIENT : 0)), window, 0};
+      TrackMouseEvent(&tracking);
+      if (!lyrics_hovering) {
+        lyrics_hovering = true;
+        RenderLyrics();
+      }
+      break;
+    }
+    case WM_MOUSELEAVE:
+    case WM_NCMOUSELEAVE:
+      lyrics_hovering = false;
+      RenderLyrics();
+      break;
     case WM_NCHITTEST: {
       POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
       RECT r; GetClientRect(window, &r);
@@ -298,8 +320,10 @@ void ShowLyricsWindow() {
     WNDCLASSW wc = {}; wc.lpfnWndProc = LyricsWindowProc; wc.hInstance = GetModuleHandle(nullptr);
     wc.lpszClassName = L"RengarDesktopLyrics"; wc.hCursor = LoadCursor(nullptr, IDC_SIZEALL);
     RegisterClassW(&wc);
-    RECT work; SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
-    const int width = static_cast<int>(std::min(720L, work.right - work.left));
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    GetMonitorInfo(MonitorFromWindow(main_window, MONITOR_DEFAULTTONEAREST), &monitor);
+    const RECT& work = monitor.rcWork;
+    const int width = static_cast<int>((monitor.rcMonitor.right - monitor.rcMonitor.left) * 0.8);
     lyrics_window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
         wc.lpszClassName, L"桌面歌词", WS_POPUP, work.left + (work.right - work.left - width) / 2,
         work.bottom - 180, width, 110, nullptr, nullptr, wc.hInstance, nullptr);
@@ -368,10 +392,7 @@ bool FlutterWindow::OnCreate() {
       background_opacity = std::clamp(Number(Field(args, "backgroundOpacity"), 0), 0.0, 1.0);
       font_size = std::clamp(Number(Field(args, "fontSize"), 28), 16.0, 48.0);
       line_count = Number(Field(args, "lineCount"), 2) == 1 ? 1 : 2;
-      horizontal_offset = std::clamp(Number(Field(args, "horizontalOffset"), 0), -100.0, 200.0);
-      const auto* layout = Field(args, "alternatingLayout");
-      const auto* enabled = layout ? std::get_if<bool>(layout) : nullptr;
-      alternating_layout = enabled ? *enabled : true;
+      horizontal_offset = std::clamp(Number(Field(args, "horizontalOffsetPercent"), 14), 0.0, 50.0);
       ResizeLyrics();
     } else if (call.method_name() == "setText") {
       const auto* args = std::get_if<Map>(call.arguments());

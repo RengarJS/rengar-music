@@ -175,7 +175,7 @@ def configure_dmg_finder_window(volume_root, app_name):
   set background picture of viewOptions to POSIX file {apple_script_string(str(volume_root / ".background" / "background.png"))}
   set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 260}}
   set position of item "Applications" of dmgWindow to {{540, 260}}
-  update without registering applications
+  update dmgFolder without registering applications
   delay 1
   close dmgWindow
 end tell

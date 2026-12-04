@@ -16,6 +16,7 @@ import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
@@ -188,9 +189,15 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
               controller: notifications,
               child: ColoredBox(
                 color: Theme.of(context).colorScheme.surface,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: device.operatingSystem == 'macos' ? 28 : 0,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: playerSheetVisible,
+                  builder: (context, playerVisible, child) => Padding(
+                    padding: EdgeInsets.only(
+                      top: device.operatingSystem == 'macos' && !playerVisible
+                          ? 28
+                          : 0,
+                    ),
+                    child: child,
                   ),
                   child: Stack(
                     children: [

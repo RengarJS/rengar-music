@@ -115,6 +115,18 @@ class CeruRuntime {
       );
       if (response['status'] != 200) throw const FormatException('音源更新下载失败');
       return utf8.encode(response['body'] as String);
+    } catch (error) {
+      final message = switch (error) {
+        _CeruNetworkException(:final message) => message,
+        FormatException(:final message) => message.toString(),
+        TimeoutException() => '音源更新下载超时，请检查网络后重试',
+        SocketException() ||
+        HttpException() ||
+        HandshakeException() => '音源更新下载失败，请检查网络后重试',
+        _ => '音源更新下载失败，请稍后重试',
+      };
+      _errors.add(message);
+      rethrow;
     } finally {
       client.close(force: true);
     }

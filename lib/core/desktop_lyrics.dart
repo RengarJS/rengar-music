@@ -16,8 +16,7 @@ class DesktopLyricsStyle {
     this.backgroundOpacity = 0,
     this.fontSize = 28,
     this.lineCount = 2,
-    this.alternatingLayout = true,
-    this.horizontalOffset = 0,
+    this.horizontalOffset = 14,
   });
 
   final int textColor;
@@ -26,7 +25,6 @@ class DesktopLyricsStyle {
   final double backgroundOpacity;
   final double fontSize;
   final int lineCount;
-  final bool alternatingLayout;
   final double horizontalOffset;
 
   DesktopLyricsStyle copyWith({
@@ -36,7 +34,6 @@ class DesktopLyricsStyle {
     double? backgroundOpacity,
     double? fontSize,
     int? lineCount,
-    bool? alternatingLayout,
     double? horizontalOffset,
   }) => DesktopLyricsStyle(
     textColor: textColor ?? this.textColor,
@@ -45,7 +42,6 @@ class DesktopLyricsStyle {
     backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
     fontSize: fontSize ?? this.fontSize,
     lineCount: lineCount ?? this.lineCount,
-    alternatingLayout: alternatingLayout ?? this.alternatingLayout,
     horizontalOffset: horizontalOffset ?? this.horizontalOffset,
   );
 
@@ -56,24 +52,29 @@ class DesktopLyricsStyle {
     'backgroundOpacity': backgroundOpacity,
     'fontSize': fontSize,
     'lineCount': lineCount,
-    'alternatingLayout': alternatingLayout,
-    'horizontalOffset': horizontalOffset,
+    'horizontalOffsetPercent': horizontalOffset,
   };
 
-  factory DesktopLyricsStyle.fromJson(Map<String, dynamic> data) =>
-      DesktopLyricsStyle(
-        textColor: (data['textColor'] as num?)?.toInt() ?? 0xffffffff,
-        highlightColor: (data['highlightColor'] as num?)?.toInt() ?? 0xff56caff,
-        backgroundColor:
-            (data['backgroundColor'] as num?)?.toInt() ?? 0xff000000,
-        backgroundOpacity:
-            ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0).clamp(0, 1),
-        fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
-        lineCount: data['lineCount'] == 1 ? 1 : 2,
-        alternatingLayout: data['alternatingLayout'] as bool? ?? true,
-        horizontalOffset: ((data['horizontalOffset'] as num?)?.toDouble() ?? 0)
-            .clamp(-100, 200),
-      );
+  factory DesktopLyricsStyle.fromJson(
+    Map<String, dynamic> data,
+  ) => DesktopLyricsStyle(
+    textColor: (data['textColor'] as num?)?.toInt() ?? 0xffffffff,
+    highlightColor: (data['highlightColor'] as num?)?.toInt() ?? 0xff56caff,
+    backgroundColor: (data['backgroundColor'] as num?)?.toInt() ?? 0xff000000,
+    backgroundOpacity: ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0)
+        .clamp(0, 1),
+    fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
+    lineCount: data['lineCount'] == 1 ? 1 : 2,
+    horizontalOffset: data['alternatingLayout'] == false
+        ? 0
+        : ((data['horizontalOffsetPercent'] as num?)?.toDouble() ??
+                  (data['horizontalOffset'] is num
+                      ? (100 + (data['horizontalOffset'] as num).toDouble()) /
+                            720 *
+                            100
+                      : 14))
+              .clamp(0, 50),
+  );
 }
 
 /// Keeps the native desktop overlay in sync with the existing player.

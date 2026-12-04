@@ -138,6 +138,8 @@ class GlobalNotificationView extends StatelessWidget {
                       Flexible(
                         child: Text(
                           message,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: scheme.onInverseSurface),
                         ),
                       ),
