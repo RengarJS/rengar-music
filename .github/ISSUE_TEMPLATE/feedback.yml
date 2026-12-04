@@ -1,0 +1,110 @@
+name: 问题反馈或功能建议
+description: 反馈问题、兼容性或性能问题，也可以提出功能建议。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢帮助改进 Rengar Music！提交前请先搜索已有 Issue，避免重复反馈。
+        请在标题中简要说明问题或建议，例如「macOS 切换歌曲后歌词不更新」。
+
+  - type: dropdown
+    id: feedback-type
+    attributes:
+      label: 反馈类型
+      options:
+        - 问题或错误
+        - 性能问题
+        - 平台或设备兼容性
+        - 功能建议
+        - 文档问题
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: 涉及的平台
+      description: 可多选；功能建议或文档问题如果不针对特定平台，可以选择「不适用」。
+      multiple: true
+      options:
+        - iOS
+        - Android
+        - macOS
+        - Windows
+        - Linux
+        - 其他平台
+        - 不确定
+        - 不适用
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述或建议内容
+      description: 请说明遇到了什么问题、什么情况下出现，或者你希望增加什么功能及其用途。
+      placeholder: 清楚描述问题或建议；如涉及特定音源插件，请说明相关情况。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 反馈问题时请尽量填写；功能建议可留空。
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 出现……
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果与实际结果
+      description: 说明你原本期望发生什么，以及实际发生了什么；功能建议可留空。
+      placeholder: |
+        预期结果：
+        实际结果：
+
+  - type: input
+    id: app-version
+    attributes:
+      label: Rengar Music 版本
+      description: 请填写应用版本号或构建版本；如果不清楚，可以填写「不确定」。
+      placeholder: 例如 0.0.2+3，或某个提交的短哈希
+
+  - type: textarea
+    id: system-info
+    attributes:
+      label: 系统和设备信息
+      description: 问题反馈请尽量填写系统版本和设备型号；多平台问题可分别列出。
+      placeholder: |
+        系统版本：例如 iOS 18.0、macOS 15.0、Android 15
+        设备型号：例如 iPhone 15、MacBook Air M2
+        其他相关信息：例如是否外接显示器、使用的插件及其版本
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 出现频率
+      description: 如果适用，请选择问题出现的频率。
+      options:
+        - 每次都能复现
+        - 偶尔出现
+        - 只出现过一次
+        - 不确定
+        - 不适用
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或错误信息
+      description: 如有相关日志请粘贴；提交前请移除令牌、账号信息、私人文件路径等敏感内容。
+      render: text
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 截图、录屏或其他补充信息
+      description: 如有需要，可以拖入截图或录屏，或补充有助于理解问题的信息。请先检查是否包含个人信息。
