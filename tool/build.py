@@ -118,8 +118,9 @@ def build_dmg(output):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="交互式更新版本并构建未签名 IPA 和 DMG")
-    parser.parse_args()
+    parser = argparse.ArgumentParser(description="构建未签名 IPA 和 DMG")
+    parser.add_argument("--ci", action="store_true", help="使用现有版本非交互式构建")
+    args = parser.parse_args()
     if sys.platform != "darwin":
         print("IPA 和 DMG 构建需要 macOS 和 Xcode。", file=sys.stderr)
         return 1
@@ -132,16 +133,21 @@ def main():
     try:
         contents, match = read_version()
         major, minor, patch, build_number = map(int, match.group(2, 3, 4, 5))
-        major, minor, patch = choose_version(major, minor, patch)
+        if not args.ci:
+            major, minor, patch = choose_version(major, minor, patch)
         version = f"{major}.{minor}.{patch}"
-        build_number += 1
-        release = f"{version}+{build_number}"
+        if not args.ci:
+            build_number += 1
         output_dir = PROJECT / "build/installPackages"
         clear_output_dir(output_dir)
-        updated = contents[:match.start()] + match.group(1) + release + match.group(6) + contents[match.end():]
-        PUBSPEC.write_text(updated, encoding="utf-8")
-        version_updated = True
-        print(f"版本已更新为 {release}；即使打包失败也会保留此版本。", flush=True)
+        if not args.ci:
+            release = f"{version}+{build_number}"
+            updated = contents[:match.start()] + match.group(1) + release + match.group(6) + contents[match.end():]
+            PUBSPEC.write_text(updated, encoding="utf-8")
+            version_updated = True
+            print(f"版本已更新为 {release}；即使打包失败也会保留此版本。", flush=True)
+        else:
+            print(f"使用现有版本 {version}+{build_number} 构建。", flush=True)
         failures = []
         for name, platform, builder, extension in (("iOS", "ios", build_ipa, "ipa"),
                                                     ("macOS", "macos", build_dmg, "dmg")):

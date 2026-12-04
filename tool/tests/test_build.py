@@ -47,6 +47,20 @@ class BuildTests(unittest.TestCase):
                 self.assertTrue((self.project / f"build/installPackages/RengarMusic-{expected}-ios-arm-64.ipa").is_file())
                 self.assertTrue((self.project / f"build/installPackages/RengarMusic-{expected}-macos-arm-64.dmg").is_file())
 
+    def test_ci_build_keeps_version_and_does_not_prompt(self):
+        with patch.object(build, "PROJECT", self.project), \
+             patch.object(build, "PUBSPEC", self.pubspec), \
+             patch.object(build.sys, "platform", "darwin"), \
+             patch.object(build.shutil, "which", return_value="/bin/tool"), \
+             patch.object(build, "build_ipa", side_effect=self.artifact), \
+             patch.object(build, "build_dmg", side_effect=self.artifact), \
+             patch("builtins.input", side_effect=AssertionError("unexpected prompt")), \
+             patch.object(build.sys, "argv", ["build", "--ci"]), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(build.main(), 0)
+        self.assertEqual(self.pubspec.read_text(), "name: test\nversion: 0.2.9+7 # release\n\nother: value\n")
+        self.assertTrue((self.project / "build/installPackages/RengarMusic-0.2.9-ios-arm-64.ipa").is_file())
+
     def test_invalid_input_retries_and_eof_does_not_update(self):
         result, output, _ = self.run_build(["x", "2"], self.artifact, self.artifact)
         self.assertEqual(result, 0)

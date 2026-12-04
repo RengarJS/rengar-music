@@ -45,6 +45,10 @@ uv run build
 
 脚本会询问版本更新方式、更新 `pubspec.yaml` 中的版本或构建号，并尝试构建 iOS IPA 和 macOS DMG，产物输出到 `build/installPackages/`。IPA 未签名，DMG 未使用开发者证书签名或公证；安装和使用限制详见[构建说明](docs/DEVELOPMENT.md#构建-ipa-和-dmg)。
 
+## 发布到 GitHub
+
+先提交工作区里的改动并同步远程标签，然后运行 `uv run publish`。选择版本并确认更新日志后，脚本会创建发布提交和版本标签。执行 `git push --follow-tags` 推送提交和标签，GitHub Actions 会自动构建并发布 Release。发布流程及更新日志的生成方式见[发布说明](docs/DEVELOPMENT.md#发布到-github)。
+
 ## 音源插件
 
 应用支持导入用户自行提供的 Ceru 插件，目前只实现了部分宿主接口。请确认插件来源可信：插件可能发起网络请求，当前隔离机制不构成完整的安全沙箱。兼容性、已知限制和开发状态见[澜音插件适配](docs/CERU_PLUGIN.md)。
