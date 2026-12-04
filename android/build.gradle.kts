@@ -19,6 +19,18 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// The locked audioplayers_android release still declares compileSdk 33,
+// while its resolved AndroidX dependencies require at least API 34.
+subprojects {
+    if (name == "audioplayers_android") {
+        afterEvaluate {
+            extensions.getByName("android").withGroovyBuilder {
+                "compileSdkVersion"(34)
+            }
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
