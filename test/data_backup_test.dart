@@ -21,6 +21,7 @@ void main() {
       'theme_color': 'ocean',
       'desktop_close_action': 'minimize',
       'record_platform_icon': 'hidden',
+      'audio_mix_with_others': 'disabled',
       'selected_source_id': 'source',
     });
     final storage = MusicStorage();
@@ -28,6 +29,10 @@ void main() {
     final contents = await backup.export();
     await storage.saveLibrary(encodeLocalLibrary([LocalPlaylist.favorites]));
     await storage.saveSearchHistory(['其他']);
+    await (await SharedPreferences.getInstance()).setString(
+      'audio_mix_with_others',
+      'enabled',
+    );
     await (await SharedPreferences.getInstance()).setString(
       'record_platform_icon',
       'visible',
@@ -43,6 +48,7 @@ void main() {
     expect(prefs.getString('theme_color'), 'ocean');
     expect(prefs.getString('desktop_close_action'), 'minimize');
     expect(prefs.getString('record_platform_icon'), 'hidden');
+    expect(prefs.getString('audio_mix_with_others'), 'disabled');
     expect(prefs.getString('selected_source_id'), 'source');
     expect(prefs.containsKey('recent_plays'), isFalse);
   });
@@ -79,6 +85,13 @@ void main() {
         ...original,
         'data': {...original['data'] as Map, 'record_platform_icon': 'invalid'},
       },
+      {
+        ...original,
+        'data': {
+          ...original['data'] as Map,
+          'audio_mix_with_others': 'invalid',
+        },
+      },
     ]) {
       expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
     }
@@ -91,6 +104,7 @@ void main() {
     final old = jsonDecode(await backup.export()) as Map<String, dynamic>;
     (old['data'] as Map).remove('desktop_close_action');
     (old['data'] as Map).remove('record_platform_icon');
+    (old['data'] as Map).remove('audio_mix_with_others');
     await backup.restore(backup.parse(jsonEncode(old)));
     expect(
       (await SharedPreferences.getInstance()).getString('desktop_close_action'),

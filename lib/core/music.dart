@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -88,7 +89,10 @@ class MusicController extends ChangeNotifier {
     this.sourceLoadTimeout = const Duration(seconds: 20),
   }) : audioCache = audioCache ?? AudioCache(),
        player =
-           player ?? AudioPlayer(useProxyForRequestHeaders: Platform.isWindows),
+           player ??
+           (Platform.isAndroid
+               ? MixingAudioPlayer()
+               : AudioPlayer(useProxyForRequestHeaders: Platform.isWindows)),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage() {
     downloads =

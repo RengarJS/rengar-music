@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
+import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
@@ -57,6 +58,7 @@ Future<void> _initializeAudio() async {
       androidNotificationOngoing: true,
     );
   }
+  await audioMixing.load();
 }
 
 class _StartupApp extends StatefulWidget {

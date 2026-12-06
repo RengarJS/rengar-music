@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
@@ -1073,6 +1074,34 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ),
           ),
         ),
+        if ([
+          'ios',
+          'android',
+        ].contains(ref.read(deviceInfoProvider).operatingSystem)) ...[
+          const SizedBox(height: 8),
+          ListenableBuilder(
+            listenable: audioMixing,
+            builder: (context, _) => Card(
+              child: SwitchListTile(
+                title: const Text('与其他应用同时播放'),
+                value: audioMixing.enabled,
+                onChanged: (value) async {
+                  try {
+                    await audioMixing.select(
+                      value,
+                      playing: music.player.playing,
+                    );
+                  } catch (_) {
+                    if (context.mounted) {
+                      GlobalNotifications.of(context)
+                          .showMessage('设置播放方式失败，请重试');
+                    }
+                  }
+                },
+              ),
+            ),
+          ),
+        ],
         if (ref.read(deviceInfoProvider).isPc &&
             (ref.read(deviceInfoProvider).operatingSystem == 'windows' ||
                 ref.read(deviceInfoProvider).operatingSystem == 'macos')) ...[

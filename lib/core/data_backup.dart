@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
@@ -21,6 +22,7 @@ class DataBackup {
     'theme_mode',
     DesktopCloseController.preferenceKey,
     RecordIconPreference.key,
+    AudioMixingController.preferenceKey,
   ];
 
   Future<String> export() async => jsonEncode({
@@ -44,7 +46,8 @@ class DataBackup {
               .where(
                 (key) =>
                     key != DesktopCloseController.preferenceKey &&
-                    key != RecordIconPreference.key,
+                    key != RecordIconPreference.key &&
+                    key != AudioMixingController.preferenceKey,
               )
               .any((key) => !raw.containsKey(key))) {
         throw const FormatException();
@@ -116,6 +119,10 @@ class DataBackup {
       }
       final recordIcon = data[RecordIconPreference.key];
       if (recordIcon != null && !['visible', 'hidden'].contains(recordIcon)) {
+        throw const FormatException();
+      }
+      final mixing = data[AudioMixingController.preferenceKey];
+      if (mixing != null && !['enabled', 'disabled'].contains(mixing)) {
         throw const FormatException();
       }
       return data;
