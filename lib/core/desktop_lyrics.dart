@@ -17,6 +17,7 @@ class DesktopLyricsStyle {
     this.fontSize = 28,
     this.lineCount = 2,
     this.horizontalOffset = 14,
+    this.locked = false,
   });
 
   final int textColor;
@@ -26,6 +27,7 @@ class DesktopLyricsStyle {
   final double fontSize;
   final int lineCount;
   final double horizontalOffset;
+  final bool locked;
 
   DesktopLyricsStyle copyWith({
     int? textColor,
@@ -35,6 +37,7 @@ class DesktopLyricsStyle {
     double? fontSize,
     int? lineCount,
     double? horizontalOffset,
+    bool? locked,
   }) => DesktopLyricsStyle(
     textColor: textColor ?? this.textColor,
     highlightColor: highlightColor ?? this.highlightColor,
@@ -43,6 +46,7 @@ class DesktopLyricsStyle {
     fontSize: fontSize ?? this.fontSize,
     lineCount: lineCount ?? this.lineCount,
     horizontalOffset: horizontalOffset ?? this.horizontalOffset,
+    locked: locked ?? this.locked,
   );
 
   Map<String, dynamic> toJson() => {
@@ -53,6 +57,7 @@ class DesktopLyricsStyle {
     'fontSize': fontSize,
     'lineCount': lineCount,
     'horizontalOffsetPercent': horizontalOffset,
+    'locked': locked,
   };
 
   factory DesktopLyricsStyle.fromJson(
@@ -65,6 +70,7 @@ class DesktopLyricsStyle {
         .clamp(0, 1),
     fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
     lineCount: data['lineCount'] == 1 ? 1 : 2,
+    locked: data['locked'] == true,
     horizontalOffset: data['alternatingLayout'] == false
         ? 0
         : ((data['horizontalOffsetPercent'] as num?)?.toDouble() ??
@@ -171,6 +177,11 @@ class DesktopLyrics extends ChangeNotifier {
         final size = (_style.fontSize + delta).clamp(16.0, 48.0);
         if (size != _style.fontSize) {
           updateStyle(_style.copyWith(fontSize: size));
+        }
+      case 'lockChanged':
+        final locked = call.arguments;
+        if (locked is bool && locked != _style.locked) {
+          updateStyle(_style.copyWith(locked: locked));
         }
       case 'openSettings':
         _settingsRequests.add(null);

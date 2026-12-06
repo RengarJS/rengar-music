@@ -184,6 +184,12 @@ class DesktopLyricsSettings extends StatelessWidget {
             value: lyrics.visible,
             onChanged: (_) => lyrics.toggle(),
           ),
+          SwitchListTile(
+            title: const Text('锁定桌面歌词'),
+            value: style.locked,
+            onChanged: (value) =>
+                lyrics.updateStyle(style.copyWith(locked: value)),
+          ),
           ListTile(
             title: const Text('显示行数'),
             trailing: SegmentedButton<int>(

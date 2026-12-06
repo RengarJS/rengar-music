@@ -177,6 +177,9 @@ class MainFlutterWindow: NSWindow {
           view.onFontSizeChange = { [weak self] delta in
             self?.desktopLyricsChannel?.invokeMethod("changeFontSize", arguments: delta)
           }
+          view.onLockChange = { [weak self] locked in
+            self?.desktopLyricsChannel?.invokeMethod("lockChanged", arguments: locked)
+          }
           view.onOpenSettings = { [weak self] in
             guard let self = self else { return }
             self.deminiaturize(nil)
@@ -358,6 +361,7 @@ private func desktopLyricsMenuImage(visible: Bool) -> NSImage {
 /// A transparent floating view that draws the same word timing as the player.
 private class DesktopLyricsView: NSView {
   var onClose: (() -> Void)?
+  var onLockChange: ((Bool) -> Void)?
   var onFontSizeChange: ((Int) -> Void)?
   var onOpenSettings: (() -> Void)?
   var fontSize: CGFloat = 28
@@ -470,7 +474,12 @@ private class DesktopLyricsView: NSView {
   @objc private func largerFont() { onFontSizeChange?(1) }
   @objc private func openSettings() { onOpenSettings?() }
   @objc private func toggleLock() {
-    locked.toggle()
+    setLocked(!locked)
+    onLockChange?(locked)
+  }
+  private func setLocked(_ value: Bool) {
+    guard locked != value else { return }
+    locked = value
     closeButton.isHidden = locked
     smallerButton.isHidden = locked
     largerButton.isHidden = locked
@@ -497,6 +506,7 @@ private class DesktopLyricsView: NSView {
     return NSColor(srgbRed: CGFloat((n >> 16) & 255) / 255, green: CGFloat((n >> 8) & 255) / 255, blue: CGFloat(n & 255) / 255, alpha: alpha)
   }
   func setStyle(_ style: [String: Any]) {
+    setLocked(style["locked"] as? Bool ?? false)
     fontSize = CGFloat((style["fontSize"] as? NSNumber)?.doubleValue ?? 28)
     lineCount = (style["lineCount"] as? NSNumber)?.intValue == 1 ? 1 : 2
     horizontalOffset = min(50, max(0, CGFloat((style["horizontalOffsetPercent"] as? NSNumber)?.doubleValue ?? 14)))

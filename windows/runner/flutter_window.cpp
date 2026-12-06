@@ -503,6 +503,7 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
         if (lyrics_show_unlock && control == LyricsControl::lock) {
           lyrics_locked = false;
           lyrics_show_unlock = false;
+          if (lyrics_channel) lyrics_channel->InvokeMethod("lockChanged", std::make_unique<Value>(false));
         } else {
           lyrics_show_unlock = true;
         }
@@ -510,6 +511,7 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
       } else if (control == LyricsControl::lock) {
         lyrics_locked = true;
         lyrics_show_unlock = false;
+        if (lyrics_channel) lyrics_channel->InvokeMethod("lockChanged", std::make_unique<Value>(true));
         RenderLyrics();
       } else if (control == LyricsControl::close) {
         ShowWindow(window, SW_HIDE);
@@ -647,6 +649,11 @@ bool FlutterWindow::OnCreate() {
       font_size = std::clamp(Number(Field(args, "fontSize"), 28), 16.0, 48.0);
       line_count = Number(Field(args, "lineCount"), 2) == 1 ? 1 : 2;
       horizontal_offset = std::clamp(Number(Field(args, "horizontalOffsetPercent"), 14), 0.0, 50.0);
+      const bool locked = BoolField(args, "locked");
+      if (lyrics_locked != locked) {
+        lyrics_locked = locked;
+        lyrics_show_unlock = false;
+      }
       ResizeLyrics();
     } else if (call.method_name() == "setText") {
       const auto* args = std::get_if<Map>(call.arguments());

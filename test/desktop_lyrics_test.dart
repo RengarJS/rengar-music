@@ -95,6 +95,64 @@ void main() {
     },
   );
 
+  testWidgets('设置和歌词窗口的锁定状态保持同步并在重启后恢复', (tester) async {
+    final music = MusicController(player: SwitchingPlayer());
+    final overlay = DesktopLyrics(music, channel: channel)..start();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DesktopLyricsSettings(lyrics: overlay),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('锁定桌面歌词'));
+    await tester.pump();
+    expect(overlay.style.locked, isTrue);
+    await overlay.toggle();
+    expect(
+      (calls.firstWhere((call) => call.method == 'setStyle').arguments
+          as Map)['locked'],
+      isTrue,
+    );
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('lockChanged', false),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    expect(overlay.style.locked, isFalse);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, '锁定桌面歌词'))
+          .value,
+      isFalse,
+    );
+
+    await tester.tap(find.text('锁定桌面歌词'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    overlay.dispose();
+    final restored = DesktopLyrics(music, channel: channel)..start();
+    await restored.load();
+    expect(restored.style.locked, isTrue);
+    expect(restored.visible, isTrue);
+    expect(
+      (calls.where((call) => call.method == 'setStyle').last.arguments
+          as Map)['locked'],
+      isTrue,
+    );
+    restored.dispose();
+    music.dispose();
+  });
+
   test('overlay follows seeks, lyric offset, loading and visibility', () async {
     final player = SwitchingPlayer();
     final music = MusicController(player: player)
