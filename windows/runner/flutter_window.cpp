@@ -323,6 +323,25 @@ void RenderLyrics() {
 
 LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
+    case WM_SETCURSOR: {
+      if (LOWORD(lparam) == HTCLIENT) {
+        POINT cursor;
+        if (GetCursorPos(&cursor)) {
+          ScreenToClient(window, &cursor);
+          RECT r;
+          GetClientRect(window, &r);
+          const auto control = HitLyricsControl(cursor.x, cursor.y, r.right);
+          const bool actionable_control = lyrics_locked
+              ? lyrics_show_unlock && control == LyricsControl::lock
+              : control != LyricsControl::none;
+          if (actionable_control) {
+            SetCursor(LoadCursor(nullptr, IDC_HAND));
+            return TRUE;
+          }
+        }
+      }
+      break;
+    }
     case WM_MOUSEMOVE:
     case WM_NCMOUSEMOVE: {
       TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT),
