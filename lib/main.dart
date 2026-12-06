@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -21,6 +22,8 @@ import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
 import 'package:rengar_music/features/app_bar_back_button.dart';
+
+const _windowChromeChannel = MethodChannel('rengar_music/window_chrome');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -124,7 +127,8 @@ class _RengarAppContent extends ConsumerStatefulWidget {
   ConsumerState<_RengarAppContent> createState() => _RengarAppContentState();
 }
 
-class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
+class _RengarAppContentState extends ConsumerState<_RengarAppContent>
+    with WidgetsBindingObserver {
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
@@ -136,6 +140,9 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    themeController.addListener(_syncWindowsCaption);
+    _syncWindowsCaption();
     final device = ref.read(deviceInfoProvider);
     if (device.isPc && (Platform.isMacOS || Platform.isWindows)) {
       desktopLyrics = DesktopLyrics(ref.read(musicControllerProvider))
@@ -159,8 +166,36 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent> {
     themeController.load();
   }
 
+  void _syncWindowsCaption() {
+    if (!Platform.isWindows) return;
+    final brightness = switch (themeController.mode) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system =>
+        WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    };
+    final scheme = buildAppTheme(themeController.color, brightness).colorScheme;
+    unawaited(
+      _windowChromeChannel
+          .invokeMethod<void>('setCaptionStyle', {
+            'surfaceColor': scheme.surface.toARGB32(),
+            'textColor': scheme.onSurface.toARGB32(),
+            'isDark': brightness == Brightness.dark,
+          })
+          .catchError((_) {}),
+    );
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    _syncWindowsCaption();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    themeController.removeListener(_syncWindowsCaption);
     menuBar?.dispose();
     desktopLyrics?.dispose();
     pluginErrors?.cancel();

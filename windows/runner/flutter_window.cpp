@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdint>
 #include <initializer_list>
 #include <vector>
+#include <dwmapi.h>
 #include <gdiplus.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -17,12 +19,26 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
+
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 HWND lyrics_window = nullptr;
 HWND main_window = nullptr;
 std::unique_ptr<flutter::MethodChannel<Value>> lyrics_channel;
+std::unique_ptr<flutter::MethodChannel<Value>> window_chrome_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> update_channel;
 ULONG_PTR gdiplus_token = 0;
 std::wstring lyrics_text = L"暂无歌词", lyrics_next;
@@ -71,6 +87,10 @@ double Number(const Value* value, double fallback) {
   if (const auto* n = std::get_if<int64_t>(value)) return static_cast<double>(*n);
   if (const auto* n = std::get_if<double>(value)) return *n;
   return fallback;
+}
+COLORREF ColorFromArgb(const Value* value, uint32_t fallback) {
+  const uint32_t argb = static_cast<uint32_t>(Number(value, fallback));
+  return RGB((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff);
 }
 std::wstring LyricsUtf16(const std::string& text) {
   if (text.empty()) return L"";
@@ -421,6 +441,34 @@ bool FlutterWindow::OnCreate() {
     }
     result->Success();
   });
+  window_chrome_channel = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/window_chrome",
+      &flutter::StandardMethodCodec::GetInstance());
+  window_chrome_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "setCaptionStyle") {
+      result->NotImplemented();
+      return;
+    }
+    if (!main_window) {
+      result->Error("window_unavailable", "窗口尚未创建");
+      return;
+    }
+    const auto* args = std::get_if<Map>(call.arguments());
+    const COLORREF surface_color =
+        ColorFromArgb(Field(args, "surfaceColor"), 0xfffff7ff);
+    const COLORREF text_color =
+        ColorFromArgb(Field(args, "textColor"), 0xff1d1b20);
+    const BOOL is_dark = Number(Field(args, "isDark"), 0) != 0;
+    DwmSetWindowAttribute(main_window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                          &is_dark, sizeof(is_dark));
+    DwmSetWindowAttribute(main_window, DWMWA_CAPTION_COLOR, &surface_color,
+                          sizeof(surface_color));
+    DwmSetWindowAttribute(main_window, DWMWA_BORDER_COLOR, &surface_color,
+                          sizeof(surface_color));
+    DwmSetWindowAttribute(main_window, DWMWA_TEXT_COLOR, &text_color,
+                          sizeof(text_color));
+    result->Success();
+  });
   update_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "rengar_music/app_update",
       &flutter::StandardMethodCodec::GetInstance());
@@ -523,6 +571,7 @@ void FlutterWindow::OnDestroy() {
   main_window = nullptr;
   if (lyrics_window) DestroyWindow(lyrics_window);
   lyrics_channel.reset();
+  window_chrome_channel.reset();
   update_channel.reset();
   if (gdiplus_token) { Gdiplus::GdiplusShutdown(gdiplus_token); gdiplus_token = 0; }
   if (flutter_controller_) {
