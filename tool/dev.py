@@ -14,12 +14,13 @@ import time
 
 PROJECT = Path(__file__).resolve().parent.parent
 SOURCE = PROJECT / "lib"
+FLUTTER = "flutter.bat" if os.name == "nt" else "flutter"
 
 
 def select_device():
     try:
         result = subprocess.run(
-            ["flutter", "devices", "--machine"],
+            [FLUTTER, "devices", "--machine"],
             cwd=PROJECT,
             capture_output=True,
             text=True,
@@ -123,7 +124,7 @@ def main():
         return 1
     with tempfile.TemporaryDirectory(prefix="rengar-flutter-") as temporary:
         pid_file = Path(temporary) / "flutter.pid"
-        command = ["flutter", "run", "--pid-file", str(pid_file), "-d", device]
+        command = [FLUTTER, "run", "--pid-file", str(pid_file), "-d", device]
 
         try:
             process = subprocess.Popen(command, cwd=PROJECT, stdin=subprocess.DEVNULL)
