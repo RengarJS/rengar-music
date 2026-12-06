@@ -57,6 +57,12 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# The plugin sources contain UTF-8 comments; MSVC otherwise uses the system
+# code page and treats C4819 as an error on non-UTF-8 Windows installations.
+if(TARGET quickjs_engine_plugin)
+  target_compile_options(quickjs_engine_plugin PRIVATE /utf-8)
+endif()
+
 # audioplayers_windows 3.x uses WinRT's experimental coroutine headers.
 # Recent MSVC versions require this opt-out until the plugin can be upgraded.
 if(TARGET audioplayers_windows_plugin)

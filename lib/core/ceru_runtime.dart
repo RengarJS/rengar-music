@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_js/flutter_js.dart';
+import 'package:quickjs_engine/quickjs_engine.dart';
 
 class CeruOperationCancelled implements Exception {
   const CeruOperationCancelled();
@@ -269,10 +269,15 @@ class CeruRuntime {
       if (message is! Map ||
           message['ok'] != true ||
           message['result'] is! Map) {
+        final stage = message is Map && message['stage'] is String
+            ? (message['stage'] as String)
+                  .replaceAll(RegExp(r'[\r\n]'), ' ')
+                  .trim()
+            : '';
         throw CeruPluginException(
           message is Map && message['error'] is String
               ? message['error'] as String
-              : '插件调用失败，请稍后重试',
+              : '插件调用失败，请稍后重试${stage.isEmpty ? '' : '（$stage）'}',
         );
       }
       final result = Map<String, dynamic>.from(message['result'] as Map);
@@ -326,7 +331,10 @@ Future<void> _worker(List<dynamic> input) async {
   final waitingRequests = Queue<Completer<void>>();
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
-    runtime = getJavascriptRuntime(xhr: false);
+    runtime = getJavascriptRuntime(
+      xhr: false,
+      extraArgs: {'stackSize': 512 * 1024},
+    );
     runtime.onMessage('ceruRandom', (args) {
       final count = (args['count'] as num).toInt().clamp(0, 65536);
       final random = Random.secure();
@@ -373,7 +381,15 @@ Future<void> _worker(List<dynamic> input) async {
     void evaluate(String code) {
       final value = runtime!.evaluate(code);
       if (value.isError) {
-        throw const FormatException('插件初始化失败');
+        final message = value.stringResult
+            .split(RegExp(r'[\r\n]'))
+            .first
+            .trim();
+        throw FormatException(
+          (stage == 'polyfills' || stage == 'plugin') && message.isNotEmpty
+              ? message
+              : '插件初始化失败',
+        );
       }
     }
 
@@ -430,7 +446,14 @@ Future<void> _worker(List<dynamic> input) async {
     if (decoded is! Map) throw const FormatException('插件结果无效');
     send.send({'ok': true, 'result': decoded});
   } catch (error) {
-    send.send({'ok': false, 'stage': '$stage: ${error.runtimeType}'});
+    final detail =
+        (stage == 'polyfills' || stage == 'plugin') && error is FormatException
+        ? error.message.split(RegExp(r'[\r\n]')).first.trim()
+        : error.runtimeType.toString();
+    final diagnostic = detail.length <= 160
+        ? detail
+        : '${detail.substring(0, 157)}...';
+    send.send({'ok': false, 'stage': '$stage: $diagnostic'});
   } finally {
     client.close(force: true);
     runtime?.dispose();
