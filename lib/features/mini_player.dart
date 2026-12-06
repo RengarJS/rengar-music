@@ -589,7 +589,11 @@ class MusicMiniPlayer extends StatelessWidget {
             child: MediaQuery(
               data: MediaQuery.of(sheetContext).copyWith(
                 padding: viewPadding.copyWith(
-                  top: Platform.isMacOS ? 28 : viewPadding.top,
+                  top: Platform.isMacOS
+                      ? 28
+                      : Platform.isWindows
+                      ? 32
+                      : viewPadding.top,
                 ),
               ),
               child: SizedBox(

@@ -53,6 +53,12 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   FreeLibrary(user32_module);
 }
 
+void ExtendFrameIntoTitleBar(HWND hwnd) {
+  const UINT dpi = GetDpiForWindow(hwnd);
+  const MARGINS margins = {0, 0, Scale(32, dpi / 96.0), 0};
+  DwmExtendFrameIntoClientArea(hwnd, &margins);
+}
+
 }  // namespace
 
 // Manages the Win32Window's window class registration.
@@ -144,6 +150,8 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  SendMessage(window, WM_SETICON, ICON_SMALL, 0);
+  ExtendFrameIntoTitleBar(window);
   UpdateTheme(window);
 
   return OnCreate();
@@ -206,6 +214,7 @@ Win32Window::MessageHandler(HWND hwnd,
 
       SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
                    newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      ExtendFrameIntoTitleBar(hwnd);
 
       return 0;
     }
@@ -220,6 +229,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
+      ExtendFrameIntoTitleBar(hwnd);
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
       }

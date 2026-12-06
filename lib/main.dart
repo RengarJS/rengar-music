@@ -228,9 +228,13 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                   valueListenable: playerSheetVisible,
                   builder: (context, playerVisible, child) => Padding(
                     padding: EdgeInsets.only(
-                      top: device.operatingSystem == 'macos' && !playerVisible
-                          ? 28
-                          : 0,
+                      top: playerVisible
+                          ? 0
+                          : switch (device.operatingSystem) {
+                              'macos' => 28,
+                              'windows' => 32,
+                              _ => 0,
+                            },
                     ),
                     child: child,
                   ),

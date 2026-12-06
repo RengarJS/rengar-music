@@ -92,6 +92,33 @@ COLORREF ColorFromArgb(const Value* value, uint32_t fallback) {
   const uint32_t argb = static_cast<uint32_t>(Number(value, fallback));
   return RGB((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff);
 }
+LRESULT HitTestCustomFrame(HWND hwnd, LPARAM lparam) {
+  const POINT cursor = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  RECT window_rect;
+  if (!GetWindowRect(hwnd, &window_rect)) return HTCLIENT;
+
+  const UINT dpi = GetDpiForWindow(hwnd);
+  const int resize_border =
+      GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+      GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+  if (!IsZoomed(hwnd)) {
+    const bool left = cursor.x < window_rect.left + resize_border;
+    const bool right = cursor.x >= window_rect.right - resize_border;
+    const bool top = cursor.y < window_rect.top + resize_border;
+    const bool bottom = cursor.y >= window_rect.bottom - resize_border;
+    if (top && left) return HTTOPLEFT;
+    if (top && right) return HTTOPRIGHT;
+    if (bottom && left) return HTBOTTOMLEFT;
+    if (bottom && right) return HTBOTTOMRIGHT;
+    if (left) return HTLEFT;
+    if (right) return HTRIGHT;
+    if (top) return HTTOP;
+    if (bottom) return HTBOTTOM;
+  }
+
+  if (cursor.y < window_rect.top + MulDiv(32, dpi, 96)) return HTCAPTION;
+  return HTCLIENT;
+}
 std::wstring LyricsUtf16(const std::string& text) {
   if (text.empty()) return L"";
   int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
@@ -585,6 +612,27 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_NCCALCSIZE && wparam) {
+    if (IsZoomed(hwnd)) {
+      auto params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+      MONITORINFO monitor_info = {sizeof(MONITORINFO)};
+      const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      if (GetMonitorInfo(monitor, &monitor_info)) {
+        params->rgrc[0] = monitor_info.rcWork;
+      }
+    }
+    return 0;
+  }
+
+  LRESULT dwm_result = 0;
+  if (DwmDefWindowProc(hwnd, message, wparam, lparam, &dwm_result)) {
+    return dwm_result;
+  }
+
+  if (message == WM_NCHITTEST) {
+    return HitTestCustomFrame(hwnd, lparam);
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

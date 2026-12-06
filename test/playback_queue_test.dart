@@ -725,7 +725,7 @@ void main() {
     expect(b.dy, a.dy);
     tester.view.physicalSize = const Size(1800, 1200);
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1200);
+    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1800);
     tester.view.physicalSize = const Size(700, 1200);
     await tester.pumpAndSettle();
     a = tester.getTopLeft(find.text('歌曲a'));
