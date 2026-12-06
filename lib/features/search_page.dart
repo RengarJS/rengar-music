@@ -472,11 +472,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                               else if (music.error != null &&
                                   hasSource &&
                                   selectedTab != 4)
-                                _empty(
-                                  Icons.cloud_off_outlined,
-                                  music.error!,
-                                  '请检查网络后重试，或选择其他平台。',
-                                )
+                                const SizedBox.shrink()
                               else if (!hasSource || !music.hasSearched)
                                 _empty(
                                   Icons.manage_search_rounded,

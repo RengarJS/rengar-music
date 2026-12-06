@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -17,8 +19,7 @@ Future<bool> _run(BuildContext context, Future<void> Function() action) async {
     return true;
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+      AppErrors.report(Exception('保存失败，请重试'));
     }
     return false;
   }

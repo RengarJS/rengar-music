@@ -259,12 +259,14 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       setState(() {
         _phase = _UpdateDialogPhase.failed;
         _errorMessage = error.message;
+        widget.onMessage(error.message);
       });
     } catch (_) {
       if (!mounted || token.isCancelled) return;
       setState(() {
         _phase = _UpdateDialogPhase.failed;
         _errorMessage = '下载更新失败，请稍后重试';
+        widget.onMessage(_errorMessage!);
       });
     }
   }
@@ -287,8 +289,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       if (result.status == InstallActionStatus.permissionRequired) {
         setState(() {
           _actionBusy = false;
-          _installHint =
-              result.message ?? '请允许安装未知应用后，返回并再次点击“安装更新”';
+          _installHint = result.message ?? '请允许安装未知应用后，返回并再次点击“安装更新”';
         });
         return;
       }
@@ -317,12 +318,14 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       setState(() {
         _actionBusy = false;
         _errorMessage = error.message;
+        widget.onMessage(error.message);
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _actionBusy = false;
         _errorMessage = '无法启动安装更新，请重试';
+        widget.onMessage(_errorMessage!);
       });
     }
   }
@@ -343,6 +346,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       setState(() {
         _actionBusy = false;
         _errorMessage = error.message;
+        widget.onMessage(error.message);
       });
     }
   }
@@ -352,7 +356,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       await widget.service.openUrl(_release.htmlUrl);
     } on AppUpdateException catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = error.message);
+      widget.onMessage(error.message);
     }
   }
 
@@ -366,7 +370,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     _UpdateDialogPhase.available => '发现新版本 ${_release.displayVersion}',
     _UpdateDialogPhase.downloading => '正在下载 ${_release.displayVersion}',
     _UpdateDialogPhase.completed => '更新包已就绪（${_release.displayVersion}）',
-    _UpdateDialogPhase.failed => '下载更新失败',
+    _UpdateDialogPhase.failed => '更新 ${_release.displayVersion}',
   };
 
   String _completedDescription() {
@@ -375,16 +379,13 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       UpdateInstallMode.directInstall
           when widget.checkResult.platform == UpdatePlatform.windows =>
         '安装程序已就绪，点击“安装更新”将启动安装向导并自动退出当前应用。',
-      UpdateInstallMode.directInstall =>
-        '安装包已就绪，点击“安装更新”立即启动系统安装器。',
+      UpdateInstallMode.directInstall => '安装包已就绪，点击“安装更新”立即启动系统安装器。',
       UpdateInstallMode.iosSigningTool =>
         'IPA 安装包已下载，点击“使用签名工具打开”可自行选择签名工具或应用打开。',
       UpdateInstallMode.macosDiskImage =>
         'DMG 安装包已下载，点击“打开安装包”后将 RengarMusic 拖入“应用程序”文件夹替换即可更新。',
-      UpdateInstallMode.revealFile =>
-        '更新包已下载，请打开文件所在目录手动安装。',
-      UpdateInstallMode.openReleasePage =>
-        '当前平台暂无自动安装包，请前往 GitHub 发布页下载。',
+      UpdateInstallMode.revealFile => '更新包已下载，请打开文件所在目录手动安装。',
+      UpdateInstallMode.openReleasePage => '当前平台暂无自动安装包，请前往 GitHub 发布页下载。',
     };
   }
 
@@ -632,16 +633,6 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                     ),
                   ),
                 ],
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _errorMessage!,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ],
               ],
               if (_phase == _UpdateDialogPhase.downloading) ...[
                 const SizedBox(height: 8),
@@ -670,28 +661,6 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   _completedDescription(),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium,
-                ),
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _errorMessage!,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
-              if (_phase == _UpdateDialogPhase.failed) ...[
-                const SizedBox(height: 8),
-                Center(child: _buildCircularIndicator(theme)),
-                const SizedBox(height: 16),
-                Text(
-                  _errorMessage ?? '下载更新失败，请重试',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
                 ),
               ],
             ],

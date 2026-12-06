@@ -18,6 +18,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 #include "utils.h"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -41,6 +42,132 @@ HWND main_window = nullptr;
 std::unique_ptr<flutter::MethodChannel<Value>> lyrics_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> window_chrome_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> update_channel;
+std::unique_ptr<flutter::MethodChannel<Value>> tray_channel;
+std::unique_ptr<flutter::MethodChannel<Value>> desktop_close_channel;
+bool quit_requested = false;
+constexpr UINT kTrayMessage = WM_APP + 1;
+UINT taskbar_created_message = 0;
+bool tray_has_song = false, tray_playing = false, tray_favorite = false;
+bool tray_lyrics_visible = false, tray_lyrics_available = false;
+enum TrayCommand { kPlay = 1, kPrevious, kNext, kFavorite, kLyrics, kQuit };
+
+void AddTrayIcon(HWND window) {
+  NOTIFYICONDATAW icon = {};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = window;
+  icon.uID = 1;
+  icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  icon.uCallbackMessage = kTrayMessage;
+  icon.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  wcscpy_s(icon.szTip, L"RengarMusic");
+  Shell_NotifyIconW(NIM_ADD, &icon);
+}
+
+// Menu bitmaps need premultiplied alpha so Windows can draw them on the menu
+// background, including when menu items are disabled.
+HBITMAP CreateTrayMenuBitmap(HWND window, wchar_t glyph, bool enabled,
+                             bool lyrics = false, bool lyrics_visible = false) {
+  const UINT dpi = GetDpiForWindow(window);
+  const int size = GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi);
+  if (size <= 0) return nullptr;
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = size;
+  info.bmiHeader.biHeight = -size;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* pixels = nullptr;
+  HBITMAP bitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+  if (!bitmap || !pixels) return nullptr;
+  std::memset(pixels, 0, size * size * 4);
+  {
+    using namespace Gdiplus;
+    Bitmap image(size, size, size * 4, PixelFormat32bppPARGB,
+                 static_cast<BYTE*>(pixels));
+    Graphics graphics(&image);
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    const COLORREF color = GetSysColor(enabled ? COLOR_MENUTEXT : COLOR_GRAYTEXT);
+    const Color foreground(255, GetRValue(color), GetGValue(color), GetBValue(color));
+    SolidBrush brush(foreground);
+    FontFamily family(lyrics ? L"Microsoft YaHei UI" : L"Segoe MDL2 Assets");
+    Font font(&family, size * (lyrics ? 0.55f : 0.72f), FontStyleRegular, UnitPixel);
+    StringFormat format;
+    format.SetAlignment(StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    const wchar_t text[] = {lyrics ? L'词' : glyph, L'\0'};
+    const RectF bounds(0, 0, static_cast<float>(size), static_cast<float>(size));
+    graphics.DrawString(text, 1, &font, bounds, &format, &brush);
+    if (lyrics) {
+      Pen pen(foreground, std::max(1.0f, size / 16.0f));
+      graphics.DrawEllipse(&pen, size * 0.08f, size * 0.08f, size * 0.84f, size * 0.84f);
+      if (!lyrics_visible) {
+        graphics.DrawLine(&pen, size * 0.18f, size * 0.18f, size * 0.82f, size * 0.82f);
+      }
+    }
+  }
+  return bitmap;
+}
+
+void ShowTrayMenu(HWND window) {
+  HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  const UINT song_flags = MF_STRING | (tray_has_song ? MF_ENABLED : MF_GRAYED);
+  AppendMenuW(menu, song_flags, kPlay, tray_playing ? L"暂停" : L"播放");
+  AppendMenuW(menu, song_flags, kPrevious, L"上一首");
+  AppendMenuW(menu, song_flags, kNext, L"下一首");
+  AppendMenuW(menu, MF_STRING | (tray_has_song && !tray_favorite ? MF_ENABLED : MF_GRAYED),
+              kFavorite, tray_favorite ? L"已添加到我喜欢" : L"添加到我喜欢");
+  AppendMenuW(menu, MF_STRING | (tray_lyrics_available ? MF_ENABLED : MF_GRAYED),
+              kLyrics, tray_lyrics_visible ? L"关闭桌面歌词" : L"开启桌面歌词");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kQuit, L"退出");
+  std::vector<HBITMAP> bitmaps;
+  const auto set_icon = [&](UINT command, wchar_t glyph, bool enabled,
+                            bool lyrics = false) {
+    HBITMAP bitmap = CreateTrayMenuBitmap(window, glyph, enabled, lyrics,
+                                           tray_lyrics_visible);
+    if (!bitmap) return;
+    MENUITEMINFOW item = {};
+    item.cbSize = sizeof(item);
+    item.fMask = MIIM_BITMAP;
+    item.hbmpItem = bitmap;
+    if (SetMenuItemInfoW(menu, command, FALSE, &item)) {
+      bitmaps.push_back(bitmap);
+    } else {
+      DeleteObject(bitmap);
+    }
+  };
+  set_icon(kPlay, tray_playing ? L'\ue769' : L'\ue768', tray_has_song);
+  set_icon(kPrevious, L'\ue892', tray_has_song);
+  set_icon(kNext, L'\ue893', tray_has_song);
+  set_icon(kFavorite, tray_favorite ? L'\ueb52' : L'\ueb51',
+           tray_has_song && !tray_favorite);
+  set_icon(kLyrics, 0, tray_lyrics_available, true);
+  set_icon(kQuit, L'\ue7e8', true);
+  POINT point;
+  GetCursorPos(&point);
+  SetForegroundWindow(window);
+  const UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                      point.x, point.y, 0, window, nullptr);
+  DestroyMenu(menu);
+  for (HBITMAP bitmap : bitmaps) DeleteObject(bitmap);
+  if (command == kQuit) {
+    quit_requested = true;
+    PostMessage(window, WM_CLOSE, 0, 0);
+    return;
+  }
+  const char* action = nullptr;
+  switch (command) {
+    case kPlay: action = "togglePlayback"; break;
+    case kPrevious: action = "previousTrack"; break;
+    case kNext: action = "nextTrack"; break;
+    case kFavorite: action = "addFavorite"; break;
+    case kLyrics: action = "toggleDesktopLyrics"; break;
+  }
+  if (action && tray_channel) tray_channel->InvokeMethod(action, nullptr);
+}
 ULONG_PTR gdiplus_token = 0;
 std::wstring lyrics_text = L"暂无歌词", lyrics_next;
 struct Segment { int start, length; double progress; };
@@ -81,6 +208,11 @@ const Value* Field(const Map* map, const char* key) {
   if (!map) return nullptr;
   auto it = map->find(Value(key));
   return it == map->end() ? nullptr : &it->second;
+}
+bool BoolField(const Map* map, const char* key) {
+  const auto* value = Field(map, key);
+  const auto* boolean = value ? std::get_if<bool>(value) : nullptr;
+  return boolean && *boolean;
 }
 double Number(const Value* value, double fallback) {
   if (!value) return fallback;
@@ -443,6 +575,39 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  desktop_close_channel = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/desktop_close",
+      &flutter::StandardMethodCodec::GetInstance());
+  desktop_close_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "minimize") {
+      if (main_window) ShowWindow(main_window, SW_MINIMIZE);
+      result->Success();
+    } else if (call.method_name() == "quit") {
+      quit_requested = true;
+      if (main_window) PostMessage(main_window, WM_CLOSE, 0, 0);
+      result->Success();
+    } else {
+      result->NotImplemented();
+    }
+  });
+  tray_channel = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/windows_tray",
+      &flutter::StandardMethodCodec::GetInstance());
+  tray_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "setState") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* state = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+    tray_has_song = BoolField(state, "hasSong");
+    tray_playing = BoolField(state, "isPlaying");
+    tray_favorite = BoolField(state, "isFavorite");
+    tray_lyrics_visible = BoolField(state, "lyricsVisible");
+    tray_lyrics_available = BoolField(state, "lyricsAvailable");
+    result->Success();
+  });
+  taskbar_created_message = RegisterWindowMessageW(L"TaskbarCreated");
+  AddTrayIcon(main_window);
   auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "rengar_music/download_storage",
       &flutter::StandardMethodCodec::GetInstance());
@@ -667,11 +832,20 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (main_window) {
+    NOTIFYICONDATAW icon = {};
+    icon.cbSize = sizeof(icon);
+    icon.hWnd = main_window;
+    icon.uID = 1;
+    Shell_NotifyIconW(NIM_DELETE, &icon);
+  }
   main_window = nullptr;
   if (lyrics_window) DestroyWindow(lyrics_window);
   lyrics_channel.reset();
   window_chrome_channel.reset();
   update_channel.reset();
+  tray_channel.reset();
+  desktop_close_channel.reset();
   if (gdiplus_token) { Gdiplus::GdiplusShutdown(gdiplus_token); gdiplus_token = 0; }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -684,6 +858,23 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && !quit_requested && desktop_close_channel) {
+    desktop_close_channel->InvokeMethod("requestClose", nullptr);
+    return 0;
+  }
+  if (taskbar_created_message && message == taskbar_created_message) {
+    AddTrayIcon(hwnd);
+    return 0;
+  }
+  if (message == kTrayMessage) {
+    if (lparam == WM_LBUTTONUP) {
+      ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+      SetForegroundWindow(hwnd);
+    } else if (lparam == WM_RBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
+      ShowTrayMenu(hwnd);
+    }
+    return 0;
+  }
   if (message == WM_SIZE && wparam != SIZE_MINIMIZED && window_chrome_channel) {
     window_chrome_channel->InvokeMethod(
         "maximizedChanged", std::make_unique<Value>(wparam == SIZE_MAXIMIZED));

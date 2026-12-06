@@ -1,5 +1,8 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +17,7 @@ import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
+import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
@@ -28,6 +32,15 @@ const _windowChromeChannel = MethodChannel('rengar_music/window_chrome');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    AppErrors.report(details.exception);
+  };
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    AppErrors.report(error);
+    return true;
+  };
+  ErrorWidget.builder = (_) => const SizedBox.shrink();
   runApp(const _StartupApp());
 }
 
@@ -55,11 +68,25 @@ class _StartupApp extends StatefulWidget {
 
 class _StartupAppState extends State<_StartupApp> {
   late Future<AppDeviceInfo> initialization = _initialize();
+  final notifications = GlobalNotificationController();
+
+  @override
+  void dispose() {
+    notifications.dispose();
+    super.dispose();
+  }
 
   Future<AppDeviceInfo> _initialize() async {
-    final deviceInfo = await AppDeviceInfo.load();
-    await _initializeAudio();
-    return deviceInfo;
+    try {
+      final deviceInfo = await AppDeviceInfo.load();
+      await _initializeAudio();
+      return deviceInfo;
+    } catch (error) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) notifications.showMessage(error.toString());
+      });
+      rethrow;
+    }
   }
 
   @override
@@ -69,19 +96,19 @@ class _StartupAppState extends State<_StartupApp> {
       if (snapshot.hasError) {
         return MaterialApp(
           home: Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('启动失败，请重试。'),
-                  TextButton(
+            body: Stack(
+              children: [
+                Center(
+                  child: IconButton(
+                    tooltip: '重新启动',
+                    icon: const Icon(Icons.refresh),
                     onPressed: () => setState(() {
                       initialization = _initialize();
                     }),
-                    child: const Text('重试'),
                   ),
-                ],
-              ),
+                ),
+                GlobalNotificationView(controller: notifications),
+              ],
             ),
           ),
         );
@@ -130,12 +157,15 @@ class _RengarAppContent extends ConsumerStatefulWidget {
 
 class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     with WidgetsBindingObserver {
+  final navigatorKey = GlobalKey<NavigatorState>();
+  DesktopCloseController? desktopClose;
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
   Future<void>? initialization;
   MacosMenuBar? menuBar;
   DesktopLyrics? desktopLyrics;
   StreamSubscription<String>? pluginErrors;
+  StreamSubscription<String>? appErrors;
   StreamSubscription<({String unavailable, String selected, String source})>?
   qualitySwitches;
   @override
@@ -145,18 +175,25 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     themeController.addListener(_syncWindowsCaption);
     _syncWindowsCaption();
     final device = ref.read(deviceInfoProvider);
+    if (device.isPc && (Platform.isWindows || Platform.isMacOS)) {
+      desktopClose = DesktopCloseController(navigatorKey)..start();
+    }
     if (device.isPc && (Platform.isMacOS || Platform.isWindows)) {
       desktopLyrics = DesktopLyrics(ref.read(musicControllerProvider))
         ..start()
         ..load();
     }
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isWindows) {
       menuBar = MacosMenuBar(
         ref.read(musicControllerProvider),
         desktopLyrics: desktopLyrics,
+        channel: Platform.isWindows
+            ? const MethodChannel('rengar_music/windows_tray')
+            : null,
       )..start();
     }
     pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
+    appErrors = AppErrors.stream.listen(notifications.showMessage);
     qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
       change,
     ) {
@@ -198,8 +235,10 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     WidgetsBinding.instance.removeObserver(this);
     themeController.removeListener(_syncWindowsCaption);
     menuBar?.dispose();
+    desktopClose?.dispose();
     desktopLyrics?.dispose();
     pluginErrors?.cancel();
+    appErrors?.cancel();
     qualitySwitches?.cancel();
     notifications.dispose();
     themeController.dispose();
@@ -212,6 +251,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'RengarMusic',
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(themeController.color, Brightness.light),

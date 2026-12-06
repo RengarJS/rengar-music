@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/features/startup_screen.dart';
@@ -42,7 +43,10 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = '无法读取同意状态，请重试。');
+      if (mounted) {
+        AppErrors.report(Exception('无法读取同意状态'));
+        setState(() => _error = 'load');
+      }
     }
   }
 
@@ -64,7 +68,8 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = '无法保存同意状态，请重试。';
+          _error = 'save';
+          AppErrors.report(Exception('无法保存同意状态'));
         });
       }
     }
@@ -83,12 +88,10 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
       if (_error == null) return const StartupScreen();
       return Scaffold(
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!),
-              TextButton(onPressed: _load, child: const Text('重试')),
-            ],
+          child: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+            tooltip: '重新加载',
           ),
         ),
       );
@@ -141,13 +144,6 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
                         border: OutlineInputBorder(),
                       ),
                     ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed:

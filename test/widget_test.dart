@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:ui' as ui;
 import 'dart:async';
 import 'dart:io';
@@ -2275,6 +2277,9 @@ void main() {
   });
 
   testWidgets('本地歌曲文件不存在时显示提示', (tester) async {
+    final errors = <String>[];
+    final subscription = AppErrors.stream.listen(errors.add);
+    addTearDown(subscription.cancel);
     final controller = DownloadFeedbackController();
     final pending = Completer<bool>();
     controller.pendingPlayback = pending;
@@ -2297,7 +2302,8 @@ void main() {
     pending.complete(false);
     await tester.pump();
     await tester.pump();
-    expect(find.text('本地文件不存在，请重新下载'), findsOneWidget);
+    expect(errors, contains('本地文件不存在，请重新下载'));
+    expect(find.text('本地文件不存在，请重新下载'), findsNothing);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

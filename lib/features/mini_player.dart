@@ -1,3 +1,6 @@
+import 'package:rengar_music/core/app_errors.dart';
+
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'dart:io' show Platform;
 
@@ -74,45 +77,90 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                 .inMilliseconds
                 .toDouble()
                 .clamp(0.0, durationMs);
+            const accessibilityStepMs = 5000.0;
+            final decreasedPositionMs = (positionMs - accessibilityStepMs)
+                .clamp(0.0, durationMs);
+            final increasedPositionMs = (positionMs + accessibilityStepMs)
+                .clamp(0.0, durationMs);
             return Column(
               children: [
-                SliderTheme(
-                  data: SliderTheme.of(context)
-                      .copyWith(showValueIndicator: ShowValueIndicator.onDrag),
-                  // Keep the Slider's value-indicator OverlayPortal in its own
-                  // semantics subtree. This avoids orphan AXTree updates on
-                  // desktop Flutter while playback continuously changes value.
-                  child: Overlay.wrap(
-                    alwaysSizeToContent: true,
-                    clipBehavior: Clip.none,
-                    child: Slider(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      value: positionMs,
-                      label: _formatPlaybackTime(
-                        Duration(milliseconds: positionMs.round()),
-                      ),
-                      secondaryTrackValue: bufferedMs,
-                      max: durationMs > 0 ? durationMs : 1,
-                      onChangeStart: durationMs > 0
-                          ? (_) => seekGeneration++
-                          : null,
-                      onChanged: durationMs > 0
-                          ? (value) => setState(() => dragPosition = value)
-                          : null,
-                      onChangeEnd: durationMs > 0
-                          ? (value) async {
-                              final generation = seekGeneration;
-                              try {
-                                await widget.player.seek(
-                                  Duration(milliseconds: value.round()),
-                                );
-                              } finally {
-                                if (mounted && generation == seekGeneration) {
-                                  setState(() => dragPosition = null);
+                Semantics(
+                  container: Platform.isWindows,
+                  slider: Platform.isWindows,
+                  label: Platform.isWindows ? '播放进度' : null,
+                  value: Platform.isWindows
+                      ? _formatPlaybackTime(
+                          Duration(milliseconds: positionMs.round()),
+                        )
+                      : null,
+                  decreasedValue: Platform.isWindows
+                      ? _formatPlaybackTime(
+                          Duration(milliseconds: decreasedPositionMs.round()),
+                        )
+                      : null,
+                  increasedValue: Platform.isWindows
+                      ? _formatPlaybackTime(
+                          Duration(milliseconds: increasedPositionMs.round()),
+                        )
+                      : null,
+                  onDecrease:
+                      Platform.isWindows && durationMs > 0 && positionMs > 0
+                      ? () => unawaited(
+                          widget.player.seek(
+                            Duration(milliseconds: decreasedPositionMs.round()),
+                          ),
+                        )
+                      : null,
+                  onIncrease:
+                      Platform.isWindows &&
+                          durationMs > 0 &&
+                          positionMs < durationMs
+                      ? () => unawaited(
+                          widget.player.seek(
+                            Duration(milliseconds: increasedPositionMs.round()),
+                          ),
+                        )
+                      : null,
+                  child: ExcludeSemantics(
+                    excluding: !Platform.isWindows,
+                    child: SliderTheme(
+                      data: SliderTheme.of(
+                        context,
+                      ).copyWith(showValueIndicator: ShowValueIndicator.onDrag),
+                      child: Overlay.wrap(
+                        alwaysSizeToContent: true,
+                        clipBehavior: Clip.none,
+                        child: Slider(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          value: positionMs,
+                          label: _formatPlaybackTime(
+                            Duration(milliseconds: positionMs.round()),
+                          ),
+                          secondaryTrackValue: bufferedMs,
+                          max: durationMs > 0 ? durationMs : 1,
+                          onChangeStart: durationMs > 0
+                              ? (_) => seekGeneration++
+                              : null,
+                          onChanged: durationMs > 0
+                              ? (value) => setState(() => dragPosition = value)
+                              : null,
+                          onChangeEnd: durationMs > 0
+                              ? (value) async {
+                                  final generation = seekGeneration;
+                                  try {
+                                    await widget.player.seek(
+                                      Duration(milliseconds: value.round()),
+                                    );
+                                  } finally {
+                                    if (mounted &&
+                                        generation == seekGeneration) {
+                                      setState(() => dragPosition = null);
+                                    }
+                                  }
                                 }
-                              }
-                            }
-                          : null,
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -349,8 +397,7 @@ class _FavoriteButton extends StatelessWidget {
           }
         } catch (_) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+            AppErrors.report(Exception('保存失败，请重试'));
           }
         }
       },
@@ -412,9 +459,7 @@ class _VolumeButton extends StatelessWidget {
                                 await player.setVolume(value);
                               } catch (_) {
                                 if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('设置音量失败，请重试')),
-                                  );
+                                  AppErrors.report(Exception('设置音量失败，请重试'));
                                 }
                               }
                             },

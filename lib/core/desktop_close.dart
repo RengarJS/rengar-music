@@ -1,0 +1,152 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Handles native window close requests without affecting explicit tray quits.
+class DesktopCloseController {
+  DesktopCloseController(this.navigatorKey, {MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel('rengar_music/desktop_close');
+
+  static const preferenceKey = 'desktop_close_action';
+  static final preferenceChanges = ValueNotifier<int>(0);
+  final GlobalKey<NavigatorState> navigatorKey;
+  final MethodChannel _channel;
+  bool _handling = false;
+
+  void start() => _channel.setMethodCallHandler((call) async {
+    if (call.method == 'requestClose') await requestClose();
+  });
+
+  Future<void> requestClose() async {
+    if (_handling) return;
+    _handling = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var action = prefs.getString(preferenceKey);
+      if (action != 'minimize' && action != 'quit') {
+        final context = navigatorKey.currentContext;
+        if (context == null || !context.mounted) return;
+        var remember = false;
+        final choice = await showDialog<({String action, bool remember})>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('关闭窗口'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('请选择最小化窗口或退出应用。'),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text('记住我的选择'),
+                    value: remember,
+                    onChanged: (value) =>
+                        setDialogState(() => remember = value ?? false),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('取消'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, (
+                    action: 'minimize',
+                    remember: remember,
+                  )),
+                  child: const Text('最小化'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, (
+                    action: 'quit',
+                    remember: remember,
+                  )),
+                  child: const Text('退出应用'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (choice == null) return;
+        action = choice.action;
+        if (choice.remember) {
+          await prefs.setString(preferenceKey, action);
+          preferenceChanges.value++;
+        }
+      }
+      await _channel.invokeMethod<void>(action!);
+    } finally {
+      _handling = false;
+    }
+  }
+
+  void dispose() => _channel.setMethodCallHandler(null);
+}
+
+class DesktopCloseSetting extends StatefulWidget {
+  const DesktopCloseSetting({super.key});
+
+  @override
+  State<DesktopCloseSetting> createState() => _DesktopCloseSettingState();
+}
+
+class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
+  String action = 'ask';
+
+  @override
+  void initState() {
+    super.initState();
+    DesktopCloseController.preferenceChanges.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    DesktopCloseController.preferenceChanges.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(DesktopCloseController.preferenceKey);
+    if (mounted) {
+      setState(
+        () => action = saved == 'minimize' || saved == 'quit' ? saved! : 'ask',
+      );
+    }
+  }
+
+  Future<void> _select(String value) async {
+    setState(() => action = value);
+    final prefs = await SharedPreferences.getInstance();
+    if (value == 'ask') {
+      await prefs.remove(DesktopCloseController.preferenceKey);
+    } else {
+      await prefs.setString(DesktopCloseController.preferenceKey, value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: const Icon(Icons.close_rounded),
+      title: const Text('关闭窗口时'),
+      trailing: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: action,
+          items: const [
+            DropdownMenuItem(value: 'ask', child: Text('每次询问')),
+            DropdownMenuItem(value: 'minimize', child: Text('最小化')),
+            DropdownMenuItem(value: 'quit', child: Text('退出应用')),
+          ],
+          onChanged: (value) {
+            if (value != null) _select(value);
+          },
+        ),
+      ),
+    ),
+  );
+}

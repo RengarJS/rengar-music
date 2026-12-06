@@ -9,6 +9,7 @@ class MainFlutterWindow: NSWindow {
   private var accessedDirectories: [String: URL] = [:]
   private var statusItem: NSStatusItem?
   private var statusChannel: FlutterMethodChannel?
+  private var desktopCloseChannel: FlutterMethodChannel?
   private var singleClick: DispatchWorkItem?
   private var hasSong = false
   private var isPlaying = false
@@ -30,6 +31,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
+    setupDesktopClose(messenger: flutterViewController.engine.binaryMessenger)
     setupDesktopLyrics(messenger: flutterViewController.engine.binaryMessenger)
     setupAppUpdate(messenger: flutterViewController.engine.binaryMessenger)
 
@@ -76,7 +78,24 @@ class MainFlutterWindow: NSWindow {
   }
 
   override func performClose(_ sender: Any?) {
-    orderOut(sender)
+    desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
+  }
+
+  private func setupDesktopClose(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "rengar_music/desktop_close", binaryMessenger: messenger)
+    desktopCloseChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "minimize":
+        self?.miniaturize(nil)
+        result(nil)
+      case "quit":
+        result(nil)
+        NSApp.terminate(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 
   private func setupAppUpdate(messenger: FlutterBinaryMessenger) {

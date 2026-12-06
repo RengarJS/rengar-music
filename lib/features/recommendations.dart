@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:math' as math;
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
@@ -286,6 +288,7 @@ class _RecommendationsState extends State<Recommendations> {
         setState(() {
           chartLoading = false;
           chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单';
+          AppErrors.report(failure, fallback: '暂时无法加载榜单');
         });
       }
     }
@@ -324,6 +327,7 @@ class _RecommendationsState extends State<Recommendations> {
       setState(() {
         chartSongsLoading = false;
         chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单歌曲';
+        AppErrors.report(failure, fallback: '暂时无法加载榜单歌曲');
       });
     }
   }
@@ -354,6 +358,7 @@ class _RecommendationsState extends State<Recommendations> {
         setState(() {
           loading = false;
           error = failure is CeruPluginException ? '' : '加载歌单失败，请检查网络后重试';
+          AppErrors.report(failure, fallback: '加载歌单失败，请检查网络后重试');
         });
       }
     }
@@ -499,8 +504,7 @@ class _RecommendationsState extends State<Recommendations> {
               notification.metrics.extentAfter < 200 &&
               chartCursor != null &&
               selectedChart != null &&
-              !chartSongsLoading &&
-              chartError == null) {
+              !chartSongsLoading) {
             unawaited(selectChart(selectedChart!, more: true));
           }
           return false;
@@ -724,19 +728,7 @@ class _RecommendationsState extends State<Recommendations> {
                         if (loading && playlists.isEmpty)
                           const _PlaylistSkeleton()
                         else if (error != null && playlists.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: _status(
-                              context,
-                              Icons.cloud_off_outlined,
-                              '暂时无法加载',
-                              error!,
-                              action: () => selected == null
-                                  ? loadProvider(providerId!)
-                                  : loadCategory(selected!),
-                              label: '重试',
-                            ),
-                          )
+                          const SizedBox.shrink()
                         else if (playlists.isEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 22),
@@ -977,27 +969,7 @@ class _RecommendationsState extends State<Recommendations> {
                             (chartSongsLoading && chartSongs.isEmpty))
                           const _ChartSongsSkeleton()
                         else if (chartError != null && chartSongs.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: _status(
-                              context,
-                              Icons.leaderboard_outlined,
-                              chartError!,
-                              '平台可能暂未提供榜单，或网络暂不可用。',
-                              action: () {
-                                if (selectedChart != null) {
-                                  selectChart(selectedChart!);
-                                } else {
-                                  setState(() {
-                                    chartLoading = true;
-                                    chartError = null;
-                                  });
-                                  loadCharts(providerId!, providerGeneration);
-                                }
-                              },
-                              label: '重试',
-                            ),
-                          )
+                          const SizedBox.shrink()
                         else if (chartSongs.isEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 22),
@@ -1055,26 +1027,12 @@ class _RecommendationsState extends State<Recommendations> {
                                   .toList(),
                             ),
                           ),
-                        if (chartError != null && chartSongs.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: Text(
-                              chartError!,
-                              style: TextStyle(color: scheme.error),
-                            ),
-                          ),
                         if (chartCursor != null && selectedChart != null)
                           Padding(
                             padding: const EdgeInsets.only(right: 22),
                             child: Center(
                               child: chartError != null
-                                  ? TextButton(
-                                      onPressed: () => selectChart(
-                                        selectedChart!,
-                                        more: true,
-                                      ),
-                                      child: const Text('重试'),
-                                    )
+                                  ? const SizedBox.shrink()
                                   : Padding(
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 16,
@@ -1444,8 +1402,9 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
         cursor = nextCursor;
         loading = false;
       });
-    } catch (_) {
+    } catch (failure) {
       if (!mounted) return;
+      AppErrors.report(failure, fallback: '加载歌单失败');
       setState(() {
         loading = false;
         failed = true;
@@ -1554,7 +1513,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                             ? const Text('没有更多了')
                             : TextButton(
                                 onPressed: loadMore,
-                                child: Text(failed ? '加载失败，点击重试' : '加载更多'),
+                                child: const Text('加载更多'),
                               ),
                       ),
                     ),
@@ -1588,7 +1547,7 @@ class PlaylistDetail extends StatefulWidget {
 class _PlaylistDetailState extends State<PlaylistDetail> {
   List<Song> songs = [];
   String? cursor, error;
-  bool loading = false, loadingMore = false, failedMore = false;
+  bool loading = false, loadingMore = false;
   int loadGeneration = 0;
 
   @override
@@ -1631,7 +1590,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       if (mounted && ticket == loadGeneration) {
         setState(() {
           error = failure is CeruPluginException ? '' : '歌单加载失败，请检查音源或网络';
-          failedMore = more;
+          AppErrors.report(failure, fallback: '歌单加载失败，请检查音源或网络');
           loading = false;
         });
       }
@@ -1661,8 +1620,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                       _scrollingTowardEnd(notification) &&
                       notification.metrics.extentAfter < 200 &&
                       cursor != null &&
-                      !loading &&
-                      error == null) {
+                      !loading) {
                     unawaited(load(more: true));
                   }
                   return false;
@@ -1807,13 +1765,6 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 );
                               }),
                           ],
-                          if (error != null)
-                            TextButton(
-                              onPressed: () => load(more: failedMore),
-                              child: Text(
-                                error!.isEmpty ? '重试' : '$error · 重试',
-                              ),
-                            ),
                           if (loading && loadingMore && songs.isNotEmpty)
                             const _PlaylistSongsSkeleton()
                           else if (cursor != null && error == null && !loading)

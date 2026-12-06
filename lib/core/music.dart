@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1379,7 +1381,10 @@ class MusicController extends ChangeNotifier {
         }
       } catch (failure) {
         if (generation == _searchGeneration && !_disposed) {
-          if (failure is! CeruPluginException) error = '插件搜索失败，请检查网络后重试';
+          if (failure is! CeruPluginException) {
+            error = '插件搜索失败，请检查网络后重试';
+            AppErrors.report(failure, fallback: error);
+          }
         }
       } finally {
         if (generation == _searchGeneration && !_disposed) {
@@ -1388,8 +1393,9 @@ class MusicController extends ChangeNotifier {
         }
       }
       await playlistFuture;
-    } catch (_) {
+    } catch (failure) {
       if (generation == _searchGeneration) {
+        AppErrors.report(failure, fallback: '插件搜索失败，请检查网络后重试');
         error = '插件搜索失败，请检查网络后重试';
         results = [];
       }
@@ -2157,6 +2163,7 @@ class MusicController extends ChangeNotifier {
       } catch (failure) {
         if (!_disposed && generation == _queueGeneration) {
           queueLoadError = failure is CeruPluginException ? '' : '加载更多歌曲失败，请重试';
+          AppErrors.report(failure, fallback: '加载更多歌曲失败，请重试');
         }
       } finally {
         if (!_disposed && generation == _queueGeneration) {
@@ -2776,6 +2783,7 @@ class MusicController extends ChangeNotifier {
       playbackError = error is FormatException
           ? error.message
           : '播放失败，请检查网络或重试';
+      AppErrors.report(error, fallback: playbackError);
       if (changedSong) unawaited(loadLyrics());
       notifyListeners();
       unawaited(_saveQueue());
@@ -2873,6 +2881,7 @@ class MusicController extends ChangeNotifier {
     } catch (failure) {
       if (generation == _lyricsGeneration && !_disposed) {
         lyricsError = failure is CeruPluginException ? '' : '获取歌词失败，请重试';
+        AppErrors.report(failure, fallback: '获取歌词失败，请重试');
       }
     } finally {
       if (generation == _lyricsGeneration && !_disposed) {

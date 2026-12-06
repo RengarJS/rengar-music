@@ -87,9 +87,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                               await music.player.setSpeed(speed);
                             } catch (_) {
                               if (sheetContext.mounted) {
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                  const SnackBar(content: Text('设置倍速失败，请重试')),
-                                );
+                                AppErrors.report(Exception('设置倍速失败，请重试'));
                               }
                             }
                           },

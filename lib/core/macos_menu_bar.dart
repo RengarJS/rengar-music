@@ -7,7 +7,7 @@ import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 
-/// Bridges the macOS status item to the same controller as the app UI.
+/// Bridges desktop status menus to the same controller as the app UI.
 class MacosMenuBar {
   MacosMenuBar(this.music, {this.desktopLyrics, MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('rengar_music/macos_menu_bar');
@@ -57,7 +57,7 @@ class MacosMenuBar {
         'lyricsAvailable': desktopLyrics != null,
       });
     } on MissingPluginException {
-      // The native menu is unavailable in tests and non-macOS embedders.
+      // The native menu is unavailable in tests and unsupported embedders.
     }
   }
 

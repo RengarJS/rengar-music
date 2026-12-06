@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
@@ -41,7 +42,13 @@ Future<void> showSongDownload(
     }
   }
 
-  final loading = music.downloads.load();
+  final loading = music.downloads.load().catchError((
+    Object error,
+    StackTrace stack,
+  ) {
+    AppErrors.report(error, fallback: '读取下载任务失败');
+    Error.throwWithStackTrace(error, stack);
+  });
   final notifications = GlobalNotifications.maybeOf(context);
   if (notifications?.atBottom == true && notifications?.inProgress == false) {
     notifications?.clear();
@@ -67,8 +74,8 @@ Future<void> showSongDownload(
               return switch (task?.status) {
                 DownloadStatus.completed => '已下载',
                 DownloadStatus.downloading => '下载中',
-                DownloadStatus.failed => '下载失败，可在下载管理中重试',
-                DownloadStatus.missing => '文件不存在，可在下载管理中重新下载',
+                DownloadStatus.failed => '未完成',
+                DownloadStatus.missing => '未完成',
                 null => null,
               };
             }
@@ -131,13 +138,10 @@ Future<void> showSongDownload(
                         ),
                       ),
                     ),
-                    if (snapshot.connectionState != ConnectionState.done ||
-                        snapshot.hasError)
+                    if (snapshot.connectionState != ConnectionState.done)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          snapshot.hasError ? '读取下载任务失败' : '正在读取下载任务…',
-                        ),
+                        child: Text('正在读取下载任务…'),
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),

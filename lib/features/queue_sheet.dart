@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -332,8 +333,7 @@ class QueueSongTile extends StatelessWidget {
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('操作失败，请重试')));
+        AppErrors.report(Exception('操作失败，请重试'));
       }
     }
   }
@@ -471,13 +471,10 @@ class _QueueSheetState extends State<_QueueSheet> {
               ),
             ),
             if (music.queueLoadError != null)
-              TextButton(
+              IconButton(
                 onPressed: music.recoverQueueLoading,
-                child: Text(
-                  music.queueLoadError!.isEmpty
-                      ? '重试'
-                      : '${music.queueLoadError} · 重试',
-                ),
+                icon: const Icon(Icons.refresh),
+                tooltip: '重新加载',
               ),
             if (music.queueLoading) const LinearProgressIndicator(),
             Expanded(

@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -726,7 +728,7 @@ class DownloadManager extends ChangeNotifier {
     File? partial;
     RandomAccessFile? output;
     HttpClient? client;
-    var failed = false;
+    Object? failure;
     bool active() => !_disposed && _tasks.contains(task);
     try {
       final address = await resolve(task.song, task.quality);
@@ -827,8 +829,8 @@ class DownloadManager extends ChangeNotifier {
       task.status = DownloadStatus.completed;
       notifyListeners();
       await _save();
-    } catch (_) {
-      failed = true;
+    } catch (error) {
+      failure = error;
     } finally {
       _pendingNames.remove(task.id);
       await output?.close();
@@ -836,9 +838,10 @@ class DownloadManager extends ChangeNotifier {
       if (identical(_clients[task.id], client)) _clients.remove(task.id);
       if (partial != null && await partial.exists()) await partial.delete();
     }
-    if (failed && active()) {
+    if (failure != null && active()) {
       task.status = DownloadStatus.failed;
       task.error = '下载失败，请检查音源或网络后重试';
+      AppErrors.report(failure, fallback: task.error);
       notifyListeners();
       await _save();
     }

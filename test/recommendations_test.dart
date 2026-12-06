@@ -1390,8 +1390,8 @@ void main() {
     expect(music.cursors.length, requestsBefore);
     await tester.tap(find.text('加载更多'));
     await tester.pumpAndSettle();
-    expect(find.text('加载失败，点击重试'), findsOneWidget);
-    await tester.tap(find.text('加载失败，点击重试'));
+    expect(find.text('加载失败，点击重试'), findsNothing);
+    await tester.tap(find.text('加载更多'));
     await tester.pumpAndSettle();
     expect(find.text('第二张歌单'), findsOneWidget);
     expect(find.text('没有更多了'), findsOneWidget);
@@ -1522,10 +1522,8 @@ void main() {
       const Offset(0, -300),
     );
     await tester.pumpAndSettle();
-    expect(music.moreCalls, 1);
-    expect(find.text('暂时无法加载榜单歌曲'), findsOneWidget);
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
+    expect(find.text('暂时无法加载榜单歌曲'), findsNothing);
+    expect(find.text('重试'), findsNothing);
     expect(music.moreCalls, 2);
     expect(find.text('第二页榜单歌曲'), findsOneWidget);
   });
@@ -1630,8 +1628,8 @@ void main() {
 
     music.pendingPage.completeError(Exception('网络错误'));
     await tester.pumpAndSettle();
-    expect(find.text('歌单加载失败，请检查音源或网络 · 重试'), findsOneWidget);
-    await tester.tap(find.text('歌单加载失败，请检查音源或网络 · 重试'));
+    expect(find.text('歌单加载失败，请检查音源或网络 · 重试'), findsNothing);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(music.cursors, [null, 'page2', 'page2']);
     expect(find.text('第二页歌曲'), findsOneWidget);

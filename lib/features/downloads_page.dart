@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_errors.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -71,8 +73,7 @@ class _DownloadsViewState extends State<DownloadsView> {
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法设置下载目录，请重试')));
+        AppErrors.report(Exception('无法设置下载目录，请重试'));
       }
     }
   }
@@ -119,13 +120,11 @@ class _DownloadsViewState extends State<DownloadsView> {
     try {
       final played = await widget.music.playDownload(task);
       if (!played && mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('本地文件不存在，请重新下载')));
+        AppErrors.report(Exception('本地文件不存在，请重新下载'));
       }
     } on DownloadDirectoryUnavailable {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法访问下载目录，请授予存储权限')));
+        AppErrors.report(Exception('无法访问下载目录，请授予存储权限'));
       }
     } finally {
       music.removeListener(onSongReady);
@@ -266,7 +265,7 @@ class _DownloadTile extends StatelessWidget {
         progress == null ? '下载中' : '${(progress * 100).toStringAsFixed(0)}%',
       ].join(' · '),
       DownloadStatus.completed || DownloadStatus.missing => sizeText,
-      DownloadStatus.failed => task.error ?? '下载失败',
+      DownloadStatus.failed => null,
     };
 
     return Card(

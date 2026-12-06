@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
+import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/quality_display.dart';
@@ -1072,6 +1073,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ),
           ),
         ),
+        if (ref.read(deviceInfoProvider).isPc &&
+            (ref.read(deviceInfoProvider).operatingSystem == 'windows' ||
+                ref.read(deviceInfoProvider).operatingSystem == 'macos')) ...[
+          const SizedBox(height: 8),
+          const DesktopCloseSetting(),
+        ],
         if (DesktopLyricsScope.maybeOf(context) case final lyrics?) ...[
           const SizedBox(height: 8),
           Card(
