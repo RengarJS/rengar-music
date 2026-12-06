@@ -16,12 +16,16 @@ OutputDir=..\..\build\installPackages
 OutputBaseFilename=RengarMusic-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\RengarMusic.exe
+LicenseFile=license.txt
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 
+[Languages]
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -31,4 +35,4 @@ Name: "{autoprograms}\RengarMusic"; Filename: "{app}\RengarMusic.exe"
 Name: "{autodesktop}\RengarMusic"; Filename: "{app}\RengarMusic.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\RengarMusic.exe"; Description: "Launch RengarMusic"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\RengarMusic.exe"; Description: "启动 RengarMusic"; Flags: nowait postinstall skipifsilent
