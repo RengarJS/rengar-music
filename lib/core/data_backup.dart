@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
@@ -17,6 +18,7 @@ class DataBackup {
     'search_history',
     'theme_color',
     'theme_mode',
+    DesktopCloseController.preferenceKey,
   ];
 
   Future<String> export() async => jsonEncode({
@@ -35,12 +37,17 @@ class DataBackup {
         throw const FormatException();
       }
       final raw = decoded['data'] as Map;
-      if (raw.length != keys.length ||
-          keys.any((key) => !raw.containsKey(key))) {
+      if (raw.keys.any((key) => !keys.contains(key)) ||
+          keys
+              .where((key) => key != DesktopCloseController.preferenceKey)
+              .any((key) => !raw.containsKey(key))) {
         throw const FormatException();
       }
-      final data = <String, Object?>{for (final key in keys) key: raw[key]};
-      for (final key in keys.where((key) => key != 'search_history')) {
+      final data = <String, Object?>{
+        for (final key in keys)
+          if (raw.containsKey(key)) key: raw[key],
+      };
+      for (final key in data.keys.where((key) => key != 'search_history')) {
         if (data[key] != null && data[key] is! String) {
           throw const FormatException();
         }
@@ -97,12 +104,20 @@ class DataBackup {
           !['system', 'light', 'dark'].contains(data['theme_mode'])) {
         throw const FormatException();
       }
+      final closeAction = data[DesktopCloseController.preferenceKey];
+      if (closeAction != null && !['minimize', 'quit'].contains(closeAction)) {
+        throw const FormatException();
+      }
       return data;
     } catch (_) {
       throw const FormatException('备份文件无效或版本不受支持');
     }
   }
 
-  Future<void> restore(Map<String, Object?> data) =>
-      storage.restoreBackupValues(data);
+  Future<void> restore(Map<String, Object?> data) async {
+    await storage.restoreBackupValues(data);
+    if (data.containsKey(DesktopCloseController.preferenceKey)) {
+      DesktopCloseController.preferenceChanges.value++;
+    }
+  }
 }

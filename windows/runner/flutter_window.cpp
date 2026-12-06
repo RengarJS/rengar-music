@@ -45,6 +45,7 @@ std::unique_ptr<flutter::MethodChannel<Value>> update_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> tray_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> desktop_close_channel;
 bool quit_requested = false;
+bool tray_icon_available = false;
 constexpr UINT kTrayMessage = WM_APP + 1;
 UINT taskbar_created_message = 0;
 bool tray_has_song = false, tray_playing = false, tray_favorite = false;
@@ -60,7 +61,7 @@ void AddTrayIcon(HWND window) {
   icon.uCallbackMessage = kTrayMessage;
   icon.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
   wcscpy_s(icon.szTip, L"RengarMusic");
-  Shell_NotifyIconW(NIM_ADD, &icon);
+  tray_icon_available = Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
 }
 
 // Menu bitmaps need premultiplied alpha so Windows can draw them on the menu
@@ -582,7 +583,7 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
   desktop_close_channel->SetMethodCallHandler([](const auto& call, auto result) {
     if (call.method_name() == "minimize") {
-      if (main_window) ShowWindow(main_window, SW_MINIMIZE);
+      if (main_window) ShowWindow(main_window, tray_icon_available ? SW_HIDE : SW_MINIMIZE);
       result->Success();
     } else if (call.method_name() == "quit") {
       quit_requested = true;

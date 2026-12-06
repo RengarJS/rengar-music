@@ -33,7 +33,7 @@ void main() {
     controller.requestClose();
     await tester.pumpAndSettle();
     await tester.tap(find.text('记住我的选择'));
-    await tester.tap(find.text('最小化').last);
+    await tester.tap(find.text('隐藏到后台').last);
     await tester.pumpAndSettle();
     expect(calls, ['minimize']);
     expect(
@@ -48,15 +48,12 @@ void main() {
     expect(calls, ['minimize', 'minimize']);
     expect(find.text('记住我的选择'), findsNothing);
 
-    // Rebuild the setting to load the choice saved by the dialog.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: key,
-        home: const Scaffold(body: DesktopCloseSetting()),
-      ),
+    expect(
+      tester
+          .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+          .value,
+      'minimize',
     );
-    await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('每次询问').last);

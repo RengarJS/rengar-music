@@ -10,6 +10,7 @@ class MainFlutterWindow: NSWindow {
   private var statusItem: NSStatusItem?
   private var statusChannel: FlutterMethodChannel?
   private var desktopCloseChannel: FlutterMethodChannel?
+  private var hiddenToMenuBar = false
   private var singleClick: DispatchWorkItem?
   private var hasSong = false
   private var isPlaying = false
@@ -81,13 +82,28 @@ class MainFlutterWindow: NSWindow {
     desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
   }
 
+  func showMainWindow() {
+    if hiddenToMenuBar {
+      NSApp.setActivationPolicy(.regular)
+      hiddenToMenuBar = false
+    }
+    deminiaturize(nil)
+    makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
   private func setupDesktopClose(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "rengar_music/desktop_close", binaryMessenger: messenger)
     desktopCloseChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "minimize":
-        self?.miniaturize(nil)
+        if let self = self, self.statusItem?.button != nil {
+          self.orderOut(nil)
+          self.hiddenToMenuBar = NSApp.setActivationPolicy(.accessory)
+        } else {
+          self?.miniaturize(nil)
+        }
         result(nil)
       case "quit":
         result(nil)
@@ -182,9 +198,7 @@ class MainFlutterWindow: NSWindow {
           }
           view.onOpenSettings = { [weak self] in
             guard let self = self else { return }
-            self.deminiaturize(nil)
-            self.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            self.showMainWindow()
             self.desktopLyricsChannel?.invokeMethod("openSettings", arguments: nil)
           }
           panel.contentView = view
@@ -259,9 +273,7 @@ class MainFlutterWindow: NSWindow {
     singleClick?.cancel()
     let work = DispatchWorkItem { [weak self] in
       guard let self = self else { return }
-      self.deminiaturize(nil)
-      self.makeKeyAndOrderFront(nil)
-      NSApp.activate(ignoringOtherApps: true)
+      self.showMainWindow()
     }
     singleClick = work
     DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)

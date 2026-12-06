@@ -36,7 +36,7 @@ class DesktopCloseController {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('请选择最小化窗口或退出应用。'),
+                  const Text('请选择隐藏到后台或退出应用。'),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
@@ -57,7 +57,7 @@ class DesktopCloseController {
                     action: 'minimize',
                     remember: remember,
                   )),
-                  child: const Text('最小化'),
+                  child: const Text('隐藏到后台'),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(dialogContext, (
@@ -139,7 +139,7 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
           value: action,
           items: const [
             DropdownMenuItem(value: 'ask', child: Text('每次询问')),
-            DropdownMenuItem(value: 'minimize', child: Text('最小化')),
+            DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
             DropdownMenuItem(value: 'quit', child: Text('退出应用')),
           ],
           onChanged: (value) {

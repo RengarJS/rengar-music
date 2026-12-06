@@ -19,6 +19,7 @@ void main() {
       'local_library': library,
       'search_history': ['音乐'],
       'theme_color': 'ocean',
+      'desktop_close_action': 'minimize',
       'selected_source_id': 'source',
     });
     final storage = MusicStorage();
@@ -26,11 +27,16 @@ void main() {
     final contents = await backup.export();
     await storage.saveLibrary(encodeLocalLibrary([LocalPlaylist.favorites]));
     await storage.saveSearchHistory(['其他']);
+    await (await SharedPreferences.getInstance()).setString(
+      'desktop_close_action',
+      'quit',
+    );
     await backup.restore(backup.parse(contents));
     final prefs = await SharedPreferences.getInstance();
     expect(await storage.readLibrary(), library);
     expect(await storage.readSearchHistory(), ['音乐']);
     expect(prefs.getString('theme_color'), 'ocean');
+    expect(prefs.getString('desktop_close_action'), 'minimize');
     expect(prefs.getString('selected_source_id'), 'source');
     expect(prefs.containsKey('recent_plays'), isFalse);
   });
@@ -59,10 +65,26 @@ void main() {
           'search_history': [123],
         },
       },
+      {
+        ...original,
+        'data': {...original['data'] as Map, 'desktop_close_action': 'invalid'},
+      },
     ]) {
       expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
     }
     expect(await storage.readSearchHistory(), ['保留']);
+  });
+
+  test('旧备份不覆盖已有关闭窗口设置', () async {
+    SharedPreferences.setMockInitialValues({'desktop_close_action': 'quit'});
+    final backup = DataBackup(MusicStorage());
+    final old = jsonDecode(await backup.export()) as Map<String, dynamic>;
+    (old['data'] as Map).remove('desktop_close_action');
+    await backup.restore(backup.parse(jsonEncode(old)));
+    expect(
+      (await SharedPreferences.getInstance()).getString('desktop_close_action'),
+      'quit',
+    );
   });
 
   test('恢复后立即更新内存中的歌单与搜索历史', () async {
