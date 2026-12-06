@@ -313,6 +313,31 @@ class DelayedRuntime extends CeruRuntime {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('普通操作中跳过插件启动时的重复更新检查', () async {
+    const script = """
+exports.manifest = {id:'test', version:'1', config:{}};
+exports.activate = async ctx => {
+  const response = await ctx.http.create({baseURL:'https://example.com/'}).request('script');
+  ctx.providers.register('test', {tracks:{
+    search: async () => ({items: [{id: response.data.update ? 'unexpected' : 'ok'}]})
+  }});
+};
+""";
+    const runtime = CeruRuntime(
+      testResponse: {
+        'status': 200,
+        'headers': {},
+        'body': '{"update":{"version":"2"}}',
+      },
+    );
+    final items = await runtime.search(
+      script: script,
+      providerId: 'test',
+      query: '',
+    );
+    expect(items.single['id'], 'ok');
+  });
+
   test('显式检查更新时等待插件的异步检查并接收更新信息', () async {
     const script = """
 exports.manifest = {id:'test', version:'1', config:{}};

@@ -4,6 +4,7 @@ import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
+from unittest.mock import Mock
 
 from tool import dev
 
@@ -43,6 +44,45 @@ class DeviceSelectionTests(unittest.TestCase):
         selected, _, errors = self.select([{"id": "a", "isSupported": False}])
         self.assertIsNone(selected)
         self.assertIn("未找到", errors)
+
+
+class FlutterSessionTests(unittest.TestCase):
+    def test_events_and_commands(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.stdin = io.StringIO()
+        process.stdout = io.StringIO(
+            '[{"event":"app.start","params":{"appId":"app-1"}}]\n'
+            '[{"event":"app.started","params":{"appId":"app-1"}}]\n'
+            '[{"event":"app.stop","params":{"appId":"app-1"}}]\n'
+        )
+        session = dev.FlutterSession(process)
+        session.read_output()
+        self.assertTrue(session.ready.is_set())
+        self.assertTrue(session.stopped.is_set())
+        self.assertTrue(session.send("app.restart", fullRestart=False))
+        self.assertTrue(session.send("app.stop"))
+        commands = [json.loads(line)[0] for line in process.stdin.getvalue().splitlines()]
+        self.assertEqual(commands[0]["params"], {"appId": "app-1", "fullRestart": False})
+        self.assertEqual(commands[1]["method"], "app.stop")
+
+    def test_does_not_send_before_app_id(self):
+        session = dev.FlutterSession(Mock())
+        self.assertFalse(session.send("app.stop"))
+
+    def test_quit_and_manual_reload_input(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.stdin = io.StringIO()
+        session = dev.FlutterSession(process)
+        session.app_id = "app-1"
+        session.ready.set()
+        quit_requested = dev.threading.Event()
+        with patch.object(dev.sys, "stdin", io.StringIO("r\nR\nq\n")):
+            dev.forward_input(session, quit_requested)
+        commands = [json.loads(line)[0] for line in process.stdin.getvalue().splitlines()]
+        self.assertEqual([c["params"]["fullRestart"] for c in commands], [False, True])
+        self.assertTrue(quit_requested.is_set())
 
 
 if __name__ == "__main__":

@@ -26,7 +26,11 @@ function __client(options = {}) {
   return {
     async request(address, input = {}) {
       const url = new URL(address, options.baseURL);
-      if (!__checkingUpdate && url.pathname.endsWith('/script')) throw new Error('自动更新未启用');
+      // Update checks run separately at startup or on request. Plugins may
+      // also start one during every activation; finish those without a request.
+      if (!__checkingUpdate && url.pathname.endsWith('/script')) {
+        return {status: 204, headers: {}, data: {}};
+      }
       for (const [key, value] of Object.entries(input.query || {})) {
         url.searchParams.delete(key);
         for (const item of Array.isArray(value) ? value : [value]) if (item != null) url.searchParams.append(key, String(item));

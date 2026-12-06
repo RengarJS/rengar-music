@@ -5,10 +5,8 @@ import argparse
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -92,26 +90,65 @@ def snapshot():
     return files
 
 
-def send_signal(pid_file, sig):
-    try:
-        pid = int(pid_file.read_text().strip())
-        os.kill(pid, sig)
-        return True
-    except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError):
-        return False
+class FlutterSession:
+    def __init__(self, process):
+        self.process = process
+        self.app_id = None
+        self.ready = threading.Event()
+        self.stopped = threading.Event()
+        self.lock = threading.Lock()
+        self.next_id = 0
+
+    def read_output(self):
+        for line in self.process.stdout:
+            try:
+                messages = json.loads(line)
+            except ValueError:
+                print(line, end="", flush=True)
+                continue
+            if not isinstance(messages, list):
+                continue
+            for message in messages:
+                event = message.get("event")
+                params = message.get("params", {})
+                if event == "app.start":
+                    self.app_id = params.get("appId")
+                elif event == "app.started":
+                    self.ready.set()
+                elif event == "app.stop":
+                    self.stopped.set()
+                elif event == "app.log":
+                    print(params.get("log", ""), flush=True)
+                elif event == "app.progress" and params.get("message"):
+                    print(params["message"], flush=True)
+                elif message.get("error"):
+                    print(f"Flutter 操作失败：{message['error']}", file=sys.stderr, flush=True)
+
+    def send(self, method, **params):
+        if not self.app_id or self.process.poll() is not None:
+            return False
+        with self.lock:
+            self.next_id += 1
+            request = [{"id": self.next_id, "method": method,
+                        "params": {"appId": self.app_id, **params}}]
+            try:
+                self.process.stdin.write(json.dumps(request) + "\n")
+                self.process.stdin.flush()
+                return True
+            except (BrokenPipeError, OSError, ValueError):
+                return False
 
 
-def forward_input(process, pid_file):
+def forward_input(session, quit_requested):
     for line in sys.stdin:
-        if process.poll() is not None:
+        if session.process.poll() is not None:
             return
         command = line.strip()
         if command == "q":
-            process.terminate()
+            quit_requested.set()
             return
         if command in ("r", "R"):
-            sig = signal.SIGUSR1 if command == "r" else signal.SIGUSR2
-            if not send_signal(pid_file, sig):
+            if not session.ready.is_set() or not session.send("app.restart", fullRestart=command == "R"):
                 print("Flutter 还未准备好，请稍后重试。", flush=True)
 
 
@@ -122,35 +159,51 @@ def main():
     device = args.device or select_device()
     if not device:
         return 1
-    with tempfile.TemporaryDirectory(prefix="rengar-flutter-") as temporary:
-        pid_file = Path(temporary) / "flutter.pid"
-        command = [FLUTTER, "run", "--pid-file", str(pid_file), "-d", device]
+    command = [FLUTTER, "run", "--machine", "-d", device]
+    try:
+        process = subprocess.Popen(
+            command, cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        )
+    except FileNotFoundError:
+        print("Flutter 不在 PATH 中，请先配置 Flutter 环境。", file=sys.stderr)
+        return 1
 
+    session = FlutterSession(process)
+    quit_requested = threading.Event()
+    threading.Thread(target=session.read_output, daemon=True).start()
+    threading.Thread(target=forward_input, args=(session, quit_requested), daemon=True).start()
+    previous = snapshot()
+    changed_at = None
+    print("正在监听 lib/ 中的 Dart 文件；保存后自动热重载。输入 q 并回车退出。", flush=True)
+    try:
+        while process.poll() is None and not session.stopped.is_set() and not quit_requested.is_set():
+            time.sleep(0.5)
+            current = snapshot()
+            if current != previous:
+                previous = current
+                changed_at = time.monotonic()
+            if changed_at is not None and time.monotonic() - changed_at >= 1 and session.ready.is_set():
+                if session.send("app.restart", fullRestart=False):
+                    print("Dart 文件已更改，正在热重载…", flush=True)
+                    changed_at = None
+    except KeyboardInterrupt:
+        quit_requested.set()
+    finally:
+        if quit_requested.is_set() and process.poll() is None:
+            print("正在关闭应用…", flush=True)
+            # A stop request can be sent as soon as app.start supplies the ID.
+            deadline = time.monotonic() + 15
+            while not session.app_id and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.1)
+            if session.send("app.stop"):
+                session.stopped.wait(10)
         try:
-            process = subprocess.Popen(command, cwd=PROJECT, stdin=subprocess.DEVNULL)
-        except FileNotFoundError:
-            print("Flutter 不在 PATH 中，请先配置 Flutter 环境。", file=sys.stderr)
-            return 1
-
-        previous = snapshot()
-        changed_at = None
-        threading.Thread(target=forward_input, args=(process, pid_file), daemon=True).start()
-        print("正在监听 lib/ 中的 Dart 文件；保存后自动热重载。输入 q 并回车退出。", flush=True)
-        try:
-            while process.poll() is None:
-                time.sleep(0.5)
-                current = snapshot()
-                if current != previous:
-                    previous = current
-                    changed_at = time.monotonic()
-                if changed_at is not None and time.monotonic() - changed_at >= 1:
-                    # Flutter writes the PID file only when its signal handlers are ready.
-                    if send_signal(pid_file, signal.SIGUSR1):
-                        print("Dart 文件已更改，正在热重载…", flush=True)
-                        changed_at = None
-        except KeyboardInterrupt:
+            return process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
             process.terminate()
-        return process.wait()
+            return process.wait()
 
 
 if __name__ == "__main__":

@@ -414,24 +414,6 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                         _tabBar(),
                         const SizedBox(height: 24),
                       ],
-                      if (music.playbackError != null &&
-                          !music.pluginPlaybackError) ...[
-                        Card(
-                          color: scheme.errorContainer,
-                          child: ListTile(
-                            title: Text(music.playbackError!),
-                            trailing:
-                                music.failedQueueIndex >= 0 &&
-                                    music.resolvingSong == null
-                                ? TextButton(
-                                    onPressed: music.retryPlayback,
-                                    child: const Text('重试'),
-                                  )
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
                       ClipRect(
                         child: AnimatedSwitcher(
                           duration: MediaQuery.disableAnimationsOf(context)

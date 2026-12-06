@@ -65,6 +65,10 @@ if(TARGET quickjs_engine_plugin)
   target_compile_options(quickjs_engine_plugin PRIVATE /utf-8)
 endif()
 
+if(TARGET just_audio_windows_plugin)
+  target_compile_options(just_audio_windows_plugin PRIVATE /utf-8)
+endif()
+
 # QuickJS's unoptimized debug build consumes excessive native stack while
 # loading nested CommonJS modules. Keep its C interpreter optimized in Debug.
 if(TARGET quickjs_c_bridge_plugin)

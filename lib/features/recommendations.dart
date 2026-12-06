@@ -1095,18 +1095,6 @@ class _RecommendationsState extends State<Recommendations> {
                                     ),
                             ),
                           ),
-                        if (music.playbackError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: TextButton(
-                              onPressed: music.retryPlayback,
-                              child: Text(
-                                music.pluginPlaybackError
-                                    ? '重试'
-                                    : '${music.playbackError} · 重试',
-                              ),
-                            ),
-                          ),
                       ],
                     ],
                   ),
@@ -1835,15 +1823,6 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                                 );
                               }),
                           ],
-                          if (widget.music.playbackError != null)
-                            TextButton(
-                              onPressed: widget.music.retryPlayback,
-                              child: Text(
-                                widget.music.pluginPlaybackError
-                                    ? '重试'
-                                    : '${widget.music.playbackError} · 重试',
-                              ),
-                            ),
                           if (error != null)
                             TextButton(
                               onPressed: () => load(more: failedMore),

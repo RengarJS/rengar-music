@@ -562,7 +562,6 @@ class MusicController extends ChangeNotifier {
   int failedQueueIndex = -1;
   Song? resolvingSong;
   String? playbackError;
-  bool pluginPlaybackError = false;
   Song? _qualitySong;
   List<String> _songQualities = [];
   String? _currentQuality;
@@ -2440,7 +2439,6 @@ class MusicController extends ChangeNotifier {
     failedQueueIndex = index;
     resolvingSong = song;
     playbackError = null;
-    pluginPlaybackError = false;
     if (_shuffleHistoryIndex < 0 ||
         _shuffleHistoryIndex >= _shuffleHistory.length ||
         !sameSong(_shuffleHistory[_shuffleHistoryIndex], song)) {
@@ -2766,7 +2764,6 @@ class MusicController extends ChangeNotifier {
       _restoredPosition = position ?? Duration.zero;
       if (changedSong) _completedPlaybackCount = 0;
       resolvingSong = null;
-      pluginPlaybackError = error is CeruPluginException;
       playbackError = error is FormatException
           ? error.message
           : '播放失败，请检查网络或重试';

@@ -290,34 +290,13 @@ class QueueSongTile extends StatelessWidget {
   final Widget child;
   final String? localPlaylistId;
 
-  Future<void> _play(BuildContext context, int index) async {
-    await music.playQueueIndex(index);
-    if (!context.mounted ||
-        ModalRoute.of(context)?.isCurrent == false ||
-        music.current != null ||
-        music.playbackError == null ||
-        music.pluginPlaybackError) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(music.playbackError!),
-        action: SnackBarAction(
-          label: '重试',
-          onPressed: () => _play(context, index),
-        ),
-      ),
-    );
-  }
+  Future<void> _play(int index) => music.playQueueIndex(index);
 
   Future<void> _runAction(BuildContext context, _SongAction action) async {
     try {
       switch (action) {
         case _SongAction.play:
           await _play(
-            context,
             music.addToQueue(
               song,
               playlist: playlist,
@@ -409,7 +388,7 @@ class QueueSongTile extends StatelessWidget {
         playlist: playlist,
         localPlaylistId: localPlaylistId,
       );
-      _play(context, index);
+      _play(index);
     },
     child: child,
   );
@@ -498,15 +477,6 @@ class _QueueSheetState extends State<_QueueSheet> {
                   music.queueLoadError!.isEmpty
                       ? '重试'
                       : '${music.queueLoadError} · 重试',
-                ),
-              ),
-            if (music.playbackError != null && music.failedQueueIndex >= 0)
-              TextButton(
-                onPressed: music.retryPlayback,
-                child: Text(
-                  music.pluginPlaybackError
-                      ? '重试'
-                      : '${music.playbackError} · 重试',
                 ),
               ),
             if (music.queueLoading) const LinearProgressIndicator(),
