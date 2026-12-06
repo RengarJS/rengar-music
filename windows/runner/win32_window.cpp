@@ -3,8 +3,6 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
-#include <array>
-
 #include "resource.h"
 
 namespace {
@@ -53,20 +51,6 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
-}
-
-// WM_SETICON with a null small icon falls back to the window-class icon.
-// Use a transparent small icon while keeping the application icon for the
-// taskbar and Alt+Tab.
-HICON TransparentCaptionIcon() {
-  static HICON icon = [] {
-    std::array<BYTE, 32> and_mask;
-    and_mask.fill(0xff);
-    const std::array<BYTE, 32> xor_mask{};
-    return CreateIcon(GetModuleHandle(nullptr), 16, 16, 1, 1,
-                      and_mask.data(), xor_mask.data());
-  }();
-  return icon;
 }
 
 void ExtendFrameIntoTitleBar(HWND hwnd) {
@@ -166,8 +150,10 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
-  SendMessage(window, WM_SETICON, ICON_SMALL,
-              reinterpret_cast<LPARAM>(TransparentCaptionIcon()));
+  const HICON app_icon = LoadIcon(GetModuleHandle(nullptr),
+                                  MAKEINTRESOURCE(IDI_APP_ICON));
+  SendMessage(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(app_icon));
+  SendMessage(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(app_icon));
   SetWindowPos(window, nullptr, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
                    SWP_FRAMECHANGED);

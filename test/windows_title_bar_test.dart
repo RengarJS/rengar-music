@@ -10,6 +10,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'isMaximized') return false;
       calls.add(call.method);
       return null;
     });
@@ -34,5 +35,36 @@ void main() {
     await tester.tap(dragArea);
     await tester.pumpAndSettle();
     expect(calls, ['toggleMaximize']);
+  });
+
+  testWidgets('窗口最大化和还原时更新中间图标', (tester) async {
+    const channel = MethodChannel('rengar_music/window_chrome');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'isMaximized' ? true : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: WindowsTitleBar())),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.filter_none_rounded), findsOneWidget);
+    Future<void> update(bool value) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('maximizedChanged', value),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    await update(false);
+    expect(find.byIcon(Icons.crop_square_rounded), findsOneWidget);
+    await update(true);
+    expect(find.byIcon(Icons.filter_none_rounded), findsOneWidget);
   });
 }

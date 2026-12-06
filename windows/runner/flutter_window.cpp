@@ -499,6 +499,10 @@ bool FlutterWindow::OnCreate() {
       result->Error("window_unavailable", "窗口尚未创建");
       return;
     }
+    if (call.method_name() == "isMaximized") {
+      result->Success(Value(IsZoomed(main_window) != FALSE));
+      return;
+    }
     if (call.method_name() == "startDrag") {
       ReleaseCapture();
       POINT cursor;
@@ -661,6 +665,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_SIZE && wparam != SIZE_MINIMIZED && window_chrome_channel) {
+    window_chrome_channel->InvokeMethod(
+        "maximizedChanged", std::make_unique<Value>(wparam == SIZE_MAXIMIZED));
+  }
   if (message == WM_NCCALCSIZE && wparam) {
     if (IsZoomed(hwnd)) {
       auto params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
