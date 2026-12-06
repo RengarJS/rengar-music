@@ -456,7 +456,7 @@ bool FlutterWindow::OnCreate() {
     const auto* args = std::get_if<Map>(call.arguments());
     const COLORREF surface_color =
         ColorFromArgb(Field(args, "surfaceColor"), 0xfffff7ff);
-    const COLORREF text_color =
+    const COLORREF caption_text_color =
         ColorFromArgb(Field(args, "textColor"), 0xff1d1b20);
     const BOOL is_dark = Number(Field(args, "isDark"), 0) != 0;
     DwmSetWindowAttribute(main_window, DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -465,8 +465,8 @@ bool FlutterWindow::OnCreate() {
                           sizeof(surface_color));
     DwmSetWindowAttribute(main_window, DWMWA_BORDER_COLOR, &surface_color,
                           sizeof(surface_color));
-    DwmSetWindowAttribute(main_window, DWMWA_TEXT_COLOR, &text_color,
-                          sizeof(text_color));
+    DwmSetWindowAttribute(main_window, DWMWA_TEXT_COLOR, &caption_text_color,
+                          sizeof(caption_text_color));
     result->Success();
   });
   update_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
