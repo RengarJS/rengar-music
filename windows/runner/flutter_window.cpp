@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <vector>
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <shellapi.h>
@@ -119,6 +120,28 @@ LRESULT HitTestCustomFrame(HWND hwnd, LPARAM lparam) {
   if (cursor.y < window_rect.top + MulDiv(32, dpi, 96)) return HTCAPTION;
   return HTCLIENT;
 }
+bool IsResizeHit(LRESULT hit) {
+  return hit == HTLEFT || hit == HTRIGHT || hit == HTTOP || hit == HTBOTTOM ||
+         hit == HTTOPLEFT || hit == HTTOPRIGHT || hit == HTBOTTOMLEFT ||
+         hit == HTBOTTOMRIGHT;
+}
+
+// The Flutter view covers the client area, including the resize border. Let
+// Windows hit-test its parent there so the standard resize cursors and drag
+// behavior continue to work at every edge and corner.
+LRESULT CALLBACK FlutterViewSubclassProc(HWND view, UINT message, WPARAM wparam,
+                                        LPARAM lparam, UINT_PTR subclass_id,
+                                        DWORD_PTR /*reference_data*/) {
+  if (message == WM_NCHITTEST && main_window && !IsZoomed(main_window) &&
+      IsResizeHit(HitTestCustomFrame(main_window, lparam))) {
+    return HTTRANSPARENT;
+  }
+  if (message == WM_NCDESTROY) {
+    RemoveWindowSubclass(view, FlutterViewSubclassProc, subclass_id);
+  }
+  return DefSubclassProc(view, message, wparam, lparam);
+}
+
 std::wstring LyricsUtf16(const std::string& text) {
   if (text.empty()) return L"";
   int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
@@ -472,12 +495,36 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "rengar_music/window_chrome",
       &flutter::StandardMethodCodec::GetInstance());
   window_chrome_channel->SetMethodCallHandler([](const auto& call, auto result) {
-    if (call.method_name() != "setCaptionStyle") {
-      result->NotImplemented();
-      return;
-    }
     if (!main_window) {
       result->Error("window_unavailable", "窗口尚未创建");
+      return;
+    }
+    if (call.method_name() == "startDrag") {
+      ReleaseCapture();
+      POINT cursor;
+      GetCursorPos(&cursor);
+      SendMessage(main_window, WM_NCLBUTTONDOWN, HTCAPTION,
+                  MAKELPARAM(cursor.x, cursor.y));
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "minimize") {
+      ShowWindow(main_window, SW_MINIMIZE);
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "toggleMaximize") {
+      ShowWindow(main_window, IsZoomed(main_window) ? SW_RESTORE : SW_MAXIMIZE);
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "close") {
+      PostMessage(main_window, WM_CLOSE, 0, 0);
+      result->Success();
+      return;
+    }
+    if (call.method_name() != "setCaptionStyle") {
+      result->NotImplemented();
       return;
     }
     const auto* args = std::get_if<Map>(call.arguments());
@@ -580,7 +627,9 @@ bool FlutterWindow::OnCreate() {
     }
     result->NotImplemented();
   });
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  HWND flutter_view = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(flutter_view);
+  SetWindowSubclass(flutter_view, FlutterViewSubclassProc, 1, 0);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -622,6 +671,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
     }
     return 0;
+  }
+
+  if (message == WM_NCHITTEST) {
+    const LRESULT hit = HitTestCustomFrame(hwnd, lparam);
+    if (IsResizeHit(hit)) return hit;
   }
 
   LRESULT dwm_result = 0;

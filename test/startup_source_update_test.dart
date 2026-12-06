@@ -75,7 +75,7 @@ void main() {
       expect(find.textContaining('当前版本：1.0.0'), findsOneWidget);
       expect(find.textContaining('新版本：2.0.0'), findsOneWidget);
       expect(controller.applied, isFalse);
-      await tester.tap(find.text(accept ? '继续更新' : '取消'));
+      await tester.tap(find.text(accept ? '更新' : '取消'));
       await tester.pumpAndSettle();
       expect(controller.applied, accept);
       expect(find.text('发现音源更新'), findsNothing);

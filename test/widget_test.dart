@@ -2463,6 +2463,51 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('Windows 应用中的播放页覆盖整个窗口', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    final controller = SearchTestController()
+      ..current = const Song(
+        id: '1',
+        title: '测试播放',
+        artist: '歌手',
+        source: 'test',
+      );
+    await tester.pumpWidget(
+      RengarApp(
+        controller: controller,
+        deviceInfo: const AppDeviceInfo(
+          type: DeviceType.pc,
+          operatingSystem: 'windows',
+          operatingSystemVersion: 'test',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试播放').first);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('最小化'), findsOneWidget);
+    expect(find.bySemanticsLabel('最大化或还原'), findsOneWidget);
+    expect(find.bySemanticsLabel('关闭窗口'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('windows_title_drag_area')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('player_page'))),
+      const Offset(0, 0) & const Size(1440, 900),
+    );
+    await tester.tap(find.byTooltip('关闭播放页'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('桌面播放页占满窗口并随窗口大小变化', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1440, 900);

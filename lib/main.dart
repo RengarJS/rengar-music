@@ -18,6 +18,7 @@ import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/windows_title_bar.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
@@ -224,26 +225,37 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
               controller: notifications,
               child: ColoredBox(
                 color: Theme.of(context).colorScheme.surface,
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: playerSheetVisible,
-                  builder: (context, playerVisible, child) => Padding(
-                    padding: EdgeInsets.only(
-                      top: playerVisible
-                          ? 0
-                          : switch (device.operatingSystem) {
-                              'macos' => 28,
-                              'windows' => 32,
-                              _ => 0,
-                            },
+                child: Stack(
+                  children: [
+                    ValueListenableBuilder<bool>(
+                      valueListenable: playerSheetVisible,
+                      builder: (context, playerVisible, child) => Padding(
+                        padding: EdgeInsets.only(
+                          top: playerVisible
+                              ? 0
+                              : switch (device.operatingSystem) {
+                                  'macos' => 28,
+                                  'windows' => 32,
+                                  _ => 0,
+                                },
+                        ),
+                        child: child,
+                      ),
+                      child: Stack(
+                        children: [
+                          ?child,
+                          GlobalNotificationView(controller: notifications),
+                        ],
+                      ),
                     ),
-                    child: child,
-                  ),
-                  child: Stack(
-                    children: [
-                      ?child,
-                      GlobalNotificationView(controller: notifications),
-                    ],
-                  ),
+                    if (device.operatingSystem == 'windows')
+                      const Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: WindowsTitleBar(),
+                      ),
+                  ],
                 ),
               ),
             ),
