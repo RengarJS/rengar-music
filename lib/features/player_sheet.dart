@@ -309,6 +309,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                       child: RecordArtwork(
                         key: const ValueKey('record_artwork'),
                         player: music.player,
+                        sourceId: music.current!.source,
                         artwork: widget.cover(
                           context,
                           music.current!,
@@ -495,6 +496,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                                                 'record_artwork',
                                               ),
                                               player: music.player,
+                                              sourceId: music.current!.source,
                                               artwork: widget.cover(
                                                 context,
                                                 music.current!,

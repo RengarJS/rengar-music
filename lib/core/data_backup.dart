@@ -5,6 +5,7 @@ import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
+import 'package:rengar_music/core/record_icon_preference.dart';
 
 /// A portable backup of user-managed data, excluding device-local files.
 class DataBackup {
@@ -19,6 +20,7 @@ class DataBackup {
     'theme_color',
     'theme_mode',
     DesktopCloseController.preferenceKey,
+    RecordIconPreference.key,
   ];
 
   Future<String> export() async => jsonEncode({
@@ -39,7 +41,11 @@ class DataBackup {
       final raw = decoded['data'] as Map;
       if (raw.keys.any((key) => !keys.contains(key)) ||
           keys
-              .where((key) => key != DesktopCloseController.preferenceKey)
+              .where(
+                (key) =>
+                    key != DesktopCloseController.preferenceKey &&
+                    key != RecordIconPreference.key,
+              )
               .any((key) => !raw.containsKey(key))) {
         throw const FormatException();
       }
@@ -108,6 +114,10 @@ class DataBackup {
       if (closeAction != null && !['minimize', 'quit'].contains(closeAction)) {
         throw const FormatException();
       }
+      final recordIcon = data[RecordIconPreference.key];
+      if (recordIcon != null && !['visible', 'hidden'].contains(recordIcon)) {
+        throw const FormatException();
+      }
       return data;
     } catch (_) {
       throw const FormatException('备份文件无效或版本不受支持');
@@ -118,6 +128,9 @@ class DataBackup {
     await storage.restoreBackupValues(data);
     if (data.containsKey(DesktopCloseController.preferenceKey)) {
       DesktopCloseController.preferenceChanges.value++;
+    }
+    if (data.containsKey(RecordIconPreference.key)) {
+      RecordIconPreference.changes.value++;
     }
   }
 }

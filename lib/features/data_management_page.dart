@@ -82,7 +82,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('导入备份？'),
-          content: const Text('导入会替换当前歌单、播放记录、搜索历史、外观和关闭窗口设置，无法撤销。建议先导出当前数据。'),
+          content: const Text('导入会替换当前歌单、播放记录、搜索历史和应用设置，无法撤销。建议先导出当前数据。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -128,7 +128,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            '备份包含本地歌单、最近播放、播放排行、搜索历史、外观和关闭窗口设置。不包含音源脚本、播放队列、下载的歌曲或音乐缓存；更换设备后请重新导入音源。',
+            '备份包含本地歌单、最近播放、播放排行、搜索历史和应用设置。不包含音源脚本、播放队列、下载的歌曲或音乐缓存；更换设备后请重新导入音源。',
           ),
         ),
       ),

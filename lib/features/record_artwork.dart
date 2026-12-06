@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/record_icon_preference.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 
 class _RotationClock {
   Duration _elapsed = Duration.zero;
@@ -119,10 +121,16 @@ class _RotatingArtworkState extends State<RotatingArtwork>
 
 /// A turntable driven by the existing player's state.
 class RecordArtwork extends StatefulWidget {
-  const RecordArtwork({super.key, required this.player, required this.artwork});
+  const RecordArtwork({
+    super.key,
+    required this.player,
+    required this.artwork,
+    this.sourceId,
+  });
 
   final AudioPlayer player;
   final Widget artwork;
+  final String? sourceId;
 
   @override
   State<RecordArtwork> createState() => _RecordArtworkState();
@@ -131,11 +139,29 @@ class RecordArtwork extends StatefulWidget {
 class _RecordArtworkState extends State<RecordArtwork> {
   StreamSubscription<PlayerState>? _subscription;
   bool _playing = false;
+  bool _showPlatformIcon = true;
+  int _preferenceRevision = 0;
 
   @override
   void initState() {
     super.initState();
+    RecordIconPreference.changes.addListener(_loadPreference);
+    _loadPreference();
     _bindPlayer();
+  }
+
+  Future<void> _loadPreference() async {
+    final revision = ++_preferenceRevision;
+    final visible = await RecordIconPreference.load();
+    if (mounted && revision == _preferenceRevision) {
+      setState(() => _showPlatformIcon = visible);
+    }
+  }
+
+  void _togglePlatformIcon() {
+    _preferenceRevision++;
+    setState(() => _showPlatformIcon = !_showPlatformIcon);
+    unawaited(RecordIconPreference.save(_showPlatformIcon));
   }
 
   void _bindPlayer() {
@@ -161,6 +187,7 @@ class _RecordArtworkState extends State<RecordArtwork> {
   @override
   void dispose() {
     _subscription?.cancel();
+    RecordIconPreference.changes.removeListener(_loadPreference);
     super.dispose();
   }
 
@@ -177,39 +204,67 @@ class _RecordArtworkState extends State<RecordArtwork> {
             bottom: 0,
             width: discSize,
             height: discSize,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0x44000000),
-                    blurRadius: size * .035,
+            child: Semantics(
+              label: _showPlatformIcon ? '隐藏平台图标' : '显示平台图标',
+              button: true,
+              child: GestureDetector(
+                key: const ValueKey('record_icon_toggle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _togglePlatformIcon,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0x44000000),
+                        blurRadius: size * .035,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: RotatingArtwork(
-                player: widget.player,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Positioned.fill(
-                      child: CustomPaint(painter: _VinylPainter()),
-                    ),
-                    SizedBox(
-                      width: discSize * .69,
-                      height: discSize * .69,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xff101014),
-                            width: size * .01,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      RotatingArtwork(
+                        player: widget.player,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const Positioned.fill(
+                              child: CustomPaint(painter: _VinylPainter()),
+                            ),
+                            SizedBox(
+                              width: discSize * .69,
+                              height: discSize * .69,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: const Color(0xff101014),
+                                    width: size * .01,
+                                  ),
+                                ),
+                                child: ClipOval(child: widget.artwork),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_showPlatformIcon)
+                        Container(
+                          key: const ValueKey('record_platform_icon'),
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white,
+                          ),
+                          child: ClipOval(
+                            child: PlatformIcon(
+                              id: widget.sourceId,
+                              size: discSize * .085,
+                            ),
                           ),
                         ),
-                        child: ClipOval(child: widget.artwork),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
