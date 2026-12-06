@@ -79,34 +79,41 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                 SliderTheme(
                   data: SliderTheme.of(context)
                       .copyWith(showValueIndicator: ShowValueIndicator.onDrag),
-                  child: Slider(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    value: positionMs,
-                    label: _formatPlaybackTime(
-                      Duration(milliseconds: positionMs.round()),
-                    ),
-                    secondaryTrackValue: bufferedMs,
-                    max: durationMs > 0 ? durationMs : 1,
-                    onChangeStart: durationMs > 0
-                        ? (_) => seekGeneration++
-                        : null,
-                    onChanged: durationMs > 0
-                        ? (value) => setState(() => dragPosition = value)
-                        : null,
-                    onChangeEnd: durationMs > 0
-                        ? (value) async {
-                            final generation = seekGeneration;
-                            try {
-                              await widget.player.seek(
-                                Duration(milliseconds: value.round()),
-                              );
-                            } finally {
-                              if (mounted && generation == seekGeneration) {
-                                setState(() => dragPosition = null);
+                  // Keep the Slider's value-indicator OverlayPortal in its own
+                  // semantics subtree. This avoids orphan AXTree updates on
+                  // desktop Flutter while playback continuously changes value.
+                  child: Overlay.wrap(
+                    alwaysSizeToContent: true,
+                    clipBehavior: Clip.none,
+                    child: Slider(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      value: positionMs,
+                      label: _formatPlaybackTime(
+                        Duration(milliseconds: positionMs.round()),
+                      ),
+                      secondaryTrackValue: bufferedMs,
+                      max: durationMs > 0 ? durationMs : 1,
+                      onChangeStart: durationMs > 0
+                          ? (_) => seekGeneration++
+                          : null,
+                      onChanged: durationMs > 0
+                          ? (value) => setState(() => dragPosition = value)
+                          : null,
+                      onChangeEnd: durationMs > 0
+                          ? (value) async {
+                              final generation = seekGeneration;
+                              try {
+                                await widget.player.seek(
+                                  Duration(milliseconds: value.round()),
+                                );
+                              } finally {
+                                if (mounted && generation == seekGeneration) {
+                                  setState(() => dragPosition = null);
+                                }
                               }
                             }
-                          }
-                        : null,
+                          : null,
+                    ),
                   ),
                 ),
                 Stack(

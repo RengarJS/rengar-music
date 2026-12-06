@@ -39,7 +39,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   file_picker: ^13.4.1
   just_audio: ^0.10.6
-  just_audio_windows: ^0.2.4
+  just_audio_windows_plus: ^0.5.7
   just_audio_background: ^0.0.1-beta.17
   audio_service: ^0.18.19
   shared_preferences: ^2.5.6
