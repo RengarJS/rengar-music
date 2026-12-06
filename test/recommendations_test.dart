@@ -1328,7 +1328,7 @@ void main() {
     await checkTransition();
   });
 
-  testWidgets('全部歌单在平板和电脑窗口缩放时调整列数并限制内容宽度', (tester) async {
+  testWidgets('全部歌单在平板和电脑窗口缩放时调整列数并利用可用宽度', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1356,7 +1356,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    checkGrid(6, 1200);
+    checkGrid(7, 1440);
     tester.view.physicalSize = const Size(800, 900);
     await tester.pumpAndSettle();
     checkGrid(4, 800);
@@ -1563,7 +1563,7 @@ void main() {
     await check(700, true, false);
     await check(1000, true, true);
     await check(1800, true, true);
-    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1200);
+    expect(tester.getSize(find.byType(CustomScrollView).first).width, 1800);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

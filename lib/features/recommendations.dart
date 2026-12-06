@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
@@ -506,12 +507,7 @@ class _RecommendationsState extends State<Recommendations> {
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final rightInset = widget.wideLayout
-                ? (constraints.maxWidth - widget.leftPadding - 1200).clamp(
-                    0.0,
-                    double.infinity,
-                  )
-                : 0.0;
+            const rightInset = 0.0;
             final twoColumns =
                 widget.wideLayout &&
                 constraints.maxWidth - widget.leftPadding - rightInset >= 760;
@@ -1035,34 +1031,28 @@ class _RecommendationsState extends State<Recommendations> {
                         else
                           Padding(
                             padding: const EdgeInsets.only(right: 22),
-                            child: LayoutBuilder(
-                              builder: (context, constraints) => Wrap(
-                                spacing: 24,
-                                children: chartSongs
-                                    .map(
-                                      (song) => SizedBox(
-                                        width: (constraints.maxWidth - 24) / 2,
-                                        child: QueueSongTile(
-                                          music: music,
-                                          song: song,
-                                          child: ListTile(
-                                            contentPadding: EdgeInsets.zero,
-                                            leading: SizedBox(
-                                              width: 54,
-                                              height: 54,
-                                              child: Artwork(
-                                                url: song.cover,
-                                                radius: 9,
-                                              ),
-                                            ),
-                                            minTileHeight: 72,
-                                            title: SongDetails(song: song),
+                            child: SongListLayout(
+                              children: chartSongs
+                                  .map(
+                                    (song) => QueueSongTile(
+                                      music: music,
+                                      song: song,
+                                      child: ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: SizedBox(
+                                          width: 54,
+                                          height: 54,
+                                          child: Artwork(
+                                            url: song.cover,
+                                            radius: 9,
                                           ),
                                         ),
+                                        minTileHeight: 72,
+                                        title: SongDetails(song: song),
                                       ),
-                                    )
-                                    .toList(),
-                              ),
+                                    ),
+                                  )
+                                  .toList(),
                             ),
                           ),
                         if (chartError != null && chartSongs.isNotEmpty)
@@ -1474,15 +1464,13 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
           builder: (context, constraints) {
             const horizontalPadding = 24.0;
             const spacing = 14.0;
-            final contentWidth = widget.wideLayout
-                ? constraints.maxWidth.clamp(0.0, 1200.0)
-                : constraints.maxWidth;
+            final contentWidth = constraints.maxWidth;
             final gridWidth = (contentWidth - horizontalPadding * 2).clamp(
               0.0,
               double.infinity,
             );
             final columns = widget.wideLayout
-                ? ((gridWidth + spacing) / 190).floor().clamp(2, 6)
+                ? math.max(2, ((gridWidth + spacing) / 190).floor())
                 : 2;
             final cardWidth =
                 (gridWidth - spacing * (columns - 1)).clamp(
@@ -1512,7 +1500,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                     padding: EdgeInsets.fromLTRB(
                       horizontalPadding,
                       12,
-                      horizontalPadding + constraints.maxWidth - contentWidth,
+                      horizontalPadding,
                       0,
                     ),
                     sliver: SliverGrid(
@@ -1558,11 +1546,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                   ),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.only(
-                        top: 24,
-                        right: constraints.maxWidth - contentWidth,
-                        bottom: 24,
-                      ),
+                      padding: EdgeInsets.only(top: 24, bottom: 24),
                       child: Center(
                         child: loading
                             ? const SizedBox.shrink()

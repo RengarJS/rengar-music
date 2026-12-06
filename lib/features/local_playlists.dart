@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -321,7 +323,7 @@ class LocalPlaylists extends StatelessWidget {
       LayoutBuilder(
         builder: (context, constraints) {
           final columns = wideLayout
-              ? ((constraints.maxWidth + 12) / 320).floor().clamp(1, 3)
+              ? math.max(1, ((constraints.maxWidth + 12) / 320).floor())
               : 1;
           final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
           return Wrap(

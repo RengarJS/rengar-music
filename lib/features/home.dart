@@ -526,23 +526,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   leading: appBarBackButton(routeContext),
                 )
               : null,
-          body: SafeArea(
-            top: !immersiveHeader,
-            child: wideLayout
-                ? Align(
-                    alignment: Alignment.topLeft,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: switch (title) {
-                          '设置' || '桌面歌词设置' || '音源与音质' || '数据管理' || '关于' => 840,
-                          _ => 1200,
-                        },
-                      ),
-                      child: content(),
-                    ),
-                  )
-                : content(),
-          ),
+          body: SafeArea(top: !immersiveHeader, child: content()),
         );
       },
     );
@@ -616,14 +600,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     builder: (context, constraints) => CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            sideNavigation ? 12 : 24,
-            16,
-            sideNavigation
-                ? (constraints.maxWidth - 1212).clamp(24, double.infinity)
-                : 24,
-            32,
-          ),
+          padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
           sliver: SliverList.list(
             children: [
               searchEntry(),
@@ -640,14 +617,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     builder: (context, constraints) => CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            sideNavigation ? 12 : 24,
-            16,
-            sideNavigation
-                ? (constraints.maxWidth - 1212).clamp(24, double.infinity)
-                : 24,
-            32,
-          ),
+          padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
           sliver: SliverList.list(
             children: [
               Row(
@@ -673,7 +643,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final columns = sideNavigation && constraints.maxWidth >= 680
-                      ? 2
+                      ? ((constraints.maxWidth + 12) / 340).floor()
                       : 1;
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;

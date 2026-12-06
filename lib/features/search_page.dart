@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -364,9 +365,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
               padding: EdgeInsets.fromLTRB(
                 widget.wideLayout ? 12 : 24,
                 16,
-                widget.wideLayout
-                    ? (constraints.maxWidth - 1212).clamp(24, double.infinity)
-                    : 24,
+                24,
                 0,
               ),
               child: Row(
@@ -824,7 +823,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final columns = widget.wideLayout
-          ? ((constraints.maxWidth + 16) / 190).floor().clamp(1, 6)
+          ? math.max(1, ((constraints.maxWidth + 16) / 190).floor())
           : 2;
       final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
       return GridView.builder(

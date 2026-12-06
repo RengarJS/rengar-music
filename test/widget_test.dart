@@ -428,10 +428,7 @@ void main() {
         find.byType(MusicPageScaffold),
       );
       expect(page.wideLayout, type != DeviceType.mobile);
-      expect(
-        tester.getSize(find.byType(DownloadsView)).width,
-        type == DeviceType.mobile ? 1800 : 1200,
-      );
+      expect(tester.getSize(find.byType(DownloadsView)).width, 1800);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }

@@ -792,6 +792,8 @@ void main() {
                 as SliverGridDelegateWithFixedCrossAxisCount)
             .crossAxisCount;
 
+    await showSearch(true, 1800);
+    expect(columns(), 9);
     await showSearch(true, 1200);
     expect(columns(), 6);
     tester.view.physicalSize = const Size(600, 800);

@@ -619,21 +619,11 @@ class MusicMiniPlayer extends StatelessWidget {
                         )
                       : PlayerBackground(
                           coverUrl: music.current!.cover,
-                          child: wideLayout
-                              ? Align(
-                                  alignment: Alignment.topCenter,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 1200,
-                                    ),
-                                    child: _PlayerSheet(
-                                      music: music,
-                                      cover: cover,
-                                      wideLayout: true,
-                                    ),
-                                  ),
-                                )
-                              : _PlayerSheet(music: music, cover: cover),
+                          child: _PlayerSheet(
+                            music: music,
+                            cover: cover,
+                            wideLayout: wideLayout,
+                          ),
                         ),
                 ),
               ),

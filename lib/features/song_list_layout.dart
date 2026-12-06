@@ -12,7 +12,8 @@ class SongListLayout extends StatelessWidget {
       if (constraints.maxWidth < 760) {
         return Column(children: children);
       }
-      final width = (constraints.maxWidth - 24) / 2;
+      final columns = ((constraints.maxWidth + 24) / 380).floor();
+      final width = (constraints.maxWidth - 24 * (columns - 1)) / columns;
       return Wrap(
         spacing: 24,
         children: [
