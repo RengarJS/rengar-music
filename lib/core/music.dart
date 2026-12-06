@@ -85,7 +85,8 @@ class MusicController extends ChangeNotifier {
     DownloadManager? downloadManager,
     this.sourceLoadTimeout = const Duration(seconds: 20),
   }) : audioCache = audioCache ?? AudioCache(),
-       player = player ?? AudioPlayer(useProxyForRequestHeaders: false),
+       player =
+           player ?? AudioPlayer(useProxyForRequestHeaders: Platform.isWindows),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage() {
     downloads =
@@ -2529,7 +2530,7 @@ class MusicController extends ChangeNotifier {
         }
         if (generation != _playGeneration || _disposed) return;
         final cached = cacheFile != null && await cacheFile.exists();
-        if (!cached) {
+        if (!cached || Platform.isWindows) {
           final result = await runtime.resolve(
             script: script,
             providerId: song.source,
@@ -2582,7 +2583,7 @@ class MusicController extends ChangeNotifier {
       final cached = cacheFile != null && await cacheFile.exists();
       final url = Uri.tryParse(address ?? '');
       if (localFile == null &&
-          !cached &&
+          (!cached || Platform.isWindows) &&
           (url == null ||
               (url.scheme != 'https' && url.scheme != 'http') ||
               url.host.isEmpty ||
@@ -2607,6 +2608,14 @@ class MusicController extends ChangeNotifier {
           audioSource = Platform.isIOS || needsPreciseDarwinTiming
               ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
+        } else if (Platform.isWindows) {
+          // just_audio 0.10.6 renames its .part cache before closing the write
+          // stream. Windows rejects that rename, so stream directly instead.
+          audioSource = AudioSource.uri(
+            url!,
+            headers: headers.isEmpty ? null : headers,
+            tag: tag,
+          );
         } else if (cacheFile != null) {
           final cacheUri = url ?? Uri.parse('https://cache.invalid/');
           if (Platform.isIOS || (Platform.isMacOS && preciseTiming)) {
