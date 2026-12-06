@@ -31,6 +31,70 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  test('visibility is restored and native close is saved', () async {
+    final music = MusicController(player: SwitchingPlayer());
+    final first = DesktopLyrics(music, channel: channel)..start();
+    await first.toggle();
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        DesktopLyrics.visibilityPreferenceKey,
+      ),
+      isTrue,
+    );
+    first.dispose();
+
+    final restored = DesktopLyrics(music, channel: channel)..start();
+    await restored.load();
+    expect(restored.visible, isTrue);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('closed')),
+      (_) {},
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(restored.visible, isFalse);
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        DesktopLyrics.visibilityPreferenceKey,
+      ),
+      isFalse,
+    );
+    restored.dispose();
+
+    final hidden = DesktopLyrics(music, channel: channel)..start();
+    await hidden.load();
+    expect(hidden.visible, isFalse);
+    hidden.dispose();
+    music.dispose();
+  });
+
+  test(
+    'user choice during loading takes precedence over saved visibility',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        DesktopLyrics.visibilityPreferenceKey: true,
+      });
+      final music = MusicController(player: SwitchingPlayer());
+      final overlay = DesktopLyrics(music, channel: channel)..start();
+      final loading = overlay.load();
+      await overlay.toggle();
+      await loading;
+      expect(overlay.visible, isTrue);
+      expect(calls.where((call) => call.method == 'show').length, 1);
+      await overlay.toggle();
+      expect(
+        (await SharedPreferences.getInstance()).getBool(
+          DesktopLyrics.visibilityPreferenceKey,
+        ),
+        isFalse,
+      );
+      overlay.dispose();
+      music.dispose();
+    },
+  );
+
   test('overlay follows seeks, lyric offset, loading and visibility', () async {
     final player = SwitchingPlayer();
     final music = MusicController(player: player)

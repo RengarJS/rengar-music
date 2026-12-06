@@ -83,6 +83,7 @@ class DesktopLyrics extends ChangeNotifier {
     : _channel = channel ?? const MethodChannel('rengar_music/desktop_lyrics');
 
   static const preferenceKey = 'desktop_lyrics_style';
+  static const visibilityPreferenceKey = 'desktop_lyrics_visible';
   final MusicController music;
   final MethodChannel _channel;
   final _settingsRequests = StreamController<void>.broadcast();
@@ -93,6 +94,8 @@ class DesktopLyrics extends ChangeNotifier {
   bool _disposed = false;
   bool _changing = false;
   bool _styleChanged = false;
+  bool _visibilityChanged = false;
+  Future<void> _visibilitySave = Future.value();
   String? _lastPayload;
   DesktopLyricsStyle _style = const DesktopLyricsStyle();
   bool get visible => _visible;
@@ -111,14 +114,25 @@ class DesktopLyrics extends ChangeNotifier {
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (_disposed || _styleChanged) return;
+      if (_disposed) return;
       final saved = prefs.getString(preferenceKey);
-      if (saved == null) return;
-      final data = jsonDecode(saved);
-      if (data is! Map<String, dynamic>) return;
-      _style = DesktopLyricsStyle.fromJson(data);
-      notifyListeners();
-      if (_visible || _changing) unawaited(_sendStyle());
+      if (!_styleChanged && saved != null) {
+        try {
+          final data = jsonDecode(saved);
+          if (data is Map<String, dynamic>) {
+            _style = DesktopLyricsStyle.fromJson(data);
+            notifyListeners();
+            if (_visible || _changing) unawaited(_sendStyle());
+          }
+        } catch (error) {
+          debugPrint('Desktop lyrics style: $error');
+        }
+      }
+      if (!_disposed &&
+          !_visibilityChanged &&
+          prefs.getBool(visibilityPreferenceKey) == true) {
+        await _setVisible(true);
+      }
     } catch (error) {
       debugPrint('Desktop lyrics settings: $error');
     }
@@ -146,9 +160,11 @@ class DesktopLyrics extends ChangeNotifier {
     switch (call.method) {
       case 'closed':
         if (!_visible) return;
+        _visibilityChanged = true;
         _visible = false;
         _lastPayload = null;
         notifyListeners();
+        await _saveVisibility(false);
       case 'changeFontSize':
         final delta = call.arguments;
         if (delta is! int || (delta != -1 && delta != 1)) return;
@@ -165,8 +181,21 @@ class DesktopLyrics extends ChangeNotifier {
 
   Future<void> toggle() async {
     if (_changing || _disposed) return;
+    _visibilityChanged = true;
+    await _setVisible(!_visible, persist: true);
+  }
+
+  Future<void> _saveVisibility(bool visible) {
+    _visibilitySave = _visibilitySave.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(visibilityPreferenceKey, visible);
+    });
+    return _visibilitySave;
+  }
+
+  Future<void> _setVisible(bool visible, {bool persist = false}) async {
+    if (_changing || _disposed || visible == _visible) return;
     _changing = true;
-    final visible = !_visible;
     try {
       if (visible) await _sendStyle();
       await _channel.invokeMethod<void>(visible ? 'show' : 'hide');
@@ -178,6 +207,7 @@ class DesktopLyrics extends ChangeNotifier {
       _lastPayload = null;
       notifyListeners();
       if (visible) _sync();
+      if (persist) await _saveVisibility(visible);
     } on PlatformException catch (error) {
       debugPrint('Desktop lyrics: ${error.message}');
     } on MissingPluginException {
