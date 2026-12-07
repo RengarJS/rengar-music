@@ -47,8 +47,16 @@ def choose_version(major, minor, patch):
 
 
 def run(command, env=None):
-    print("\n执行：" + " ".join(str(part) for part in command), flush=True)
-    subprocess.run(command, cwd=PROJECT, env=env, check=True)
+    command = [str(part) for part in command]
+    print("\n执行：" + " ".join(command), flush=True)
+    executable = shutil.which(command[0]) if command else None
+    executable_path = Path(executable or command[0]) if command else None
+    if os.name == "nt" and executable_path and executable_path.suffix.lower() in {".bat", ".cmd"}:
+        subprocess.run(
+            subprocess.list2cmdline(command), cwd=PROJECT, env=env, check=True, shell=True
+        )
+    else:
+        subprocess.run(command, cwd=PROJECT, env=env, check=True)
 
 
 def verify_arm64(app):
