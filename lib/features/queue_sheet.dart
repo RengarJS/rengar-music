@@ -6,6 +6,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
+import 'package:rengar_music/features/playlist_picker.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_download.dart';
 
@@ -338,9 +339,11 @@ class QueueSongTile extends StatelessWidget {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => MusicSongItem(
-    actions: [
+  List<SongItemAction> _actions(BuildContext context) {
+    final alreadyInMyPlaylists = music.localPlaylists.any(
+      (playlist) => playlist.songs.any((item) => sameSong(item, song)),
+    );
+    return [
       SongItemAction(
         label: '播放',
         icon: Icons.play_arrow_rounded,
@@ -356,6 +359,12 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.favorite_border_rounded,
         onSelected: () => _runAction(context, _SongAction.favorite),
       ),
+      if (!alreadyInMyPlaylists)
+        SongItemAction(
+          label: '添加到歌单',
+          icon: Icons.playlist_add_rounded,
+          onSelected: () => choosePlaylistForSong(context, music, song),
+        ),
       SongItemAction(
         label: '下载',
         icon: Icons.download_rounded,
@@ -367,7 +376,12 @@ class QueueSongTile extends StatelessWidget {
           icon: Icons.remove_circle_outline_rounded,
           onSelected: () => _runAction(context, _SongAction.remove),
         ),
-    ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => MusicSongItem(
+    actionsBuilder: _actions,
     onTap: () {
       animateSongToPlayer(context, music, song);
       music.addToQueue(

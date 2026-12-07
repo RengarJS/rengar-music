@@ -24,14 +24,18 @@ class MusicSongItem extends StatelessWidget {
     this.onTap,
     this.onDoubleTap,
     this.actions = const [],
+    this.actionsBuilder,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
   final List<SongItemAction> actions;
+  final List<SongItemAction> Function(BuildContext context)? actionsBuilder;
 
   Future<void> _showActions(BuildContext context, {bool haptic = false}) async {
+    final availableActions = actionsBuilder?.call(context) ?? actions;
+    if (availableActions.isEmpty) return;
     if (haptic) HapticFeedback.mediumImpact();
     final selected = await showModalBottomSheet<SongItemAction>(
       context: context,
@@ -42,7 +46,7 @@ class MusicSongItem extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final action in actions)
+              for (final action in availableActions)
                 ListTile(
                   leading: Icon(action.icon),
                   title: Text(action.label),
@@ -62,10 +66,12 @@ class MusicSongItem extends StatelessWidget {
     enableFeedback: false,
     onTap: onTap,
     onDoubleTap: onDoubleTap,
-    onLongPress: actions.isEmpty
+    onLongPress: actions.isEmpty && actionsBuilder == null
         ? null
         : () => _showActions(context, haptic: true),
-    onSecondaryTap: actions.isEmpty ? null : () => _showActions(context),
+    onSecondaryTap: actions.isEmpty && actionsBuilder == null
+        ? null
+        : () => _showActions(context),
     child: child,
   );
 }
