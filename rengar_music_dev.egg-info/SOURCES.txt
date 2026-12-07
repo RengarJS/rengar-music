@@ -9,3 +9,4 @@ tool/__init__.py
 tool/build.py
 tool/dev.py
 tool/publish.py
+tool/test.py

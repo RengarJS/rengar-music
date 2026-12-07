@@ -11,18 +11,21 @@ class RecordingRuntime extends CeruRuntime {
   final scripts = <String>[];
 
   @override
-  Future<List<Map<String, dynamic>>> search({
+  Future<Map<String, dynamic>> searchPage({
     required String script,
     required String providerId,
     required String query,
+    String? cursor,
   }) async {
     scripts.add(script);
-    return [
-      {
-        'ref': {'id': 'song', 'providerId': providerId},
-        'title': '歌曲',
-      },
-    ];
+    return {
+      'items': [
+        {
+          'ref': {'id': 'song', 'providerId': providerId},
+          'title': '歌曲',
+        },
+      ],
+    };
   }
 
   @override

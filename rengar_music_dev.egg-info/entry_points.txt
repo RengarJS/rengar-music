@@ -2,3 +2,4 @@
 build = tool.build:main
 dev = tool.dev:main
 publish = tool.publish:main
+test = tool.test:main

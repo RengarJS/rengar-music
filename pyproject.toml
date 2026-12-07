@@ -11,6 +11,7 @@ requires-python = ">=3.9"
 dev = "tool.dev:main"
 build = "tool.build:main"
 publish = "tool.publish:main"
+test = "tool.test:main"
 
 [tool.setuptools]
 packages = ["tool"]

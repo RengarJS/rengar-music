@@ -32,8 +32,10 @@ uv run dev -d <设备 ID>
 
 ```bash
 flutter analyze
-flutter test
+uv run test
 ```
+
+测试脚本会定位 QuickJS 原生库，并将后续参数传给 `flutter test`，例如 `uv run test test/playback_test.dart`。macOS 使用依赖包自带的动态库；其他平台需要先构建 QuickJS 原生库，或通过 `LIBQUICKJSC_TEST_PATH` 指定库文件。
 
 ## 构建
 
