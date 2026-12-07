@@ -26,6 +26,22 @@ constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
+constexpr const wchar_t kWindowStateRegKey[] = L"Software\\RengarMusic\\Window";
+constexpr const wchar_t kWindowStateRegValue[] = L"MainWindow";
+
+struct SavedWindowState {
+  LONG left;
+  LONG top;
+  LONG width;
+  LONG height;
+  DWORD maximized;
+};
+
+struct MonitorVisibilityCheck {
+  RECT title_bar;
+  bool visible = false;
+};
+
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
@@ -57,6 +73,82 @@ void ExtendFrameIntoTitleBar(HWND hwnd) {
   const UINT dpi = GetDpiForWindow(hwnd);
   const MARGINS margins = {0, 0, Scale(32, dpi / 96.0), 0};
   DwmExtendFrameIntoClientArea(hwnd, &margins);
+}
+
+BOOL CALLBACK CheckSavedWindowTitleBar(HMONITOR monitor,
+                                       HDC,
+                                       LPRECT,
+                                       LPARAM data) {
+  auto* check = reinterpret_cast<MonitorVisibilityCheck*>(data);
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (!GetMonitorInfoW(monitor, &monitor_info)) {
+    return TRUE;
+  }
+
+  RECT intersection{};
+  if (IntersectRect(&intersection, &check->title_bar, &monitor_info.rcWork) &&
+      intersection.right - intersection.left >= 80 &&
+      intersection.bottom - intersection.top >= 24) {
+    check->visible = true;
+    return FALSE;
+  }
+  return TRUE;
+}
+
+bool IsSavedWindowPositionVisible(const SavedWindowState& state) {
+  RECT title_bar{state.left, state.top, state.left + state.width,
+                 state.top + (state.height < 48 ? state.height : 48)};
+  MonitorVisibilityCheck check{title_bar};
+  EnumDisplayMonitors(nullptr, nullptr, CheckSavedWindowTitleBar,
+                      reinterpret_cast<LPARAM>(&check));
+  return check.visible;
+}
+
+bool LoadSavedWindowState(SavedWindowState* state) {
+  DWORD size = sizeof(*state);
+  const LSTATUS status = RegGetValueW(
+      HKEY_CURRENT_USER, kWindowStateRegKey, kWindowStateRegValue,
+      RRF_RT_REG_BINARY, nullptr, state, &size);
+  return status == ERROR_SUCCESS && size == sizeof(*state) &&
+         state->width >= 640 && state->height >= 480 &&
+         state->width <= 16384 && state->height <= 16384 &&
+         IsSavedWindowPositionVisible(*state);
+}
+
+void SaveWindowState(HWND window) {
+  if (IsIconic(window)) {
+    return;
+  }
+
+  SavedWindowState state{};
+  if (IsZoomed(window)) {
+    // Keep the last normal bounds while remembering the maximized state.
+    if (!LoadSavedWindowState(&state)) {
+      return;
+    }
+    state.maximized = 1;
+  } else {
+    RECT bounds{};
+    if (!GetWindowRect(window, &bounds)) {
+      return;
+    }
+    state.left = bounds.left;
+    state.top = bounds.top;
+    state.width = bounds.right - bounds.left;
+    state.height = bounds.bottom - bounds.top;
+    state.maximized = 0;
+  }
+
+  HKEY key = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kWindowStateRegKey, 0, nullptr,
+                      REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr, &key,
+                      nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  RegSetValueExW(key, kWindowStateRegValue, 0, REG_BINARY,
+                 reinterpret_cast<const BYTE*>(&state), sizeof(state));
+  RegCloseKey(key);
 }
 
 }  // namespace
@@ -130,6 +222,9 @@ bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
                          const Size& size) {
   Destroy();
+  should_persist_window_state_ = false;
+  start_maximized_ = false;
+  last_zoomed_state_ = false;
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
@@ -150,6 +245,16 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  SavedWindowState saved_state{};
+  const bool has_saved_state = LoadSavedWindowState(&saved_state);
+  if (has_saved_state) {
+    SetWindowPos(window, nullptr, saved_state.left, saved_state.top,
+                 saved_state.width, saved_state.height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    start_maximized_ = saved_state.maximized != 0;
+    last_zoomed_state_ = start_maximized_;
+  }
+
   const HICON app_icon = LoadIcon(GetModuleHandle(nullptr),
                                   MAKEINTRESOURCE(IDI_APP_ICON));
   SendMessage(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(app_icon));
@@ -160,11 +265,19 @@ bool Win32Window::Create(const std::wstring& title,
   ExtendFrameIntoTitleBar(window);
   UpdateTheme(window);
 
-  return OnCreate();
+  if (!OnCreate()) {
+    return false;
+  }
+  should_persist_window_state_ = true;
+  if (!has_saved_state) {
+    SaveWindowState(window);
+  }
+  return true;
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
 // static
@@ -206,6 +319,9 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
     case WM_DESTROY:
+      if (should_persist_window_state_) {
+        SaveWindowState(hwnd);
+      }
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {
@@ -230,6 +346,23 @@ Win32Window::MessageHandler(HWND hwnd,
         // Size and position the child window.
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
+      }
+      if (should_persist_window_state_ && !IsIconic(hwnd)) {
+        const bool is_zoomed = IsZoomed(hwnd) != FALSE;
+        if (is_zoomed != last_zoomed_state_) {
+          last_zoomed_state_ = is_zoomed;
+          start_maximized_ = is_zoomed;
+          SaveWindowState(hwnd);
+        }
+      }
+      return 0;
+    }
+
+    case WM_EXITSIZEMOVE: {
+      if (should_persist_window_state_) {
+        last_zoomed_state_ = IsZoomed(hwnd) != FALSE;
+        start_maximized_ = last_zoomed_state_;
+        SaveWindowState(hwnd);
       }
       return 0;
     }

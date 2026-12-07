@@ -77,12 +77,18 @@ class Recommendations extends StatefulWidget {
   const Recommendations({
     super.key,
     required this.music,
+    required this.categoryMenu,
+    required this.chartMenu,
+    this.searchActive = false,
     this.searchBar,
     this.searchBarBuilder,
     this.leftPadding = 22,
     this.wideLayout = false,
   });
   final MusicController music;
+  final MenuController categoryMenu;
+  final MenuController chartMenu;
+  final bool searchActive;
   final Widget? searchBar;
   final Widget Function(ValueChanged<String> onPlatformSelected)?
   searchBarBuilder;
@@ -106,13 +112,14 @@ class _RecommendationsState extends State<Recommendations> {
       chartLoading = false,
       chartSongsLoading = false;
   final Object playlistHeroScope = Object();
-  final MenuController categoryMenu = MenuController();
-  final MenuController chartMenu = MenuController();
   final ScrollController categoryScrollController = ScrollController();
   final ScrollController chartScrollController = ScrollController();
   bool categoriesExpanded = false, chartsExpanded = false;
   String? error, chartError;
   int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
+
+  MenuController get categoryMenu => widget.categoryMenu;
+  MenuController get chartMenu => widget.chartMenu;
 
   @override
   void initState() {
@@ -493,6 +500,8 @@ class _RecommendationsState extends State<Recommendations> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.searchActive) return const SizedBox.shrink();
+
     final music = widget.music;
     final active = music.selectedSource;
     final scheme = Theme.of(context).colorScheme;

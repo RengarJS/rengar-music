@@ -91,6 +91,9 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool should_persist_window_state_ = false;
+  bool start_maximized_ = false;
+  bool last_zoomed_state_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

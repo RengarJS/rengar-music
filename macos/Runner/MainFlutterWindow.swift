@@ -1,6 +1,8 @@
 import Cocoa
 import FlutterMacOS
 
+private let mainWindowFrameAutosaveName = "RengarMusicMainWindow"
+
 class MainFlutterWindow: NSWindow {
   private var desktopLyricsPanel: NSPanel?
   private var desktopLyricsView: DesktopLyricsView?
@@ -24,6 +26,9 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
     self.contentMinSize = NSSize(width: 640, height: 480)
+    if setFrameAutosaveName(mainWindowFrameAutosaveName) {
+      _ = setFrameUsingName(mainWindowFrameAutosaveName)
+    }
     self.styleMask.insert(.fullSizeContentView)
     self.titleVisibility = .hidden
     self.titlebarAppearsTransparent = true
@@ -402,6 +407,14 @@ class MainFlutterWindow: NSWindow {
 }
 
 extension MainFlutterWindow: NSWindowDelegate {
+  func windowDidMove(_ notification: Notification) {
+    saveFrame(usingName: mainWindowFrameAutosaveName)
+  }
+
+  func windowDidResize(_ notification: Notification) {
+    saveFrame(usingName: mainWindowFrameAutosaveName)
+  }
+
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
     return false

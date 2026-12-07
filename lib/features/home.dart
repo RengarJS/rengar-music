@@ -81,6 +81,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   bool importingSource = false;
   bool clearingAudioCache = false;
   final search = TextEditingController();
+  final _recommendationCategoryMenu = MenuController();
+  final _recommendationChartMenu = MenuController();
   DesktopLyrics? _desktopLyrics;
   StreamSubscription<void>? _desktopLyricsSettingsRequests;
   bool _desktopLyricsSettingsOpen = false;
@@ -583,6 +585,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   void openSearch() {
+    if (_recommendationCategoryMenu.isOpen) {
+      _recommendationCategoryMenu.close();
+    }
+    if (_recommendationChartMenu.isOpen) _recommendationChartMenu.close();
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
       setState(() => showingSearch = true);
@@ -612,6 +618,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     music: music,
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
+    searchActive: showingSearch,
+    categoryMenu: _recommendationCategoryMenu,
+    chartMenu: _recommendationChartMenu,
     searchBarBuilder: (onPlatformSelected) => searchEntry(
       showAppLogo: music.selectedSource == null,
       onPlatformSelected: onPlatformSelected,
