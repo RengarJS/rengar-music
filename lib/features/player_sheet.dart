@@ -264,7 +264,10 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     final coverSize = ((constraints.maxWidth - 100) / 2)
         .clamp(100.0, 330.0)
         .clamp(100.0, (constraints.maxHeight - 180).clamp(100.0, 330.0));
-    final lyricsHeight = (constraints.maxHeight - 84).clamp(160.0, 500.0);
+    final lyricsHeight = (constraints.maxHeight - 84).clamp(
+      160.0,
+      double.infinity,
+    );
     return SingleChildScrollView(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(30, 8, 30, 16),
@@ -295,70 +298,77 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               ),
             ],
           ),
-          Row(
-            key: const ValueKey('wide_player_content'),
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      key: const ValueKey('player_cover'),
-                      width: coverSize,
-                      height: coverSize,
-                      child: RecordArtwork(
-                        key: const ValueKey('record_artwork'),
-                        player: music.player,
-                        sourceId: music.current!.source,
-                        artwork: widget.cover(
-                          context,
-                          music.current!,
-                          coverSize,
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1280),
+              child: Row(
+                key: const ValueKey('wide_player_content'),
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          key: const ValueKey('player_cover'),
+                          width: coverSize,
+                          height: coverSize,
+                          child: RecordArtwork(
+                            key: const ValueKey('record_artwork'),
+                            player: music.player,
+                            sourceId: music.current!.source,
+                            artwork: widget.cover(
+                              context,
+                              music.current!,
+                              coverSize,
+                            ),
+                          ),
                         ),
+                        const SizedBox(height: 16),
+                        Text(
+                          music.current!.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          music.current!.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 32),
+                  Expanded(
+                    child: Listener(
+                      onPointerDown: (event) => lyricsPointer = event.pointer,
+                      child: SizedBox(
+                        key: const ValueKey('player_lyrics_area'),
+                        height: lyricsHeight,
+                        child: music.lyricsLoading
+                            ? const Center(child: CircularProgressIndicator())
+                            : music.lyrics.isNotEmpty
+                            ? LyricsView(
+                                key: ObjectKey(music.lyrics),
+                                player: music.player,
+                                lines: music.lyrics,
+                                offset: music.lyricsOffset,
+                              )
+                            : music.lyricsError == null ||
+                                  music.lyricsError == '暂无歌词' ||
+                                  music.lyricsError == '该音源暂不支持歌词'
+                            ? Center(
+                                child: Text(music.lyricsError ?? '暂无歌词'),
+                              )
+                            : const SizedBox.shrink(),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      music.current!.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      music.current!.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 32),
-              Expanded(
-                child: Listener(
-                  onPointerDown: (event) => lyricsPointer = event.pointer,
-                  child: SizedBox(
-                    key: const ValueKey('player_lyrics_area'),
-                    height: lyricsHeight,
-                    child: music.lyricsLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : music.lyrics.isNotEmpty
-                        ? LyricsView(
-                            key: ObjectKey(music.lyrics),
-                            player: music.player,
-                            lines: music.lyrics,
-                            offset: music.lyricsOffset,
-                          )
-                        : music.lyricsError == null ||
-                              music.lyricsError == '暂无歌词' ||
-                              music.lyricsError == '该音源暂不支持歌词'
-                        ? Center(child: Text(music.lyricsError ?? '暂无歌词'))
-                        : const SizedBox.shrink(),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
