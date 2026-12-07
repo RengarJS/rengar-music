@@ -7,6 +7,8 @@ rengar_music_dev.egg-info/entry_points.txt
 rengar_music_dev.egg-info/top_level.txt
 tool/__init__.py
 tool/build.py
+tool/build_windows.py
 tool/dev.py
 tool/publish.py
 tool/test.py
+tool/test_dev.py
