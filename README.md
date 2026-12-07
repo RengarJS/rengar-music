@@ -1,5 +1,8 @@
 # Rengar Music
 
+[![GitHub stars](https://img.shields.io/github/stars/RengarJS/rengar-music?style=flat)](https://github.com/RengarJS/rengar-music/stargazers)
+[![License](https://img.shields.io/github/license/RengarJS/rengar-music?style=flat)](LICENSE)
+
 Rengar Music 将音乐发现、播放与个人管理融为一体，提供从歌曲搜索、歌单探索到歌词聆听和收藏整理的流畅体验。应用面向 iOS、Android、macOS 与 Windows，让个人音乐空间自在延展于移动与桌面场景。
 
 曲库、榜单与歌词等内容由实际接入的平台提供，具体内容与可用功能可能因平台而异。
