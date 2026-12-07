@@ -143,6 +143,26 @@ class FakeMusic extends MusicController {
   );
 }
 
+class PlatformRefreshMusic extends FakeMusic {
+  int cacheClears = 0;
+
+  PlatformRefreshMusic() {
+    const other = CeruProvider(
+      id: 'other',
+      name: '另一个平台',
+      protocols: ['music.search@1', 'music.list@1', 'music.playlist@1'],
+    );
+    searchProviders = [...searchProviders, other];
+    recommendationProviders = [...recommendationProviders, other];
+  }
+
+  @override
+  void clearRecommendationCache() {
+    cacheClears++;
+    super.clearRecommendationCache();
+  }
+}
+
 class MultiChartMusic extends FakeMusic {
   @override
   Future<(List<Song>, String?)> recommendationChartSongs(
@@ -828,6 +848,48 @@ void main() {
     expect(music.playlistCalls, 2);
     music.refreshPlaylists.complete((<PlaylistEntry>[], null));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('发现页点击当前平台和切换平台都会刷新推荐', (tester) async {
+    final music = PlatformRefreshMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Recommendations(
+            music: music,
+            searchBarBuilder: (onSelected) => MusicSearchBar(
+              providers: music.searchProviders,
+              selectedProvider: music.selectedProvider,
+              onPlatformSelected: onSelected,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(music.requests, [('fixture', '全部')]);
+    expect(music.chartRequests, [('fixture', 'hot')]);
+
+    await tester.tap(find.text('精选'));
+    await tester.pumpAndSettle();
+    expect(music.requests.last, ('fixture', 'featured'));
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试平台').last);
+    await tester.pumpAndSettle();
+    expect(music.cacheClears, 1);
+    expect(music.requests.last, ('fixture', '全部'));
+    expect(music.chartRequests, hasLength(2));
+
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('另一个平台').last);
+    await tester.pumpAndSettle();
+    expect(music.cacheClears, 2);
+    expect(music.requests.last, ('other', '全部'));
+    expect(music.chartRequests.last, ('other', 'hot'));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('下拉刷新等待发现页请求完成', (tester) async {

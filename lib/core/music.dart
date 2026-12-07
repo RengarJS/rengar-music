@@ -79,6 +79,13 @@ int? compareSourceVersions(String left, String right) {
   return aIds.length.compareTo(bIds.length);
 }
 
+class _RecommendationCacheEntry {
+  const _RecommendationCacheEntry(this.value, this.expiresAt);
+
+  final Object value;
+  final DateTime expiresAt;
+}
+
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
@@ -109,6 +116,10 @@ class MusicController extends ChangeNotifier {
   final Duration sourceLoadTimeout;
   final CeruRuntime runtime;
   final MusicStorage storage;
+  static const _recommendationCacheDuration = Duration(minutes: 5);
+  final Map<String, _RecommendationCacheEntry> _recommendationCache = {};
+  final Map<String, Future<Object>> _recommendationRequests = {};
+  int _recommendationCacheGeneration = 0;
   late final DownloadManager downloads;
 
   void _downloadsChanged() {
@@ -1143,18 +1154,87 @@ class MusicController extends ChangeNotifier {
     return (source, script);
   }
 
+  String _recommendationCacheKey({
+    required String operation,
+    required MusicSource source,
+    required String script,
+    required String providerId,
+    Map<String, dynamic>? ref,
+    String? cursor,
+  }) => jsonEncode([
+    operation,
+    source.id,
+    source.pluginId,
+    source.version,
+    script.hashCode,
+    providerId,
+    ref,
+    cursor,
+  ]);
+
+  Future<T> _cachedRecommendation<T extends Object>(
+    String key,
+    Future<T> Function() load,
+  ) async {
+    final now = DateTime.now();
+    _recommendationCache.removeWhere(
+      (_, entry) => !entry.expiresAt.isAfter(now),
+    );
+    final cached = _recommendationCache[key];
+    if (cached != null) return cached.value as T;
+    final pending = _recommendationRequests[key];
+    if (pending != null) return (await pending) as T;
+
+    final generation = _recommendationCacheGeneration;
+    final request = load();
+    _recommendationRequests[key] = request;
+    try {
+      final value = await request;
+      if (generation == _recommendationCacheGeneration) {
+        _recommendationCache[key] = _RecommendationCacheEntry(
+          value,
+          DateTime.now().add(_recommendationCacheDuration),
+        );
+        while (_recommendationCache.length > 128) {
+          _recommendationCache.remove(_recommendationCache.keys.first);
+        }
+      }
+      return value;
+    } finally {
+      if (identical(_recommendationRequests[key], request)) {
+        _recommendationRequests.remove(key);
+      }
+    }
+  }
+
+  void clearRecommendationCache() {
+    _recommendationCacheGeneration++;
+    _recommendationCache.clear();
+    _recommendationRequests.clear();
+  }
+
   Future<List<Map<String, dynamic>>> recommendationCategories(
     String providerId,
   ) async {
     final (source, script) = await _recommendationSource();
-    final result = await runtime.playlistCategories(
-      script: script,
-      providerId: providerId,
+    return _cachedRecommendation(
+      _recommendationCacheKey(
+        operation: 'categories',
+        source: source,
+        script: script,
+        providerId: providerId,
+      ),
+      () async {
+        final result = await runtime.playlistCategories(
+          script: script,
+          providerId: providerId,
+        );
+        if (!sources.any((s) => s.id == source.id)) {
+          throw const FormatException('音源已删除');
+        }
+        return _ceruItems(result);
+      },
     );
-    if (!sources.any((s) => s.id == source.id)) {
-      throw const FormatException('音源已删除');
-    }
-    return _ceruItems(result);
   }
 
   Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
@@ -1163,21 +1243,33 @@ class MusicController extends ChangeNotifier {
     String? cursor,
   }) async {
     final (source, script) = await _recommendationSource();
-    final result = await runtime.playlistList(
-      script: script,
-      providerId: providerId,
-      resource: ref,
-      cursor: cursor,
-    );
-    if (!sources.any((s) => s.id == source.id)) {
-      throw const FormatException('音源已删除');
-    }
-    return (
-      _ceruItems(result)
-          .map((item) => PlaylistEntry.fromCeru(item, source.id))
-          .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
-          .toList(),
-      result['nextCursor'] as String?,
+    return _cachedRecommendation(
+      _recommendationCacheKey(
+        operation: 'playlists',
+        source: source,
+        script: script,
+        providerId: providerId,
+        ref: ref,
+        cursor: cursor,
+      ),
+      () async {
+        final result = await runtime.playlistList(
+          script: script,
+          providerId: providerId,
+          resource: ref,
+          cursor: cursor,
+        );
+        if (!sources.any((s) => s.id == source.id)) {
+          throw const FormatException('音源已删除');
+        }
+        return (
+          _ceruItems(result)
+              .map((item) => PlaylistEntry.fromCeru(item, source.id))
+              .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
+              .toList(),
+          result['nextCursor'] as String?,
+        );
+      },
     );
   }
 
@@ -1212,16 +1304,26 @@ class MusicController extends ChangeNotifier {
     String providerId,
   ) async {
     final (source, script) = await _recommendationSource();
-    final result = await runtime.chartList(
-      script: script,
-      providerId: providerId,
+    return _cachedRecommendation(
+      _recommendationCacheKey(
+        operation: 'charts',
+        source: source,
+        script: script,
+        providerId: providerId,
+      ),
+      () async {
+        final result = await runtime.chartList(
+          script: script,
+          providerId: providerId,
+        );
+        if (!sources.any((s) => s.id == source.id)) {
+          throw const FormatException('音源已删除');
+        }
+        return _ceruItems(result)
+            .where((item) => item['ref'] is Map && item['title'] is String)
+            .toList();
+      },
     );
-    if (!sources.any((s) => s.id == source.id)) {
-      throw const FormatException('音源已删除');
-    }
-    return _ceruItems(result)
-        .where((item) => item['ref'] is Map && item['title'] is String)
-        .toList();
   }
 
   Future<(List<Song>, String?)> recommendationChartSongs(
@@ -1233,21 +1335,33 @@ class MusicController extends ChangeNotifier {
     final owner = ref['providerId'] is String
         ? ref['providerId'] as String
         : providerId;
-    final page = await runtime.chartTracks(
-      script: script,
-      providerId: owner,
-      resource: ref,
-      cursor: cursor,
-    );
-    if (!sources.any((s) => s.id == source.id)) {
-      throw const FormatException('音源已删除');
-    }
-    return (
-      _ceruItems(page)
-          .map((item) => Song.fromCeru(item, sourceId: source.id))
-          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-          .toList(),
-      page['nextCursor'] as String?,
+    return _cachedRecommendation(
+      _recommendationCacheKey(
+        operation: 'chartSongs',
+        source: source,
+        script: script,
+        providerId: owner,
+        ref: ref,
+        cursor: cursor,
+      ),
+      () async {
+        final page = await runtime.chartTracks(
+          script: script,
+          providerId: owner,
+          resource: ref,
+          cursor: cursor,
+        );
+        if (!sources.any((s) => s.id == source.id)) {
+          throw const FormatException('音源已删除');
+        }
+        return (
+          _ceruItems(page)
+              .map((item) => Song.fromCeru(item, sourceId: source.id))
+              .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+              .toList(),
+          page['nextCursor'] as String?,
+        );
+      },
     );
   }
 

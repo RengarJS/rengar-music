@@ -84,80 +84,101 @@ class MusicSearchBar extends StatelessWidget {
             ),
           Container(width: 1, height: 22, color: scheme.outlineVariant),
           Expanded(
-            child: controller == null
-                ? InkWell(
-                    onTap: onTap,
-                    hoverColor: Colors.transparent,
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                    focusColor: Colors.transparent,
-                    borderRadius: const BorderRadius.horizontal(
-                      right: Radius.circular(18),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 10, right: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              hintText,
-                              style: TextStyle(color: scheme.onSurfaceVariant),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Icon(
-                            Icons.search_rounded,
-                            color: onTap == null
-                                ? scheme.onSurfaceVariant
-                                : scheme.primary,
-                          ),
-                        ],
+            child: SizedBox.expand(
+              child: controller == null
+                  ? InkWell(
+                      onTap: onTap,
+                      hoverColor: Colors.transparent,
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                      focusColor: Colors.transparent,
+                      borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(18),
                       ),
-                    ),
-                  )
-                : Row(
-                    children: [
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          autofocus: autofocus,
-                          style: DefaultTextStyle.of(context).style,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: onSubmitted,
-                          decoration: InputDecoration(
-                            hintText: hintText,
-                            border: InputBorder.none,
-                            isCollapsed: true,
-                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 10, right: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                hintText,
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Icon(
+                              Icons.search_rounded,
+                              color: onTap == null
+                                  ? scheme.onSurfaceVariant
+                                  : scheme.primary,
+                            ),
+                          ],
                         ),
                       ),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller!,
-                        builder: (context, value, _) => value.text.isEmpty
-                            ? const SizedBox.shrink()
-                            : IconButton(
-                                tooltip: '清空搜索',
-                                onPressed: () {
-                                  controller!.clear();
-                                  focusNode?.requestFocus();
-                                },
-                                icon: Icon(
-                                  Icons.cancel_rounded,
-                                  color: scheme.onSurfaceVariant,
-                                  size: 20,
+                    )
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => focusNode?.requestFocus(),
+                        ),
+                        Align(
+                          alignment: Alignment.center,
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  autofocus: autofocus,
+                                  style: DefaultTextStyle.of(context).style,
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: onSubmitted,
+                                  decoration: InputDecoration(
+                                    hintText: hintText,
+                                    border: InputBorder.none,
+                                    isCollapsed: true,
+                                  ),
                                 ),
                               ),
-                      ),
-                      IconButton(
-                        tooltip: '搜索',
-                        onPressed: () => onSubmitted?.call(controller!.text),
-                        icon: Icon(Icons.search_rounded, color: scheme.primary),
-                      ),
-                    ],
-                  ),
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: controller!,
+                                builder: (context, value, _) =>
+                                    value.text.isEmpty
+                                    ? const SizedBox.shrink()
+                                    : IconButton(
+                                        tooltip: '清空搜索',
+                                        onPressed: () {
+                                          controller!.clear();
+                                          focusNode?.requestFocus();
+                                        },
+                                        icon: Icon(
+                                          Icons.cancel_rounded,
+                                          color: scheme.onSurfaceVariant,
+                                          size: 20,
+                                        ),
+                                      ),
+                              ),
+                              IconButton(
+                                tooltip: '搜索',
+                                onPressed: () =>
+                                    onSubmitted?.call(controller!.text),
+                                icon: Icon(
+                                  Icons.search_rounded,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ),

@@ -30,6 +30,7 @@ import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/about_page.dart';
+import 'package:rengar_music/features/back_to_top.dart';
 import 'package:rengar_music/features/search_page.dart';
 
 part 'home_sidebar.dart';
@@ -394,9 +395,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           final pages = IndexedStack(
             index: tab,
             children: [
-              recommendPage(useSideNavigation),
-              playlistPage(useSideNavigation),
-              profilePage(useSideNavigation),
+              BackToTop(child: recommendPage(useSideNavigation)),
+              BackToTop(child: playlistPage(useSideNavigation)),
+              BackToTop(child: profilePage(useSideNavigation)),
             ],
           );
           final showPlayer =
@@ -440,14 +441,27 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               Expanded(
                                 child: SafeArea(
                                   left: false,
-                                  child: showingSearch
-                                      ? MusicSearchPage(
-                                          music: music,
-                                          controller: search,
-                                          onCancel: closeSearch,
-                                          wideLayout: true,
-                                        )
-                                      : pages,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Offstage(
+                                        offstage: showingSearch,
+                                        child: TickerMode(
+                                          enabled: !showingSearch,
+                                          child: pages,
+                                        ),
+                                      ),
+                                      if (showingSearch)
+                                        BackToTop(
+                                          child: MusicSearchPage(
+                                            music: music,
+                                            controller: search,
+                                            onCancel: closeSearch,
+                                            wideLayout: true,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               if (showPlayer)
@@ -582,10 +596,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     setState(() => showingSearch = false);
   }
 
-  Widget searchEntry({bool showAppLogo = false}) => MusicSearchBar(
+  Widget searchEntry({
+    bool showAppLogo = false,
+    ValueChanged<String>? onPlatformSelected,
+  }) => MusicSearchBar(
     providers: music.searchProviders,
     selectedProvider: music.selectedProvider,
-    onPlatformSelected: music.selectProvider,
+    onPlatformSelected: onPlatformSelected ?? music.selectProvider,
     onTap: showAppLogo ? null : openSearch,
     showAppLogo: showAppLogo,
     hintText: showAppLogo ? '音乐，让每一刻更动听' : '搜索歌曲或歌手',
@@ -595,7 +612,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     music: music,
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
-    searchBar: searchEntry(showAppLogo: music.selectedSource == null),
+    searchBarBuilder: (onPlatformSelected) => searchEntry(
+      showAppLogo: music.selectedSource == null,
+      onPlatformSelected: onPlatformSelected,
+    ),
   );
 
   Widget playlistPage(bool sideNavigation) => LayoutBuilder(

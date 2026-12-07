@@ -50,7 +50,7 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 UINT taskbar_created_message = 0;
 bool tray_has_song = false, tray_playing = false, tray_favorite = false;
 bool tray_lyrics_visible = false, tray_lyrics_available = false;
-enum TrayCommand { kPlay = 1, kPrevious, kNext, kFavorite, kLyrics, kQuit };
+enum TrayCommand { kPlay = 1, kPrevious, kNext, kFavorite, kLyrics, kQuit, kToggleWindow };
 
 void AddTrayIcon(HWND window) {
   NOTIFYICONDATAW icon = {};
@@ -114,6 +114,9 @@ HBITMAP CreateTrayMenuBitmap(HWND window, wchar_t glyph, bool enabled,
 void ShowTrayMenu(HWND window) {
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
+  const bool window_visible = IsWindowVisible(window) && !IsIconic(window);
+  AppendMenuW(menu, MF_STRING, kToggleWindow, window_visible ? L"隐藏窗口" : L"显示窗口");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   const UINT song_flags = MF_STRING | (tray_has_song ? MF_ENABLED : MF_GRAYED);
   AppendMenuW(menu, song_flags, kPlay, tray_playing ? L"暂停" : L"播放");
   AppendMenuW(menu, song_flags, kPrevious, L"上一首");
@@ -146,6 +149,7 @@ void ShowTrayMenu(HWND window) {
   set_icon(kFavorite, tray_favorite ? L'\ueb52' : L'\ueb51',
            tray_has_song && !tray_favorite);
   set_icon(kLyrics, 0, tray_lyrics_available, true);
+  set_icon(kToggleWindow, L'\ue8a7', true);
   set_icon(kQuit, L'\ue7e8', true);
   POINT point;
   GetCursorPos(&point);
@@ -154,6 +158,15 @@ void ShowTrayMenu(HWND window) {
                                       point.x, point.y, 0, window, nullptr);
   DestroyMenu(menu);
   for (HBITMAP bitmap : bitmaps) DeleteObject(bitmap);
+  if (command == kToggleWindow) {
+    if (window_visible) {
+      ShowWindow(window, SW_HIDE);
+    } else {
+      ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
+      SetForegroundWindow(window);
+    }
+    return;
+  }
   if (command == kQuit) {
     quit_requested = true;
     PostMessage(window, WM_CLOSE, 0, 0);

@@ -78,11 +78,14 @@ class Recommendations extends StatefulWidget {
     super.key,
     required this.music,
     this.searchBar,
+    this.searchBarBuilder,
     this.leftPadding = 22,
     this.wideLayout = false,
   });
   final MusicController music;
   final Widget? searchBar;
+  final Widget Function(ValueChanged<String> onPlatformSelected)?
+  searchBarBuilder;
   final double leftPadding;
   final bool wideLayout;
 
@@ -176,7 +179,8 @@ class _RecommendationsState extends State<Recommendations> {
     }
   }
 
-  Future<void> loadProvider(String id) async {
+  Future<void> loadProvider(String id, {bool forceRefresh = false}) async {
+    if (forceRefresh) widget.music.clearRecommendationCache();
     if (categoryMenu.isOpen) categoryMenu.close();
     if (chartMenu.isOpen) chartMenu.close();
     final ticket = ++providerGeneration;
@@ -220,6 +224,20 @@ class _RecommendationsState extends State<Recommendations> {
       loadCharts(id, ticket),
       loadCategories(id, ticket, hot),
     ]);
+  }
+
+  void selectProvider(String id) {
+    final music = widget.music;
+    if (!music.searchProviders.any((provider) => provider.id == id)) return;
+    if (id == music.selectedProvider) {
+      if (music.selectedSource != null &&
+          music.recommendationProviders.any((provider) => provider.id == id)) {
+        unawaited(loadProvider(id, forceRefresh: true));
+      }
+      return;
+    }
+    music.clearRecommendationCache();
+    unawaited(music.selectProvider(id));
   }
 
   Future<void> loadCategories(
@@ -489,7 +507,7 @@ class _RecommendationsState extends State<Recommendations> {
         );
     return RefreshIndicator(
       onRefresh: () async {
-        if (available) await loadProvider(providerId!);
+        if (available) await loadProvider(providerId!, forceRefresh: true);
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -523,10 +541,13 @@ class _RecommendationsState extends State<Recommendations> {
                   ),
                   sliver: SliverList.list(
                     children: [
-                      if (widget.searchBar != null)
+                      if (widget.searchBar != null ||
+                          widget.searchBarBuilder != null)
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
-                          child: widget.searchBar!,
+                          child:
+                              widget.searchBarBuilder?.call(selectProvider) ??
+                              widget.searchBar!,
                         ),
                       const SizedBox(height: 27),
                       if (categoriesLoading) ...[

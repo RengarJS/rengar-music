@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:rengar_music/features/back_to_top.dart';
 
 /// Allows secondary content to use the available page width.
 class WidePageContent extends StatelessWidget {
@@ -88,7 +89,7 @@ class MusicPageScaffold extends StatelessWidget {
           ),
           child: Scaffold(
             appBar: appBar,
-            body: body,
+            body: BackToTop(child: body),
             bottomNavigationBar:
                 !showPlayer ||
                     (music.current == null && music.resolvingSong == null)

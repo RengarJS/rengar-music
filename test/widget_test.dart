@@ -2746,6 +2746,44 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('手机和平板电脑搜索返回后保留发现页状态', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      UsageStatementGate.preferenceKey: true,
+    });
+    for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+      tester.view.physicalSize = Size(
+        type == DeviceType.mobile ? 390 : 1024,
+        800,
+      );
+      final controller = SearchTestController();
+      await tester.pumpWidget(
+        RengarApp(
+          key: ValueKey(type),
+          controller: controller,
+          deviceInfo: AppDeviceInfo(
+            type: type,
+            operatingSystem: 'test',
+            operatingSystemVersion: 'test',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final discovery = find.byType(Recommendations, skipOffstage: false);
+      final originalState = tester.state(discovery);
+      await tester.tap(find.text('搜索歌曲或歌手'));
+      await tester.pumpAndSettle();
+      expect(tester.state(discovery), same(originalState), reason: '$type');
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(tester.state(discovery), same(originalState), reason: '$type');
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    }
+  });
+
   testWidgets('各主页面进入搜索时搜索栏位置保持一致', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

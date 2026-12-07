@@ -76,6 +76,7 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+    delegate = self
   }
 
   override func performClose(_ sender: Any?) {
@@ -238,8 +239,12 @@ class MainFlutterWindow: NSWindow {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     statusItem = item
     if let button = item.button {
-      button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "RengarMusic")
-      button.image?.isTemplate = true
+      if let image = NSApp.applicationIconImage.copy() as? NSImage {
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = false
+        image.accessibilityDescription = "RengarMusic"
+        button.image = image
+      }
       button.target = self
       button.action = #selector(statusItemClicked(_:))
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -282,6 +287,13 @@ class MainFlutterWindow: NSWindow {
   private func showStatusMenu() {
     let menu = NSMenu()
     menu.autoenablesItems = false
+    let windowVisible = isVisible && !isMiniaturized && !NSApp.isHidden
+    let toggleWindow = NSMenuItem(title: windowVisible ? "隐藏窗口" : "显示窗口", action: #selector(toggleMainWindow(_:)), keyEquivalent: "")
+    toggleWindow.target = self
+    toggleWindow.image = NSImage(systemSymbolName: windowVisible ? "eye.slash" : "eye", accessibilityDescription: toggleWindow.title)
+    toggleWindow.image?.isTemplate = true
+    menu.addItem(toggleWindow)
+    menu.addItem(.separator())
     for (title, action, symbol, enabled) in [
       (isPlaying ? "暂停" : "播放", "togglePlayback", isPlaying ? "pause.fill" : "play.fill", hasSong),
       ("上一首", "previousTrack", "backward.end.fill", hasSong),
@@ -312,6 +324,16 @@ class MainFlutterWindow: NSWindow {
     item.menu = nil
   }
 
+  @objc private func toggleMainWindow(_ sender: NSMenuItem) {
+    if isVisible && !isMiniaturized && !NSApp.isHidden {
+      orderOut(nil)
+      hiddenToMenuBar = NSApp.setActivationPolicy(.accessory)
+    } else {
+      NSApp.unhide(nil)
+      showMainWindow()
+    }
+  }
+
   @objc private func statusMenuAction(_ sender: NSMenuItem) {
     guard let action = sender.representedObject as? String else { return }
     statusChannel?.invokeMethod(action, arguments: nil)
@@ -331,6 +353,13 @@ class MainFlutterWindow: NSWindow {
       bookmarks[path] = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
       UserDefaults.standard.set(bookmarks, forKey: "downloadDirectoryBookmarks")
     }
+  }
+}
+
+extension MainFlutterWindow: NSWindowDelegate {
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
+    return false
   }
 }
 
