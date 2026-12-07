@@ -580,9 +580,45 @@ class MusicController extends ChangeNotifier {
     _searchScript = null;
     _searchProviderId = null;
     _searchSourceId = null;
+    playlistSearchPages.clear();
+    playlistSearchNextCursor = null;
+    playlistSearchTotalEstimate = null;
+    _usedPlaylistSearchCursors.clear();
+    loadingMorePlaylistSearch = false;
+    playlistSearchMoreError = null;
+    _playlistSearchScript = null;
+    _playlistSearchProviderId = null;
+    _playlistSearchSourceId = null;
   }
 
   List<PlaylistEntry> playlistResults = [];
+  final List<List<PlaylistEntry>> playlistSearchPages = [];
+  String? playlistSearchNextCursor;
+  int? playlistSearchTotalEstimate;
+  bool loadingMorePlaylistSearch = false;
+  String? playlistSearchMoreError;
+  final Set<String> _usedPlaylistSearchCursors = {};
+  String? _playlistSearchScript;
+  String? _playlistSearchProviderId;
+  String? _playlistSearchSourceId;
+
+  int? get playlistSearchPageEstimate {
+    final total = playlistSearchTotalEstimate;
+    if (total == null || total <= 0) return null;
+    if (playlistSearchNextCursor == null) return playlistSearchPages.length;
+    final estimate = (total + 19) ~/ 20;
+    return estimate > playlistSearchPages.length
+        ? estimate
+        : playlistSearchPages.length + 1;
+  }
+
+  void _updatePlaylistSearchTotal(Map<String, dynamic> page) {
+    final total = page['totalEstimate'];
+    if (total is num && total.isFinite && total >= 0 && total <= 1000000000) {
+      playlistSearchTotalEstimate = total.toInt();
+    }
+  }
+
   List<Song> queue = [];
   List<CeruProvider> searchProviders = [];
   List<CeruProvider> recommendationProviders = [];
@@ -1516,6 +1552,15 @@ class MusicController extends ChangeNotifier {
                   (item) => item.title.isNotEmpty && item.ref['id'] != null,
                 )
                 .toList();
+            playlistSearchPages.add(playlistResults.toList());
+            final cursor = page['nextCursor'];
+            playlistSearchNextCursor = cursor is String && cursor.isNotEmpty
+                ? cursor
+                : null;
+            _updatePlaylistSearchTotal(page);
+            _playlistSearchScript = script;
+            _playlistSearchProviderId = provider.id;
+            _playlistSearchSourceId = source.id;
           }
         } catch (_) {
           // Providers may implement track search without playlist search.
@@ -1627,6 +1672,63 @@ class MusicController extends ChangeNotifier {
     } finally {
       if (generation == _searchGeneration && !_disposed) {
         loadingMoreSearch = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> loadMorePlaylistSearch() async {
+    final cursor = playlistSearchNextCursor;
+    final script = _playlistSearchScript;
+    final provider = _playlistSearchProviderId;
+    final source = _playlistSearchSourceId;
+    final query = searchQuery;
+    if (loadingMorePlaylistSearch ||
+        cursor == null ||
+        script == null ||
+        provider == null ||
+        source == null ||
+        query == null) {
+      return;
+    }
+    final generation = _searchGeneration;
+    loadingMorePlaylistSearch = true;
+    playlistSearchMoreError = null;
+    notifyListeners();
+    try {
+      final page = await runtime.searchPlaylists(
+        script: script,
+        providerId: provider,
+        query: query,
+        cursor: cursor,
+      );
+      if (generation != _searchGeneration || _disposed) return;
+      final playlists = _ceruItems(page)
+          .map((item) => PlaylistEntry.fromCeru(item, source))
+          .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
+          .toList();
+      final next = page['nextCursor'];
+      if (next == cursor ||
+          (next is String && _usedPlaylistSearchCursors.contains(next)) ||
+          (playlists.isEmpty && next is String && next.isNotEmpty)) {
+        throw const FormatException('插件返回了无效的分页游标');
+      }
+      _updatePlaylistSearchTotal(page);
+      _usedPlaylistSearchCursors.add(cursor);
+      if (playlists.isNotEmpty) {
+        playlistSearchPages.add(playlists);
+        playlistResults = [...playlistResults, ...playlists];
+      }
+      playlistSearchNextCursor = next is String && next.isNotEmpty
+          ? next
+          : null;
+    } catch (_) {
+      if (generation == _searchGeneration && !_disposed) {
+        playlistSearchMoreError = '加载失败，请重试';
+      }
+    } finally {
+      if (generation == _searchGeneration && !_disposed) {
+        loadingMorePlaylistSearch = false;
         notifyListeners();
       }
     }

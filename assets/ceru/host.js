@@ -82,10 +82,10 @@ async function __search(providerId, query, cursor) {
   return await provider.tracks.search({query, limit: 20, ...(cursor == null ? {} : {cursor})}, __operation());
 }
 
-async function __playlistSearch(providerId, query) {
+async function __playlistSearch(providerId, query, cursor) {
   const provider = __providers[providerId];
   if (!provider || typeof provider.playlists?.search !== 'function') return {items: []};
-  return await provider.playlists.search({query, limit: 20}, __operation());
+  return await provider.playlists.search({query, limit: 20, ...(cursor == null ? {} : {cursor})}, __operation());
 }
 
 async function __resolve(providerId, resource, quality) {

@@ -86,11 +86,13 @@ class CeruRuntime {
     required String script,
     required String providerId,
     required String query,
+    String? cursor,
   }) => _run(
     script: script,
     providerId: providerId,
     operation: 'playlistSearch',
     argument: query,
+    quality: cursor,
   );
 
   Future<Map<String, dynamic>> resolve({
@@ -431,7 +433,8 @@ Future<void> _worker(List<dynamic> input) async {
     final invocation = switch (operation) {
       'checkUpdate' => '__checkUpdate()',
       'search' => '__search($provider, $argument, ${jsonEncode(input[8])})',
-      'playlistSearch' => '__playlistSearch($provider, $argument)',
+      'playlistSearch' =>
+        '__playlistSearch($provider, $argument, ${jsonEncode(input[8])})',
       'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
       'lyrics' => '__lyrics($provider, $argument)',
       'playlistCategories' => '__playlistCategories($provider)',

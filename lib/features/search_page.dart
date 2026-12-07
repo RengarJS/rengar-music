@@ -193,8 +193,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   final Object playlistHeroScope = Object();
   int selectedTab = 0;
   int trackPage = 0;
+  int playlistPage = 0;
   int _pageGeneration = 0;
   bool _jumpingTrackPage = false;
+  bool _jumpingPlaylistPage = false;
   double _slideDirection = 1;
   String? group;
   OverlayEntry? _toast;
@@ -223,13 +225,16 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
 
   void _onScroll() {
     if (ref.read(deviceInfoProvider).isPc ||
-        selectedTab != 1 ||
         group != null ||
         !scrollController.hasClients ||
-        music.searchMoreError != null) {
+        scrollController.position.extentAfter >= 200) {
       return;
     }
-    if (scrollController.position.extentAfter < 200) music.loadMoreSearch();
+    if (selectedTab == 1 && music.searchMoreError == null) {
+      music.loadMoreSearch();
+    } else if (selectedTab == 4 && music.playlistSearchMoreError == null) {
+      music.loadMorePlaylistSearch();
+    }
   }
 
   Future<void> _nextTrackPage() async {
@@ -281,6 +286,96 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     if (scrollController.hasClients) scrollController.jumpTo(0);
   }
 
+  Future<void> _goToPlaylistPage(int page) async {
+    if (_jumpingPlaylistPage || music.loadingMorePlaylistSearch || page < 0) {
+      return;
+    }
+    final generation = _pageGeneration;
+    if (page >= music.playlistSearchPages.length) {
+      setState(() => _jumpingPlaylistPage = true);
+      try {
+        while (mounted &&
+            generation == _pageGeneration &&
+            page >= music.playlistSearchPages.length &&
+            music.playlistSearchNextCursor != null) {
+          final count = music.playlistSearchPages.length;
+          await music.loadMorePlaylistSearch();
+          if (music.playlistSearchPages.length <= count ||
+              music.playlistSearchMoreError != null) {
+            break;
+          }
+        }
+      } finally {
+        if (mounted && generation == _pageGeneration) {
+          setState(() => _jumpingPlaylistPage = false);
+        }
+      }
+    }
+    if (!mounted ||
+        generation != _pageGeneration ||
+        music.playlistSearchPages.isEmpty) {
+      return;
+    }
+    setState(
+      () => playlistPage = page.clamp(0, music.playlistSearchPages.length - 1),
+    );
+    if (selectedTab == 4 && scrollController.hasClients) {
+      scrollController.jumpTo(0);
+    }
+  }
+
+  Widget _playlistPagination() {
+    final busy = _jumpingPlaylistPage || music.loadingMorePlaylistSearch;
+    final canNext =
+        playlistPage + 1 < music.playlistSearchPages.length ||
+        music.playlistSearchNextCursor != null;
+    final total = music.playlistSearchPageEstimate;
+    if (total != null && total > 0) {
+      return Pagination(
+        showPageJump: false,
+        page: playlistPage + 1,
+        totalPages: total,
+        loading: busy,
+        hasNext: canNext,
+        nextError: music.playlistSearchMoreError != null,
+        onPageChanged: (page) => _goToPlaylistPage(page - 1),
+      );
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        TextButton(
+          onPressed: !busy && playlistPage > 0
+              ? () => _goToPlaylistPage(playlistPage - 1)
+              : null,
+          child: const Text('上一页'),
+        ),
+        Text('第 ${playlistPage + 1} 页'),
+        TextButton(
+          onPressed: !busy && canNext
+              ? () => _goToPlaylistPage(playlistPage + 1)
+              : null,
+          child: busy
+              ? const SizedBox(
+                  width: 42,
+                  height: 20,
+                  child: Center(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: '正在加载下一页',
+                      ),
+                    ),
+                  ),
+                )
+              : Text(music.playlistSearchMoreError != null ? '重试' : '下一页'),
+        ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _toastTimer?.cancel();
@@ -295,6 +390,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   void submit(String value, {bool recordHistory = true}) {
     _pageGeneration++;
     _jumpingTrackPage = false;
+    _jumpingPlaylistPage = false;
     if (value.trim().isEmpty) {
       if (widget.controller.text.isNotEmpty) widget.controller.clear();
       if (scrollController.hasClients) scrollController.jumpTo(0);
@@ -315,6 +411,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       if (selectedTab != 0) _slideDirection = -1;
       selectedTab = 0;
       trackPage = 0;
+      playlistPage = 0;
       group = null;
     });
     if (recordHistory) music.addSearchHistory(value);
@@ -366,12 +463,14 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     if (id == music.selectedProvider) return;
     _pageGeneration++;
     _jumpingTrackPage = false;
+    _jumpingPlaylistPage = false;
     final query = music.hasSearched ? music.searchQuery : null;
     music.selectProvider(id);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
       selectedTab = 0;
       trackPage = 0;
+      playlistPage = 0;
       group = null;
     });
     if (query != null) submit(query, recordHistory: false);
@@ -766,8 +865,50 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                     const _SearchSkeleton(tab: 4)
                                   else if (music.playlistResults.isEmpty)
                                     _smallEmpty('没有找到歌单，或当前平台暂不支持歌单搜索')
-                                  else
-                                    _playlistGrid(music.playlistResults),
+                                  else ...[
+                                    _playlistGrid(
+                                      isPc &&
+                                              music
+                                                  .playlistSearchPages
+                                                  .isNotEmpty
+                                          ? music
+                                                .playlistSearchPages[playlistPage
+                                                .clamp(
+                                                  0,
+                                                  music
+                                                          .playlistSearchPages
+                                                          .length -
+                                                      1,
+                                                )]
+                                          : music.playlistResults,
+                                    ),
+                                    if (isPc &&
+                                        (music.playlistSearchPages.length > 1 ||
+                                            music.playlistSearchNextCursor !=
+                                                null ||
+                                            music.playlistSearchMoreError !=
+                                                null))
+                                      _playlistPagination()
+                                    else if (!isPc &&
+                                        (music.loadingMorePlaylistSearch ||
+                                            music.playlistSearchMoreError !=
+                                                null))
+                                      Center(
+                                        child:
+                                            music.playlistSearchMoreError !=
+                                                null
+                                            ? TextButton(
+                                                onPressed: music
+                                                    .loadMorePlaylistSearch,
+                                                child: const Text('加载失败，点击重试'),
+                                              )
+                                            : const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child:
+                                                    CircularProgressIndicator(),
+                                              ),
+                                      ),
+                                  ],
                                 ],
                               ],
                             ),

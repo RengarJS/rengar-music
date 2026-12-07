@@ -30,6 +30,7 @@ class RecordingRuntime extends CeruRuntime {
     required String script,
     required String providerId,
     required String query,
+    String? cursor,
   }) async => {'items': []};
 
   @override
