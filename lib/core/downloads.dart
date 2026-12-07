@@ -201,6 +201,39 @@ class DownloadManager extends ChangeNotifier {
     return _defaultLocation();
   }
 
+  Future<void> openDirectory() async {
+    await load();
+    if (!_readable) throw StateError('无法读取下载记录');
+
+    if (Platform.isAndroid) {
+      await _storageChannel.invokeMethod<void>('openDirectory', {
+        'directory': _selectedDirectory,
+      });
+      return;
+    }
+
+    final path = _selectedDirectory ?? await _defaultLocation();
+    final directory = Directory(path);
+    if (!await directory.exists()) {
+      if (_selectedDirectory != null) throw StateError('下载目录不存在');
+      await directory.create(recursive: true);
+    }
+
+    if (Platform.isMacOS) {
+      await _storageChannel.invokeMethod<void>('openDirectory', {
+        'directory': path,
+      });
+      return;
+    }
+    if (Platform.isWindows || Platform.isLinux) {
+      await Process.start(Platform.isWindows ? 'explorer.exe' : 'xdg-open', [
+        directory.path,
+      ], mode: ProcessStartMode.detached);
+      return;
+    }
+    throw UnsupportedError('当前平台不支持打开下载目录');
+  }
+
   Future<bool> chooseDirectory() async {
     await load();
     if (!_readable) throw StateError('无法读取下载记录');

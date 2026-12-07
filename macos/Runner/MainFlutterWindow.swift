@@ -47,6 +47,25 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "musicDirectory":
         result(FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first?.path)
+      case "openDirectory":
+        guard let args = call.arguments as? [String: Any],
+              let path = args["directory"] as? String,
+              !path.isEmpty else {
+          result(FlutterError(code: "invalid_directory", message: "下载目录无效", details: nil))
+          return
+        }
+        do {
+          try self.accessDirectory(path)
+          var isDirectory: ObjCBool = false
+          guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            result(FlutterError(code: "missing_directory", message: "下载目录不存在", details: nil))
+            return
+          }
+          NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
+          result(nil)
+        } catch {
+          result(FlutterError(code: "open_directory", message: error.localizedDescription, details: nil))
+        }
       case "chooseDirectory":
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

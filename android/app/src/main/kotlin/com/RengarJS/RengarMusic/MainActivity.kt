@@ -143,6 +143,15 @@ class MainActivity : AudioServiceActivity() {
                     return@setMethodCallHandler
                 }
                 val directory = call.argument<String>("directory")
+                if (call.method == "openDirectory") {
+                    try {
+                        openDownloadDirectory(directory)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("open_directory", error.message ?: "无法打开下载目录", null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method == "hasAccess") {
                     if (directory != null) {
                         val uri = Uri.parse(directory)
@@ -256,6 +265,53 @@ class MainActivity : AudioServiceActivity() {
             if (it.moveToFirst()) return Uri.withAppendedPath(collection, it.getLong(0).toString())
         }
         return null
+    }
+
+    private fun openDownloadDirectory(directory: String?) {
+        val target = if (directory != null) {
+            val tree = Uri.parse(directory)
+            if (DocumentsContract.isTreeUri(tree)) {
+                DocumentsContract.buildDocumentUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree)
+                )
+            } else {
+                tree
+            }
+        } else {
+            val appFolder = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:Download/RengarMusic"
+            )
+            if (isDirectoryDocument(appFolder)) {
+                appFolder
+            } else {
+                DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    "primary:Download"
+                )
+            }
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(target, DocumentsContract.Document.MIME_TYPE_DIR)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(intent)
+    }
+
+    private fun isDirectoryDocument(uri: Uri): Boolean = try {
+        contentResolver.query(
+            uri,
+            arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            cursor.moveToFirst() &&
+                cursor.getString(0) == DocumentsContract.Document.MIME_TYPE_DIR
+        } ?: false
+    } catch (_: Exception) {
+        false
     }
 
     private fun openInput(uri: Uri) = if (uri.scheme == "file") File(requireNotNull(uri.path)).inputStream()

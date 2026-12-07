@@ -78,6 +78,16 @@ class _DownloadsViewState extends State<DownloadsView> {
     }
   }
 
+  Future<void> _openDownloadDirectory() async {
+    try {
+      await widget.music.downloads.openDirectory();
+    } catch (_) {
+      if (mounted) {
+        AppErrors.report(Exception('无法打开下载目录，请检查目录权限或系统文件管理器'));
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -203,6 +213,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                           ? null
                           : _changeDirectory,
                       child: const Text('更改'),
+                    ),
+                    TextButton(
+                      onPressed: _openDownloadDirectory,
+                      child: const Text('查看'),
                     ),
                   ],
                 ),
