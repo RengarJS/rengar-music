@@ -91,6 +91,7 @@ void _showPlaylistMessage(
   BuildContext context,
   MusicController music,
   String playlistId, {
+  required Song focusSong,
   required String message,
 }) {
   final navigator = Navigator.of(context);
@@ -105,6 +106,7 @@ void _showPlaylistMessage(
               music: music,
               id: playlistId,
               wideLayout: device.isPad || device.isPc,
+              focusSong: focusSong,
             );
           },
         ),
@@ -164,6 +166,7 @@ Future<void> choosePlaylistForSong(
                     context,
                     music,
                     createdPlaylistId!,
+                    focusSong: song,
                     message: '已新建歌单并添加歌曲',
                   );
                 }
@@ -201,6 +204,7 @@ Future<void> choosePlaylistForSong(
       context,
       music,
       id,
+      focusSong: song,
       message: playlistName == null ? '已添加到歌单' : '已添加到「$playlistName」',
     );
   }

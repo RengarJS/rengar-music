@@ -12,6 +12,7 @@ import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
+import 'package:scroll_to_index/scroll_to_index.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   try {
@@ -264,33 +265,96 @@ class LocalPlaylists extends StatelessWidget {
   );
 }
 
-class LocalPlaylistDetail extends StatelessWidget {
+class LocalPlaylistDetail extends StatefulWidget {
   const LocalPlaylistDetail({
     super.key,
     required this.music,
     required this.id,
     this.wideLayout = false,
+    this.focusSong,
   });
   final MusicController music;
   final String id;
   final bool wideLayout;
+  final Song? focusSong;
+
+  @override
+  State<LocalPlaylistDetail> createState() => _LocalPlaylistDetailState();
+}
+
+class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
+  final _scrollController = AutoScrollController(suggestedRowHeight: 72);
+  bool _focusScheduled = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scheduleFocus(List<Song> songs) {
+    final focusSong = widget.focusSong;
+    if (_focusScheduled || focusSong == null) return;
+    final focusIndex = songs.indexWhere((song) => sameSong(song, focusSong));
+    if (focusIndex < 0) return;
+    _focusScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final currentSongs = widget.music.localPlaylists
+          .where((playlist) => playlist.id == widget.id)
+          .firstOrNull
+          ?.songs;
+      final currentIndex = currentSongs?.indexWhere(
+        (song) => sameSong(song, focusSong),
+      );
+      if (currentIndex != null && currentIndex >= 0) {
+        _scrollController.scrollToIndex(
+          currentIndex,
+          preferPosition: AutoScrollPosition.middle,
+        );
+      }
+    });
+  }
+
+  Widget _songTile(Song song, int index, {required bool wide}) => AutoScrollTag(
+    key: ValueKey('playlist_${widget.id}_song_$index'),
+    controller: _scrollController,
+    index: index,
+    child: QueueSongTile(
+      music: widget.music,
+      song: song,
+      localPlaylistId: widget.id,
+      child: ListTile(
+        contentPadding: wide ? EdgeInsets.zero : null,
+        leading: SizedBox(
+          width: 52,
+          height: 52,
+          child: Artwork(url: song.cover, radius: 9),
+        ),
+        minTileHeight: 72,
+        title: SongDetails(song: song, showAlbum: true),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: music,
+    listenable: widget.music,
     builder: (context, _) {
-      final playlist = music.localPlaylists
-          .where((item) => item.id == id)
+      final playlist = widget.music.localPlaylists
+          .where((item) => item.id == widget.id)
           .firstOrNull;
       final songs = playlist?.songs ?? <Song>[];
+      _scheduleFocus(songs);
       return MusicPageScaffold(
-        music: music,
-        wideLayout: wideLayout,
+        music: widget.music,
+        wideLayout: widget.wideLayout,
         body: SafeArea(
           top: false,
           child: WidePageContent(
-            wideLayout: wideLayout,
+            wideLayout: widget.wideLayout,
             child: CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 CollapsingTitleAppBar(title: playlist?.name ?? '歌单'),
                 SliverPadding(
@@ -311,10 +375,10 @@ class LocalPlaylistDetail extends StatelessWidget {
                           FilledButton.icon(
                             onPressed: songs.isEmpty
                                 ? null
-                                : () => music.play(
+                                : () => widget.music.play(
                                     songs.first,
                                     songs: songs,
-                                    localPlaylistId: id,
+                                    localPlaylistId: widget.id,
                                   ),
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: const Text('播放全部'),
@@ -331,51 +395,19 @@ class LocalPlaylistDetail extends StatelessWidget {
                             ),
                           ),
                         )
-                      else if (wideLayout)
+                      else if (widget.wideLayout)
                         SongListLayout(
-                          children: songs
-                              .map(
-                                (song) => QueueSongTile(
-                                  music: music,
-                                  song: song,
-                                  localPlaylistId: id,
-                                  child: ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: SizedBox(
-                                      width: 52,
-                                      height: 52,
-                                      child: Artwork(
-                                        url: song.cover,
-                                        radius: 9,
-                                      ),
-                                    ),
-                                    minTileHeight: 72,
-                                    title: SongDetails(
-                                      song: song,
-                                      showAlbum: true,
-                                    ),
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                          children: List.generate(
+                            songs.length,
+                            (index) =>
+                                _songTile(songs[index], index, wide: true),
+                          ),
                         )
                       else
-                        ...songs.map(
-                          (song) => QueueSongTile(
-                            music: music,
-                            song: song,
-                            localPlaylistId: id,
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: Artwork(url: song.cover, radius: 9),
-                              ),
-                              minTileHeight: 72,
-                              title: SongDetails(song: song, showAlbum: true),
-                            ),
-                          ),
+                        ...List.generate(
+                          songs.length,
+                          (index) =>
+                              _songTile(songs[index], index, wide: false),
                         ),
                     ],
                   ),
