@@ -96,8 +96,7 @@ class AppRelease {
   final Uri htmlUrl;
   final List<ReleaseAsset> assets;
 
-  String get displayVersion =>
-      version.isEmpty ? tagName : 'v$version';
+  String get displayVersion => version.isEmpty ? tagName : 'v$version';
 
   ReleaseAsset? get checksumsAsset => assets
       .where((asset) => asset.name.toLowerCase() == 'sha256sums.txt')
@@ -161,16 +160,14 @@ class UpdateCheckResult {
       UpdatePlatform.windows => UpdateInstallMode.directInstall,
       UpdatePlatform.ios => UpdateInstallMode.iosSigningTool,
       UpdatePlatform.macos => UpdateInstallMode.macosDiskImage,
-      UpdatePlatform.linux || UpdatePlatform.other => UpdateInstallMode.revealFile,
+      UpdatePlatform.linux ||
+      UpdatePlatform.other => UpdateInstallMode.revealFile,
     };
   }
 }
 
 class UpdateDownloadProgress {
-  const UpdateDownloadProgress({
-    required this.receivedBytes,
-    this.totalBytes,
-  });
+  const UpdateDownloadProgress({required this.receivedBytes, this.totalBytes});
 
   final int receivedBytes;
   final int? totalBytes;
@@ -247,6 +244,7 @@ class AppUpdateService {
 
   static const githubOwner = 'RengarJS';
   static const githubRepo = 'rengar-music';
+  static const githubDownloadProxyPrefix = 'https://gh-proxy.org/';
 
   static final Uri defaultLatestReleaseUri = Uri.https(
     'api.github.com',
@@ -329,7 +327,10 @@ class AppUpdateService {
       final request = await client
           .getUrl(_latestReleaseUri)
           .timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(
+        HttpHeaders.acceptHeader,
+        'application/vnd.github+json',
+      );
       request.headers.set(
         HttpHeaders.userAgentHeader,
         'RengarMusic/${current.normalizedVersion.isEmpty ? 'unknown' : current.normalizedVersion}',
@@ -433,6 +434,8 @@ class AppUpdateService {
     ReleaseAsset asset,
     UpdateCancelToken? cancelToken,
   ) async {
+    // Read the checksum from GitHub directly so the proxy cannot replace both
+    // the installer and the value used to verify it.
     final checksumAsset = release.checksumsAsset;
     if (checksumAsset == null) return null;
     final client = _httpClientFactory()
@@ -475,6 +478,43 @@ class AppUpdateService {
     return sink.value.toString().toLowerCase();
   }
 
+  Future<HttpClientResponse> _openUpdateDownloadResponse(
+    HttpClient client,
+    Uri originalUrl,
+  ) async {
+    final proxiedUrl = _proxyGitHubDownloadUrl(originalUrl);
+    final urls = [proxiedUrl, if (proxiedUrl != originalUrl) originalUrl];
+    for (var index = 0; index < urls.length; index++) {
+      try {
+        final request = await client
+            .getUrl(urls[index])
+            .timeout(const Duration(seconds: 20));
+        request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
+        final response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          return response;
+        }
+        await response.drain<void>();
+        if (index == urls.length - 1) {
+          throw AppUpdateException('下载更新失败（HTTP ${response.statusCode}）');
+        }
+      } catch (_) {
+        if (index == urls.length - 1) rethrow;
+      }
+    }
+    throw const AppUpdateException('下载更新失败，请重试');
+  }
+
+  static Uri _proxyGitHubDownloadUrl(Uri originalUrl) {
+    if (originalUrl.scheme != 'https' ||
+        originalUrl.host.toLowerCase() != 'github.com') {
+      return originalUrl;
+    }
+    return Uri.parse('$githubDownloadProxyPrefix$originalUrl');
+  }
+
   Future<File> downloadUpdate(
     AppRelease release,
     ReleaseAsset asset, {
@@ -493,7 +533,9 @@ class AppUpdateService {
     }
 
     final root = await _tempDirectoryProvider();
-    final updatesDir = Directory('${root.path}${Platform.pathSeparator}updates');
+    final updatesDir = Directory(
+      '${root.path}${Platform.pathSeparator}updates',
+    );
     await updatesDir.create(recursive: true);
 
     final target = File('${updatesDir.path}${Platform.pathSeparator}$safeName');
@@ -543,16 +585,10 @@ class AppUpdateService {
 
     IOSink? fileSink;
     try {
-      final request = await client
-          .getUrl(asset.downloadUrl)
-          .timeout(const Duration(seconds: 20));
-      request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
+      final response = await _openUpdateDownloadResponse(
+        client,
+        asset.downloadUrl,
       );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AppUpdateException('下载更新失败（HTTP ${response.statusCode}）');
-      }
 
       final totalBytes = response.contentLength > 0
           ? response.contentLength
