@@ -502,13 +502,15 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             borderRadius: BorderRadius.circular(12),
           ),
           child: SingleChildScrollView(
-            child: Text(
-              notes.isEmpty ? '本次发布未提供更新日志。' : notes,
-              style: theme.textTheme.bodySmall?.copyWith(
-                height: 1.5,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
+            child: notes.isEmpty
+                ? Text(
+                    '本次发布未提供更新日志。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      height: 1.5,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  )
+                : _ReleaseNotesMarkdown(notes: notes),
           ),
         ),
       ],
@@ -668,6 +670,228 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         ),
         actions: _buildActions(),
       ),
+    );
+  }
+}
+
+class _ReleaseNotesMarkdown extends StatelessWidget {
+  const _ReleaseNotesMarkdown({required this.notes});
+
+  final String notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final baseStyle = (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
+      height: 1.5,
+      color: theme.colorScheme.onSurface,
+    );
+    final lines = notes
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n');
+    final blocks = <Widget>[];
+
+    for (var index = 0; index < lines.length;) {
+      final line = lines[index];
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) {
+        index++;
+        continue;
+      }
+
+      final fence = RegExp(r'^\s*(```+|~~~+)').firstMatch(line);
+      if (fence != null) {
+        final marker = fence.group(1)!;
+        final codeLines = <String>[];
+        index++;
+        while (index < lines.length &&
+            !lines[index].trimLeft().startsWith(marker)) {
+          codeLines.add(lines[index]);
+          index++;
+        }
+        if (index < lines.length) index++;
+        blocks.add(_buildCodeBlock(codeLines.join('\n'), theme, baseStyle));
+        continue;
+      }
+
+      final heading = RegExp(r'^(#{1,6})\s+(.+?)\s*#*\s*$').firstMatch(trimmed);
+      if (heading != null) {
+        final level = heading.group(1)!.length;
+        final headingStyle = _headingStyle(level, theme, baseStyle);
+        blocks.add(_buildInlineText(heading.group(2)!, headingStyle, theme));
+        index++;
+        continue;
+      }
+
+      if (RegExp(r'^(?:[-*_]\s*){3,}$').hasMatch(trimmed)) {
+        blocks.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          ),
+        );
+        index++;
+        continue;
+      }
+
+      final listItem = _listItemPattern.firstMatch(line);
+      if (listItem != null) {
+        final indent = listItem.group(1)!.replaceAll('\t', '  ').length;
+        final marker = listItem.group(2)!;
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(
+              left: (indent * 8).clamp(0, 48).toDouble(),
+              bottom: 3,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: marker.endsWith('.') || marker.endsWith(')') ? 24 : 14,
+                  child: Text(
+                    RegExp(r'^\d').hasMatch(marker) ? marker : '•',
+                    style: baseStyle,
+                  ),
+                ),
+                Expanded(
+                  child: _buildInlineText(listItem.group(3)!, baseStyle, theme),
+                ),
+              ],
+            ),
+          ),
+        );
+        index++;
+        continue;
+      }
+
+      if (trimmed.startsWith('>')) {
+        final quoteLines = <String>[];
+        while (index < lines.length &&
+            lines[index].trimLeft().startsWith('>')) {
+          quoteLines.add(lines[index].trimLeft().substring(1).trimLeft());
+          index++;
+        }
+        blocks.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 3,
+                height: 22,
+                margin: const EdgeInsets.only(right: 8, top: 3),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Expanded(
+                child: _buildInlineText(
+                  quoteLines.join(' '),
+                  baseStyle.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  theme,
+                ),
+              ),
+            ],
+          ),
+        );
+        continue;
+      }
+
+      final paragraph = <String>[trimmed];
+      index++;
+      while (index < lines.length &&
+          lines[index].trim().isNotEmpty &&
+          !_startsMarkdownBlock(lines[index])) {
+        paragraph.add(lines[index].trim());
+        index++;
+      }
+      blocks.add(_buildInlineText(paragraph.join(' '), baseStyle, theme));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var index = 0; index < blocks.length; index++) ...[
+          if (index > 0) const SizedBox(height: 7),
+          blocks[index],
+        ],
+      ],
+    );
+  }
+
+  static final _listItemPattern = RegExp(r'^(\s*)([-+*]|\d+[.)])\s+(.+?)\s*$');
+
+  bool _startsMarkdownBlock(String line) {
+    final trimmed = line.trimLeft();
+    return RegExp(r'^(#{1,6})\s+').hasMatch(trimmed) ||
+        RegExp(r'^(```+|~~~+)').hasMatch(trimmed) ||
+        _listItemPattern.hasMatch(line) ||
+        trimmed.startsWith('>') ||
+        RegExp(r'^(?:[-*_]\s*){3,}$').hasMatch(trimmed);
+  }
+
+  Widget _buildInlineText(String text, TextStyle style, ThemeData theme) {
+    final pattern = RegExp(
+      r'(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`|\[([^\]]+)\]\(([^)]+)\))',
+    );
+    final spans = <InlineSpan>[];
+    var offset = 0;
+    for (final match in pattern.allMatches(text)) {
+      if (match.start > offset) {
+        spans.add(TextSpan(text: text.substring(offset, match.start)));
+      }
+      final token = match.group(0)!;
+      final String content;
+      final TextStyle tokenStyle;
+      if (token.startsWith('**') || token.startsWith('__')) {
+        content = token.substring(2, token.length - 2);
+        tokenStyle = style.copyWith(fontWeight: FontWeight.bold);
+      } else if (token.startsWith('`')) {
+        content = token.substring(1, token.length - 1);
+        tokenStyle = style.copyWith(
+          fontFamily: 'monospace',
+          backgroundColor: theme.colorScheme.surfaceContainerHighest,
+        );
+      } else if (token.startsWith('[')) {
+        content = match.group(2)!;
+        tokenStyle = style.copyWith(
+          color: theme.colorScheme.primary,
+          decoration: TextDecoration.underline,
+        );
+      } else {
+        content = token.substring(1, token.length - 1);
+        tokenStyle = style.copyWith(fontStyle: FontStyle.italic);
+      }
+      spans.add(TextSpan(text: content, style: tokenStyle));
+      offset = match.end;
+    }
+    if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
+    return Text.rich(TextSpan(children: spans), style: style);
+  }
+
+  Widget _buildCodeBlock(String code, ThemeData theme, TextStyle style) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(code, style: style.copyWith(fontFamily: 'monospace')),
+      );
+
+  TextStyle _headingStyle(int level, ThemeData theme, TextStyle fallback) {
+    final style = switch (level) {
+      1 => theme.textTheme.titleLarge,
+      2 => theme.textTheme.titleMedium,
+      3 => theme.textTheme.titleSmall,
+      _ => theme.textTheme.bodyMedium,
+    };
+    return (style ?? fallback).copyWith(
+      color: theme.colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
     );
   }
 }
