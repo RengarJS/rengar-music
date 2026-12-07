@@ -14,17 +14,26 @@ env:
 
 jobs:
   test:
+    name: Analyze and test
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: '3.50.1'
           channel: stable
           cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: python3 -m unittest discover -s tool/tests
-      - run: flutter analyze
-      - run: python3 -m tool.test
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Run Python tests
+        if: ${{ hashFiles('tool/tests/test_*.py') != '' }}
+        run: python3 -m unittest discover -s tool/tests
+      - name: Analyze Dart code
+        run: flutter analyze
+      - name: Run Flutter tests
+        if: ${{ hashFiles('test/**/*_test.dart') != '' }}
+        run: python3 -m tool.test
