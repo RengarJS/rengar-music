@@ -252,15 +252,9 @@ class _RecordArtworkState extends State<RecordArtwork> {
                       if (_showPlatformIcon)
                         Container(
                           key: const ValueKey('record_platform_icon'),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                          ),
-                          child: ClipOval(
-                            child: PlatformIcon(
-                              id: widget.sourceId,
-                              size: discSize * .085,
-                            ),
+                          child: PlatformIcon(
+                            id: widget.sourceId,
+                            size: discSize * .085,
                           ),
                         ),
                     ],

@@ -87,6 +87,10 @@ class MusicSearchBar extends StatelessWidget {
             child: controller == null
                 ? InkWell(
                     onTap: onTap,
+                    hoverColor: Colors.transparent,
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                    focusColor: Colors.transparent,
                     borderRadius: const BorderRadius.horizontal(
                       right: Radius.circular(18),
                     ),

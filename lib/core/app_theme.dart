@@ -28,6 +28,9 @@ ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    inputDecorationTheme: const InputDecorationTheme(
+      hoverColor: Colors.transparent,
+    ),
     chipTheme: const ChipThemeData(showCheckmark: false),
     scaffoldBackgroundColor: scheme.surface,
     fontFamily: '.AppleSystem',

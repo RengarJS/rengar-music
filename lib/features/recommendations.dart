@@ -46,13 +46,7 @@ String _playlistSubtitle(PlaylistEntry playlist, String? platformId) {
 
 Widget _playlistPlatformBadge(String id) => Semantics(
   label: _platformNames[id],
-  child: Container(
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .9),
-      shape: BoxShape.circle,
-    ),
-    child: PlatformIcon(id: id, size: 18),
-  ),
+  child: PlatformIcon(id: id, size: 18),
 );
 
 class _FrostedDiscoveryMenu extends StatelessWidget {
