@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/local_playlists.dart' as playlist_views;
 import 'package:rengar_music/features/sheet_header.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
@@ -83,6 +87,49 @@ Future<void> editPlaylistName(
   );
 }
 
+void _showPlaylistMessage(
+  BuildContext context,
+  MusicController music,
+  String playlistId, {
+  required String message,
+}) {
+  final navigator = Navigator.of(context);
+  void viewPlaylist() {
+    if (!navigator.mounted) return;
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Consumer(
+          builder: (context, ref, _) {
+            final device = ref.watch(deviceInfoProvider);
+            return playlist_views.LocalPlaylistDetail(
+              music: music,
+              id: playlistId,
+              wideLayout: device.isPad || device.isPc,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  final notifications = GlobalNotifications.maybeOf(context);
+  if (notifications != null) {
+    notifications.showMessage(
+      message,
+      bottom: true,
+      actionLabel: '查看',
+      onAction: viewPlaylist,
+    );
+  } else {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(label: '查看', onPressed: viewPlaylist),
+      ),
+    );
+  }
+}
+
 Future<void> choosePlaylistForSong(
   BuildContext context,
   MusicController music,
@@ -103,16 +150,22 @@ Future<void> choosePlaylistForSong(
               onPressed: () async {
                 final name = await showPlaylistNameDialog(sheetContext);
                 if (name == null || !sheetContext.mounted) return;
-                final saved = await _run(
-                  sheetContext,
-                  () => music.createLocalPlaylist(name, initialSong: song),
-                );
+                String? createdPlaylistId;
+                final saved = await _run(sheetContext, () async {
+                  createdPlaylistId = await music.createLocalPlaylistAndGetId(
+                    name,
+                    initialSong: song,
+                  );
+                });
                 if (!saved || !sheetContext.mounted) return;
                 Navigator.pop(sheetContext);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
+                if (context.mounted && createdPlaylistId != null) {
+                  _showPlaylistMessage(
                     context,
-                  ).showSnackBar(const SnackBar(content: Text('已新建歌单并添加歌曲')));
+                    music,
+                    createdPlaylistId!,
+                    message: '已新建歌单并添加歌曲',
+                  );
                 }
               },
             ),
@@ -140,7 +193,15 @@ Future<void> choosePlaylistForSong(
   if (id == null || !context.mounted) return;
   final saved = await _run(context, () => music.addSongToPlaylist(id, song));
   if (saved && context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已添加到歌单')));
+    final playlistName = music.localPlaylists
+        .where((playlist) => playlist.id == id)
+        .firstOrNull
+        ?.name;
+    _showPlaylistMessage(
+      context,
+      music,
+      id,
+      message: playlistName == null ? '已添加到歌单' : '已添加到「$playlistName」',
+    );
   }
 }

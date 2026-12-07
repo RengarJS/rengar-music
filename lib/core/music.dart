@@ -437,6 +437,13 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> createLocalPlaylist(String name, {Song? initialSong}) async {
+    await createLocalPlaylistAndGetId(name, initialSong: initialSong);
+  }
+
+  Future<String> createLocalPlaylistAndGetId(
+    String name, {
+    Song? initialSong,
+  }) async {
     await _ensureLocalLibraryWritable();
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
@@ -454,6 +461,7 @@ class MusicController extends ChangeNotifier {
     ];
     notifyListeners();
     await _saveLocalLibrary();
+    return id;
   }
 
   Future<void> renameLocalPlaylist(String id, String name) async {
