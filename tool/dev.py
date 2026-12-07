@@ -15,7 +15,7 @@ SOURCE = PROJECT / "lib"
 FLUTTER = "flutter.bat" if os.name == "nt" else "flutter"
 
 
-def select_device():
+def select_device(platform=None):
     try:
         result = subprocess.run(
             [FLUTTER, "devices", "--machine"],
@@ -42,12 +42,16 @@ def select_device():
             and device.get("isSupported", True)
             and device.get("id")
         ]
+        if platform:
+            devices = [device for device in devices
+                       if device.get("targetPlatform", "").lower() == platform]
     except (ValueError, TypeError):
         print("无法解析 Flutter 设备列表，请运行 flutter devices 检查环境。", file=sys.stderr)
         return None
 
     if not devices:
-        print("未找到 Flutter 支持的设备，请连接真机或启动模拟器后重试。", file=sys.stderr)
+        label = f" {platform.upper()}" if platform else ""
+        print(f"未找到 Flutter 支持的{label}设备，请连接真机或启动模拟器后重试。", file=sys.stderr)
         return None
 
     if len(devices) == 1:
@@ -154,9 +158,12 @@ def forward_input(session, quit_requested):
 
 def main():
     parser = argparse.ArgumentParser(description="Run Flutter with automatic hot reload")
-    parser.add_argument("-d", "--device", help="Flutter device ID")
+    parser.add_argument("-d", "--device", help="Flutter device ID or ios platform")
     args = parser.parse_args()
-    device = args.device or select_device()
+    if args.device and args.device.lower() == "ios":
+        device = select_device("ios")
+    else:
+        device = args.device or select_device()
     if not device:
         return 1
     command = [FLUTTER, "run", "--machine", "-d", device]
