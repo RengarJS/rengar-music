@@ -139,6 +139,46 @@ class QualityRuntime extends CeruRuntime {
   }
 }
 
+class PlatformFallbackRuntime extends CeruRuntime {
+  final attempts = <String>[];
+  final searches = <String>[];
+  bool allFail = false;
+
+  @override
+  Future<Map<String, dynamic>> searchPage({
+    required String script,
+    required String providerId,
+    required String query,
+    String? cursor,
+  }) async {
+    searches.add(providerId);
+    return {
+      'items': [
+        {
+          'ref': {'id': providerId, 'providerId': providerId},
+          'title': '歌曲',
+          'metadata': {
+            'artists': ['歌手'],
+          },
+        },
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> resource,
+    String? quality,
+    CeruCancellationToken? cancellationToken,
+  }) async {
+    attempts.add('$providerId:$quality');
+    if (allFail || providerId != 'c' || quality != '128k') return {'ok': false};
+    return {'ok': true, 'url': 'https://example.com/song.mp3'};
+  }
+}
+
 class SwitchingRuntime extends CeruRuntime {
   final qualities = <String?>[];
   final failResolve = <String>{};
@@ -439,6 +479,104 @@ exports.activate = async ctx => ctx.providers.register('test', {tracks:{resolve:
     await cache.clear();
     await controller.play(song);
     expect(runtime.qualities, [null]);
+    controller.dispose();
+  });
+
+  test('各平台音质依次失败后换平台，全部失败后停止', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = await Directory.systemTemp.createTemp(
+      'rengar-platform-fallback-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final sourceDir = await Directory('${dir.path}/sources').create();
+    const protocols = ['music.search@1', 'music.resolve@1'];
+    final providers = [
+      for (final id in ['a', 'b', 'c'])
+        CeruProvider(
+          id: id,
+          name: id,
+          protocols: protocols,
+          qualities: const ['128k', '320k'],
+        ),
+    ];
+    final manifest = {
+      'manifestVersion': 3,
+      'engines': {'logicRuntime': 'ceru-js@1'},
+      'id': 'test.plugin',
+      'name': 'Test',
+      'provides': {
+        'providers': [
+          for (final p in providers)
+            {
+              'id': p.id,
+              'name': p.name,
+              'protocols': p.protocols,
+              'qualities': p.qualities,
+            },
+        ],
+      },
+    };
+    await File('${sourceDir.path}/fixture.js').writeAsString(
+      'exports.manifest = ${jsonEncode(manifest)}; exports.activate = () => {};',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = PlatformFallbackRuntime();
+    final controller = MusicController(
+      player: FakePlayer(),
+      runtime: runtime,
+      audioCache: UnavailableAudioCache(),
+    );
+    await controller.initialize();
+    controller.sources = [
+      MusicSource(
+        id: 'fixture',
+        name: 'Test',
+        version: '',
+        author: '',
+        platforms: providers,
+      ),
+    ];
+    final song = Song.fromCeru({
+      'ref': {'id': 'a', 'providerId': 'a'},
+      'title': '歌曲',
+      'metadata': {
+        'artists': ['歌手'],
+      },
+    }, sourceId: 'fixture');
+    await controller.play(song);
+    expect(runtime.attempts, [
+      'a:320k',
+      'a:128k',
+      'b:320k',
+      'b:128k',
+      'c:320k',
+      'c:128k',
+    ]);
+    expect(controller.current?.source, 'c');
+    expect(controller.playbackError, isNull);
+    runtime.attempts.clear();
+    runtime.searches.clear();
+    runtime.allFail = true;
+    await controller.selectPlatformQuality(
+      controller.sources.single,
+      providers.last,
+      '320k',
+    );
+    await controller.play(song);
+    expect(runtime.attempts, [
+      'a:320k',
+      'a:128k',
+      'b:320k',
+      'b:128k',
+      'c:320k',
+      'c:128k',
+    ]);
+    expect(runtime.searches, ['b', 'c']);
+    expect(controller.playbackError, isNotNull);
     controller.dispose();
   });
 

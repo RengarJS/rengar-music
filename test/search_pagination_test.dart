@@ -107,6 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('单曲').first);
     await tester.pumpAndSettle();
+    expect(find.text('约 3180 首歌曲'), findsOneWidget);
     await tester.ensureVisible(find.text('159'));
     await tester.pumpAndSettle();
     expect(find.text('…'), findsOneWidget);
@@ -154,6 +155,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('单曲').first);
       await tester.pumpAndSettle();
+      expect(find.text('已加载 20 首歌曲'), findsOneWidget);
       if (type == DeviceType.pc) {
         await tester.ensureVisible(find.text('下一页'));
         await tester.pumpAndSettle();

@@ -494,6 +494,14 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     });
   }
 
+  String get _trackCountLabel {
+    final total = music.searchTotalEstimate;
+    final loaded = music.results.length;
+    if (total != null && total >= loaded) return '约 $total 首歌曲';
+    if (music.searchNextCursor != null) return '已加载 $loaded 首歌曲';
+    return '$loaded 首歌曲';
+  }
+
   Iterable<String> _artistNames(Song song) => song.artist
       .split('、')
       .map((name) => name.trim())
@@ -693,7 +701,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                     _smallEmpty('没有找到单曲')
                                   else ...[
                                     Text(
-                                      '${music.results.length} 首歌曲',
+                                      _trackCountLabel,
                                       style: TextStyle(
                                         color: scheme.onSurfaceVariant,
                                         fontSize: 13,
@@ -730,7 +738,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                   ],
                                 ] else if (selectedTab == 1) ...[
                                   Text(
-                                    '${music.results.length} 首歌曲',
+                                    _trackCountLabel,
                                     style: TextStyle(
                                       color: scheme.onSurfaceVariant,
                                       fontSize: 13,

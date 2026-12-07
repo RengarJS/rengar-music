@@ -666,6 +666,8 @@ class MusicController extends ChangeNotifier {
   Stream<({String unavailable, String selected, String source})>
   get qualitySwitches => _qualitySwitches.stream;
   final Set<String> _attemptedQualities = {};
+  final Set<(String, String)> _attemptedPlatforms = {};
+  Song? _platformFallbackOriginal;
   bool _qualityStartPlaying = true;
   Duration _loadingPlaybackPosition = Duration.zero;
   bool _handlingPlayerError = false;
@@ -914,6 +916,80 @@ class MusicController extends ChangeNotifier {
     return true;
   }
 
+  Future<bool> _retryNextPlatform(
+    Song song,
+    int index, {
+    Duration? position,
+    required bool startPlaying,
+  }) async {
+    final original = _platformFallbackOriginal;
+    if (original == null ||
+        original.artist.trim().isEmpty ||
+        song.url != null ||
+        _localDownloads.containsKey(_songKey(song))) {
+      return false;
+    }
+    final generation = _playGeneration;
+    final candidates = <(MusicSource, CeruProvider)>[
+      for (final source in sources)
+        for (final provider in source.platforms)
+          if (provider.canSearch && provider.canResolve) (source, provider),
+    ];
+    final currentIndex = candidates.indexWhere(
+      (item) => item.$1.id == song.sourceId && item.$2.id == song.source,
+    );
+    if (currentIndex >= 0) {
+      candidates.addAll(candidates.sublist(0, currentIndex));
+      candidates.removeRange(0, currentIndex + 1);
+    }
+    String normalize(String value) =>
+        value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    for (final (source, provider) in candidates) {
+      if (!_attemptedPlatforms.add((source.id, provider.id))) continue;
+      try {
+        final dir = await getApplicationSupportDirectory();
+        final script = await File('${dir.path}/sources/${source.id}.js')
+            .readAsString();
+        if (_disposed || generation != _playGeneration) return true;
+        final page = await runtime.searchPage(
+          script: script,
+          providerId: provider.id,
+          query: '${original.title} ${original.artist}',
+        );
+        if (_disposed || generation != _playGeneration) return true;
+        final match = _ceruItems(page)
+            .map((item) => Song.fromCeru(item, sourceId: source.id))
+            .where(
+              (candidate) =>
+                  candidate.id.isNotEmpty &&
+                  candidate.source == provider.id &&
+                  normalize(candidate.title) == normalize(original.title) &&
+                  normalize(candidate.artist) == normalize(original.artist),
+            )
+            .firstOrNull;
+        if (match == null) continue;
+        if (index >= 0 &&
+            index < queue.length &&
+            sameSong(queue[index], song)) {
+          queue[index] = match;
+        } else if (index >= 0) {
+          return true;
+        }
+        await _playSong(
+          match,
+          index,
+          position: position,
+          startPlaying: startPlaying,
+          preservePlatformAttempts: true,
+        );
+        return true;
+      } catch (_) {
+        if (_disposed || generation != _playGeneration) return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _handlePlayerFailure(int generation) async {
     if (_disposed || generation != _playGeneration || resolvingSong != null) {
       return;
@@ -930,6 +1006,15 @@ class MusicController extends ChangeNotifier {
       final song = current;
       if (song != null &&
           await _retryNextQuality(
+            song,
+            _detachedCurrent ? -1 : queueIndex,
+            position: player.position,
+            startPlaying: _qualityStartPlaying,
+          )) {
+        return;
+      }
+      if (song != null &&
+          await _retryNextPlatform(
             song,
             _detachedCurrent ? -1 : queueIndex,
             position: player.position,
@@ -2732,7 +2817,15 @@ class MusicController extends ChangeNotifier {
     String? requestedQuality,
     bool startPlaying = true,
     bool preserveQualityAttempts = false,
+    bool preservePlatformAttempts = false,
   }) async {
+    if (!preserveQualityAttempts && !preservePlatformAttempts) {
+      _attemptedPlatforms.clear();
+      _platformFallbackOriginal = song;
+    }
+    if (song.sourceId != null) {
+      _attemptedPlatforms.add((song.sourceId!, song.source));
+    }
     if (!preserveQualityAttempts) {
       final keepQualities =
           requestedQuality != null &&
@@ -3074,6 +3167,14 @@ class MusicController extends ChangeNotifier {
         return;
       }
       if (await _retryNextQuality(
+        song,
+        index,
+        position: position,
+        startPlaying: startPlaying,
+      )) {
+        return;
+      }
+      if (await _retryNextPlatform(
         song,
         index,
         position: position,
