@@ -333,7 +333,8 @@ Future<void> _worker(List<dynamic> input) async {
   try {
     runtime = getJavascriptRuntime(
       xhr: false,
-      extraArgs: {'stackSize': 512 * 1024},
+      // macOS needs more stack for the bundled browserify polyfills to load.
+      extraArgs: {'stackSize': (Platform.isMacOS ? 2 * 1024 : 512) * 1024},
     );
     runtime.onMessage('ceruRandom', (args) {
       final count = (args['count'] as num).toInt().clamp(0, 65536);
