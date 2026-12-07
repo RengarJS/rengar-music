@@ -193,6 +193,7 @@ int line_count = 2;
 std::optional<int> lyrics_line_index;
 bool lyrics_locked = false;
 bool lyrics_hovering = false;
+bool lyrics_unlock_visible = false;
 
 enum class LyricsControl { none, lock, smaller, larger, settings, close };
 
@@ -419,6 +420,12 @@ void RenderLyrics() {
       graphics.DrawLine(&button_pen, x + 10, 15, x + 10, 17);
       graphics.DrawLine(&button_pen, x + 18, 15, x + 18, 17);
     }
+    if (lyrics_locked && lyrics_unlock_visible) {
+      const int x = LyricsControlX(LyricsControl::lock, width);
+      graphics.DrawRectangle(&button_pen, x + 9, 17, 10, 8);
+      graphics.DrawArc(&button_pen, x + 11, 9, 8, 12, 180, 145);
+      graphics.DrawLine(&button_pen, x + 11, 15, x + 11, 17);
+    }
     if (!lyrics_locked) {
       const int close_x = LyricsControlX(LyricsControl::close, width);
       graphics.FillEllipse(&button_bg, close_x + 2, 6, 24, 24);
@@ -462,35 +469,19 @@ void RenderLyrics() {
   DeleteDC(memory); ReleaseDC(nullptr, screen);
 }
 
-void SetLyricsInputPassthrough(bool enabled) {
-  if (!lyrics_window) return;
-
-  // Layered windows with WS_EX_TRANSPARENT pass mouse input to windows beneath
-  // them, including windows owned by other processes.
-  const LONG_PTR current_style = GetWindowLongPtrW(lyrics_window, GWL_EXSTYLE);
-  const LONG_PTR updated_style = enabled
-      ? current_style | WS_EX_TRANSPARENT
-      : current_style & ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT);
-  if (updated_style == current_style) return;
-
-  SetLastError(0);
-  const LONG_PTR previous_style = SetWindowLongPtrW(
-      lyrics_window, GWL_EXSTYLE, updated_style);
-  if (previous_style == 0 && GetLastError() != 0) return;
-
-  SetWindowPos(lyrics_window, nullptr, 0, 0, 0, 0,
-      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-  if (enabled) {
-    lyrics_hovering = false;
-    SetCursor(LoadCursor(nullptr, IDC_ARROW));
-  }
-}
-
 LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
+    case WM_MOUSEACTIVATE:
+      return lyrics_locked ? MA_ACTIVATE : MA_NOACTIVATE;
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) == WA_INACTIVE && lyrics_unlock_visible) {
+        lyrics_unlock_visible = false;
+        RenderLyrics();
+      }
+      break;
     case WM_SETCURSOR: {
       if (lyrics_locked) {
-        SetCursor(LoadCursor(nullptr, IDC_ARROW));
+        SetCursor(LoadCursor(nullptr, IDC_HAND));
         return TRUE;
       }
       if (LOWORD(lparam) == HTCLIENT) {
@@ -525,7 +516,7 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
       RenderLyrics();
       break;
     case WM_NCHITTEST: {
-      if (lyrics_locked) return HTTRANSPARENT;
+      if (lyrics_locked) return HTCLIENT;
       POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
       RECT r; GetClientRect(window, &r);
       return HitLyricsControl(p.x, p.y, r.right) != LyricsControl::none ? HTCLIENT : HTCAPTION;
@@ -534,9 +525,18 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
       RECT r; GetClientRect(window, &r);
       const int x = GET_X_LPARAM(lparam), y = GET_Y_LPARAM(lparam);
       const auto control = HitLyricsControl(x, y, r.right);
-      if (control == LyricsControl::lock) {
+      if (lyrics_locked) {
+        if (lyrics_unlock_visible && control == LyricsControl::lock) {
+          lyrics_locked = false;
+          lyrics_unlock_visible = false;
+          if (lyrics_channel) lyrics_channel->InvokeMethod("lockChanged", std::make_unique<Value>(false));
+        } else {
+          lyrics_unlock_visible = true;
+        }
+        RenderLyrics();
+      } else if (control == LyricsControl::lock) {
         lyrics_locked = true;
-        SetLyricsInputPassthrough(true);
+        lyrics_unlock_visible = false;
         if (lyrics_channel) lyrics_channel->InvokeMethod("lockChanged", std::make_unique<Value>(true));
         RenderLyrics();
       } else if (control == LyricsControl::close) {
@@ -573,12 +573,11 @@ void ShowLyricsWindow() {
     GetMonitorInfo(MonitorFromWindow(main_window, MONITOR_DEFAULTTONEAREST), &monitor);
     const RECT& work = monitor.rcWork;
     const int width = static_cast<int>((monitor.rcMonitor.right - monitor.rcMonitor.left) * 0.8);
-    lyrics_window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+    lyrics_window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
         wc.lpszClassName, L"桌面歌词", WS_POPUP, work.left + (work.right - work.left - width) / 2,
         work.bottom - 180, width, 110, nullptr, nullptr, wc.hInstance, nullptr);
   }
   if (lyrics_window) {
-    SetLyricsInputPassthrough(lyrics_locked);
     ResizeLyrics();
     ShowWindow(lyrics_window, SW_SHOWNOACTIVATE);
   }
@@ -670,6 +669,7 @@ bool FlutterWindow::OnCreate() {
       }
     } else if (call.method_name() == "hide") {
       if (lyrics_window) ShowWindow(lyrics_window, SW_HIDE);
+      lyrics_unlock_visible = false;
     } else if (call.method_name() == "setStyle") {
       const auto* args = std::get_if<Map>(call.arguments());
       text_color = static_cast<int>(static_cast<int64_t>(Number(Field(args, "textColor"), 0xffffffff)) & 0xffffff);
@@ -680,8 +680,8 @@ bool FlutterWindow::OnCreate() {
       line_count = Number(Field(args, "lineCount"), 2) == 1 ? 1 : 2;
       horizontal_offset = std::clamp(Number(Field(args, "horizontalOffsetPercent"), 14), 0.0, 50.0);
       const bool locked = BoolField(args, "locked");
+      if (lyrics_locked != locked) lyrics_unlock_visible = false;
       lyrics_locked = locked;
-      SetLyricsInputPassthrough(lyrics_locked);
       ResizeLyrics();
     } else if (call.method_name() == "setText") {
       const auto* args = std::get_if<Map>(call.arguments());
