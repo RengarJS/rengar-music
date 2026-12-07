@@ -268,7 +268,8 @@ class MainFlutterWindow: NSWindow {
       bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-    ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+    ), let context = NSGraphicsContext(bitmapImageRep: bitmap),
+       let pixels = bitmap.bitmapData else { return nil }
 
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = context
@@ -277,16 +278,35 @@ class MainFlutterWindow: NSWindow {
 
     // The white mark in the app icon becomes the mask; its colored background
     // remains transparent so macOS can tint the logo for the menu bar.
+    var minX = size, minY = size, maxX = -1, maxY = -1
     for y in 0..<size {
       for x in 0..<size {
         guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
         let brightness = min(color.redComponent, color.greenComponent, color.blueComponent)
         let alpha = max(0, min(1, (brightness - 0.65) / 0.25)) * color.alphaComponent
-        bitmap.setColor(NSColor(deviceWhite: 0, alpha: alpha), atX: x, y: y)
+        let offset = y * bitmap.bytesPerRow + x * 4
+        pixels[offset] = 0
+        pixels[offset + 1] = 0
+        pixels[offset + 2] = 0
+        pixels[offset + 3] = UInt8((alpha * 255).rounded())
+        if pixels[offset + 3] > 0 {
+          minX = min(minX, x)
+          minY = min(minY, y)
+          maxX = max(maxX, x)
+          maxY = max(maxY, y)
+        }
       }
     }
-    let image = NSImage(size: NSSize(width: 18, height: 18))
-    image.addRepresentation(bitmap)
+    guard maxX >= minX, maxY >= minY, let source = bitmap.cgImage,
+          let cropped = source.cropping(to: CGRect(
+            x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1
+          )) else { return nil }
+    let scale = 19.0 / CGFloat(max(cropped.width, cropped.height))
+    let imageSize = NSSize(width: CGFloat(cropped.width) * scale, height: CGFloat(cropped.height) * scale)
+    let representation = NSBitmapImageRep(cgImage: cropped)
+    representation.size = imageSize
+    let image = NSImage(size: imageSize)
+    image.addRepresentation(representation)
     image.isTemplate = true
     image.accessibilityDescription = "RengarMusic"
     return image

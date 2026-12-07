@@ -27,4 +27,4 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: python3 -m unittest discover -s tool/tests
       - run: flutter analyze
-      - run: flutter test
+      - run: python3 -m tool.test

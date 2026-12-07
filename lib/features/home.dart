@@ -202,7 +202,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text(action == null ? '继续导入' : action),
+                child: Text(action ?? '继续导入'),
               ),
             ],
           ),
