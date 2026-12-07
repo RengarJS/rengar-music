@@ -58,17 +58,29 @@ class CeruRuntime {
     required String providerId,
     required String query,
   }) async {
-    final result = await _run(
+    final result = await searchPage(
       script: script,
       providerId: providerId,
-      operation: 'search',
-      argument: query,
+      query: query,
     );
     return (result['items'] as List)
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
   }
+
+  Future<Map<String, dynamic>> searchPage({
+    required String script,
+    required String providerId,
+    required String query,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'search',
+    argument: query,
+    quality: cursor,
+  );
 
   Future<Map<String, dynamic>> searchPlaylists({
     required String script,
@@ -418,7 +430,7 @@ Future<void> _worker(List<dynamic> input) async {
     stage = operation;
     final invocation = switch (operation) {
       'checkUpdate' => '__checkUpdate()',
-      'search' => '__search($provider, $argument)',
+      'search' => '__search($provider, $argument, ${jsonEncode(input[8])})',
       'playlistSearch' => '__playlistSearch($provider, $argument)',
       'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
       'lyrics' => '__lyrics($provider, $argument)',

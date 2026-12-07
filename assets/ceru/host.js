@@ -76,10 +76,10 @@ async function __checkUpdate() {
   }
   return {update: __updateRequest, requested: __updateRequestCount > 0, failed: __updateFailed};
 }
-async function __search(providerId, query) {
+async function __search(providerId, query, cursor) {
   const provider = __providers[providerId];
   if (!provider || !provider.tracks || typeof provider.tracks.search !== 'function') throw new Error('该平台不支持搜索');
-  return await provider.tracks.search({query, limit: 20}, __operation());
+  return await provider.tracks.search({query, limit: 20, ...(cursor == null ? {} : {cursor})}, __operation());
 }
 
 async function __playlistSearch(providerId, query) {

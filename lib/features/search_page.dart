@@ -2,9 +2,12 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/widgets/pagination.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -13,7 +16,7 @@ import 'package:rengar_music/features/recommendations.dart';
 
 /// Search uses real provider results; artist and album groupings are derived
 /// from the returned tracks because the v3 music search protocol returns tracks.
-class MusicSearchPage extends StatefulWidget {
+class MusicSearchPage extends ConsumerStatefulWidget {
   const MusicSearchPage({
     super.key,
     required this.music,
@@ -30,7 +33,7 @@ class MusicSearchPage extends StatefulWidget {
   final bool animateEntry;
 
   @override
-  State<MusicSearchPage> createState() => _MusicSearchPageState();
+  ConsumerState<MusicSearchPage> createState() => _MusicSearchPageState();
 }
 
 class _SearchSkeleton extends StatelessWidget {
@@ -183,12 +186,15 @@ class _SearchSkeleton extends StatelessWidget {
   }
 }
 
-class _MusicSearchPageState extends State<MusicSearchPage> {
+class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   static const tabs = ['综合', '单曲', '歌手', '专辑', '歌单'];
   final FocusNode searchFocusNode = FocusNode();
   final ScrollController scrollController = ScrollController();
   final Object playlistHeroScope = Object();
   int selectedTab = 0;
+  int trackPage = 0;
+  int _pageGeneration = 0;
+  bool _jumpingTrackPage = false;
   double _slideDirection = 1;
   String? group;
   OverlayEntry? _toast;
@@ -199,6 +205,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onInputChanged);
+    scrollController.addListener(_onScroll);
     music.loadSearchHistory();
   }
 
@@ -214,6 +221,66 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   void _onInputChanged() => setState(() {});
 
+  void _onScroll() {
+    if (ref.read(deviceInfoProvider).isPc ||
+        selectedTab != 1 ||
+        group != null ||
+        !scrollController.hasClients ||
+        music.searchMoreError != null) {
+      return;
+    }
+    if (scrollController.position.extentAfter < 200) music.loadMoreSearch();
+  }
+
+  Future<void> _nextTrackPage() async {
+    final generation = _pageGeneration;
+    if (trackPage + 1 < music.searchPages.length) {
+      setState(() => trackPage++);
+    } else {
+      final count = music.searchPages.length;
+      await music.loadMoreSearch();
+      if (!mounted ||
+          generation != _pageGeneration ||
+          music.searchPages.length <= count) {
+        return;
+      }
+      setState(() => trackPage = count);
+    }
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+  }
+
+  Future<void> _goToTrackPage(int page) async {
+    if (_jumpingTrackPage || music.loadingMoreSearch || page < 0) return;
+    final generation = _pageGeneration;
+    if (page >= music.searchPages.length) {
+      setState(() => _jumpingTrackPage = true);
+      try {
+        while (mounted &&
+            generation == _pageGeneration &&
+            page >= music.searchPages.length &&
+            music.searchNextCursor != null) {
+          final count = music.searchPages.length;
+          await music.loadMoreSearch();
+          if (music.searchPages.length <= count ||
+              music.searchMoreError != null) {
+            break;
+          }
+        }
+      } finally {
+        if (mounted && generation == _pageGeneration) {
+          setState(() => _jumpingTrackPage = false);
+        }
+      }
+    }
+    if (!mounted ||
+        generation != _pageGeneration ||
+        music.searchPages.isEmpty) {
+      return;
+    }
+    setState(() => trackPage = page.clamp(0, music.searchPages.length - 1));
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+  }
+
   @override
   void dispose() {
     _toastTimer?.cancel();
@@ -226,6 +293,8 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   }
 
   void submit(String value, {bool recordHistory = true}) {
+    _pageGeneration++;
+    _jumpingTrackPage = false;
     if (value.trim().isEmpty) {
       if (widget.controller.text.isNotEmpty) widget.controller.clear();
       if (scrollController.hasClients) scrollController.jumpTo(0);
@@ -245,6 +314,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
       selectedTab = 0;
+      trackPage = 0;
       group = null;
     });
     if (recordHistory) music.addSearchHistory(value);
@@ -294,11 +364,14 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
 
   void selectPlatform(String id) {
     if (id == music.selectedProvider) return;
+    _pageGeneration++;
+    _jumpingTrackPage = false;
     final query = music.hasSearched ? music.searchQuery : null;
     music.selectProvider(id);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
       selectedTab = 0;
+      trackPage = 0;
       group = null;
     });
     if (query != null) submit(query, recordHistory: false);
@@ -330,6 +403,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isPc = ref.watch(deviceInfoProvider).isPc;
     final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
     final artists = <String, Song>{};
     final albums = <String, Song>{};
@@ -401,115 +475,161 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                       .chain(CurveTween(curve: Curves.easeOutCubic))
                       .animate(ModalRoute.of(context)!.animation!)
                 : const AlwaysStoppedAnimation(Offset.zero),
-            child: CustomScrollView(
-              key: const PageStorageKey('music-search'),
-              controller: scrollController,
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
-                  sliver: SliverList.list(
-                    children: [
-                      if (hasSource && music.hasSearched) ...[
-                        _tabBar(),
-                        const SizedBox(height: 24),
-                      ],
-                      ClipRect(
-                        child: AnimatedSwitcher(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Stack(
-                                alignment: Alignment.topCenter,
-                                children: [
-                                  for (final child in previousChildren)
-                                    Positioned(
-                                      top: 0,
-                                      left: 0,
-                                      right: 0,
-                                      child: IgnorePointer(
-                                        child: ExcludeSemantics(
-                                          child: HeroMode(
-                                            enabled: false,
-                                            child: child,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification is OverscrollNotification ||
+                    notification is ScrollUpdateNotification) {
+                  _onScroll();
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                key: const PageStorageKey('music-search'),
+                controller: scrollController,
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
+                    sliver: SliverList.list(
+                      children: [
+                        if (hasSource && music.hasSearched) ...[
+                          _tabBar(),
+                          const SizedBox(height: 24),
+                        ],
+                        ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (currentChild, previousChildren) =>
+                                Stack(
+                                  alignment: Alignment.topCenter,
+                                  children: [
+                                    for (final child in previousChildren)
+                                      Positioned(
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: IgnorePointer(
+                                          child: ExcludeSemantics(
+                                            child: HeroMode(
+                                              enabled: false,
+                                              child: child,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ?currentChild,
-                                ],
-                              ),
-                          transitionBuilder: (child, animation) {
-                            final incoming =
-                                child.key ==
-                                ValueKey('search_content_$selectedTab');
-                            final begin = incoming
-                                ? _slideDirection
-                                : -_slideDirection;
-                            return FadeTransition(
-                              opacity: animation,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: Offset(begin * .15, 0),
-                                  end: Offset.zero,
-                                ).animate(animation),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: Column(
-                            key: ValueKey('search_content_$selectedTab'),
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (!music.hasSearched &&
-                                  widget.controller.text.trim().isEmpty &&
-                                  music.searchHistory.isNotEmpty)
-                                _history()
-                              else if (music.searching && selectedTab != 4)
-                                _SearchSkeleton(tab: selectedTab)
-                              else if (music.error != null &&
-                                  hasSource &&
-                                  selectedTab != 4)
-                                const SizedBox.shrink()
-                              else if (!hasSource || !music.hasSearched)
-                                _empty(
-                                  Icons.manage_search_rounded,
-                                  '发现喜欢的音乐',
-                                  '输入关键词，探索歌曲与歌单。',
-                                )
-                              else if (group != null) ...[
-                                Row(
-                                  children: [
-                                    IconButton(
-                                      onPressed: () =>
-                                          setState(() => group = null),
-                                      icon: const Icon(
-                                        Icons.arrow_back_rounded,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        selectedTab == 2
-                                            ? group!
-                                            : group!.split('\u0000').first,
-                                        style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
+                                    ?currentChild,
                                   ],
                                 ),
-                                const SizedBox(height: 10),
-                                ..._songRows(groupedSongs),
-                              ] else if (selectedTab == 0) ...[
-                                _heading('单曲', onTap: () => selectTab(1)),
-                                if (music.results.isEmpty)
-                                  _smallEmpty('没有找到单曲')
-                                else ...[
+                            transitionBuilder: (child, animation) {
+                              final incoming =
+                                  child.key ==
+                                  ValueKey('search_content_$selectedTab');
+                              final begin = incoming
+                                  ? _slideDirection
+                                  : -_slideDirection;
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: Offset(begin * .15, 0),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: Column(
+                              key: ValueKey('search_content_$selectedTab'),
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (!music.hasSearched &&
+                                    widget.controller.text.trim().isEmpty &&
+                                    music.searchHistory.isNotEmpty)
+                                  _history()
+                                else if (music.searching && selectedTab != 4)
+                                  _SearchSkeleton(tab: selectedTab)
+                                else if (music.error != null &&
+                                    hasSource &&
+                                    selectedTab != 4)
+                                  const SizedBox.shrink()
+                                else if (!hasSource || !music.hasSearched)
+                                  _empty(
+                                    Icons.manage_search_rounded,
+                                    '发现喜欢的音乐',
+                                    '输入关键词，探索歌曲与歌单。',
+                                  )
+                                else if (group != null) ...[
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: () =>
+                                            setState(() => group = null),
+                                        icon: const Icon(
+                                          Icons.arrow_back_rounded,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          selectedTab == 2
+                                              ? group!
+                                              : group!.split('\u0000').first,
+                                          style: const TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  ..._songRows(groupedSongs),
+                                ] else if (selectedTab == 0) ...[
+                                  _heading('单曲', onTap: () => selectTab(1)),
+                                  if (music.results.isEmpty)
+                                    _smallEmpty('没有找到单曲')
+                                  else ...[
+                                    Text(
+                                      '${music.results.length} 首歌曲',
+                                      style: TextStyle(
+                                        color: scheme.onSurfaceVariant,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    ..._songRows(
+                                      music.results.take(6).toList(),
+                                    ),
+                                  ],
+                                  if (artists.isNotEmpty) ...[
+                                    const SizedBox(height: 26),
+                                    _heading('歌手', onTap: () => selectTab(2)),
+                                    _cards(artists, artist: true, limit: 8),
+                                  ],
+                                  if (albums.isNotEmpty) ...[
+                                    const SizedBox(height: 26),
+                                    _heading('专辑', onTap: () => selectTab(3)),
+                                    _cards(albums, limit: 8),
+                                  ],
+                                  if (music.playlistSearching ||
+                                      music.playlistResults.isNotEmpty) ...[
+                                    const SizedBox(height: 26),
+                                    _heading('歌单', onTap: () => selectTab(4)),
+                                    if (music.playlistSearching)
+                                      const _SearchSkeleton(
+                                        tab: 4,
+                                        horizontal: true,
+                                      )
+                                    else
+                                      _playlists(
+                                        music.playlistResults.take(8).toList(),
+                                      ),
+                                  ],
+                                ] else if (selectedTab == 1) ...[
                                   Text(
                                     '${music.results.length} 首歌曲',
                                     style: TextStyle(
@@ -517,72 +637,147 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                                       fontSize: 13,
                                     ),
                                   ),
-                                  const SizedBox(height: 10),
-                                  ..._songRows(music.results.take(6).toList()),
-                                ],
-                                if (artists.isNotEmpty) ...[
-                                  const SizedBox(height: 26),
-                                  _heading('歌手', onTap: () => selectTab(2)),
-                                  _cards(artists, artist: true, limit: 8),
-                                ],
-                                if (albums.isNotEmpty) ...[
-                                  const SizedBox(height: 26),
-                                  _heading('专辑', onTap: () => selectTab(3)),
-                                  _cards(albums, limit: 8),
-                                ],
-                                if (music.playlistSearching ||
-                                    music.playlistResults.isNotEmpty) ...[
-                                  const SizedBox(height: 26),
-                                  _heading('歌单', onTap: () => selectTab(4)),
-                                  if (music.playlistSearching)
-                                    const _SearchSkeleton(
-                                      tab: 4,
-                                      horizontal: true,
+                                  const SizedBox(height: 12),
+                                  if (music.results.isEmpty)
+                                    _smallEmpty('没有找到单曲')
+                                  else ...[
+                                    ..._songRows(
+                                      isPc && music.searchPages.isNotEmpty
+                                          ? music.searchPages[trackPage.clamp(
+                                              0,
+                                              music.searchPages.length - 1,
+                                            )]
+                                          : music.results,
+                                    ),
+                                    if (isPc &&
+                                        (music.searchPages.length > 1 ||
+                                            music.searchNextCursor != null ||
+                                            music.searchMoreError != null))
+                                      music.searchPageEstimate != null
+                                          ? Pagination(
+                                              showPageJump: false,
+                                              page: trackPage + 1,
+                                              totalPages:
+                                                  music.searchPageEstimate!,
+                                              onPageChanged: (page) =>
+                                                  _goToTrackPage(page - 1),
+                                              loading:
+                                                  _jumpingTrackPage ||
+                                                  music.loadingMoreSearch,
+                                              hasNext:
+                                                  trackPage + 1 <
+                                                      music
+                                                          .searchPages
+                                                          .length ||
+                                                  music.searchNextCursor !=
+                                                      null,
+                                              nextError:
+                                                  music.searchMoreError != null,
+                                            )
+                                          : Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                TextButton(
+                                                  onPressed:
+                                                      trackPage > 0 &&
+                                                          !music
+                                                              .loadingMoreSearch
+                                                      ? () {
+                                                          setState(
+                                                            () => trackPage--,
+                                                          );
+                                                          if (scrollController
+                                                              .hasClients) {
+                                                            scrollController
+                                                                .jumpTo(0);
+                                                          }
+                                                        }
+                                                      : null,
+                                                  child: const Text('上一页'),
+                                                ),
+                                                Text('第 ${trackPage + 1} 页'),
+                                                TextButton(
+                                                  onPressed:
+                                                      !music.loadingMoreSearch &&
+                                                          (trackPage + 1 <
+                                                                  music
+                                                                      .searchPages
+                                                                      .length ||
+                                                              music.searchNextCursor !=
+                                                                  null)
+                                                      ? _nextTrackPage
+                                                      : null,
+                                                  child: music.loadingMoreSearch
+                                                      ? const SizedBox(
+                                                          width: 42,
+                                                          height: 20,
+                                                          child: Center(
+                                                            child: SizedBox(
+                                                              width: 16,
+                                                              height: 16,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                semanticsLabel:
+                                                                    '正在加载下一页',
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        )
+                                                      : Text(
+                                                          music.searchMoreError !=
+                                                                  null
+                                                              ? '重试'
+                                                              : '下一页',
+                                                        ),
+                                                ),
+                                              ],
+                                            )
+                                    else if (!isPc &&
+                                        (music.loadingMoreSearch ||
+                                            music.searchMoreError != null))
+                                      Center(
+                                        child: music.searchMoreError != null
+                                            ? TextButton(
+                                                onPressed: music.loadMoreSearch,
+                                                child: const Text('加载失败，点击重试'),
+                                              )
+                                            : const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child:
+                                                    CircularProgressIndicator(),
+                                              ),
+                                      ),
+                                  ],
+                                ] else if (selectedTab == 2 ||
+                                    selectedTab == 3) ...[
+                                  if ((selectedTab == 2 ? artists : albums)
+                                      .isEmpty)
+                                    _smallEmpty(
+                                      '当前单曲结果中没有${tabs[selectedTab]}信息',
                                     )
                                   else
-                                    _playlists(
-                                      music.playlistResults.take(8).toList(),
+                                    _cardGrid(
+                                      selectedTab == 2 ? artists : albums,
+                                      artist: selectedTab == 2,
                                     ),
+                                ] else ...[
+                                  if (music.playlistSearching)
+                                    const _SearchSkeleton(tab: 4)
+                                  else if (music.playlistResults.isEmpty)
+                                    _smallEmpty('没有找到歌单，或当前平台暂不支持歌单搜索')
+                                  else
+                                    _playlistGrid(music.playlistResults),
                                 ],
-                              ] else if (selectedTab == 1) ...[
-                                Text(
-                                  '${music.results.length} 首歌曲',
-                                  style: TextStyle(
-                                    color: scheme.onSurfaceVariant,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                if (music.results.isEmpty)
-                                  _smallEmpty('没有找到单曲')
-                                else
-                                  ..._songRows(music.results),
-                              ] else if (selectedTab == 2 ||
-                                  selectedTab == 3) ...[
-                                if ((selectedTab == 2 ? artists : albums)
-                                    .isEmpty)
-                                  _smallEmpty('当前单曲结果中没有${tabs[selectedTab]}信息')
-                                else
-                                  _cardGrid(
-                                    selectedTab == 2 ? artists : albums,
-                                    artist: selectedTab == 2,
-                                  ),
-                              ] else ...[
-                                if (music.playlistSearching)
-                                  const _SearchSkeleton(tab: 4)
-                                else if (music.playlistResults.isEmpty)
-                                  _smallEmpty('没有找到歌单，或当前平台暂不支持歌单搜索')
-                                else
-                                  _playlistGrid(music.playlistResults),
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -239,12 +239,7 @@ class MainFlutterWindow: NSWindow {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     statusItem = item
     if let button = item.button {
-      if let image = NSApp.applicationIconImage.copy() as? NSImage {
-        image.size = NSSize(width: 18, height: 18)
-        image.isTemplate = false
-        image.accessibilityDescription = "RengarMusic"
-        button.image = image
-      }
+      button.image = menuBarLogo()
       button.target = self
       button.action = #selector(statusItemClicked(_:))
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -265,6 +260,36 @@ class MainFlutterWindow: NSWindow {
       self.lyricsAvailable = state["lyricsAvailable"] as? Bool ?? false
       result(nil)
     }
+  }
+
+  private func menuBarLogo() -> NSImage? {
+    let size = 64
+    guard let bitmap = NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
+      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    NSApp.applicationIconImage.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+    NSGraphicsContext.restoreGraphicsState()
+
+    // The white mark in the app icon becomes the mask; its colored background
+    // remains transparent so macOS can tint the logo for the menu bar.
+    for y in 0..<size {
+      for x in 0..<size {
+        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+        let brightness = min(color.redComponent, color.greenComponent, color.blueComponent)
+        let alpha = max(0, min(1, (brightness - 0.65) / 0.25)) * color.alphaComponent
+        bitmap.setColor(NSColor(deviceWhite: 0, alpha: alpha), atX: x, y: y)
+      }
+    }
+    let image = NSImage(size: NSSize(width: 18, height: 18))
+    image.addRepresentation(bitmap)
+    image.isTemplate = true
+    image.accessibilityDescription = "RengarMusic"
+    return image
   }
 
   @objc private func statusItemClicked(_ sender: Any?) {

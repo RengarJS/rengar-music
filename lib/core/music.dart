@@ -544,6 +544,44 @@ class MusicController extends ChangeNotifier {
       .any((item) => sameSong(item, song));
 
   List<Song> results = [];
+  final List<List<Song>> searchPages = [];
+  String? searchNextCursor;
+  int? searchTotalEstimate;
+
+  int? get searchPageEstimate {
+    final total = searchTotalEstimate;
+    if (total == null || total <= 0) return null;
+    if (searchNextCursor == null) return searchPages.length;
+    final estimate = (total + 19) ~/ 20;
+    return estimate > searchPages.length ? estimate : searchPages.length + 1;
+  }
+
+  void _updateSearchTotal(Map<String, dynamic> page) {
+    final total = page['totalEstimate'];
+    if (total is num && total.isFinite && total >= 0 && total <= 1000000000) {
+      searchTotalEstimate = total.toInt();
+    }
+  }
+
+  final Set<String> _usedSearchCursors = {};
+  bool loadingMoreSearch = false;
+  String? searchMoreError;
+  String? _searchScript;
+  String? _searchProviderId;
+  String? _searchSourceId;
+
+  void _resetSearchPages() {
+    searchPages.clear();
+    searchNextCursor = null;
+    searchTotalEstimate = null;
+    _usedSearchCursors.clear();
+    loadingMoreSearch = false;
+    searchMoreError = null;
+    _searchScript = null;
+    _searchProviderId = null;
+    _searchSourceId = null;
+  }
+
   List<PlaylistEntry> playlistResults = [];
   List<Song> queue = [];
   List<CeruProvider> searchProviders = [];
@@ -1379,6 +1417,7 @@ class MusicController extends ChangeNotifier {
     final source = selectedSource;
     if (source != null) _selectedProviders[source.id] = id;
     _searchGeneration++;
+    _resetSearchPages();
     results = [];
     playlistResults = [];
     searching = false;
@@ -1394,6 +1433,7 @@ class MusicController extends ChangeNotifier {
 
   void _clearSearch() {
     _searchGeneration++;
+    _resetSearchPages();
     results = [];
     playlistResults = [];
     searching = false;
@@ -1432,6 +1472,7 @@ class MusicController extends ChangeNotifier {
     final query = keyword.trim();
     if (query.isEmpty) return;
     final generation = ++_searchGeneration;
+    _resetSearchPages();
     hasSearched = true;
     searchQuery = query;
     final source = selectedSource;
@@ -1486,16 +1527,26 @@ class MusicController extends ChangeNotifier {
         }
       }();
       try {
-        final data = await runtime.search(
+        final data = await runtime.searchPage(
           script: script,
           providerId: provider.id,
           query: query,
         );
         if (generation == _searchGeneration && !_disposed) {
-          results = data
+          results = _ceruItems(data)
               .map((item) => Song.fromCeru(item, sourceId: source.id))
               .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
               .toList();
+          _updateSearchTotal(data);
+          searchPages.add(results.toList());
+          searchNextCursor =
+              data['nextCursor'] is String &&
+                  (data['nextCursor'] as String).isNotEmpty
+              ? data['nextCursor'] as String
+              : null;
+          _searchScript = script;
+          _searchProviderId = provider.id;
+          _searchSourceId = source.id;
         }
       } catch (failure) {
         if (generation == _searchGeneration && !_disposed) {
@@ -1521,6 +1572,61 @@ class MusicController extends ChangeNotifier {
       if (generation == _searchGeneration && !_disposed) {
         searching = false;
         playlistSearching = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> loadMoreSearch() async {
+    final cursor = searchNextCursor;
+    final script = _searchScript;
+    final provider = _searchProviderId;
+    final source = _searchSourceId;
+    final query = searchQuery;
+    if (loadingMoreSearch ||
+        cursor == null ||
+        script == null ||
+        provider == null ||
+        source == null ||
+        query == null) {
+      return;
+    }
+    final generation = _searchGeneration;
+    loadingMoreSearch = true;
+    searchMoreError = null;
+    notifyListeners();
+    try {
+      final page = await runtime.searchPage(
+        script: script,
+        providerId: provider,
+        query: query,
+        cursor: cursor,
+      );
+      if (generation != _searchGeneration || _disposed) return;
+      final songs = _ceruItems(page)
+          .map((item) => Song.fromCeru(item, sourceId: source))
+          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+          .toList();
+      final next = page['nextCursor'];
+      if (next == cursor ||
+          (next is String && _usedSearchCursors.contains(next)) ||
+          (songs.isEmpty && next is String && next.isNotEmpty)) {
+        throw const FormatException('插件返回了无效的分页游标');
+      }
+      _updateSearchTotal(page);
+      _usedSearchCursors.add(cursor);
+      if (songs.isNotEmpty) {
+        searchPages.add(songs);
+        results = [...results, ...songs];
+      }
+      searchNextCursor = next is String && next.isNotEmpty ? next : null;
+    } catch (_) {
+      if (generation == _searchGeneration && !_disposed) {
+        searchMoreError = '加载失败，请重试';
+      }
+    } finally {
+      if (generation == _searchGeneration && !_disposed) {
+        loadingMoreSearch = false;
         notifyListeners();
       }
     }

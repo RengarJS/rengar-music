@@ -59,6 +59,33 @@ exports.activate = async ctx => {
     expect(song.source, 'fixture');
   });
 
+  test('单曲搜索透传游标并保留下一页游标', () async {
+    const plugin = """
+exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('fixture', {tracks:{search: async request => ({
+    items:[{ref:{id:request.cursor || 'first',providerId:'fixture',kind:'track'},title:request.query}],
+    ...(request.cursor ? {} : {nextCursor:'opaque-token'})
+  })}});
+};
+""";
+    const runtime = CeruRuntime();
+    final first = await runtime.searchPage(
+      script: plugin,
+      providerId: 'fixture',
+      query: '歌',
+    );
+    expect(first['nextCursor'], 'opaque-token');
+    final second = await runtime.searchPage(
+      script: plugin,
+      providerId: 'fixture',
+      query: '歌',
+      cursor: first['nextCursor'] as String,
+    );
+    expect((second['items'] as List).single['ref']['id'], 'opaque-token');
+    expect(second['nextCursor'], isNull);
+  });
+
   test('歌单搜索保留资源归属和封面', () async {
     const plugin = """
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};

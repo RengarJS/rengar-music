@@ -1,6 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -102,10 +103,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MusicSearchPage(
-            music: music,
-            controller: input,
-            wideLayout: true,
+          body: ProviderScope(
+            child: MusicSearchPage(
+              music: music,
+              controller: input,
+              wideLayout: true,
+            ),
           ),
         ),
       ),
@@ -151,7 +154,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -210,7 +215,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -252,7 +259,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -298,7 +307,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -331,7 +342,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -372,7 +385,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -426,7 +441,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -465,7 +482,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -503,7 +522,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -542,7 +563,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -579,7 +602,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -631,7 +656,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -688,7 +715,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -739,7 +768,9 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: music,
-            builder: (_, _) => MusicSearchPage(music: music, controller: input),
+            builder: (_, _) => ProviderScope(
+              child: MusicSearchPage(music: music, controller: input),
+            ),
           ),
         ),
       ),
@@ -769,11 +800,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: MusicSearchPage(
-              key: ValueKey(wide),
-              music: music,
-              controller: input,
-              wideLayout: wide,
+            body: ProviderScope(
+              child: MusicSearchPage(
+                key: ValueKey(wide),
+                music: music,
+                controller: input,
+                wideLayout: wide,
+              ),
             ),
           ),
         ),
