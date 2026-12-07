@@ -12,6 +12,13 @@ import sys
 from tool.build import PROJECT, read_version, run
 
 
+def configure_console_encoding():
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def verify_x64(executable):
     with executable.open("rb") as binary:
         if binary.read(2) != b"MZ":
@@ -40,6 +47,7 @@ def find_iscc():
 
 
 def main():
+    configure_console_encoding()
     if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
         print("Windows x64 安装包需要在 64 位 x86 Windows 上构建。", file=sys.stderr)
         return 1
