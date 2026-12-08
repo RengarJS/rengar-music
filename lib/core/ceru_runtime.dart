@@ -347,10 +347,12 @@ Future<void> _worker(List<dynamic> input) async {
   try {
     runtime = getJavascriptRuntime(
       xhr: false,
-      // The bundled browserify polyfills need more stack on Apple platforms.
+      // The bundled browserify polyfills need more stack on mobile platforms.
       extraArgs: {
         'stackSize':
-            (Platform.isMacOS || Platform.isIOS ? 2 * 1024 : 512) * 1024,
+            (Platform.isMacOS || Platform.isIOS || Platform.isAndroid
+                ? 2 * 1024
+                : 512) * 1024,
       },
     );
     runtime.onMessage('ceruRandom', (args) {

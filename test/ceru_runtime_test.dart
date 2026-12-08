@@ -5,7 +5,7 @@ import 'package:rengar_music/core/ceru_runtime.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('iOS 上通过隔离运行时调用插件搜索', (tester) async {
+  testWidgets('通过隔离运行时加载兼容层并调用插件搜索', (tester) async {
     const plugin = '''
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};
 exports.activate = async ctx => {
