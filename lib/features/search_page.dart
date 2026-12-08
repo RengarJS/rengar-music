@@ -12,6 +12,7 @@ import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
+import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
 /// Search uses real provider results; artist and album groupings are derived
@@ -37,10 +38,15 @@ class MusicSearchPage extends ConsumerStatefulWidget {
 }
 
 class _SearchSkeleton extends StatelessWidget {
-  const _SearchSkeleton({required this.tab, this.horizontal = false});
+  const _SearchSkeleton({
+    required this.tab,
+    this.horizontal = false,
+    this.wideLayout = false,
+  });
 
   final int tab;
   final bool horizontal;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) {
@@ -54,8 +60,8 @@ class _SearchSkeleton extends StatelessWidget {
           ),
         );
 
-    Widget songRows() => Column(
-      children: [
+    Widget songRows() {
+      final rows = [
         for (var i = 0; i < (tab == 0 ? 4 : 7); i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -77,8 +83,11 @@ class _SearchSkeleton extends StatelessWidget {
               ],
             ),
           ),
-      ],
-    );
+      ];
+      return wideLayout
+          ? SongListLayout(children: rows)
+          : Column(children: rows);
+    }
 
     Widget cards({required bool circle, required bool compact}) =>
         LayoutBuilder(
@@ -510,7 +519,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isPc = ref.watch(deviceInfoProvider).isPc;
+    final device = ref.watch(deviceInfoProvider);
+    final isPc = device.isPc;
+    final wideLayout = device.isPad || device.isPc;
     final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
     final artists = <String, Song>{};
     final albums = <String, Song>{};
@@ -658,7 +669,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                     music.searchHistory.isNotEmpty)
                                   _history()
                                 else if (music.searching && selectedTab != 4)
-                                  _SearchSkeleton(tab: selectedTab)
+                                  _SearchSkeleton(
+                                    tab: selectedTab,
+                                    wideLayout: wideLayout,
+                                  )
                                 else if (music.error != null &&
                                     hasSource &&
                                     selectedTab != 4)
@@ -694,7 +708,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                     ],
                                   ),
                                   const SizedBox(height: 10),
-                                  ..._songRows(groupedSongs),
+                                  _songList(
+                                    groupedSongs,
+                                    wideLayout: wideLayout,
+                                  ),
                                 ] else if (selectedTab == 0) ...[
                                   _heading('单曲', onTap: () => selectTab(1)),
                                   if (music.results.isEmpty)
@@ -708,8 +725,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                       ),
                                     ),
                                     const SizedBox(height: 10),
-                                    ..._songRows(
+                                    _songList(
                                       music.results.take(6).toList(),
+                                      wideLayout: wideLayout,
                                     ),
                                   ],
                                   if (artists.isNotEmpty) ...[
@@ -748,13 +766,14 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                   if (music.results.isEmpty)
                                     _smallEmpty('没有找到单曲')
                                   else ...[
-                                    ..._songRows(
+                                    _songList(
                                       isPc && music.searchPages.isNotEmpty
                                           ? music.searchPages[trackPage.clamp(
                                               0,
                                               music.searchPages.length - 1,
                                             )]
                                           : music.results,
+                                      wideLayout: wideLayout,
                                     ),
                                     if (isPc &&
                                         (music.searchPages.length > 1 ||
@@ -1103,6 +1122,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         ),
       )
       .toList();
+
+  Widget _songList(List<Song> songs, {required bool wideLayout}) {
+    final rows = _songRows(songs);
+    return wideLayout ? SongListLayout(children: rows) : Column(children: rows);
+  }
 
   Widget _cards(Map<String, Song> items, {bool artist = false, int? limit}) {
     final entries = limit == null ? items.entries : items.entries.take(limit);
