@@ -19,6 +19,7 @@ import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/music_models.dart';
+import 'package:rengar_music/core/source_download.dart';
 
 import 'package:amlv/amlv.dart' show LyricLine;
 
@@ -1834,12 +1835,11 @@ class MusicController extends ChangeNotifier {
     );
     if (file == null) return null;
     final size = await file.length();
-    const maxSize = 4 * 1024 * 1024;
-    if (size != null && size > maxSize) {
+    if (size != null && size > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
     final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || bytes.length > maxSize) {
+    if (bytes.isEmpty || bytes.length > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
     return (bytes, CeruManifest.parse(utf8.decode(bytes)));
@@ -1861,6 +1861,7 @@ class MusicController extends ChangeNotifier {
       );
 
   Future<SourceImportResult> importSource({
+    String? url,
     required Future<bool> Function(
       MusicSource existing,
       CeruManifest incoming,
@@ -1868,7 +1869,12 @@ class MusicController extends ChangeNotifier {
     )
     confirmReplacement,
   }) async {
-    final picked = await _pickSourceFile();
+    final picked = url == null
+        ? await _pickSourceFile()
+        : await () async {
+            final bytes = await downloadSource(url);
+            return (bytes, CeruManifest.parse(utf8.decode(bytes)));
+          }();
     if (picked == null) return SourceImportResult.cancelled;
     final (bytes, manifest) = picked;
     final existing = sources

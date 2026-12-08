@@ -32,6 +32,7 @@ import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/about_page.dart';
 import 'package:rengar_music/features/back_to_top.dart';
 import 'package:rengar_music/features/search_page.dart';
+import 'package:rengar_music/features/source_import_dialogs.dart';
 
 part 'home_sidebar.dart';
 
@@ -212,11 +213,30 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         false;
   }
 
-  Future<void> importSource() async {
+  Future<void> chooseSourceImport() async {
+    if (importingSource) return;
+    final remote = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => const SourceImportChoiceDialog(),
+    );
+    if (!mounted || remote == null) return;
+    if (!remote) {
+      await importSource();
+      return;
+    }
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => const RemoteSourceImportDialog(),
+    );
+    if (url != null && mounted) await importSource(url: url);
+  }
+
+  Future<void> importSource({String? url}) async {
     if (importingSource) return;
     importingSource = true;
     try {
       final result = await music.importSource(
+        url: url,
         confirmReplacement: (existing, incoming, isLower) async {
           if (!mounted) return false;
           return await showDialog<bool>(
@@ -249,7 +269,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
-      message('导入失败，请选择有效的音源文件');
+      message(url == null ? '导入失败，请选择有效的音源文件' : '导入失败，请检查音源地址后重试');
     } finally {
       importingSource = false;
     }
@@ -814,11 +834,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
     children: [
       FilledButton.icon(
-        onPressed: importSource,
+        onPressed: chooseSourceImport,
         icon: const Icon(Icons.add_rounded),
         label: const Padding(
           padding: EdgeInsets.symmetric(vertical: 14),
-          child: Text('导入本地音源'),
+          child: Text('导入音源'),
         ),
       ),
       const SizedBox(height: 24),
