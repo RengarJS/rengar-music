@@ -665,9 +665,10 @@ private class DesktopLyricsView: NSView {
     let count = doubleLine ? 2 : 1
     let top = 36 + (bounds.height - 36 - CGFloat(count) * rowHeight) / 2
     if doubleLine && horizontalOffset != 0, let index = lineIndex {
-      let currentOnTop = (index % 2 == 0) == (horizontalOffset > 0)
-      drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnTop ? .left : .right, highlighted: true)
-      drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnTop ? .right : .left, highlighted: false)
+      let currentOnTop = index % 2 == 0
+      let currentOnLeft = currentOnTop == (horizontalOffset > 0)
+      drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnLeft ? .left : .right, highlighted: true)
+      drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnLeft ? .right : .left, highlighted: false)
     } else if doubleLine {
       drawLine(text, at: top, alignment: .center, highlighted: true)
       drawLine(next, at: top + rowHeight, alignment: .center, highlighted: false)

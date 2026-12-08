@@ -399,11 +399,12 @@ void RenderLyrics() {
     const int count = double_line ? 2 : 1;
     const float top = 36 + (static_cast<float>(height) - 36 - row * static_cast<float>(count)) / 2;
     if (double_line && horizontal_offset != 0) {
-      const bool current_on_top = (*lyrics_line_index % 2 == 0) == (horizontal_offset > 0);
+      const bool current_on_top = *lyrics_line_index % 2 == 0;
+      const bool current_on_left = current_on_top == (horizontal_offset > 0);
       DrawLyricsLine(graphics, lyrics_text, current_on_top ? top : top + row,
-                     static_cast<float>(width), current_on_top ? -1 : 1, true);
+                     static_cast<float>(width), current_on_left ? -1 : 1, true);
       DrawLyricsLine(graphics, lyrics_next, current_on_top ? top + row : top,
-                     static_cast<float>(width), current_on_top ? 1 : -1, false);
+                     static_cast<float>(width), current_on_left ? 1 : -1, false);
     } else if (double_line) {
       DrawLyricsLine(graphics, lyrics_text, top, static_cast<float>(width), 0, true);
       DrawLyricsLine(graphics, lyrics_next, top + row, static_cast<float>(width), 0, false);
