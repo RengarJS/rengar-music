@@ -35,8 +35,12 @@ android {
     val releaseKeyPassword = System.getenv("RENGAR_ANDROID_KEY_PASSWORD")
     val releaseCredentials = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
     val hasReleaseCredentials = releaseCredentials.all { !it.isNullOrBlank() }
-    if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) } && !hasReleaseCredentials) {
+    val buildingRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+    if (buildingRelease && !hasReleaseCredentials) {
         throw GradleException("Android 发布构建需要配置 RENGAR_ANDROID_* 签名环境变量。")
+    }
+    if (buildingRelease) {
+        packaging.jniLibs.excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
     }
 
     signingConfigs {
@@ -52,6 +56,8 @@ android {
     }
     buildTypes {
         release {
+            // Flutter's target platform alone does not filter every plugin's native libraries.
+            ndk { abiFilters += "arm64-v8a" }
             if (hasReleaseCredentials) signingConfig = signingConfigs.getByName("release")
         }
     }

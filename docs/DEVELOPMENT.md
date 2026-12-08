@@ -68,11 +68,21 @@ python -m tool.build_windows
 - iOS ARM64 IPA：未签名，安装前需要有效证书和描述文件重新签名。
 - macOS Apple 芯片 DMG：未使用开发者证书签名或公证，系统可能阻止打开。
 - Windows x64 安装包：未签名，仅支持 x64 Windows。
+- Android ARM64 APK：使用正式密钥签名，适用于 64 位 ARM 设备。
 - `SHA256SUMS.txt`：各安装包的 SHA-256 校验值。
 
 也可以在 Actions 页面手动运行 `Build and publish release`：手动运行只验证和构建当前选定分支的产物，供检查和下载，不创建标签或 Release。
 
-本地构建 Android release 时，通过环境变量提供同一密钥：`RENGAR_ANDROID_KEYSTORE`（密钥库绝对路径）、`RENGAR_ANDROID_STORE_PASSWORD`、`RENGAR_ANDROID_KEY_ALIAS`、`RENGAR_ANDROID_KEY_PASSWORD`。没有配置时 release 构建会停止，不会使用调试密钥代替。
+发布前在 GitHub 仓库的 Settings → Secrets and variables → Actions 中配置以下 repository secrets：
+
+- `RENGAR_ANDROID_KEYSTORE_BASE64`：正式签名密钥库文件的 Base64 内容。可用 `base64 < 密钥库文件 | tr -d '\n'` 生成；不要把密钥或输出提交到仓库。
+- `RENGAR_ANDROID_STORE_PASSWORD`：密钥库密码。
+- `RENGAR_ANDROID_KEY_ALIAS`：签名密钥别名。
+- `RENGAR_ANDROID_KEY_PASSWORD`：签名密钥密码。
+
+工作流将密钥库临时写入 runner 并在构建结束后删除；缺少签名配置时 Android 构建失败，Release 不会发布。更新已有安装时必须使用与已安装版本相同的签名密钥。
+
+本地构建 Android release 时，通过环境变量提供同一密钥：`RENGAR_ANDROID_KEYSTORE`（密钥库绝对路径）、`RENGAR_ANDROID_STORE_PASSWORD`、`RENGAR_ANDROID_KEY_ALIAS`、`RENGAR_ANDROID_KEY_PASSWORD`。运行 `python3 -m tool.build_android`，产物为 `build/installPackages/RengarMusic-<版本>-android-arm64.apk`。脚本检查 APK 的原生库是否均为 ARM64。没有配置签名时 release 构建会停止，不会使用调试密钥代替。
 
 1. 先检查并提交所有希望包含在本次发布中的代码，使工作区干净。脚本不会自动提交其他改动，包含未跟踪文件时也会停止。同步远程分支和标签，避免基于旧版本或旧日志发布：
 
@@ -97,7 +107,7 @@ python -m tool.build_windows
 
    普通 `git push` 默认可能不推送标签；`--follow-tags` 会推送此次推送范围内所有远程尚未拥有的附注标签，不仅限于本版本。请先确认标签是否符合预期。对于需要通过 PR 合并到默认分支的仓库，应先合并代码，再在默认分支创建发布提交和标签，避免标签指向合并前的提交。
 
-4. 在仓库的 Actions 页面查看执行状态。工作流检查标签、发布提交、版本和日志一致，再构建并向 Release 上传 iOS、macOS 和 Windows x64 安装包。失败时可以在 Actions 中重新运行失败的工作流；若 Release 草稿已创建，重试会继续上传并发布。已有正式 Release、标签被更改或被删除时会停止，需先人工检查。
+4. 在仓库的 Actions 页面查看执行状态。工作流检查标签、发布提交、版本和日志一致，再构建并向 Release 上传 iOS、macOS、Windows x64 和 Android ARM64 安装包。失败时可以在 Actions 中重新运行失败的工作流；若 Release 草稿已创建，重试会继续上传并发布。已有正式 Release、标签被更改或被删除时会停止，需先人工检查。
 
 更新日志以本地可达的最近一个 `v` 开头的版本标签为起点，逐条列出其后 Git 提交的标题，并跳过之前的发布提交。`feat:` 和 `fix:` 提交会分别归入新功能和问题修复，其他标题归入其他变更。首次发布没有标签时会列出整个历史；日志内容取决于提交信息，建议在确认前整理为面向用户的说明。工作流使用提交到仓库的日志，不依赖 GitHub 的 PR 自动生成日志。远程标签需要同步到本地后，下一次才会以上次发布为起点。
 

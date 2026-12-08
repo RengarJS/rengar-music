@@ -98,9 +98,52 @@ jobs:
           path: build/installPackages/RengarMusic-*-windows-x64-setup.exe
           if-no-files-found: error
 
+  android:
+    name: Build Android ARM64 APK
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build signed ARM64 APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RENGAR_ANDROID_KEYSTORE_BASE64 }}
+          RENGAR_ANDROID_STORE_PASSWORD: ${{ secrets.RENGAR_ANDROID_STORE_PASSWORD }}
+          RENGAR_ANDROID_KEY_ALIAS: ${{ secrets.RENGAR_ANDROID_KEY_ALIAS }}
+          RENGAR_ANDROID_KEY_PASSWORD: ${{ secrets.RENGAR_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo 'Missing Android signing keystore secret' >&2; exit 1; }
+          export RENGAR_ANDROID_KEYSTORE="$RUNNER_TEMP/rengar-release.jks"
+          trap 'rm -f "$RENGAR_ANDROID_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RENGAR_ANDROID_KEYSTORE"
+          python3 -m tool.build_android
+      - name: Upload Android APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-package
+          path: build/installPackages/RengarMusic-*-android-arm64.apk
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub release
-    needs: [validate, apple, windows]
+    needs: [validate, apple, windows, android]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -123,6 +166,11 @@ jobs:
         with:
           name: windows-package
           path: packages
+      - name: Download Android APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-package
+          path: packages
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,7 +186,7 @@ jobs:
             echo "Tag ${tag} is missing, is not annotated, or points to a different commit." >&2
             exit 1
           fi
-          for file in "RengarMusic-${VERSION}-ios-arm-64.ipa" "RengarMusic-${VERSION}-macos-arm-64.dmg" "RengarMusic-${VERSION}-windows-x64-setup.exe"; do
+          for file in "RengarMusic-${VERSION}-ios-arm-64.ipa" "RengarMusic-${VERSION}-macos-arm-64.dmg" "RengarMusic-${VERSION}-windows-x64-setup.exe" "RengarMusic-${VERSION}-android-arm64.apk"; do
             test -f "packages/$file" || { echo "Missing release package: $file" >&2; exit 1; }
           done
           (cd packages && sha256sum ./* > SHA256SUMS.txt)
