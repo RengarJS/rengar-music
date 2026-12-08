@@ -122,10 +122,10 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build signed ARM64 APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.RENGAR_ANDROID_KEYSTORE_BASE64 }}
-          RENGAR_ANDROID_STORE_PASSWORD: ${{ secrets.RENGAR_ANDROID_STORE_PASSWORD }}
-          RENGAR_ANDROID_KEY_ALIAS: ${{ secrets.RENGAR_ANDROID_KEY_ALIAS }}
-          RENGAR_ANDROID_KEY_PASSWORD: ${{ secrets.RENGAR_ANDROID_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RENGAR_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RENGAR_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RENGAR_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_BASE64" || { echo 'Missing Android signing keystore secret' >&2; exit 1; }
