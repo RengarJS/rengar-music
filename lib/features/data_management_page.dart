@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/data_backup.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 
@@ -97,8 +98,12 @@ class _DataManagementPageState extends State<DataManagementPage> {
         ),
       );
       if (confirmed != true || !mounted) return;
+      final desktopLyrics = DesktopLyricsScope.maybeOf(context);
       if (widget.music.player.playing) await widget.music.player.pause();
       await backup.restore(data);
+      if (data.containsKey(DesktopLyrics.preferenceKey)) {
+        await desktopLyrics?.reloadStyle();
+      }
       if (data.containsKey(AudioMixingController.preferenceKey)) {
         await audioMixing.load(playing: widget.music.player.playing);
       }

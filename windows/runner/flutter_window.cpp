@@ -188,7 +188,7 @@ struct Segment { int start, length; double progress; };
 std::vector<Segment> lyrics_segments;
 int text_color = 0xffffff, highlight_color = 0x56caff, background_color = 0;
 double background_opacity = 0, font_size = 28;
-double horizontal_offset = 14;
+double horizontal_offset = 0;
 int line_count = 2;
 std::optional<int> lyrics_line_index;
 bool lyrics_locked = false;
@@ -345,7 +345,7 @@ void DrawLyricsLine(Gdiplus::Graphics& graphics, const std::wstring& text,
   Font font(&family, size, FontStyleBold, UnitPixel);
   graphics.MeasureString(text.c_str(), static_cast<INT>(text.length()), &font,
                          PointF(0, 0), &format, &measured);
-  const float offset = std::min(width * static_cast<float>(horizontal_offset) / 100.0f,
+  const float offset = std::min(width * static_cast<float>(std::abs(horizontal_offset)) / 100.0f,
                                 std::max(0.0f, (available - measured.Width) / 2));
   const float center_x = (width - measured.Width) / 2;
   const float x = alignment < 0 ? center_x - offset : alignment > 0
@@ -398,8 +398,8 @@ void RenderLyrics() {
     const bool double_line = line_count == 2 && lyrics_line_index.has_value();
     const int count = double_line ? 2 : 1;
     const float top = 36 + (static_cast<float>(height) - 36 - row * static_cast<float>(count)) / 2;
-    if (double_line && horizontal_offset > 0) {
-      const bool current_on_top = *lyrics_line_index % 2 == 0;
+    if (double_line && horizontal_offset != 0) {
+      const bool current_on_top = (*lyrics_line_index % 2 == 0) == (horizontal_offset > 0);
       DrawLyricsLine(graphics, lyrics_text, current_on_top ? top : top + row,
                      static_cast<float>(width), current_on_top ? -1 : 1, true);
       DrawLyricsLine(graphics, lyrics_next, current_on_top ? top + row : top,
@@ -678,7 +678,7 @@ bool FlutterWindow::OnCreate() {
       background_opacity = std::clamp(Number(Field(args, "backgroundOpacity"), 0), 0.0, 1.0);
       font_size = std::clamp(Number(Field(args, "fontSize"), 28), 16.0, 48.0);
       line_count = Number(Field(args, "lineCount"), 2) == 1 ? 1 : 2;
-      horizontal_offset = std::clamp(Number(Field(args, "horizontalOffsetPercent"), 14), 0.0, 50.0);
+      horizontal_offset = std::clamp(Number(Field(args, "horizontalOffsetPercent"), 0), -50.0, 50.0);
       const bool locked = BoolField(args, "locked");
       if (lyrics_locked != locked) lyrics_unlock_visible = false;
       lyrics_locked = locked;

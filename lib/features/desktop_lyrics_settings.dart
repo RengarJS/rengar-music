@@ -19,18 +19,18 @@ class DesktopLyricsSettings extends StatelessWidget {
             content: TextFormField(
               initialValue: input,
               autofocus: true,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
               inputFormatters: [
                 TextInputFormatter.withFunction(
                   (oldValue, newValue) =>
-                      RegExp(r'^\d*$').hasMatch(newValue.text)
+                      RegExp(r'^[+-]?\d*$').hasMatch(newValue.text)
                       ? newValue
                       : oldValue,
                 ),
               ],
               decoration: InputDecoration(
                 labelText: '窗口宽度百分比（0 为居中）',
-                helperText: '输入 0 到 50',
+                helperText: '输入 -50 到 50，0 为居中',
                 suffixText: '%',
                 errorText: error,
               ),
@@ -44,8 +44,8 @@ class DesktopLyricsSettings extends StatelessWidget {
               TextButton(
                 onPressed: () {
                   final value = int.tryParse(input);
-                  if (value == null || value < 0 || value > 50) {
-                    setState(() => error = '请输入 0 到 50 之间的整数');
+                  if (value == null || value < -50 || value > 50) {
+                    setState(() => error = '请输入 -50 到 50 之间的整数');
                     return;
                   }
                   Navigator.pop(context, value.toDouble());
@@ -158,6 +158,11 @@ class DesktopLyricsSettings extends StatelessWidget {
     listenable: lyrics,
     builder: (context, _) {
       final style = lyrics.style;
+      String formatOffset(double value) {
+        final offset = value.round();
+        return '${offset > 0 ? '+' : ''}$offset%';
+      }
+
       Widget colorRow(String label, int value, ValueChanged<int> change) =>
           ListTile(
             title: Text(label),
@@ -207,16 +212,16 @@ class DesktopLyricsSettings extends StatelessWidget {
               title: const Text('左右错开距离'),
               subtitle: Slider(
                 value: style.horizontalOffset,
-                min: 0,
+                min: -50,
                 max: 50,
-                divisions: 50,
-                label: '${style.horizontalOffset.round()}%',
+                divisions: 100,
+                label: formatOffset(style.horizontalOffset),
                 onChanged: (value) =>
                     lyrics.updateStyle(style.copyWith(horizontalOffset: value)),
               ),
               trailing: TextButton(
                 onPressed: () => _chooseOffset(context, style.horizontalOffset),
-                child: Text('${style.horizontalOffset.round()}%'),
+                child: Text(formatOffset(style.horizontalOffset)),
               ),
             ),
           ],
@@ -265,6 +270,17 @@ class DesktopLyricsSettings extends StatelessWidget {
                   lyrics.updateStyle(style.copyWith(backgroundOpacity: value)),
             ),
             trailing: Text('${(style.backgroundOpacity * 100).round()}%'),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonalIcon(
+                onPressed: lyrics.resetToDefaults,
+                icon: const Icon(Icons.restart_alt),
+                label: const Text('恢复默认设置'),
+              ),
+            ),
           ),
         ],
       );

@@ -16,7 +16,7 @@ class DesktopLyricsStyle {
     this.backgroundOpacity = 0,
     this.fontSize = 28,
     this.lineCount = 2,
-    this.horizontalOffset = 14,
+    this.horizontalOffset = 0,
     this.locked = false,
   });
 
@@ -60,6 +60,21 @@ class DesktopLyricsStyle {
     'locked': locked,
   };
 
+  static double _horizontalOffsetFromJson(Map<String, dynamic> data) {
+    if (data['alternatingLayout'] == false) return 0;
+    final offsetPercent = data['horizontalOffsetPercent'];
+    if (offsetPercent is num) {
+      return offsetPercent.toDouble().clamp(-50, 50).toDouble();
+    }
+    final legacyOffset = data['horizontalOffset'];
+    if (legacyOffset is num) {
+      return ((100 + legacyOffset.toDouble()) / 720 * 100)
+          .clamp(0, 50)
+          .toDouble();
+    }
+    return 0;
+  }
+
   factory DesktopLyricsStyle.fromJson(
     Map<String, dynamic> data,
   ) => DesktopLyricsStyle(
@@ -71,15 +86,7 @@ class DesktopLyricsStyle {
     fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
     lineCount: data['lineCount'] == 1 ? 1 : 2,
     locked: data['locked'] == true,
-    horizontalOffset: data['alternatingLayout'] == false
-        ? 0
-        : ((data['horizontalOffsetPercent'] as num?)?.toDouble() ??
-                  (data['horizontalOffset'] is num
-                      ? (100 + (data['horizontalOffset'] as num).toDouble()) /
-                            720 *
-                            100
-                      : 14))
-              .clamp(0, 50),
+    horizontalOffset: _horizontalOffsetFromJson(data),
   );
 }
 
@@ -144,6 +151,28 @@ class DesktopLyrics extends ChangeNotifier {
     }
   }
 
+  Future<void> reloadStyle() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      final saved = prefs.getString(preferenceKey);
+      var style = const DesktopLyricsStyle();
+      if (saved != null) {
+        final data = jsonDecode(saved);
+        if (data is! Map<String, dynamic>) return;
+        style = DesktopLyricsStyle.fromJson(data);
+      }
+      _styleChanged = true;
+      _style = style;
+      notifyListeners();
+      if (_visible || _changing) unawaited(_sendStyle());
+    } catch (error) {
+      debugPrint('Desktop lyrics style: $error');
+    }
+  }
+
   void updateStyle(DesktopLyricsStyle style) {
     _styleChanged = true;
     _style = style;
@@ -154,6 +183,16 @@ class DesktopLyrics extends ChangeNotifier {
       const Duration(milliseconds: 250),
       () => unawaited(_save()),
     );
+  }
+
+  Future<void> resetToDefaults() async {
+    updateStyle(const DesktopLyricsStyle());
+    _visibilityChanged = true;
+    if (_visible) {
+      await _setVisible(false, persist: true);
+    } else {
+      await _saveVisibility(false);
+    }
   }
 
   Future<void> _save() async {

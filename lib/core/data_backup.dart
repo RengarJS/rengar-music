@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_close.dart';
+import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
@@ -21,6 +22,7 @@ class DataBackup {
     'theme_color',
     'theme_mode',
     DesktopCloseController.preferenceKey,
+    DesktopLyrics.preferenceKey,
     RecordIconPreference.key,
     AudioMixingController.preferenceKey,
   ];
@@ -46,6 +48,7 @@ class DataBackup {
               .where(
                 (key) =>
                     key != DesktopCloseController.preferenceKey &&
+                    key != DesktopLyrics.preferenceKey &&
                     key != RecordIconPreference.key &&
                     key != AudioMixingController.preferenceKey,
               )
@@ -124,6 +127,12 @@ class DataBackup {
       final mixing = data[AudioMixingController.preferenceKey];
       if (mixing != null && !['enabled', 'disabled'].contains(mixing)) {
         throw const FormatException();
+      }
+      final desktopLyrics = data[DesktopLyrics.preferenceKey];
+      if (desktopLyrics != null) {
+        final style = jsonDecode(desktopLyrics as String);
+        if (style is! Map<String, dynamic>) throw const FormatException();
+        DesktopLyricsStyle.fromJson(style);
       }
       return data;
     } catch (_) {

@@ -484,7 +484,7 @@ private class DesktopLyricsView: NSView {
   var onOpenSettings: (() -> Void)?
   var fontSize: CGFloat = 28
   var lineCount = 2
-  private var horizontalOffset: CGFloat = 14
+  private var horizontalOffset: CGFloat = 0
   private var textColor = NSColor.white
   private var highlightColor = NSColor.cyan
   private var background = NSColor.clear
@@ -627,7 +627,7 @@ private class DesktopLyricsView: NSView {
     setLocked(style["locked"] as? Bool ?? false)
     fontSize = CGFloat((style["fontSize"] as? NSNumber)?.doubleValue ?? 28)
     lineCount = (style["lineCount"] as? NSNumber)?.intValue == 1 ? 1 : 2
-    horizontalOffset = min(50, max(0, CGFloat((style["horizontalOffsetPercent"] as? NSNumber)?.doubleValue ?? 14)))
+    horizontalOffset = min(50, max(-50, CGFloat((style["horizontalOffsetPercent"] as? NSNumber)?.doubleValue ?? 0)))
     textColor = color(style["textColor"], fallback: .white)
     highlightColor = color(style["highlightColor"], fallback: .cyan)
     let alpha = CGFloat((style["backgroundOpacity"] as? NSNumber)?.doubleValue ?? 0)
@@ -664,8 +664,8 @@ private class DesktopLyricsView: NSView {
     let doubleLine = lineCount == 2 && lineIndex != nil
     let count = doubleLine ? 2 : 1
     let top = 36 + (bounds.height - 36 - CGFloat(count) * rowHeight) / 2
-    if doubleLine && horizontalOffset > 0, let index = lineIndex {
-      let currentOnTop = index % 2 == 0
+    if doubleLine && horizontalOffset != 0, let index = lineIndex {
+      let currentOnTop = (index % 2 == 0) == (horizontalOffset > 0)
       drawLine(text, at: currentOnTop ? top : top + rowHeight, alignment: currentOnTop ? .left : .right, highlighted: true)
       drawLine(next, at: currentOnTop ? top + rowHeight : top, alignment: currentOnTop ? .right : .left, highlighted: false)
     } else if doubleLine {
@@ -692,7 +692,7 @@ private class DesktopLyricsView: NSView {
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor, .shadow: shadow]
     let ns = line as NSString
     let width = ns.size(withAttributes: attributes).width
-    let offset = min(bounds.width * horizontalOffset / 100, max(0, (available - width) / 2))
+    let offset = min(bounds.width * abs(horizontalOffset) / 100, max(0, (available - width) / 2))
     let centerX = (bounds.width - width) / 2
     let x: CGFloat
     switch alignment {
