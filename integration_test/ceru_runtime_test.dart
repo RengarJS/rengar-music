@@ -3,7 +3,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 
 void main() {
-  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
     '通过隔离运行时加载兼容层并调用插件搜索',
@@ -23,6 +23,5 @@ exports.activate = async ctx => {
       );
       expect(items.single['title'], '模拟搜索');
     },
-    skip: binding is! IntegrationTestWidgetsFlutterBinding,
   );
 }
