@@ -499,6 +499,7 @@ private class DesktopLyricsView: NSView {
   private let settingsButton = DesktopLyricsCloseButton()
   private var locked = false
   private var hovering = false
+  private var lockedUnlockVisible = false
   private var hoverTrackingArea: NSTrackingArea?
 
   override init(frame: NSRect) {
@@ -525,6 +526,7 @@ private class DesktopLyricsView: NSView {
     smallerButton.image = fontSizeImage(increase: false)
     largerButton.image = fontSizeImage(increase: true)
     configureButton(settingsButton, symbol: "gearshape", fallback: "gear", tooltip: "桌面歌词设置", action: #selector(openSettings))
+    updateControlVisibility()
   }
   private func fontSizeImage(increase: Bool) -> NSImage {
     // Material Symbols by Google: https://github.com/google/material-design-icons/blob/master/LICENSE
@@ -573,10 +575,13 @@ private class DesktopLyricsView: NSView {
   }
   override func mouseEntered(with event: NSEvent) {
     hovering = true
+    updateControlVisibility()
     needsDisplay = true
   }
   override func mouseExited(with event: NSEvent) {
     hovering = false
+    lockedUnlockVisible = false
+    updateControlVisibility()
     needsDisplay = true
   }
   override func layout() {
@@ -598,20 +603,26 @@ private class DesktopLyricsView: NSView {
   private func setLocked(_ value: Bool) {
     guard locked != value else { return }
     locked = value
-    closeButton.isHidden = locked
-    smallerButton.isHidden = locked
-    largerButton.isHidden = locked
-    settingsButton.isHidden = locked
-    lockButton.isHidden = locked
+    lockedUnlockVisible = false
     lockButton.image = NSImage(systemSymbolName: locked ? "lock.open" : "lock", accessibilityDescription: locked ? "解锁桌面歌词" : "锁定桌面歌词")
     lockButton.toolTip = locked ? "解锁桌面歌词" : "锁定桌面歌词"
+    updateControlVisibility()
     needsLayout = true
     needsDisplay = true
+  }
+  private func updateControlVisibility() {
+    let controlsVisible = hovering && !locked
+    closeButton.isHidden = !controlsVisible
+    smallerButton.isHidden = !controlsVisible
+    largerButton.isHidden = !controlsVisible
+    settingsButton.isHidden = !controlsVisible
+    lockButton.isHidden = locked ? !lockedUnlockVisible : !hovering
   }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) {
     if locked {
-      lockButton.isHidden = false
+      lockedUnlockVisible = true
+      updateControlVisibility()
       needsDisplay = true
     } else {
       window?.performDrag(with: event)

@@ -413,7 +413,8 @@ void RenderLyrics() {
     }
     SolidBrush button_bg(Color(150, 0, 0, 0));
     Pen button_pen(Color(255, 255, 255, 255), 1.8f);
-    if (!lyrics_locked) {
+    const bool show_controls = lyrics_hovering && !lyrics_locked;
+    if (show_controls) {
       const int x = LyricsControlX(LyricsControl::lock, width);
       graphics.FillEllipse(&button_bg, x + 2, 6, 24, 24);
       graphics.DrawRectangle(&button_pen, x + 9, 17, 10, 8);
@@ -427,7 +428,7 @@ void RenderLyrics() {
       graphics.DrawArc(&button_pen, x + 11, 9, 8, 12, 180, 145);
       graphics.DrawLine(&button_pen, x + 11, 15, x + 11, 17);
     }
-    if (!lyrics_locked) {
+    if (show_controls) {
       const int close_x = LyricsControlX(LyricsControl::close, width);
       graphics.FillEllipse(&button_bg, close_x + 2, 6, 24, 24);
       graphics.DrawLine(&button_pen, close_x + 9, 13, close_x + 19, 23);
@@ -492,7 +493,7 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
           RECT r;
           GetClientRect(window, &r);
           const auto control = HitLyricsControl(cursor.x, cursor.y, r.right);
-          if (!lyrics_locked && control != LyricsControl::none) {
+          if (lyrics_hovering && !lyrics_locked && control != LyricsControl::none) {
             SetCursor(LoadCursor(nullptr, IDC_HAND));
             return TRUE;
           }
@@ -512,15 +513,33 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
       break;
     }
     case WM_MOUSELEAVE:
-    case WM_NCMOUSELEAVE:
-      lyrics_hovering = false;
+    case WM_NCMOUSELEAVE: {
+      POINT cursor;
+      RECT window_rect;
+      const bool cursor_inside = GetCursorPos(&cursor) && GetWindowRect(window, &window_rect) &&
+          PtInRect(&window_rect, cursor);
+      if (cursor_inside) {
+        POINT client_cursor = cursor;
+        ScreenToClient(window, &client_cursor);
+        RECT client_rect;
+        GetClientRect(window, &client_rect);
+        const DWORD flags = TME_LEAVE |
+            (PtInRect(&client_rect, client_cursor) ? 0 : TME_NONCLIENT);
+        TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT), flags, window, 0};
+        TrackMouseEvent(&tracking);
+      } else {
+        lyrics_hovering = false;
+        lyrics_unlock_visible = false;
+      }
       RenderLyrics();
       break;
+    }
     case WM_NCHITTEST: {
       if (lyrics_locked) return HTCLIENT;
       POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
       RECT r; GetClientRect(window, &r);
-      return HitLyricsControl(p.x, p.y, r.right) != LyricsControl::none ? HTCLIENT : HTCAPTION;
+      return lyrics_hovering && HitLyricsControl(p.x, p.y, r.right) != LyricsControl::none
+          ? HTCLIENT : HTCAPTION;
     }
     case WM_LBUTTONUP: {
       RECT r; GetClientRect(window, &r);
