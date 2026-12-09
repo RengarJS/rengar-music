@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/queue_add_animation.dart';
 
 /// An action offered by a song item.
 class SongItemAction {
@@ -19,19 +22,21 @@ class SongItemAction {
 }
 
 /// Presents a song row and delegates its gestures and menu actions to its owner.
-class MusicSongItem extends ConsumerWidget {
+class MusicSongItem extends ConsumerStatefulWidget {
   const MusicSongItem({
     super.key,
     required this.child,
     this.onTap,
-    this.onDoubleTap,
+    this.tapIdentity,
     this.actions = const [],
     this.actionsBuilder,
   });
 
   final Widget child;
   final VoidCallback? onTap;
-  final VoidCallback? onDoubleTap;
+
+  /// Identifies the song when a list reuses this row for another item.
+  final Object? tapIdentity;
   final List<SongItemAction> actions;
   final List<SongItemAction> Function(BuildContext context)? actionsBuilder;
 
@@ -92,24 +97,56 @@ class MusicSongItem extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => InkWell(
+  ConsumerState<MusicSongItem> createState() => _MusicSongItemState();
+}
+
+class _MusicSongItemState extends ConsumerState<MusicSongItem> {
+  Timer? _tapCooldown;
+
+  @override
+  void didUpdateWidget(covariant MusicSongItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tapIdentity != widget.tapIdentity) {
+      _tapCooldown?.cancel();
+      _tapCooldown = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tapCooldown?.cancel();
+    super.dispose();
+  }
+
+  void _onTap() {
+    if (_tapCooldown != null) return;
+    // Keep repeated taps from starting another flight while one is visible.
+    _tapCooldown = Timer(songFlightDuration, () {
+      _tapCooldown = null;
+    });
+    widget.onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => InkWell(
     borderRadius: BorderRadius.circular(10),
     enableFeedback: false,
-    onTap: onTap,
-    onDoubleTap: onDoubleTap,
-    onLongPress: actions.isEmpty && actionsBuilder == null
+    onTap: widget.onTap == null ? null : _onTap,
+    onLongPress:
+        ref.watch(deviceInfoProvider).isPc ||
+            (widget.actions.isEmpty && widget.actionsBuilder == null)
         ? null
-        : () => _showActions(context, haptic: true),
-    onSecondaryTapUp: actions.isEmpty && actionsBuilder == null
+        : () => widget._showActions(context, haptic: true),
+    onSecondaryTapUp: widget.actions.isEmpty && widget.actionsBuilder == null
         ? null
         : (details) {
             if (ref.read(deviceInfoProvider).isPc) {
-              _showContextMenu(context, details.globalPosition);
+              widget._showContextMenu(context, details.globalPosition);
             } else {
-              _showActions(context);
+              widget._showActions(context);
             }
           },
-    child: child,
+    child: widget.child,
   );
 }
 

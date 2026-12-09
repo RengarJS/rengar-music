@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/app_errors.dart';
@@ -11,6 +12,11 @@ import 'package:rengar_music/features/playlist_picker.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+extension on WidgetTester {
+  Future<void> pumpApp(Widget widget) =>
+      pumpWidget(ProviderScope(child: widget));
+}
 
 class _Player extends Fake implements AudioPlayer {
   @override
@@ -148,7 +154,7 @@ void main() {
     final music = _Music()..pages[null] = ([_first, _second], null);
     addTearDown(music.dispose);
     await music.collectPlaylist(_playlist());
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(
           body: ListenableBuilder(
@@ -171,7 +177,7 @@ void main() {
   testWidgets('还有后续分页时不会把当前页数量当作总数', (tester) async {
     final music = _Music()..pages[null] = ([_first], 'next');
     addTearDown(music.dispose);
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: PlaylistDetail(music: music, playlist: _playlist()),
       ),
@@ -190,7 +196,7 @@ void main() {
     addTearDown(music.dispose);
     final id = await music.collectPlaylist(_playlist());
     await music.renameLocalPlaylist(id, '重命名的收藏歌单');
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(body: LocalPlaylists(music: music)),
       ),
@@ -221,7 +227,7 @@ void main() {
     addTearDown(music.dispose);
     await music.collectPlaylist(_playlist());
     await music.createLocalPlaylist('自建歌单');
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -249,7 +255,7 @@ void main() {
     addTearDown(music.dispose);
     await music.createLocalPlaylist('自建歌单');
     await music.collectPlaylist(_playlist());
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(
           body: ListenableBuilder(
@@ -281,7 +287,7 @@ void main() {
     final music = _Music();
     addTearDown(music.dispose);
     await music.createLocalPlaylist('自建歌单');
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(body: LocalPlaylists(music: music)),
       ),
@@ -305,7 +311,7 @@ void main() {
     final errors = <String>[];
     final subscription = AppErrors.stream.listen(errors.add);
     addTearDown(subscription.cancel);
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: PlaylistDetail(music: music, playlist: _playlist()),
       ),
@@ -336,7 +342,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final music = _Music()..pages[null] = ([_first], null);
       addTearDown(music.dispose);
-      await tester.pumpWidget(
+      await tester.pumpApp(
         MaterialApp(
           home: PlaylistDetail(
             music: music,
@@ -367,7 +373,7 @@ void main() {
     final music = _Music();
     addTearDown(music.dispose);
     await music.collectPlaylist(_playlist());
-    await tester.pumpWidget(
+    await tester.pumpApp(
       MaterialApp(
         home: Scaffold(body: LocalPlaylists(music: music)),
       ),

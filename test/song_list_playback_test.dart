@@ -1,0 +1,134 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/downloads.dart';
+import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_storage.dart';
+import 'package:rengar_music/features/downloads_page.dart';
+import 'package:rengar_music/features/queue_sheet.dart';
+
+const song = Song(id: '1', title: '歌曲', artist: '歌手', source: 'test');
+
+class _Player extends Fake implements AudioPlayer {
+  @override
+  Future<void> dispose() async {}
+}
+
+class _Downloads extends DownloadManager {
+  _Downloads(this.task)
+    : super(
+        storage: MusicStorage(),
+        resolve: (_, _) async => const DownloadAddress(''),
+      );
+
+  final DownloadTask task;
+
+  @override
+  List<DownloadTask> get tasks => [task];
+  @override
+  bool get canChangeDirectory => false;
+  @override
+  Future<void> verifyFiles() async {}
+  @override
+  Future<File?> coverFor(DownloadTask task) async => null;
+}
+
+class _Music extends MusicController {
+  _Music({super.downloadManager}) : super(player: _Player());
+
+  final playedIndices = <int>[];
+  DownloadTask? playedDownload;
+
+  @override
+  int addToQueue(
+    Song song, {
+    bool next = false,
+    PlaylistEntry? playlist,
+    String? localPlaylistId,
+  }) {
+    queue = [song];
+    return 0;
+  }
+
+  @override
+  Future<void> playQueueIndex(int index, {Duration? position}) async {
+    playedIndices.add(index);
+  }
+
+  @override
+  Future<bool> playDownload(DownloadTask task) async {
+    playedDownload = task;
+    return true;
+  }
+}
+
+void main() {
+  testWidgets('歌曲列表连续点击只播放一次，间隔后可再次播放', (tester) async {
+    final music = _Music();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: QueueSongTile(
+              music: music,
+              song: song,
+              child: const Text('歌曲'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌曲'));
+    await tester.tap(find.text('歌曲'));
+    expect(music.queue, [song]);
+    expect(music.playedIndices, [0]);
+    await tester.pump(const Duration(milliseconds: 620));
+    await tester.tap(find.text('歌曲'));
+    expect(music.playedIndices, [0, 0]);
+  });
+
+  testWidgets('播放队列单击播放对应歌曲', (tester) async {
+    final music = _Music()..queue = [song];
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showPlaybackQueue(context, music),
+                child: const Text('打开队列'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开队列'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('歌曲'));
+    expect(music.playedIndices, [0]);
+  });
+
+  testWidgets('已下载歌曲单击播放本地文件', (tester) async {
+    final task = DownloadTask(id: '1', song: song, quality: null)
+      ..status = DownloadStatus.completed;
+    final music = _Music(downloadManager: _Downloads(task));
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: DownloadsView(music: music)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('歌曲'));
+    await tester.pump();
+    expect(music.playedDownload, same(task));
+  });
+}

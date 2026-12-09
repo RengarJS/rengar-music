@@ -101,12 +101,6 @@ class _DownloadsViewState extends State<DownloadsView> {
     super.dispose();
   }
 
-  void _addToQueue(BuildContext rowContext, DownloadTask task) {
-    final music = widget.music;
-    animateSongToPlayer(rowContext, music, task.song);
-    music.addDownloadToQueue(task);
-  }
-
   Future<void> _play(BuildContext rowContext, DownloadTask task) async {
     final music = widget.music;
     void animate() => animateSongToPlayer(
@@ -180,7 +174,6 @@ class _DownloadsViewState extends State<DownloadsView> {
                     child: _DownloadTile(
                       task: task,
                       downloads: widget.music.downloads,
-                      onAdd: (rowContext) => _addToQueue(rowContext, task),
                       onPlay: (rowContext) => _play(rowContext, task),
                       onRetry: () => widget.music.downloads.retry(task),
                       onRemove: () => widget.music.downloads.remove(task),
@@ -241,7 +234,6 @@ class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.task,
     required this.downloads,
-    required this.onAdd,
     required this.onPlay,
     required this.onRetry,
     required this.onRemove,
@@ -249,7 +241,6 @@ class _DownloadTile extends StatelessWidget {
 
   final DownloadTask task;
   final DownloadManager downloads;
-  final void Function(BuildContext) onAdd;
   final void Function(BuildContext) onPlay;
   final VoidCallback onRetry;
   final VoidCallback onRemove;
@@ -287,8 +278,8 @@ class _DownloadTile extends StatelessWidget {
       child: Stack(
         children: [
           MusicSongItem(
-            onTap: canPlay ? () => onAdd(context) : null,
-            onDoubleTap: canPlay ? () => onPlay(context) : null,
+            tapIdentity: task.id,
+            onTap: canPlay ? () => onPlay(context) : null,
             actions: [
               if (missing || failed)
                 SongItemAction(

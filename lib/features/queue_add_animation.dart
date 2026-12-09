@@ -7,6 +7,8 @@ import 'package:rengar_music/core/music.dart';
 
 enum SongFlightDestination { queue, playback }
 
+const songFlightDuration = Duration(milliseconds: 620);
+
 /// Marks a visible player control as the destination for a song.
 class PlaybackAnimationTarget extends StatefulWidget {
   const PlaybackAnimationTarget({
@@ -141,7 +143,7 @@ class _QueueFlight extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 620),
+      duration: songFlightDuration,
       curve: Curves.easeInOutCubic,
       onEnd: onComplete,
       builder: (context, progress, _) {

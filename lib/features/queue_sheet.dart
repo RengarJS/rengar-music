@@ -275,7 +275,7 @@ Future<void> showPlaybackQueue(
   ),
 );
 
-/// A song row adds to the existing queue on a single tap and plays on a double tap.
+/// A song row adds to the existing queue and plays on a single tap.
 class QueueSongTile extends StatelessWidget {
   const QueueSongTile({
     super.key,
@@ -377,16 +377,9 @@ class QueueSongTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MusicSongItem(
+    tapIdentity: (song.id, song.source, song.sourceId),
     actionsBuilder: _actions,
     onTap: () {
-      animateSongToPlayer(context, music, song);
-      music.addToQueue(
-        song,
-        playlist: playlist,
-        localPlaylistId: localPlaylistId,
-      );
-    },
-    onDoubleTap: () {
       animateSongToPlayer(
         context,
         music,
@@ -515,7 +508,8 @@ class _QueueSheetState extends State<_QueueSheet> {
                         }
 
                         return MusicSongItem(
-                          onDoubleTap: playSong,
+                          tapIdentity: (song.id, song.source, song.sourceId),
+                          onTap: playSong,
                           child: ListTile(
                             selected: selected,
                             leading: _QueueArtwork(
