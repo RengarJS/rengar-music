@@ -69,6 +69,7 @@ class MusicPageScaffold extends StatelessWidget {
     this.appBar,
     this.showPlayer = true,
     this.wideLayout = false,
+    this.messengerKey,
   });
 
   final MusicController music;
@@ -76,9 +77,11 @@ class MusicPageScaffold extends StatelessWidget {
   final PreferredSizeWidget? appBar;
   final bool showPlayer;
   final bool wideLayout;
+  final GlobalKey<ScaffoldMessengerState>? messengerKey;
 
   @override
   Widget build(BuildContext context) => PageScaffoldMessenger(
+    messengerKey: messengerKey,
     child: ListenableBuilder(
       listenable: music,
       builder: (context, _) => ValueListenableBuilder<bool>(

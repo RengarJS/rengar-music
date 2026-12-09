@@ -468,6 +468,92 @@ class MusicController extends ChangeNotifier {
     return id;
   }
 
+  String _playlistOriginKey(PlaylistEntry playlist) {
+    Object? canonicalize(Object? value) {
+      if (value is Map) {
+        final keys = value.keys.cast<String>().toList()..sort();
+        return {for (final key in keys) key: canonicalize(value[key])};
+      }
+      if (value is List) return value.map(canonicalize).toList();
+      return value;
+    }
+
+    return jsonEncode([playlist.sourceId, canonicalize(playlist.ref)]);
+  }
+
+  LocalPlaylist? collectedPlaylist(PlaylistEntry playlist) => _localPlaylists
+      .where((item) => item.originKey == _playlistOriginKey(playlist))
+      .firstOrNull;
+
+  final Map<String, Future<String>> _playlistCollections = {};
+
+  /// Saves playlist metadata without fetching or storing the remote songs.
+  Future<String> collectPlaylist(PlaylistEntry playlist, {int? trackCount}) {
+    final key = _playlistOriginKey(playlist);
+    return _playlistCollections.putIfAbsent(key, () async {
+      try {
+        return await _collectPlaylist(playlist, trackCount: trackCount);
+      } finally {
+        _playlistCollections.remove(key);
+      }
+    });
+  }
+
+  Future<String> _collectPlaylist(
+    PlaylistEntry playlist, {
+    int? trackCount,
+  }) async {
+    await _ensureLocalLibraryWritable();
+    final existing = collectedPlaylist(playlist);
+    if (existing != null) return existing.id;
+
+    var id = DateTime.now().microsecondsSinceEpoch.toString();
+    while (_localPlaylists.any((item) => item.id == id)) {
+      id += '0';
+    }
+    final copy = LocalPlaylist(
+      id: id,
+      name: playlist.title.trim().isEmpty ? '未命名歌单' : playlist.title.trim(),
+      originKey: _playlistOriginKey(playlist),
+      remotePlaylist: trackCount == null
+          ? playlist
+          : playlist.withTrackCount(trackCount),
+    );
+    _localPlaylists = [..._localPlaylists, copy];
+    try {
+      await _saveLocalLibrary();
+    } catch (_) {
+      _localPlaylists = _localPlaylists.where((item) => item.id != id).toList();
+      if (!_disposed) notifyListeners();
+      rethrow;
+    }
+    if (!_disposed) notifyListeners();
+    return id;
+  }
+
+  Future<void> updateCollectedPlaylistTrackCount(
+    PlaylistEntry playlist,
+    int count,
+  ) async {
+    await _ensureLocalLibraryWritable();
+    final existing = collectedPlaylist(playlist);
+    if (existing?.remotePlaylist == null ||
+        existing!.remotePlaylist!.trackCount == count) {
+      return;
+    }
+    _localPlaylists = _localPlaylists
+        .map(
+          (item) => item.id == existing.id
+              ? item.copyWith(
+                  remotePlaylist: item.remotePlaylist!.withTrackCount(count),
+                )
+              : item,
+        )
+        .toList();
+    if (!_disposed) notifyListeners();
+    await _saveLocalLibrary();
+  }
+
   Future<void> renameLocalPlaylist(String id, String name) async {
     await _ensureLocalLibraryWritable();
     final trimmed = name.trim();
@@ -519,6 +605,11 @@ class MusicController extends ChangeNotifier {
 
   Future<void> addSongToPlaylist(String id, Song song) async {
     await _ensureLocalLibraryWritable();
+    if (_localPlaylists.any(
+      (item) => item.id == id && item.remotePlaylist != null,
+    )) {
+      throw const FormatException('收藏的歌单不能编辑歌曲');
+    }
     final storedSong = _songForLocalLibrary(song);
     _localPlaylists = _localPlaylists
         .map(
@@ -535,6 +626,11 @@ class MusicController extends ChangeNotifier {
 
   Future<void> removeSongFromPlaylist(String id, Song song) async {
     await _ensureLocalLibraryWritable();
+    if (_localPlaylists.any(
+      (item) => item.id == id && item.remotePlaylist != null,
+    )) {
+      throw const FormatException('收藏的歌单不能编辑歌曲');
+    }
     _localPlaylists = _localPlaylists
         .map(
           (item) => item.id == id

@@ -10,6 +10,9 @@ class LocalPlaylist {
     required this.id,
     required this.name,
     this.songs = const [],
+    this.originKey,
+    this.remotePlaylist,
+    this.removedSongKeys = const [],
   });
 
   static const favoritesId = 'favorites';
@@ -18,17 +21,31 @@ class LocalPlaylist {
   final String id;
   final String name;
   final List<Song> songs;
+  final String? originKey;
+  final PlaylistEntry? remotePlaylist;
+  final List<String> removedSongKeys;
   bool get isFavorites => id == favoritesId;
 
-  LocalPlaylist copyWith({String? name, List<Song>? songs}) => LocalPlaylist(
+  LocalPlaylist copyWith({
+    String? name,
+    List<Song>? songs,
+    List<String>? removedSongKeys,
+    PlaylistEntry? remotePlaylist,
+  }) => LocalPlaylist(
     id: id,
     name: name ?? this.name,
     songs: List.unmodifiable(songs ?? this.songs),
+    originKey: originKey,
+    remotePlaylist: remotePlaylist ?? this.remotePlaylist,
+    removedSongKeys: List.unmodifiable(removedSongKeys ?? this.removedSongKeys),
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (originKey != null) 'originKey': originKey,
+    if (remotePlaylist != null) 'remotePlaylist': remotePlaylist!.toJson(),
+    if (removedSongKeys.isNotEmpty) 'removedSongKeys': removedSongKeys,
     'songs': songs
         .map(
           (song) => {
@@ -51,6 +68,16 @@ class LocalPlaylist {
   factory LocalPlaylist.fromJson(Map<String, dynamic> json) => LocalPlaylist(
     id: json['id'] as String,
     name: json['name'] as String,
+    originKey: json['originKey'] as String?,
+    remotePlaylist: json['remotePlaylist'] is Map
+        ? PlaylistEntry.fromCeru(
+            Map<String, dynamic>.from(json['remotePlaylist'] as Map),
+            (json['remotePlaylist'] as Map)['sourceId'] as String,
+          )
+        : null,
+    removedSongKeys: List<String>.unmodifiable(
+      (json['removedSongKeys'] as List? ?? []).cast<String>(),
+    ),
     songs: List.unmodifiable(
       (json['songs'] as List).map((item) {
         final data = Map<String, dynamic>.from(item as Map);

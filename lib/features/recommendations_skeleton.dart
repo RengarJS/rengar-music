@@ -376,16 +376,9 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
     child: Column(
       children: [
         if (showHeader) ...[
-          const Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _SkeletonBlock(width: 82, height: 20),
-                ),
-              ),
-              _SkeletonBlock(width: 116, height: 48, radius: 24),
-            ],
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: _SkeletonBlock(width: 82, height: 20),
           ),
           const SizedBox(height: 12),
         ],

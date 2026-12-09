@@ -173,22 +173,24 @@ Future<void> choosePlaylistForSong(
               },
             ),
           ),
-          ...music.localPlaylists.map(
-            (playlist) => ListTile(
-              leading: Icon(
-                playlist.isFavorites
-                    ? Icons.favorite_rounded
-                    : Icons.queue_music_rounded,
+          ...music.localPlaylists
+              .where((playlist) => playlist.remotePlaylist == null)
+              .map(
+                (playlist) => ListTile(
+                  leading: Icon(
+                    playlist.isFavorites
+                        ? Icons.favorite_rounded
+                        : Icons.queue_music_rounded,
+                  ),
+                  title: Text(playlist.name),
+                  subtitle: Text(
+                    playlist.songs.any((item) => sameSong(item, song))
+                        ? '已添加'
+                        : '${playlist.songs.length} 首歌曲',
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, playlist.id),
+                ),
               ),
-              title: Text(playlist.name),
-              subtitle: Text(
-                playlist.songs.any((item) => sameSong(item, song))
-                    ? '已添加'
-                    : '${playlist.songs.length} 首歌曲',
-              ),
-              onTap: () => Navigator.pop(sheetContext, playlist.id),
-            ),
-          ),
         ],
       ),
     ),

@@ -167,16 +167,32 @@ class PlaylistEntry {
       subtitle = '${json['subtitle'] ?? ''}',
       artwork = json['playlist'] is Map
           ? (json['playlist'] as Map)['artworkUrl'] as String?
-          : null;
+          : null,
+      trackCount = _playlistTrackCount(json);
   final Map<String, dynamic> ref;
   final String sourceId, title, subtitle;
   final String? artwork;
+  final int? trackCount;
+
+  static int? _playlistTrackCount(Map<String, dynamic> json) {
+    final playlist = json['playlist'];
+    final count = playlist is Map ? playlist['trackCount'] : null;
+    return count is int && count >= 0 ? count : null;
+  }
+
+  PlaylistEntry withTrackCount(int count) => PlaylistEntry.fromCeru({
+    ...toJson(),
+    'playlist': {'artworkUrl': artwork, 'trackCount': count},
+  }, sourceId);
 
   Map<String, dynamic> toJson() => {
     'ref': ref,
     'title': title,
     'subtitle': subtitle,
-    'playlist': {'artworkUrl': artwork},
+    'playlist': {
+      'artworkUrl': artwork,
+      if (trackCount != null) 'trackCount': trackCount,
+    },
     'sourceId': sourceId,
   };
 }

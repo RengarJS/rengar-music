@@ -340,9 +340,6 @@ class QueueSongTile extends StatelessWidget {
   }
 
   List<SongItemAction> _actions(BuildContext context) {
-    final alreadyInMyPlaylists = music.localPlaylists.any(
-      (playlist) => playlist.songs.any((item) => sameSong(item, song)),
-    );
     return [
       SongItemAction(
         label: '播放',
@@ -359,12 +356,11 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.favorite_border_rounded,
         onSelected: () => _runAction(context, _SongAction.favorite),
       ),
-      if (!alreadyInMyPlaylists)
-        SongItemAction(
-          label: '添加到歌单',
-          icon: Icons.playlist_add_rounded,
-          onSelected: () => choosePlaylistForSong(context, music, song),
-        ),
+      SongItemAction(
+        label: '添加到歌单',
+        icon: Icons.playlist_add_rounded,
+        onSelected: () => choosePlaylistForSong(context, music, song),
+      ),
       SongItemAction(
         label: '下载',
         icon: Icons.download_rounded,

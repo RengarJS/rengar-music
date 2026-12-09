@@ -1559,19 +1559,23 @@ class PlaylistDetail extends StatefulWidget {
     required this.playlist,
     this.heroTag,
     this.wideLayout = false,
+    this.displayTitle,
   });
   final MusicController music;
   final PlaylistEntry playlist;
   final Object? heroTag;
+  final String? displayTitle;
   final bool wideLayout;
   @override
   State<PlaylistDetail> createState() => _PlaylistDetailState();
 }
 
 class _PlaylistDetailState extends State<PlaylistDetail> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   List<Song> songs = [];
   String? cursor, error;
   bool loading = false, loadingMore = false;
+  bool collecting = false;
   int loadGeneration = 0;
 
   @override
@@ -1610,6 +1614,13 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         cursor = next;
         loading = false;
       });
+      if (next == null) {
+        unawaited(
+          widget.music
+              .updateCollectedPlaylistTrackCount(widget.playlist, songs.length)
+              .catchError((Object _) {}),
+        );
+      }
     } catch (failure) {
       if (mounted && ticket == loadGeneration) {
         setState(() {
@@ -1621,6 +1632,70 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     }
   }
 
+  Future<void> collect() async {
+    if (collecting) return;
+    setState(() => collecting = true);
+    String? id;
+    try {
+      id = await widget.music.collectPlaylist(
+        widget.playlist,
+        trackCount: !loading && error == null && cursor == null
+            ? songs.length
+            : null,
+      );
+    } catch (failure) {
+      if (mounted) AppErrors.report(failure, fallback: '收藏歌单失败，请重试');
+    } finally {
+      if (mounted) setState(() => collecting = false);
+    }
+    if (!mounted || id == null) return;
+    _messengerKey.currentState?.showSnackBar(
+      const SnackBar(content: Text('已收藏到我的歌单')),
+    );
+  }
+
+  Widget _playlistActions() {
+    final copy = widget.music.collectedPlaylist(widget.playlist);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        FilledButton.icon(
+          onPressed: songs.isEmpty
+              ? null
+              : () => widget.music.play(
+                  songs.first,
+                  songs: songs,
+                  playlist: widget.playlist,
+                  cursor: cursor,
+                ),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('播放全部'),
+        ),
+        OutlinedButton.icon(
+          onPressed: collecting || copy != null ? null : collect,
+          icon: Icon(
+            copy == null
+                ? Icons.favorite_border_rounded
+                : Icons.favorite_rounded,
+            color: copy == null
+                ? null
+                : Theme.of(context).brightness == Brightness.dark
+                ? Colors.red.shade400
+                : Colors.red.shade600,
+          ),
+          label: Text(
+            collecting
+                ? '正在收藏…'
+                : copy == null
+                ? '收藏歌单'
+                : '已收藏',
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1629,6 +1704,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       builder: (context, _) => MusicPageScaffold(
         music: widget.music,
         wideLayout: widget.wideLayout,
+        messengerKey: _messengerKey,
         appBar: AppBar(
           title: const Text('歌单详情'),
           leading: appBarBackButton(context),
@@ -1658,80 +1734,99 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                       padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
                       sliver: SliverList.list(
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(
-                                width: 118,
-                                height: 118,
-                                child: widget.heroTag == null
-                                    ? Artwork(url: widget.playlist.artwork)
-                                    : PlaylistCoverHero(
-                                        tag: widget.heroTag!,
-                                        child: Artwork(
-                                          url: widget.playlist.artwork,
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final actionsBesideCover =
+                                  widget.wideLayout &&
+                                  constraints.maxWidth >= 480;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                        width: 118,
+                                        height: 118,
+                                        child: widget.heroTag == null
+                                            ? Artwork(
+                                                url: widget.playlist.artwork,
+                                              )
+                                            : PlaylistCoverHero(
+                                                tag: widget.heroTag!,
+                                                child: Artwork(
+                                                  url: widget.playlist.artwork,
+                                                ),
+                                              ),
+                                      ),
+                                      const SizedBox(width: 18),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              widget.displayTitle ??
+                                                  widget.playlist.title,
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 10),
+                                            Text(
+                                              widget.playlist.subtitle,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                            if (actionsBesideCover) ...[
+                                              const SizedBox(height: 18),
+                                              _playlistActions(),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                              ),
-                              const SizedBox(width: 18),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.playlist.title,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      widget.playlist.subtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
+                                    ],
+                                  ),
+                                  if (!actionsBesideCover) ...[
+                                    const SizedBox(height: 18),
+                                    _playlistActions(),
                                   ],
-                                ),
-                              ),
-                            ],
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 28),
                           if (loading && songs.isEmpty)
                             const _PlaylistSongsSkeleton(showHeader: true)
                           else ...[
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '歌曲  ${songs.length}',
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                FilledButton.icon(
-                                  onPressed: songs.isEmpty
-                                      ? null
-                                      : () => widget.music.play(
-                                          songs.first,
-                                          songs: songs,
-                                          playlist: widget.playlist,
-                                          cursor: cursor,
-                                        ),
-                                  icon: const Icon(Icons.play_arrow_rounded),
-                                  label: const Text('播放全部'),
-                                ),
-                              ],
+                            Text(
+                              '歌曲  ${songs.length}',
+                              style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                             const SizedBox(height: 12),
-                            if (songs.isEmpty && error == null)
+                            if (songs.isEmpty && error != null)
+                              Center(
+                                child: Column(
+                                  children: [
+                                    if (error!.isNotEmpty) Text(error!),
+                                    TextButton(
+                                      onPressed: load,
+                                      child: const Text('重试'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (songs.isEmpty && error == null)
                               _status(
                                 context,
                                 Icons.music_off_outlined,

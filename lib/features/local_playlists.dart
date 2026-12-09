@@ -11,7 +11,8 @@ import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
-import 'package:rengar_music/features/recommendations.dart' show Artwork;
+import 'package:rengar_music/features/recommendations.dart'
+    show Artwork, PlaylistDetail;
 import 'package:scroll_to_index/scroll_to_index.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
@@ -68,7 +69,11 @@ class LocalPlaylists extends StatelessWidget {
     }
   }
 
-  Future<void> showActions(BuildContext context, LocalPlaylist playlist) async {
+  Future<void> showActions(
+    BuildContext context,
+    LocalPlaylist playlist,
+    Offset globalPosition,
+  ) async {
     final index = music.localPlaylists.indexWhere(
       (item) => item.id == playlist.id,
     );
@@ -76,11 +81,7 @@ class LocalPlaylists extends StatelessWidget {
     final isFirst = index == 0;
     final isLast = index == music.localPlaylists.length - 1;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final card = context.findRenderObject() as RenderBox;
-    final anchor = card.localToGlobal(
-      Offset(card.size.width, card.size.height),
-      ancestor: overlay,
-    );
+    final anchor = overlay.globalToLocal(globalPosition);
     final action = await showMenu<_PlaylistAction>(
       context: context,
       position: RelativeRect.fromRect(
@@ -217,7 +218,16 @@ class LocalPlaylists extends StatelessWidget {
                     width: width,
                     child: Builder(
                       builder: (cardContext) => GestureDetector(
-                        onLongPress: () => showActions(cardContext, playlist),
+                        onLongPressStart: (details) => showActions(
+                          cardContext,
+                          playlist,
+                          details.globalPosition,
+                        ),
+                        onSecondaryTapDown: (details) => showActions(
+                          cardContext,
+                          playlist,
+                          details.globalPosition,
+                        ),
                         child: Card(
                           clipBehavior: Clip.antiAlias,
                           child: ListTile(
@@ -233,22 +243,28 @@ class LocalPlaylists extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            subtitle: Text('${playlist.songs.length} 首歌曲'),
-                            trailing: playlist.isFavorites
-                                ? const Icon(Icons.chevron_right_rounded)
-                                : IconButton(
-                                    tooltip: '歌单操作',
-                                    icon: const Icon(Icons.more_vert_rounded),
-                                    onPressed: () =>
-                                        showActions(cardContext, playlist),
+                            subtitle: playlist.remotePlaylist == null
+                                ? Text('${playlist.songs.length} 首歌曲')
+                                : Text(
+                                    playlist.remotePlaylist!.trackCount == null
+                                        ? '歌曲数量未知'
+                                        : '${playlist.remotePlaylist!.trackCount} 首歌曲',
                                   ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => LocalPlaylistDetail(
-                                  music: music,
-                                  id: playlist.id,
-                                  wideLayout: wideLayout,
-                                ),
+                                builder: (_) => playlist.remotePlaylist == null
+                                    ? LocalPlaylistDetail(
+                                        music: music,
+                                        id: playlist.id,
+                                        wideLayout: wideLayout,
+                                      )
+                                    : PlaylistDetail(
+                                        music: music,
+                                        playlist: playlist.remotePlaylist!,
+                                        displayTitle: playlist.name,
+                                        wideLayout: wideLayout,
+                                      ),
                               ),
                             ),
                           ),
@@ -300,14 +316,14 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
     _focusScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      final currentSongs = widget.music.localPlaylists
+      final currentPlaylist = widget.music.localPlaylists
           .where((playlist) => playlist.id == widget.id)
-          .firstOrNull
-          ?.songs;
-      final currentIndex = currentSongs?.indexWhere(
+          .firstOrNull;
+      final currentSongs = currentPlaylist?.songs ?? <Song>[];
+      final currentIndex = currentSongs.indexWhere(
         (song) => sameSong(song, focusSong),
       );
-      if (currentIndex != null && currentIndex >= 0) {
+      if (currentIndex >= 0) {
         _scrollController.scrollToIndex(
           currentIndex,
           preferPosition: AutoScrollPosition.middle,
@@ -344,6 +360,14 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
       final playlist = widget.music.localPlaylists
           .where((item) => item.id == widget.id)
           .firstOrNull;
+      if (playlist?.remotePlaylist != null) {
+        return PlaylistDetail(
+          music: widget.music,
+          playlist: playlist!.remotePlaylist!,
+          displayTitle: playlist.name,
+          wideLayout: widget.wideLayout,
+        );
+      }
       final songs = playlist?.songs ?? <Song>[];
       _scheduleFocus(songs);
       return MusicPageScaffold(
