@@ -20,6 +20,7 @@ class MainFlutterWindow: NSWindow {
   private var lyricsVisible = false
   private var lyricsAvailable = false
   private var playerWindowControlsGeneration = 0
+  private var playerWindowControlsVisible = true
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -109,6 +110,25 @@ class MainFlutterWindow: NSWindow {
     desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
   }
 
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown, event.clickCount == 2,
+       playerWindowControlsVisible, let contentView = contentView {
+      let point = contentView.convert(event.locationInWindow, from: nil)
+      let buttonsRight = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+        .compactMap { standardWindowButton($0) }
+        .map { $0.convert($0.bounds, to: contentView).maxX }
+        .max() ?? 0
+      let inTitleBar = contentView.isFlipped
+        ? point.y <= contentView.bounds.minY + 28
+        : point.y >= contentView.bounds.maxY - 28
+      if inTitleBar && point.x > buttonsRight {
+        performZoom(nil)
+        return
+      }
+    }
+    super.sendEvent(event)
+  }
+
   private func setupPlayerWindowControls(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "rengar_music/player_window_controls", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -117,6 +137,7 @@ class MainFlutterWindow: NSWindow {
         return
       }
       guard let self = self else { result(nil); return }
+      self.playerWindowControlsVisible = visible
       self.playerWindowControlsGeneration += 1
       let generation = self.playerWindowControlsGeneration
       let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
