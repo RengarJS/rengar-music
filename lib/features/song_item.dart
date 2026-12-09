@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 
-/// An action offered when a song item is long pressed.
+/// An action offered by a song item.
 class SongItemAction {
   const SongItemAction({
     required this.label,
@@ -17,7 +19,7 @@ class SongItemAction {
 }
 
 /// Presents a song row and delegates its gestures and menu actions to its owner.
-class MusicSongItem extends StatelessWidget {
+class MusicSongItem extends ConsumerWidget {
   const MusicSongItem({
     super.key,
     required this.child,
@@ -60,8 +62,37 @@ class MusicSongItem extends StatelessWidget {
     if (context.mounted) selected?.onSelected();
   }
 
+  Future<void> _showContextMenu(BuildContext context, Offset position) async {
+    final availableActions = actionsBuilder?.call(context) ?? actions;
+    if (availableActions.isEmpty) return;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final anchor = overlay.globalToLocal(position);
+    final selected = await showMenu<SongItemAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(anchor, anchor),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final action in availableActions)
+          PopupMenuItem(
+            value: action,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(action.icon),
+                const SizedBox(width: 16),
+                Text(action.label),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (context.mounted) selected?.onSelected();
+  }
+
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context, WidgetRef ref) => InkWell(
     borderRadius: BorderRadius.circular(10),
     enableFeedback: false,
     onTap: onTap,
@@ -69,9 +100,15 @@ class MusicSongItem extends StatelessWidget {
     onLongPress: actions.isEmpty && actionsBuilder == null
         ? null
         : () => _showActions(context, haptic: true),
-    onSecondaryTap: actions.isEmpty && actionsBuilder == null
+    onSecondaryTapUp: actions.isEmpty && actionsBuilder == null
         ? null
-        : () => _showActions(context),
+        : (details) {
+            if (ref.read(deviceInfoProvider).isPc) {
+              _showContextMenu(context, details.globalPosition);
+            } else {
+              _showActions(context);
+            }
+          },
     child: child,
   );
 }
