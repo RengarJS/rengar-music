@@ -10,6 +10,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The cache was cleared while an audio source was being prepared.
 class AudioCacheInvalidated implements Exception {}
@@ -374,10 +375,22 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
 
 /// Disposable playback cache, kept separately from the user's downloads.
 class AudioCache {
-  AudioCache({Future<Directory> Function()? directory})
-    : _directory = directory ?? getTemporaryDirectory;
+  AudioCache({Future<Directory> Function()? directory, int? maxBytes})
+    : _directory = directory ?? getTemporaryDirectory,
+      _maxBytes = maxBytes ?? defaultMaxBytes,
+      _customLimit = maxBytes != null;
 
+  static const preferenceKey = 'audio_cache_limit_mb';
+  static const bytesPerMegabyte = 1024 * 1024;
+  static const minimumMegabytes = 500;
+  static const defaultMaxBytes = 1024 * bytesPerMegabyte;
   final Future<Directory> Function() _directory;
+  final bool _customLimit;
+  int _maxBytes;
+  int get maxBytes => _maxBytes;
+  Future<void>? _settingsLoading;
+  String? _currentPath;
+  Future<void> _pruning = Future.value();
   Future<void>? _initializing;
   late Directory _root;
   late String _generation;
@@ -387,6 +400,50 @@ class AudioCache {
   Future<_IsolatedAudioProxy>? _darwinProxy;
   bool _disposed = false;
   final Set<String> _retired = {};
+
+  static bool validLimit(String? value) {
+    final mb = value == null ? null : int.tryParse(value);
+    return mb != null &&
+        mb >= minimumMegabytes &&
+        mb <= 9007199254740991 ~/ bytesPerMegabyte;
+  }
+
+  Future<void> loadLimit({bool reload = false}) {
+    if (_customLimit) return Future.value();
+    if (reload) _settingsLoading = null;
+    return _settingsLoading ??= () async {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString(preferenceKey);
+      _maxBytes = validLimit(value)
+          ? int.parse(value!) * bytesPerMegabyte
+          : defaultMaxBytes;
+    }();
+  }
+
+  Future<void> setLimitMegabytes(int megabytes) async {
+    if (!validLimit('$megabytes')) throw ArgumentError.value(megabytes);
+    await loadLimit();
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(preferenceKey, '$megabytes')) {
+      throw StateError('保存缓存上限失败');
+    }
+    _maxBytes = megabytes * bytesPerMegabyte;
+    await _pruneIfAvailable();
+  }
+
+  Future<void> reloadLimit() async {
+    await loadLimit(reload: true);
+    await _pruneIfAvailable();
+  }
+
+  Future<void> _pruneIfAvailable() async {
+    try {
+      await _initialize();
+      await _prune();
+    } on FileSystemException {
+      // Keep the preference even when the temporary directory is unavailable.
+    }
+  }
 
   Future<void> _initialize() => _initializing ??= () async {
     _root = Directory('${(await _directory()).path}/audio_cache');
@@ -414,10 +471,69 @@ class AudioCache {
       sha256.convert(utf8.encode(jsonEncode(identity))).toString();
 
   Future<File> fileFor(List<Object?> identity) async {
+    await loadLimit();
     await _initialize();
     final dir = Directory('${_root.path}/$_generation');
     await dir.create(recursive: true);
-    return File('${dir.path}/${_key(identity)}');
+    final file = File('${dir.path}/${_key(identity)}');
+    _currentPath = file.path;
+    if (await file.exists()) {
+      await file.setLastModified(DateTime.now());
+    }
+    await _prune();
+    return file;
+  }
+
+  Future<void> _prune() {
+    final task = _pruning.then((_) => _pruneFiles());
+    _pruning = task.catchError((Object _) {});
+    return task;
+  }
+
+  Future<void> _pruneFiles() async {
+    final dir = Directory('${_root.path}/$_generation');
+    if (!await dir.exists()) return;
+    final groups = <String, List<(File, FileStat)>>{};
+    var total = 0;
+    await for (final entry in dir.list()) {
+      if (entry is! File) continue;
+      final name = entry.path.split(Platform.pathSeparator).last;
+      final match = RegExp(r'^([a-f0-9]{64})(?:\.part|\.mime)?$')
+          .firstMatch(name);
+      if (match == null) continue;
+      try {
+        final stat = await entry.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        total += stat.size;
+        (groups['${dir.path}/${match[1]}'] ??= []).add((entry, stat));
+      } on FileSystemException {
+        // Files can disappear if the system or the user clears the cache.
+      }
+    }
+    final entries = groups.entries.toList()
+      ..sort((a, b) {
+        DateTime lastModified(List<(File, FileStat)> files) => files
+            .map((entry) => entry.$2.modified)
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+        return lastModified(a.value).compareTo(lastModified(b.value));
+      });
+    for (final entry in entries) {
+      if (total <= maxBytes) break;
+      if (entry.key == _currentPath ||
+          _active.containsKey(entry.key) ||
+          _darwinActive.containsKey(entry.key) ||
+          _darwinPending.containsKey(entry.key)) {
+        continue;
+      }
+      for (final (file, stat) in entry.value) {
+        try {
+          await file.delete();
+          total -= stat.size;
+        } on FileSystemException {
+          // A file in use or removed concurrently can be retried later.
+        }
+      }
+    }
   }
 
   Future<LockCachingAudioSource> source({
@@ -481,6 +597,7 @@ class AudioCache {
         if (active?.token == token) {
           _darwinActive.remove(path);
           unawaited(_cleanRetired().catchError((Object _) {}));
+          unawaited(_prune().catchError((Object _) {}));
         }
       }));
       if (_disposed || file.parent.path != '${_root.path}/$_generation') {
@@ -545,6 +662,7 @@ class AudioCache {
         if (source.pendingRequests > 0) return;
         if (identical(_active[file.path], source)) _active.remove(file.path);
         await _cleanRetired();
+        await _prune();
         return;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));

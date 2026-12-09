@@ -30,6 +30,7 @@ import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/about_page.dart';
+import 'package:rengar_music/features/audio_cache_page.dart';
 import 'package:rengar_music/features/back_to_top.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/features/source_import_dialogs.dart';
@@ -80,7 +81,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   bool showingSearch = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
-  bool clearingAudioCache = false;
   final search = TextEditingController();
   final _recommendationCategoryMenu = MenuController();
   final _recommendationChartMenu = MenuController();
@@ -150,36 +150,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   void message(String text) {
     if (mounted) {
       GlobalNotifications.of(context).showMessage(text);
-    }
-  }
-
-  Future<void> clearAudioCache() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('清空音乐缓存？'),
-        content: const Text('清空后，播放过的音乐需要重新加载。已下载的歌曲不受影响。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('清空'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || clearingAudioCache) return;
-    setState(() => clearingAudioCache = true);
-    try {
-      await music.audioCache.clear();
-      message('音乐缓存已清空');
-    } catch (_) {
-      message('清空音乐缓存失败，请重试');
-    } finally {
-      if (mounted) setState(() => clearingAudioCache = false);
     }
   }
 
@@ -1204,15 +1174,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('清空音乐缓存'),
-            trailing: clearingAudioCache
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.delete_outline_rounded),
-            onTap: clearingAudioCache ? null : clearAudioCache,
+            title: const Text('音乐缓存管理'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage(
+              '音乐缓存管理',
+              () => AudioCachePage(cache: music.audioCache),
+              showPlayer: false,
+            ),
           ),
         ),
         const SizedBox(height: 8),

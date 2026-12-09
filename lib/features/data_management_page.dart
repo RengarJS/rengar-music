@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
+import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/data_backup.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
@@ -106,6 +107,9 @@ class _DataManagementPageState extends State<DataManagementPage> {
       }
       if (data.containsKey(AudioMixingController.preferenceKey)) {
         await audioMixing.load(playing: widget.music.player.playing);
+      }
+      if (data.containsKey(AudioCache.preferenceKey)) {
+        await widget.music.audioCache.reloadLimit();
       }
       await widget.music.reloadBackupData();
       final color =
