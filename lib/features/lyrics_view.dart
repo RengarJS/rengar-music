@@ -7,6 +7,12 @@ import 'package:scroll_to_index/scroll_to_index.dart';
 
 import '../core/lyrics.dart';
 
+Color _inactiveLyricColor(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  final tinted = Color.lerp(colors.onSurfaceVariant, colors.primary, .2)!;
+  return Color.lerp(tinted, colors.surface, .55)!;
+}
+
 class _LyricFillClipper extends CustomClipper<Path> {
   _LyricFillClipper({
     required this.line,
@@ -214,22 +220,28 @@ class _LyricsPreviewState extends State<LyricsPreview> {
         if (widget.lines[i].time > position) break;
         index = i;
       }
-      final colors = Theme.of(context).colorScheme;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           for (var i = index; i < widget.lines.length && i < index + 2; i++)
             Padding(
+              key: ValueKey('preview_$i'),
               padding: EdgeInsets.only(bottom: i == index ? 8 : 0),
-              child: _lyricText(
-                line: widget.lines[i],
-                position: position,
-                active: i == index,
-                activeColor: colors.primary,
-                inactiveColor: colors.onSurfaceVariant.withValues(alpha: .55),
-                fontSize: 20,
-                preview: true,
+              child: AnimatedScale(
+                scale: i == index ? 1.25 : 1,
+                alignment: Alignment.centerLeft,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                child: _lyricText(
+                  line: widget.lines[i],
+                  position: position,
+                  active: i == index,
+                  activeColor: Theme.of(context).colorScheme.primary,
+                  inactiveColor: _inactiveLyricColor(context),
+                  fontSize: 20,
+                  preview: true,
+                ),
               ),
             ),
         ],
@@ -279,6 +291,23 @@ class _LyricsViewState extends State<LyricsView> {
   int _index = -1;
   Duration _position = Duration.zero;
   Duration _rawPosition = Duration.zero;
+  bool _autoScrolling = false;
+  int _scrollGeneration = 0;
+
+  Future<void> _scrollToLine(int index) async {
+    final generation = ++_scrollGeneration;
+    setState(() => _autoScrolling = true);
+    try {
+      await _scrollController.scrollToIndex(
+        index,
+        preferPosition: AutoScrollPosition.middle,
+      );
+    } finally {
+      if (mounted && generation == _scrollGeneration) {
+        setState(() => _autoScrolling = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -326,12 +355,7 @@ class _LyricsViewState extends State<LyricsView> {
     if (changedLine && index >= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _index == index && _scrollController.hasClients) {
-          unawaited(
-            _scrollController.scrollToIndex(
-              (index - 2).clamp(0, widget.lines.length - 1),
-              preferPosition: AutoScrollPosition.begin,
-            ),
-          );
+          unawaited(_scrollToLine(index));
         }
       });
     }
@@ -350,53 +374,85 @@ class _LyricsViewState extends State<LyricsView> {
       Expanded(
         child: LayoutBuilder(
           builder: (context, constraints) => ShaderMask(
-            shaderCallback: (rect) => const LinearGradient(
+            shaderCallback: (bounds) => const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Color(0xccffffff)],
-            ).createShader(rect),
-            blendMode: BlendMode.dstOut,
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: EdgeInsets.only(
-                top: 10,
-                bottom: constraints.maxHeight * .75,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < widget.lines.length; i++) ...[
-                    AutoScrollTag(
-                      controller: _scrollController,
-                      index: i,
-                      key: ValueKey(i),
-                      child: GestureDetector(
-                        onTap: () {
-                          var target = widget.lines[i].time - widget.offset;
-                          if (target < Duration.zero) target = Duration.zero;
-                          final duration = widget.player.duration;
-                          if (duration != null && target > duration) {
-                            target = duration;
-                          }
-                          widget.player.seek(target);
-                        },
-                        child: _lyricText(
-                          line: widget.lines[i],
-                          position: _position,
-                          active: i == _index,
-                          activeColor: Theme.of(context).colorScheme.primary,
-                          inactiveColor: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant
-                              .withValues(alpha: .55),
-                          fontSize: 24,
-                        ),
-                      ),
+              colors: [
+                Color(0x66ffffff),
+                Colors.white,
+                Colors.white,
+                Color(0x66ffffff),
+              ],
+              stops: [0, .3, .7, 1],
+            ).createShader(bounds),
+            blendMode: BlendMode.dstIn,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
+              child: ScrollbarTheme(
+                data: ScrollbarTheme.of(context).copyWith(
+                  thumbColor: _autoScrolling
+                      ? const WidgetStatePropertyAll(Colors.transparent)
+                      : null,
+                  trackColor: _autoScrolling
+                      ? const WidgetStatePropertyAll(Colors.transparent)
+                      : null,
+                ),
+                child: Scrollbar(
+                  controller: _scrollController,
+                  notificationPredicate: (notification) =>
+                      !_autoScrolling && notification.depth == 0,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: EdgeInsets.symmetric(
+                      vertical: constraints.maxHeight / 2,
                     ),
-                    if (i != widget.lines.length - 1)
-                      const SizedBox(height: 15),
-                  ],
-                ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < widget.lines.length; i++) ...[
+                          AutoScrollTag(
+                            controller: _scrollController,
+                            index: i,
+                            key: ValueKey(i),
+                            child: GestureDetector(
+                              onTap: () {
+                                var target =
+                                    widget.lines[i].time - widget.offset;
+                                if (target < Duration.zero) {
+                                  target = Duration.zero;
+                                }
+                                final duration = widget.player.duration;
+                                if (duration != null && target > duration) {
+                                  target = duration;
+                                }
+                                widget.player.seek(target);
+                              },
+                              child: AnimatedScale(
+                                scale: i == _index ? 1.25 : 1,
+                                alignment: Alignment.centerLeft,
+                                duration: const Duration(milliseconds: 350),
+                                curve: Curves.easeOutCubic,
+                                child: _lyricText(
+                                  line: widget.lines[i],
+                                  position: _position,
+                                  active: i == _index,
+                                  activeColor: Theme.of(context)
+                                      .colorScheme
+                                      .primary,
+                                  inactiveColor: _inactiveLyricColor(context),
+                                  fontSize: 24,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (i != widget.lines.length - 1)
+                            const SizedBox(height: 15),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
