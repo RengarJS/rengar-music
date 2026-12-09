@@ -10,6 +10,28 @@ class DiagnosticLog {
 
   static final instance = DiagnosticLog();
   static const maxCharacters = 200000;
+  static const maxEntries = 100;
+  static final _entryHeader = RegExp(
+    r'^\[\d{4}-\d{2}-\d{2}T[^\]\r\n]+\] [^\r\n]+\r?$',
+    multiLine: true,
+  );
+
+  static String _limit(String contents) {
+    var headers = _entryHeader.allMatches(contents).toList();
+    if (headers.length > maxEntries) {
+      contents = contents.substring(headers[headers.length - maxEntries].start);
+      headers = _entryHeader.allMatches(contents).toList();
+    }
+    if (contents.length > maxCharacters) {
+      final minimumStart = contents.length - maxCharacters;
+      final next = headers
+          .where((header) => header.start >= minimumStart)
+          .firstOrNull;
+      contents = contents.substring(next?.start ?? minimumStart);
+    }
+    return contents;
+  }
+
   final Future<Directory> Function() _directory;
   Future<void> _pending = Future.value();
 
@@ -38,26 +60,26 @@ class DiagnosticLog {
         .then((_) async {
           final file = File('${(await _directory()).path}/diagnostic.log');
           await file.parent.create(recursive: true);
-          var existing = await file.exists() ? await file.readAsString() : '';
-          existing += entry.length > maxCharacters
+          final existing = await file.exists() ? await file.readAsString() : '';
+          final addition = entry.length > maxCharacters
               ? entry.substring(0, maxCharacters)
               : entry;
-          if (existing.length > maxCharacters) {
-            final start = existing.length - maxCharacters;
-            final boundary = existing.indexOf('\n[', start);
-            existing = boundary < 0
-                ? existing.substring(start)
-                : existing.substring(boundary + 1);
-          }
-          await file.writeAsString(existing, flush: true);
+          await file.writeAsString(_limit(existing + addition), flush: true);
         })
         .catchError((Object _) {});
   }
 
-  Future<String> read() async {
-    await _pending;
-    final file = File('${(await _directory()).path}/diagnostic.log');
-    return await file.exists() ? file.readAsString() : '';
+  Future<String> read() {
+    final action = _pending.then((_) async {
+      final file = File('${(await _directory()).path}/diagnostic.log');
+      if (!await file.exists()) return '';
+      final existing = await file.readAsString();
+      final limited = _limit(existing);
+      if (limited != existing) await file.writeAsString(limited, flush: true);
+      return limited;
+    });
+    _pending = action.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return action;
   }
 
   Future<void> clear() {

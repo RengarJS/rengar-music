@@ -1158,7 +1158,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           child: ListTile(
             leading: const Icon(Icons.article_outlined),
             title: const Text('错误日志'),
-            subtitle: const Text('查看和复制应用诊断信息'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage(
               '错误日志',
