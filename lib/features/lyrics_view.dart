@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:amlv/amlv.dart' show LyricLine;
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
@@ -293,6 +294,18 @@ class _LyricsViewState extends State<LyricsView> {
   Duration _rawPosition = Duration.zero;
   bool _autoScrolling = false;
   int _scrollGeneration = 0;
+  bool _userInteractedSinceLineChange = false;
+
+  void _recenterLineAfterResize(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _index == index &&
+          !_userInteractedSinceLineChange &&
+          _scrollController.hasClients) {
+        unawaited(_scrollToLine(index));
+      }
+    });
+  }
 
   Future<void> _scrollToLine(int index) async {
     final generation = ++_scrollGeneration;
@@ -352,6 +365,7 @@ class _LyricsViewState extends State<LyricsView> {
       _index = index;
       _position = position;
     });
+    if (changedLine) _userInteractedSinceLineChange = false;
     if (changedLine && index >= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _index == index && _scrollController.hasClients) {
@@ -370,6 +384,7 @@ class _LyricsViewState extends State<LyricsView> {
 
   @override
   Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Expanded(
         child: LayoutBuilder(
@@ -402,54 +417,74 @@ class _LyricsViewState extends State<LyricsView> {
                   controller: _scrollController,
                   notificationPredicate: (notification) =>
                       !_autoScrolling && notification.depth == 0,
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-                    padding: EdgeInsets.symmetric(
-                      vertical: constraints.maxHeight / 2,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var i = 0; i < widget.lines.length; i++) ...[
-                          AutoScrollTag(
-                            controller: _scrollController,
-                            index: i,
-                            key: ValueKey(i),
-                            child: GestureDetector(
-                              onTap: () {
-                                var target =
-                                    widget.lines[i].time - widget.offset;
-                                if (target < Duration.zero) {
-                                  target = Duration.zero;
-                                }
-                                final duration = widget.player.duration;
-                                if (duration != null && target > duration) {
-                                  target = duration;
-                                }
-                                widget.player.seek(target);
-                              },
-                              child: AnimatedScale(
-                                scale: i == _index ? 1.25 : 1,
-                                alignment: Alignment.centerLeft,
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOutCubic,
-                                child: _lyricText(
-                                  line: widget.lines[i],
-                                  position: _position,
-                                  active: i == _index,
-                                  activeColor: Theme.of(context)
-                                      .colorScheme
-                                      .primary,
-                                  inactiveColor: _inactiveLyricColor(context),
-                                  fontSize: 24,
+                  child: Listener(
+                    onPointerDown: (_) => _userInteractedSinceLineChange = true,
+                    onPointerSignal: (_) =>
+                        _userInteractedSinceLineChange = true,
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.direction != ScrollDirection.idle) {
+                          _userInteractedSinceLineChange = true;
+                        }
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        padding: EdgeInsets.symmetric(
+                          vertical: constraints.maxHeight / 2,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var i = 0; i < widget.lines.length; i++) ...[
+                              AutoScrollTag(
+                                controller: _scrollController,
+                                index: i,
+                                key: ValueKey(i),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    var target =
+                                        widget.lines[i].time - widget.offset;
+                                    if (target < Duration.zero) {
+                                      target = Duration.zero;
+                                    }
+                                    final duration = widget.player.duration;
+                                    if (duration != null && target > duration) {
+                                      target = duration;
+                                    }
+                                    widget.player.seek(target);
+                                  },
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(end: i == _index ? 30 : 24),
+                                    duration: const Duration(milliseconds: 350),
+                                    curve: Curves.easeOutCubic,
+                                    onEnd: () {
+                                      if (i == _index) {
+                                        _recenterLineAfterResize(i);
+                                      }
+                                    },
+                                    builder: (context, fontSize, child) =>
+                                        _lyricText(
+                                          line: widget.lines[i],
+                                          position: _position,
+                                          active: i == _index,
+                                          activeColor: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                          inactiveColor: _inactiveLyricColor(
+                                            context,
+                                          ),
+                                          fontSize: fontSize,
+                                        ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                          if (i != widget.lines.length - 1)
-                            const SizedBox(height: 15),
-                        ],
-                      ],
+                              if (i != widget.lines.length - 1)
+                                const SizedBox(height: 15),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

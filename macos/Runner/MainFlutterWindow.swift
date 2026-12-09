@@ -19,6 +19,7 @@ class MainFlutterWindow: NSWindow {
   private var isFavorite = false
   private var lyricsVisible = false
   private var lyricsAvailable = false
+  private var playerWindowControlsGeneration = 0
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -38,6 +39,7 @@ class MainFlutterWindow: NSWindow {
 
     setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
     setupDesktopClose(messenger: flutterViewController.engine.binaryMessenger)
+    setupPlayerWindowControls(messenger: flutterViewController.engine.binaryMessenger)
     setupDesktopLyrics(messenger: flutterViewController.engine.binaryMessenger)
     setupAppUpdate(messenger: flutterViewController.engine.binaryMessenger)
 
@@ -105,6 +107,32 @@ class MainFlutterWindow: NSWindow {
 
   override func performClose(_ sender: Any?) {
     desktopCloseChannel?.invokeMethod("requestClose", arguments: nil)
+  }
+
+  private func setupPlayerWindowControls(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "rengar_music/player_window_controls", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "setVisible", let visible = call.arguments as? Bool else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let self = self else { result(nil); return }
+      self.playerWindowControlsGeneration += 1
+      let generation = self.playerWindowControlsGeneration
+      let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+        .compactMap { self.standardWindowButton($0) }
+      if visible {
+        buttons.forEach { $0.isHidden = false }
+      }
+      NSAnimationContext.runAnimationGroup({ context in
+        context.duration = 0.3
+        buttons.forEach { $0.animator().alphaValue = visible ? 1 : 0 }
+      }, completionHandler: { [weak self] in
+        guard let self = self, self.playerWindowControlsGeneration == generation, !visible else { return }
+        buttons.forEach { $0.isHidden = true }
+      })
+      result(nil)
+    }
   }
 
   func showMainWindow() {

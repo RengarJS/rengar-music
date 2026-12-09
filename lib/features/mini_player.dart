@@ -5,8 +5,11 @@ import 'dart:ui' show ImageFilter;
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/artwork.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
@@ -34,9 +37,14 @@ String _formatPlaybackTime(Duration value) {
 }
 
 class _PlaybackProgress extends StatefulWidget {
-  const _PlaybackProgress({super.key, required this.music});
+  const _PlaybackProgress({
+    super.key,
+    required this.music,
+    this.qualityVisible = true,
+  });
 
   final MusicController music;
+  final bool qualityVisible;
   AudioPlayer get player => music.player;
 
   @override
@@ -179,7 +187,28 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                       ],
                     ),
                     if (widget.music.currentSongQuality != null)
-                      _SongQualitySelector(music: widget.music),
+                      ClipRect(
+                        child: IgnorePointer(
+                          ignoring: !widget.qualityVisible,
+                          child: ExcludeSemantics(
+                            excluding: !widget.qualityVisible,
+                            child: AnimatedSlide(
+                              offset: widget.qualityVisible
+                                  ? Offset.zero
+                                  : const Offset(0, 1),
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: widget.qualityVisible ? 1 : 0,
+                                duration: const Duration(milliseconds: 300),
+                                child: _SongQualitySelector(
+                                  music: widget.music,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ],
