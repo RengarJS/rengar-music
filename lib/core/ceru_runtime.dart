@@ -526,7 +526,7 @@ Future<Map<String, dynamic>> _fetchWithStages(
   }
   for (var redirect = 0; redirect <= 4; redirect++) {
     setStage('检查地址');
-    await _checkAddress(url);
+    _checkAddress(url);
     setStage('建立连接');
     final request = await client
         .openUrl(method, url)
@@ -587,43 +587,10 @@ Future<Map<String, dynamic>> _fetchWithStages(
   throw const FormatException('Too many redirects');
 }
 
-Future<void> _checkAddress(Uri uri) async {
+void _checkAddress(Uri uri) {
   if ((uri.scheme != 'https' && uri.scheme != 'http') ||
       uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty ||
-      uri.host.toLowerCase() == 'localhost' ||
-      uri.host.endsWith('.local')) {
+      uri.userInfo.isNotEmpty) {
     throw const _CeruNetworkException('音源请求地址不受支持');
   }
-  List<InternetAddress> addresses;
-  try {
-    addresses = await InternetAddress.lookup(uri.host)
-        .timeout(const Duration(seconds: 5));
-  } on SocketException {
-    throw const _CeruNetworkException('音源域名解析失败，请检查 DNS 或网络');
-  } on TimeoutException {
-    throw const _CeruNetworkException('音源域名解析超时，请检查 DNS 或网络');
-  }
-  if (addresses.isEmpty || addresses.any(_isPrivate)) {
-    throw const _CeruNetworkException('音源地址解析为空或包含内网地址，请检查 DNS 或代理');
-  }
-}
-
-bool _isPrivate(InternetAddress address) {
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
-    return true;
-  }
-  final bytes = address.rawAddress;
-  if (address.type == InternetAddressType.IPv4) {
-    return bytes[0] == 0 ||
-        bytes[0] == 10 ||
-        bytes[0] == 127 ||
-        bytes[0] >= 224 ||
-        (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-        (bytes[0] == 192 && bytes[1] == 168) ||
-        (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127);
-  }
-  return (bytes[0] & 0xfe) == 0xfc ||
-      address.address == '::' ||
-      address.address.toLowerCase().startsWith('::ffff:');
 }

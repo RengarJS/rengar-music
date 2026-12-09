@@ -96,6 +96,7 @@ class MusicController extends ChangeNotifier {
     AudioCache? audioCache,
     DownloadManager? downloadManager,
     this.sourceLoadTimeout = const Duration(seconds: 20),
+    this.sourceStopTimeout = const Duration(seconds: 2),
   }) : audioCache = audioCache ?? AudioCache(),
        player =
            player ??
@@ -116,6 +117,7 @@ class MusicController extends ChangeNotifier {
   final AudioPlayer player;
   final AudioCache audioCache;
   final Duration sourceLoadTimeout;
+  final Duration sourceStopTimeout;
   final CeruRuntime runtime;
   final MusicStorage storage;
   static const _recommendationCacheDuration = Duration(minutes: 5);
@@ -1090,13 +1092,23 @@ class MusicController extends ChangeNotifier {
       return _interruptingSourceLoad;
     }
     _loadingSourceGeneration = null;
-    return _interruptingSourceLoad ??= (() async {
+    final pending = _interruptingSourceLoad;
+    if (pending != null) return pending;
+    late final Future<void> interruption;
+    interruption = (() async {
       try {
-        await player.stop();
+        // A platform player can fail to acknowledge stop after a source error.
+        // Do not let that block every subsequent attempt to load a song.
+        await Future<void>.sync(player.stop).timeout(sourceStopTimeout);
+      } catch (_) {
+        // Loading the next source can still recover a failed stop.
       } finally {
-        _interruptingSourceLoad = null;
+        if (identical(_interruptingSourceLoad, interruption)) {
+          _interruptingSourceLoad = null;
+        }
       }
     })();
+    return _interruptingSourceLoad = interruption;
   }
 
   (String, String, String?) _songKey(Song song) =>
