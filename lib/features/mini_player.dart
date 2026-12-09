@@ -54,15 +54,12 @@ class _PlaybackProgress extends StatefulWidget {
 }
 
 class _PlaybackProgressState extends State<_PlaybackProgress> {
-  late final positionStream = widget.player.positionStream;
-  late final durationStream = widget.player.durationStream;
-  late final bufferedPositionStream = widget.player.bufferedPositionStream;
   double? dragPosition;
   int seekGeneration = 0;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<Duration?>(
-    stream: durationStream,
+    stream: widget.player.durationStream,
     initialData: widget.player.duration,
     builder: (context, durationSnapshot) {
       final duration =
@@ -72,10 +69,10 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
           : Duration.zero;
       final durationMs = duration.inMilliseconds.clamp(0, 1 << 53).toDouble();
       return StreamBuilder<Duration>(
-        stream: positionStream,
+        stream: widget.player.positionStream,
         initialData: widget.player.position,
         builder: (context, positionSnapshot) => StreamBuilder<Duration>(
-          stream: bufferedPositionStream,
+          stream: widget.player.bufferedPositionStream,
           initialData: widget.player.bufferedPosition,
           builder: (context, bufferedSnapshot) {
             final positionMs =

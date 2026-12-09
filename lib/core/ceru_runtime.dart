@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/diagnostic_log.dart';
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -235,7 +237,13 @@ class CeruRuntime {
       );
     } on CeruOperationCancelled {
       rethrow;
-    } catch (error) {
+    } catch (error, stack) {
+      DiagnosticLog.instance.record(
+        '音源调用失败',
+        error,
+        stack: stack,
+        context: '操作: $operation; 音源: $providerId; 音质: ${quality ?? "未知"}',
+      );
       final failure = error is CeruPluginException
           ? error
           : const CeruPluginException('插件调用失败，请稍后重试');
@@ -352,7 +360,8 @@ Future<void> _worker(List<dynamic> input) async {
         'stackSize':
             (Platform.isMacOS || Platform.isIOS || Platform.isAndroid
                 ? 2 * 1024
-                : 512) * 1024,
+                : 512) *
+            1024,
       },
     );
     runtime.onMessage('ceruRandom', (args) {

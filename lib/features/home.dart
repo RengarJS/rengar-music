@@ -13,6 +13,7 @@ import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
+import 'package:rengar_music/features/diagnostic_log_page.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
@@ -1150,6 +1151,20 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: const Text('音源与音质'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('错误日志'),
+            subtitle: const Text('查看和复制应用诊断信息'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage(
+              '错误日志',
+              () => const DiagnosticLogPage(),
+              showPlayer: false,
+            ),
           ),
         ),
         const SizedBox(height: 8),

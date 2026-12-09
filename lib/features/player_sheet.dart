@@ -30,6 +30,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   late bool playing;
   Timer? controlsTimer;
   StreamSubscription<PlayerState>? playerStateSubscription;
+  AudioPlayer? boundPlayer;
 
   @override
   void initState() {
@@ -44,14 +45,26 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       if (device.operatingSystem == 'windows') {
         playerWindowPointerActivity.addListener(_resetControlsTimer);
       }
-      playerStateSubscription = music.player.playerStateStream.listen((state) {
-        final isPlaying =
-            state.playing && state.processingState != ProcessingState.completed;
-        if (playing == isPlaying) return;
-        playing = isPlaying;
-        _resetControlsTimer();
-      });
+      music.addListener(_bindPlayer);
+      _bindPlayer();
     }
+    _resetControlsTimer();
+  }
+
+  void _bindPlayer() {
+    if (identical(boundPlayer, music.player)) return;
+    playerStateSubscription?.cancel();
+    boundPlayer = music.player;
+    playing =
+        music.player.playing &&
+        music.player.processingState != ProcessingState.completed;
+    playerStateSubscription = music.player.playerStateStream.listen((state) {
+      final isPlaying =
+          state.playing && state.processingState != ProcessingState.completed;
+      if (playing == isPlaying) return;
+      playing = isPlaying;
+      _resetControlsTimer();
+    });
     _resetControlsTimer();
   }
 
@@ -68,6 +81,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   void _resetControlsTimer() {
     if (!autoHideControls) return;
     controlsTimer?.cancel();
+    if (autoHideControls) music.removeListener(_bindPlayer);
     if (!controlsVisible && mounted) {
       setState(() => controlsVisible = true);
       _setWindowButtonsVisible(true);

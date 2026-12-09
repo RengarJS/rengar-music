@@ -7,7 +7,6 @@ import 'package:rengar_music/core/app_errors.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
@@ -35,10 +34,14 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
-    AppErrors.report(details.exception);
+    AppErrors.report(
+      details.exception,
+      stack: details.stack,
+      context: details.library,
+    );
   };
   ui.PlatformDispatcher.instance.onError = (error, stack) {
-    AppErrors.report(error);
+    AppErrors.report(error, stack: stack, context: '未捕获的异步错误');
     return true;
   };
   ErrorWidget.builder = (_) => const SizedBox.shrink();
@@ -46,16 +49,14 @@ void main() {
 }
 
 Future<void> _initializeAudio() async {
-  if (Platform.isIOS) {
+  if (Platform.isIOS || Platform.isAndroid) {
     iosAudioHandler = await AudioService.init(
       builder: IosAudioHandler.new,
-      config: const AudioServiceConfig(),
-    );
-  } else if (Platform.isAndroid) {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.rengar.music.playback',
-      androidNotificationChannelName: '音乐播放',
-      androidNotificationOngoing: true,
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.rengar.music.playback',
+        androidNotificationChannelName: '音乐播放',
+        androidNotificationOngoing: true,
+      ),
     );
   }
   await audioMixing.load();
@@ -83,7 +84,8 @@ class _StartupAppState extends State<_StartupApp> {
       final deviceInfo = await AppDeviceInfo.load();
       await _initializeAudio();
       return deviceInfo;
-    } catch (error) {
+    } catch (error, stack) {
+      AppErrors.report(error, stack: stack, context: '应用初始化');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) notifications.showMessage(error.toString());
       });

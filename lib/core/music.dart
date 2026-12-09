@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/diagnostic_log.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -8,7 +9,7 @@ import 'dart:math';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/ios_playback_task.dart';
 import 'package:path_provider/path_provider.dart';
@@ -95,14 +96,13 @@ class MusicController extends ChangeNotifier {
     MusicStorage? storage,
     AudioCache? audioCache,
     DownloadManager? downloadManager,
+    AudioPlayer Function()? recoveryPlayerFactory,
     this.sourceLoadTimeout = const Duration(seconds: 20),
     this.sourceStopTimeout = const Duration(seconds: 2),
   }) : audioCache = audioCache ?? AudioCache(),
-       player =
-           player ??
-           (Platform.isAndroid
-               ? MixingAudioPlayer()
-               : AudioPlayer(useProxyForRequestHeaders: Platform.isWindows)),
+       _player = player ?? _createPlayer(),
+       _recoveryPlayerFactory =
+           recoveryPlayerFactory ?? (player == null ? _createPlayer : null),
        runtime = runtime ?? CeruRuntime(),
        storage = storage ?? MusicStorage() {
     downloads =
@@ -114,7 +114,12 @@ class MusicController extends ChangeNotifier {
         );
     downloads.addListener(_downloadsChanged);
   }
-  final AudioPlayer player;
+  AudioPlayer _player;
+  static AudioPlayer _createPlayer() => Platform.isAndroid
+      ? MixingAudioPlayer()
+      : AudioPlayer(useProxyForRequestHeaders: Platform.isWindows);
+  AudioPlayer get player => _player;
+  final AudioPlayer Function()? _recoveryPlayerFactory;
   final AudioCache audioCache;
   final Duration sourceLoadTimeout;
   final Duration sourceStopTimeout;
@@ -1191,11 +1196,14 @@ class MusicController extends ChangeNotifier {
     final pending = _interruptingSourceLoad;
     if (pending != null) return pending;
     late final Future<void> interruption;
+    final stoppingPlayer = player;
     interruption = (() async {
       try {
         // A platform player can fail to acknowledge stop after a source error.
         // Do not let that block every subsequent attempt to load a song.
-        await Future<void>.sync(player.stop).timeout(sourceStopTimeout);
+        await Future<void>.sync(stoppingPlayer.stop).timeout(sourceStopTimeout);
+      } on TimeoutException {
+        _replaceStalledPlayer(stoppingPlayer);
       } catch (_) {
         // Loading the next source can still recover a failed stop.
       } finally {
@@ -1205,6 +1213,24 @@ class MusicController extends ChangeNotifier {
       }
     })();
     return _interruptingSourceLoad = interruption;
+  }
+
+  void _replaceStalledPlayer(AudioPlayer stalled) {
+    final factory = _recoveryPlayerFactory;
+    if (_disposed || factory == null || !identical(player, stalled)) return;
+    _player = factory();
+    try {
+      final volume = stalled.volume;
+      final speed = stalled.speed;
+      unawaited(player.setVolume(volume).catchError((Object _) {}));
+      unawaited(player.setSpeed(speed).catchError((Object _) {}));
+    } catch (_) {
+      // Playback can still recover if the old player cannot report settings.
+    }
+    if (_processingSubscription != null) _bindPlayerListeners();
+    notifyListeners();
+    // Disposing a stalled native player can itself wait for the same lock.
+    unawaited(stalled.dispose().catchError((Object _) {}));
   }
 
   (String, String, String?) _songKey(Song song) =>
@@ -1360,6 +1386,17 @@ class MusicController extends ChangeNotifier {
     if (_disposed) return;
     await _prepareRestoredSongQualities();
     if (_disposed) return;
+    _bindPlayerListeners();
+    notifyListeners();
+  }
+
+  String _playbackLogContext(Song? song) =>
+      '歌曲: ${song?.title ?? "未知"} / ${song?.artist ?? "未知"}; 音源: ${song?.source ?? "未知"}; 音质: ${_currentQuality ?? "未知"}; 进度: ${player.position}';
+
+  void _bindPlayerListeners() {
+    _processingSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _errorSubscription?.cancel();
     _processingSubscription = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed &&
           resolvingSong == null &&
@@ -1375,10 +1412,14 @@ class MusicController extends ChangeNotifier {
         _saveQueue();
       });
     });
-    _errorSubscription = player.errorStream.listen((_) {
+    _errorSubscription = player.errorStream.listen((error) {
+      DiagnosticLog.instance.record(
+        '播放器错误',
+        error,
+        context: _playbackLogContext(current),
+      );
       if (!_disposed) unawaited(_handlePlayerFailure(_playGeneration));
     });
-    notifyListeners();
   }
 
   Future<void> _loadProviders() async {
@@ -3239,13 +3280,17 @@ class MusicController extends ChangeNotifier {
           );
         }
         if (generation != _playGeneration || _disposed) return;
+        final loadingPlayer = player;
         try {
-          await player
+          await loadingPlayer
               .setAudioSource(audioSource, initialPosition: position)
               .timeout(sourceLoadTimeout);
         } on TimeoutException {
           if (generation == _playGeneration && !_disposed) {
             await _interruptSourceLoad();
+            if (generation == _playGeneration && !_disposed) {
+              _replaceStalledPlayer(loadingPlayer);
+            }
           }
           rethrow;
         }
@@ -3279,7 +3324,13 @@ class MusicController extends ChangeNotifier {
       unawaited(_prefetchQueue());
       if (startPlaying) {
         unawaited(
-          player.play().catchError((Object _) {
+          player.play().catchError((Object error, StackTrace stack) {
+            DiagnosticLog.instance.record(
+              '播放启动失败',
+              error,
+              stack: stack,
+              context: _playbackLogContext(song),
+            );
             unawaited(_handlePlayerFailure(generation));
           }),
         );
@@ -3314,8 +3365,16 @@ class MusicController extends ChangeNotifier {
       if (startPlaying && position == null) {
         unawaited(_recordPlayCount(song).catchError((Object _) {}));
       }
-    } catch (error) {
+    } catch (error, stack) {
       if (generation != _playGeneration || _disposed) return;
+      if (error is! AudioCacheInvalidated && error is! CeruOperationCancelled) {
+        DiagnosticLog.instance.record(
+          '播放加载失败',
+          error,
+          stack: stack,
+          context: _playbackLogContext(song),
+        );
+      }
       if (attemptedCachedSource != null) {
         audioCache.discard(attemptedCachedSource);
       }

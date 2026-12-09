@@ -18,6 +18,11 @@ class _Player extends Fake implements AudioPlayer {
   int loads = 0;
   int plays = 0;
   bool failStop = false;
+  bool failFirstLoad = true;
+  bool hangLoad = false;
+  final pendingLoad = Completer<Duration?>();
+  @override
+  Duration get position => Duration.zero;
 
   @override
   Future<void> stop() {
@@ -35,7 +40,8 @@ class _Player extends Fake implements AudioPlayer {
     Duration? initialPosition,
   }) async {
     loads++;
-    if (loads == 1) throw Exception('Source failed');
+    if (hangLoad) return pendingLoad.future;
+    if (failFirstLoad && loads == 1) throw Exception('Source failed');
     return const Duration(minutes: 3);
   }
 
@@ -99,5 +105,61 @@ void main() {
     await music.playQueueIndex(1);
     expect(music.playbackError, isNull);
     expect(player.plays, 1);
+  });
+
+  test('播放器停止超时后重建播放器，后续歌曲不受旧操作阻塞', () async {
+    final stalled = _Player();
+    final replacement = _Player()..failFirstLoad = false;
+    final music = MusicController(
+      player: stalled,
+      recoveryPlayerFactory: () => replacement,
+      audioCache: _NoCache(),
+      sourceStopTimeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(music.dispose);
+
+    await music.play(_bad, songs: [_bad, _good]);
+    expect(music.player, same(replacement));
+    expect(music.playbackError, isNotNull);
+
+    final next = music.playQueueIndex(1);
+    await Future<void>.delayed(Duration.zero);
+    for (final stop in replacement.stops) {
+      stop.complete();
+    }
+    await next;
+    expect(music.current, _good);
+    expect(music.resolvingSong, isNull);
+    expect(music.playbackError, isNull);
+    expect(replacement.plays, 1);
+
+    for (final stop in stalled.stops) {
+      stop.complete();
+    }
+    expect(music.player, same(replacement));
+  });
+
+  test('加载超时后重建播放器并能播放下一首', () async {
+    final stalled = _Player()
+      ..hangLoad = true
+      ..failStop = true;
+    final replacement = _Player()
+      ..failFirstLoad = false
+      ..failStop = true;
+    final music = MusicController(
+      player: stalled,
+      recoveryPlayerFactory: () => replacement,
+      audioCache: _NoCache(),
+      sourceLoadTimeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(music.dispose);
+
+    await music.play(_bad, songs: [_bad, _good]);
+    expect(music.player, same(replacement));
+    await music.playQueueIndex(1);
+    expect(music.current, _good);
+    expect(music.playbackError, isNull);
+    expect(replacement.plays, 1);
+    stalled.pendingLoad.complete(null);
   });
 }

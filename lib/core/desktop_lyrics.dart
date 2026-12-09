@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics.dart';
@@ -75,19 +76,19 @@ class DesktopLyricsStyle {
     return 0;
   }
 
-  factory DesktopLyricsStyle.fromJson(
-    Map<String, dynamic> data,
-  ) => DesktopLyricsStyle(
-    textColor: (data['textColor'] as num?)?.toInt() ?? 0xffffffff,
-    highlightColor: (data['highlightColor'] as num?)?.toInt() ?? 0xff56caff,
-    backgroundColor: (data['backgroundColor'] as num?)?.toInt() ?? 0xff000000,
-    backgroundOpacity: ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0)
-        .clamp(0, 1),
-    fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
-    lineCount: data['lineCount'] == 1 ? 1 : 2,
-    locked: data['locked'] == true,
-    horizontalOffset: _horizontalOffsetFromJson(data),
-  );
+  factory DesktopLyricsStyle.fromJson(Map<String, dynamic> data) =>
+      DesktopLyricsStyle(
+        textColor: (data['textColor'] as num?)?.toInt() ?? 0xffffffff,
+        highlightColor: (data['highlightColor'] as num?)?.toInt() ?? 0xff56caff,
+        backgroundColor:
+            (data['backgroundColor'] as num?)?.toInt() ?? 0xff000000,
+        backgroundOpacity:
+            ((data['backgroundOpacity'] as num?)?.toDouble() ?? 0).clamp(0, 1),
+        fontSize: ((data['fontSize'] as num?)?.toDouble() ?? 28).clamp(16, 48),
+        lineCount: data['lineCount'] == 1 ? 1 : 2,
+        locked: data['locked'] == true,
+        horizontalOffset: _horizontalOffsetFromJson(data),
+      );
 }
 
 /// Keeps the native desktop overlay in sync with the existing player.
@@ -101,6 +102,7 @@ class DesktopLyrics extends ChangeNotifier {
   final MethodChannel _channel;
   final _settingsRequests = StreamController<void>.broadcast();
   StreamSubscription<Duration>? _positions;
+  AudioPlayer? _boundPlayer;
   Timer? _progressTimer;
   Timer? _saveTimer;
   bool _visible = false;
@@ -118,10 +120,17 @@ class DesktopLyrics extends ChangeNotifier {
   void start() {
     _channel.setMethodCallHandler(_handleNative);
     music.addListener(_sync);
-    _positions = music.player.positionStream.listen((_) => _sync());
+    _bindPlayer();
     _progressTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
       if (_visible && music.player.playing) _sync();
     });
+  }
+
+  void _bindPlayer() {
+    if (_disposed || identical(_boundPlayer, music.player)) return;
+    _positions?.cancel();
+    _boundPlayer = music.player;
+    _positions = music.player.positionStream.listen((_) => _sync());
   }
 
   Future<void> load() async {
@@ -268,6 +277,7 @@ class DesktopLyrics extends ChangeNotifier {
   }
 
   void _sync() {
+    _bindPlayer();
     if (!_visible || _disposed) return;
     final lines = music.lyrics;
     final position = music.player.position + music.lyricsOffset;

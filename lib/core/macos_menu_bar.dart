@@ -16,6 +16,7 @@ class MacosMenuBar {
   final DesktopLyrics? desktopLyrics;
   final MethodChannel _channel;
   StreamSubscription<PlayerState>? _playerStates;
+  AudioPlayer? _boundPlayer;
   bool _disposed = false;
   ({bool hasSong, bool isPlaying, bool isFavorite, bool lyricsVisible})?
   _lastState;
@@ -24,12 +25,18 @@ class MacosMenuBar {
     _channel.setMethodCallHandler(_handleAction);
     music.addListener(_syncState);
     desktopLyrics?.addListener(_syncState);
-    _playerStates = music.player.playerStateStream.listen((_) => _syncState());
     _syncState();
   }
 
   void _syncState() {
     if (_disposed) return;
+    if (!identical(_boundPlayer, music.player)) {
+      _playerStates?.cancel();
+      _boundPlayer = music.player;
+      _playerStates = music.player.playerStateStream.listen(
+        (_) => _syncState(),
+      );
+    }
     final song = music.current;
     final state = (
       hasSong: song != null,

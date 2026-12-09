@@ -68,7 +68,7 @@ class _Player extends Fake implements AudioPlayer {
 class _Controller extends Fake implements MusicController {
   _Controller(this.player);
   @override
-  final _Player player;
+  _Player player;
   int previous = 0;
   int next = 0;
   @override
@@ -172,5 +172,22 @@ void main() {
     handler.detach(controller);
     expect(controller.listeners, isEmpty);
     await player.close();
+  });
+
+  test('播放器重建后系统控件订阅新播放器', () async {
+    final oldPlayer = _Player();
+    final newPlayer = _Player();
+    final controller = _Controller(oldPlayer);
+    final handler = IosAudioHandler()..attach(controller);
+    controller.player = newPlayer;
+    controller.notify();
+    newPlayer.isPlaying = true;
+    newPlayer.states.add(PlayerState(true, ProcessingState.ready));
+    expect(handler.playbackState.value.playing, isTrue);
+    await handler.seek(const Duration(seconds: 9));
+    expect(newPlayer.seekPosition, const Duration(seconds: 9));
+    handler.detach(controller);
+    await oldPlayer.close();
+    await newPlayer.close();
   });
 }
