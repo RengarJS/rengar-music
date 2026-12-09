@@ -291,11 +291,18 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                       ),
                     ),
                     if (device.operatingSystem == 'windows')
-                      const Positioned(
+                      Positioned(
                         top: 0,
                         left: 0,
                         right: 0,
-                        child: WindowsTitleBar(),
+                        child: WindowsTitleBar(
+                          controlsVisible: playerWindowControlsVisible,
+                          onPointerActivity: () {
+                            if (playerSheetVisible.value) {
+                              playerWindowPointerActivity.value++;
+                            }
+                          },
+                        ),
                       ),
                   ],
                 ),

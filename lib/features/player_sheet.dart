@@ -41,6 +41,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         music.player.playing &&
         music.player.processingState != ProcessingState.completed;
     if (autoHideControls) {
+      if (device.operatingSystem == 'windows') {
+        playerWindowPointerActivity.addListener(_resetControlsTimer);
+      }
       playerStateSubscription = music.player.playerStateStream.listen((state) {
         final isPlaying =
             state.playing && state.processingState != ProcessingState.completed;
@@ -53,6 +56,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 
   void _setWindowButtonsVisible(bool visible) {
+    playerWindowControlsVisible.value = visible;
     if (!isMacOS) return;
     unawaited(
       const MethodChannel('rengar_music/player_window_controls')
@@ -333,6 +337,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   void dispose() {
     controlsTimer?.cancel();
     playerStateSubscription?.cancel();
+    playerWindowPointerActivity.removeListener(_resetControlsTimer);
     if (!controlsVisible) _setWindowButtonsVisible(true);
     scrollController.dispose();
     super.dispose();

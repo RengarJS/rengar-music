@@ -26,6 +26,8 @@ import 'package:rengar_music/features/sheet_header.dart';
 part 'player_sheet.dart';
 
 final playerSheetVisible = ValueNotifier<bool>(false);
+final playerWindowControlsVisible = ValueNotifier<bool>(true);
+final playerWindowPointerActivity = ValueNotifier<int>(0);
 Route<dynamic>? _playerSheetRoute;
 Object? _playerSheetSession;
 
