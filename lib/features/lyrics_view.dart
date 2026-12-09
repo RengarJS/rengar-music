@@ -378,12 +378,12 @@ class _LyricsViewState extends State<LyricsView> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color(0x66ffffff),
+                Colors.transparent,
                 Colors.white,
                 Colors.white,
-                Color(0x66ffffff),
+                Colors.transparent,
               ],
-              stops: [0, .3, .7, 1],
+              stops: [.04, .3, .7, .96],
             ).createShader(bounds),
             blendMode: BlendMode.dstIn,
             child: ScrollConfiguration(
