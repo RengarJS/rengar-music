@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
+import 'package:rengar_music/core/ios_playback_task.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
@@ -2636,7 +2637,10 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<void> nextTrack({bool automatic = false}) {
+  Future<void> nextTrack({bool automatic = false}) =>
+      iosPlaybackTask.run(() => _requestNextTrack(automatic: automatic));
+
+  Future<void> _requestNextTrack({bool automatic = false}) {
     final pending = _manualPageSkip;
     if (!automatic && pending != null) {
       if (_manualSkipPlayGeneration == _playGeneration) {
@@ -2778,7 +2782,9 @@ class MusicController extends ChangeNotifier {
     if (next >= 0 && next < queue.length) await playQueueIndex(next);
   }
 
-  Future<void> previousTrack() async {
+  Future<void> previousTrack() => iosPlaybackTask.run(_previousTrack);
+
+  Future<void> _previousTrack() async {
     _cancelManualPageSkip();
     final navigationIndex = _navigationIndex;
     if (_detachedCurrent && navigationIndex < 0) {

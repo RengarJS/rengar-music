@@ -17,6 +17,7 @@ class IosAudioHandler extends BaseAudioHandler with SeekHandler {
     if (identical(_controller, controller)) return;
     if (_controller != null) detach(_controller!);
     _controller = controller;
+    controller.addListener(_broadcastState);
     final player = controller.player;
     _subscriptions.addAll([
       player.playbackEventStream.listen((_) => _broadcastState()),
@@ -30,6 +31,7 @@ class IosAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void detach(MusicController controller) {
     if (!identical(_controller, controller)) return;
+    controller.removeListener(_broadcastState);
     _controller = null;
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -49,8 +51,22 @@ class IosAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _broadcastState() {
-    final player = _controller?.player;
-    if (player == null) return;
+    final controller = _controller;
+    if (controller == null) return;
+    final player = controller.player;
+    // Switching tracks stops the old source while the next one is resolved.
+    // Reporting idle here makes audio_service tear down iOS Now Playing.
+    final processingState =
+        player.processingState == ProcessingState.idle &&
+            controller.resolvingSong != null
+        ? AudioProcessingState.loading
+        : const {
+            ProcessingState.idle: AudioProcessingState.idle,
+            ProcessingState.loading: AudioProcessingState.loading,
+            ProcessingState.buffering: AudioProcessingState.buffering,
+            ProcessingState.ready: AudioProcessingState.ready,
+            ProcessingState.completed: AudioProcessingState.completed,
+          }[player.processingState]!;
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
@@ -59,13 +75,7 @@ class IosAudioHandler extends BaseAudioHandler with SeekHandler {
           MediaControl.skipToNext,
         ],
         systemActions: const {MediaAction.seek},
-        processingState: const {
-          ProcessingState.idle: AudioProcessingState.idle,
-          ProcessingState.loading: AudioProcessingState.loading,
-          ProcessingState.buffering: AudioProcessingState.buffering,
-          ProcessingState.ready: AudioProcessingState.ready,
-          ProcessingState.completed: AudioProcessingState.completed,
-        }[player.processingState]!,
+        processingState: processingState,
         playing: player.playing,
         updatePosition: player.position,
         bufferedPosition: player.bufferedPosition,

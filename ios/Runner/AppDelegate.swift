@@ -3,6 +3,9 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var playbackTasks: [Int: UIBackgroundTaskIdentifier] = [:]
+  private var nextPlaybackTask = 0
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,6 +15,42 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let playbackTaskChannel = FlutterMethodChannel(
+      name: "rengar_music/playback_task",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    playbackTaskChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "begin":
+        self.nextPlaybackTask += 1
+        let token = self.nextPlaybackTask
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Switch playback track") { [weak self] in
+          self?.endPlaybackTask(token)
+        }
+        guard task != .invalid else {
+          result(nil)
+          return
+        }
+        self.playbackTasks[token] = task
+        result(token)
+      case "end":
+        guard let token = call.arguments as? Int else {
+          result(FlutterError(code: "invalid_task", message: "Invalid playback task", details: nil))
+          return
+        }
+        // just_audio starts playback asynchronously after loading finishes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+          self?.endPlaybackTask(token)
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     let channel = FlutterMethodChannel(
       name: "rengar_music/device_info",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -92,6 +131,11 @@ import UIKit
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private func endPlaybackTask(_ token: Int) {
+    guard let task = playbackTasks.removeValue(forKey: token) else { return }
+    UIApplication.shared.endBackgroundTask(task)
   }
 
   private func topViewController() -> UIViewController? {

@@ -1133,6 +1133,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             builder: (context, _) => Card(
               child: SwitchListTile(
                 title: const Text('与其他应用同时播放'),
+                subtitle: ref.read(deviceInfoProvider).operatingSystem == 'ios'
+                    ? const Text('开启后，灵动岛和锁屏可能无法显示播放控制')
+                    : null,
                 value: audioMixing.enabled,
                 onChanged: (value) async {
                   try {

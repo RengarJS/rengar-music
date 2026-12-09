@@ -10,13 +10,17 @@ class AudioMixingController extends ChangeNotifier {
   AudioMixingController({
     Future<void> Function(bool enabled, bool playing)? apply,
     Future<bool> Function()? acquireFocus,
+    bool? defaultEnabled,
   }) : _applyOverride = apply,
-       _acquireFocusOverride = acquireFocus;
+       _acquireFocusOverride = acquireFocus,
+       _defaultEnabled = defaultEnabled ?? !Platform.isIOS,
+       enabled = defaultEnabled ?? !Platform.isIOS;
 
   static const preferenceKey = 'audio_mix_with_others';
   final Future<void> Function(bool enabled, bool playing)? _applyOverride;
   final Future<bool> Function()? _acquireFocusOverride;
-  bool enabled = true;
+  final bool _defaultEnabled;
+  bool enabled;
   Future<void> _pending = Future.value();
 
   static AudioSessionConfiguration configuration(bool enabled) =>
@@ -28,7 +32,11 @@ class AudioMixingController extends ChangeNotifier {
 
   Future<void> load({bool playing = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    await _update(prefs.getString(preferenceKey) != 'disabled', playing);
+    final saved = prefs.getString(preferenceKey);
+    await _update(
+      saved == null ? _defaultEnabled : saved != 'disabled',
+      playing,
+    );
   }
 
   Future<void> select(bool value, {bool playing = false}) async {
