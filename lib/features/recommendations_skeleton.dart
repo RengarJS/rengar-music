@@ -325,50 +325,59 @@ class _ChartChipsSkeleton extends StatelessWidget {
 }
 
 class _ChartSongsSkeleton extends StatelessWidget {
-  const _ChartSongsSkeleton();
+  const _ChartSongsSkeleton({this.twoColumns = false});
+
+  final bool twoColumns;
 
   @override
   Widget build(BuildContext context) => _Skeleton(
     label: '正在加载榜单歌曲',
     child: Padding(
       padding: const EdgeInsets.only(right: 22),
-      child: Column(
-        children: List.generate(
-          4,
-          (index) => const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: _SkeletonBlock(
-              key: ValueKey('discovery_chart_skeleton_cover'),
-              width: 54,
-              height: 54,
-              radius: 9,
-            ),
-            minTileHeight: 72,
-            title: _SkeletonSizeReference(
-              reference: SongDetails(
-                song: Song(id: '', title: ' ', artist: ' ', source: 'fixture'),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SkeletonBlock(width: 140, height: 14),
-                  SizedBox(height: 9),
-                  _SkeletonBlock(width: 90, height: 12),
-                ],
-              ),
-            ),
+      child: _songRows(),
+    ),
+  );
+
+  Widget _songRows() {
+    final rows = List<Widget>.generate(
+      4,
+      (index) => const ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: _SkeletonBlock(
+          key: ValueKey('discovery_chart_skeleton_cover'),
+          width: 54,
+          height: 54,
+          radius: 9,
+        ),
+        minTileHeight: 72,
+        title: _SkeletonSizeReference(
+          reference: SongDetails(
+            song: Song(id: '', title: ' ', artist: ' ', source: 'fixture'),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SkeletonBlock(width: 140, height: 14),
+              SizedBox(height: 9),
+              _SkeletonBlock(width: 90, height: 12),
+            ],
           ),
         ),
       ),
-    ),
-  );
+    );
+    return twoColumns ? SongListLayout(children: rows) : Column(children: rows);
+  }
 }
 
 class _PlaylistSongsSkeleton extends StatelessWidget {
-  const _PlaylistSongsSkeleton({this.showHeader = false});
+  const _PlaylistSongsSkeleton({
+    this.showHeader = false,
+    this.wideLayout = false,
+  });
 
   final bool showHeader;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) => _Skeleton(
@@ -382,42 +391,47 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        ...List.generate(
-          showHeader ? 6 : 3,
-          (index) => SizedBox(
-            key: ValueKey('playlist_song_skeleton_row_$index'),
-            height: 72,
-            child: const Row(
-              children: [
-                _SkeletonBlock(
-                  key: ValueKey('playlist_song_skeleton_cover'),
-                  width: 52,
-                  height: 52,
-                  radius: 9,
-                ),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FractionallySizedBox(
-                        widthFactor: .65,
-                        child: _SkeletonBlock(height: 14),
-                      ),
-                      SizedBox(height: 9),
-                      FractionallySizedBox(
-                        widthFactor: .4,
-                        child: _SkeletonBlock(height: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _songRows(),
       ],
     ),
   );
+
+  Widget _songRows() {
+    final rows = List<Widget>.generate(
+      showHeader ? 6 : 3,
+      (index) => SizedBox(
+        key: ValueKey('playlist_song_skeleton_row_$index'),
+        height: 72,
+        child: const Row(
+          children: [
+            _SkeletonBlock(
+              key: ValueKey('playlist_song_skeleton_cover'),
+              width: 52,
+              height: 52,
+              radius: 9,
+            ),
+            SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionallySizedBox(
+                    widthFactor: .65,
+                    child: _SkeletonBlock(height: 14),
+                  ),
+                  SizedBox(height: 9),
+                  FractionallySizedBox(
+                    widthFactor: .4,
+                    child: _SkeletonBlock(height: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return wideLayout ? SongListLayout(children: rows) : Column(children: rows);
+  }
 }

@@ -412,6 +412,17 @@ class _QueueSheetState extends State<_QueueSheet> {
     initialScrollOffset: (widget.initialIndex ?? 0).clamp(0, 1 << 30) * 72.0,
   );
 
+  Future<void> _shuffleQueue() async {
+    await widget.music.shuffleQueue();
+    if (mounted && scroll.hasClients) {
+      await scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
   Future<void> _confirmClearQueue() async {
     var clearCurrent = false;
     final confirmed = await showDialog<bool>(
@@ -468,9 +479,19 @@ class _QueueSheetState extends State<_QueueSheet> {
           children: [
             SheetHeader(
               title: '播放列表 (${music.queue.length})',
-              trailing: TextButton(
-                onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
-                child: const Text('清空'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: music.queue.length < 2 ? null : _shuffleQueue,
+                    icon: const Icon(Icons.shuffle_rounded, size: 18),
+                    label: const Text('随机排序'),
+                  ),
+                  TextButton(
+                    onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
+                    child: const Text('清空'),
+                  ),
+                ],
               ),
             ),
             if (music.queueLoadError != null)

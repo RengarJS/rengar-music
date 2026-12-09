@@ -92,7 +92,12 @@ class _SearchSkeleton extends StatelessWidget {
     Widget cards({required bool circle, required bool compact}) =>
         LayoutBuilder(
           builder: (context, constraints) {
-            final width = compact ? 128.0 : (constraints.maxWidth - 16) / 2;
+            final columns = wideLayout
+                ? math.max(1, ((constraints.maxWidth + 16) / 190).floor())
+                : 2;
+            final width = compact
+                ? 128.0
+                : (constraints.maxWidth - 16 * (columns - 1)) / columns;
             final imageSize = circle && !compact ? width * .82 : width;
             Widget card() => SizedBox(
               width: width,
@@ -142,10 +147,17 @@ class _SearchSkeleton extends StatelessWidget {
                 ),
               );
             }
-            return Wrap(
-              spacing: 16,
-              runSpacing: 24,
-              children: [for (var i = 0; i < 4; i++) card()],
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 4,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 20,
+                mainAxisExtent: width + 62,
+              ),
+              itemBuilder: (_, _) => card(),
             );
           },
         );
@@ -889,7 +901,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                     ),
                                 ] else ...[
                                   if (music.playlistSearching)
-                                    const _SearchSkeleton(tab: 4)
+                                    _SearchSkeleton(
+                                      tab: 4,
+                                      wideLayout: wideLayout,
+                                    )
                                   else if (music.playlistResults.isEmpty)
                                     _smallEmpty('没有找到歌单，或当前平台暂不支持歌单搜索')
                                   else ...[

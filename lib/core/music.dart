@@ -2525,6 +2525,42 @@ class MusicController extends ChangeNotifier {
     return index;
   }
 
+  Future<void> shuffleQueue() async {
+    if (queue.length < 2) return;
+
+    final activeSong = resolvingSong ?? current;
+    final activeIndex = activeSong == null
+        ? -1
+        : queue.indexWhere((song) => sameSong(song, activeSong));
+    final failedSong = failedQueueIndex >= 0 && failedQueueIndex < queue.length
+        ? queue[failedQueueIndex]
+        : null;
+    final shuffled = List<Song>.of(queue);
+    final pinnedSong = activeIndex >= 0 ? shuffled.removeAt(activeIndex) : null;
+    final previousOrder = List<Song>.of(shuffled);
+    shuffled.shuffle(_random);
+    if (shuffled.length > 1 &&
+        List.generate(
+          shuffled.length,
+          (index) => index,
+        ).every((index) => sameSong(shuffled[index], previousOrder[index]))) {
+      final first = shuffled[0];
+      shuffled[0] = shuffled[1];
+      shuffled[1] = first;
+    }
+    if (pinnedSong != null) shuffled.insert(0, pinnedSong);
+
+    queue = shuffled;
+    queueIndex = current == null
+        ? -1
+        : queue.indexWhere((song) => sameSong(song, current!));
+    failedQueueIndex = failedSong == null
+        ? -1
+        : queue.indexWhere((song) => sameSong(song, failedSong));
+    notifyListeners();
+    await _saveQueue();
+  }
+
   Future<void> removeQueueIndex(int index) async {
     if (index < 0 || index >= queue.length) return;
     final removed = queue[index];

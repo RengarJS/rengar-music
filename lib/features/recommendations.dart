@@ -991,7 +991,7 @@ class _RecommendationsState extends State<Recommendations> {
                         const SizedBox(height: 16),
                         if (chartLoading ||
                             (chartSongsLoading && chartSongs.isEmpty))
-                          const _ChartSongsSkeleton()
+                          _ChartSongsSkeleton(twoColumns: twoColumns)
                         else if (chartError != null && chartSongs.isEmpty)
                           const SizedBox.shrink()
                         else if (chartSongs.isEmpty)
@@ -1062,7 +1062,9 @@ class _RecommendationsState extends State<Recommendations> {
                                         vertical: 16,
                                       ),
                                       child: chartSongsLoading
-                                          ? const _ChartSongsSkeleton()
+                                          ? _ChartSongsSkeleton(
+                                              twoColumns: twoColumns,
+                                            )
                                           : const Text('上拉加载更多'),
                                     ),
                             ),
@@ -1804,7 +1806,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
                           const SizedBox(height: 28),
                           if (loading && songs.isEmpty)
-                            const _PlaylistSongsSkeleton(showHeader: true)
+                            _PlaylistSongsSkeleton(
+                              showHeader: true,
+                              wideLayout: widget.wideLayout,
+                            )
                           else ...[
                             Text(
                               '歌曲  ${songs.length}',
@@ -1885,7 +1890,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                               }),
                           ],
                           if (loading && loadingMore && songs.isNotEmpty)
-                            const _PlaylistSongsSkeleton()
+                            _PlaylistSongsSkeleton(
+                              wideLayout: widget.wideLayout,
+                            )
                           else if (cursor != null && error == null && !loading)
                             Center(
                               child: Padding(

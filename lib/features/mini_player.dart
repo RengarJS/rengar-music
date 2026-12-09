@@ -721,6 +721,7 @@ class MusicMiniPlayer extends StatelessWidget {
                 ],
               ),
             ),
+            const _DesktopLyricsButton(),
             _FavoriteButton(music: music, mini: true, song: resolvingSong),
             PlaybackAnimationTarget(
               key: const ValueKey('mini_playback_animation_target'),
@@ -730,12 +731,14 @@ class MusicMiniPlayer extends StatelessWidget {
                 width: 48,
                 height: 48,
                 child: Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      semanticsLabel: 'Loading',
+                  child: RepaintBoundary(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        semanticsLabel: 'Loading',
+                      ),
                     ),
                   ),
                 ),
@@ -793,22 +796,30 @@ class MusicMiniPlayer extends StatelessWidget {
               key: const ValueKey('mini_playback_animation_target'),
               music: music,
               destination: SongFlightDestination.playback,
-              child: StreamBuilder<PlayerState>(
-                stream: music.player.playerStateStream,
-                builder: (_, snapshot) {
-                  final playing =
-                      music.playbackError == null &&
-                      snapshot.data?.playing == true &&
-                      snapshot.data?.processingState !=
-                          ProcessingState.completed;
-                  return IconButton(
-                    tooltip: playing ? '暂停' : '播放',
-                    onPressed: music.togglePlayback,
-                    icon: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    ),
-                  );
-                },
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: StreamBuilder<PlayerState>(
+                    stream: music.player.playerStateStream,
+                    builder: (_, snapshot) {
+                      final playing =
+                          music.playbackError == null &&
+                          snapshot.data?.playing == true &&
+                          snapshot.data?.processingState !=
+                              ProcessingState.completed;
+                      return IconButton(
+                        tooltip: playing ? '暂停' : '播放',
+                        onPressed: music.togglePlayback,
+                        icon: Icon(
+                          playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
             PlaybackAnimationTarget(
