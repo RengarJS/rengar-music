@@ -351,11 +351,12 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.playlist_play_rounded,
         onSelected: () => _runAction(context, _SongAction.playNext),
       ),
-      SongItemAction(
-        label: '添加到我喜欢',
-        icon: Icons.favorite_border_rounded,
-        onSelected: () => _runAction(context, _SongAction.favorite),
-      ),
+      if (localPlaylistId != LocalPlaylist.favoritesId)
+        SongItemAction(
+          label: '添加到我喜欢',
+          icon: Icons.favorite_border_rounded,
+          onSelected: () => _runAction(context, _SongAction.favorite),
+        ),
       SongItemAction(
         label: '添加到歌单',
         icon: Icons.playlist_add_rounded,
