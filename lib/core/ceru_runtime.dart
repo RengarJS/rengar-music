@@ -345,6 +345,20 @@ class CeruRuntime {
   }
 }
 
+/// Android's WebView incognito option clears cookies for every WebView.
+@visibleForTesting
+InAppWebViewSettings ceruWebViewSettings(TargetPlatform platform) =>
+    InAppWebViewSettings(
+      javaScriptEnabled: true,
+      incognito: platform != TargetPlatform.android,
+      cacheEnabled: false,
+      domStorageEnabled: false,
+      useShouldOverrideUrlLoading: true,
+      supportMultipleWindows: false,
+      allowFileAccess: false,
+      allowContentAccess: false,
+    );
+
 class _CeruWebViewOperation {
   _CeruWebViewOperation({this.testResponse});
 
@@ -411,14 +425,7 @@ class _CeruWebViewOperation {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'none'; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 </head><body></body></html>''',
       ),
-      initialSettings: InAppWebViewSettings(
-        javaScriptEnabled: true,
-        incognito: true,
-        useShouldOverrideUrlLoading: true,
-        supportMultipleWindows: false,
-        allowFileAccess: false,
-        allowContentAccess: false,
-      ),
+      initialSettings: ceruWebViewSettings(defaultTargetPlatform),
       shouldOverrideUrlLoading: (controller, action) async {
         return !started && action.request.url.toString() == 'about:blank'
             ? NavigationActionPolicy.ALLOW
@@ -449,6 +456,12 @@ class _CeruWebViewOperation {
       },
     );
     await _webView!.run();
+    // Some platform implementations ignore dispose() until run() completes.
+    // Cancellation during startup must still release the eventual WebView.
+    if (_disposed) {
+      await _webView!.dispose();
+      throw const CeruOperationCancelled();
+    }
     return _result.future;
   }
 
