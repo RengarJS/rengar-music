@@ -13,7 +13,6 @@ class MainFlutterWindow: NSWindow {
   private var statusChannel: FlutterMethodChannel?
   private var desktopCloseChannel: FlutterMethodChannel?
   private var hiddenToMenuBar = false
-  private var singleClick: DispatchWorkItem?
   private var hasSong = false
   private var isPlaying = false
   private var isFavorite = false
@@ -388,18 +387,10 @@ class MainFlutterWindow: NSWindow {
   @objc private func statusItemClicked(_ sender: Any?) {
     guard let event = NSApp.currentEvent else { return }
     if event.type == .rightMouseUp || event.clickCount >= 2 {
-      singleClick?.cancel()
-      singleClick = nil
       showStatusMenu()
       return
     }
-    singleClick?.cancel()
-    let work = DispatchWorkItem { [weak self] in
-      guard let self = self else { return }
-      self.showMainWindow()
-    }
-    singleClick = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+    showMainWindow()
   }
 
   private func showStatusMenu() {
