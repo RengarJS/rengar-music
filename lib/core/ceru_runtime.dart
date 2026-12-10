@@ -47,6 +47,34 @@ class CeruCancellationToken {
 class CeruRuntime {
   const CeruRuntime({this.testResponse});
 
+  static _CeruWebViewOperation? _prepared;
+
+  @visibleForTesting
+  static bool get debugHasPreparedWebView => _prepared != null;
+
+  /// Prepare a single blank WebView without running a plugin or using network.
+  static Future<void> prewarm() async {
+    if (_prepared != null) return;
+    final worker = _CeruWebViewOperation();
+    _prepared = worker;
+    try {
+      await worker.prepare().timeout(const Duration(seconds: 20));
+    } catch (error, stack) {
+      if (identical(_prepared, worker)) {
+        _prepared = null;
+        await worker.dispose();
+      }
+      DiagnosticLog.instance.record('音源运行时预热失败', error, stack: stack);
+    }
+  }
+
+  /// Release the unused startup instance when the app root is disposed.
+  static Future<void> disposePrewarmed() async {
+    final worker = _prepared;
+    _prepared = null;
+    await worker?.dispose();
+  }
+
   static final _errors = StreamController<String>.broadcast(sync: true);
   static Stream<String> get errors => _errors.stream;
 
@@ -263,7 +291,9 @@ class CeruRuntime {
     if (cancellationToken?.isCancelled ?? false) {
       throw const CeruOperationCancelled();
     }
-    final worker = _CeruWebViewOperation(testResponse: testResponse);
+    final worker = _prepared ?? _CeruWebViewOperation();
+    _prepared = null;
+    worker.testResponse = testResponse;
     try {
       final pending = worker.run(
         polyfills: polyfills,
@@ -360,13 +390,15 @@ InAppWebViewSettings ceruWebViewSettings(TargetPlatform platform) =>
     );
 
 class _CeruWebViewOperation {
-  _CeruWebViewOperation({this.testResponse});
+  _CeruWebViewOperation();
 
-  final Map<String, dynamic>? testResponse;
+  Map<String, dynamic>? testResponse;
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   final _result = Completer<Object?>();
   final _waitingRequests = Queue<Completer<void>>();
   HeadlessInAppWebView? _webView;
+  final _ready = Completer<InAppWebViewController?>();
+  Future<void>? _preparing;
   int _activeRequests = 0;
   bool _disposed = false;
 
@@ -418,6 +450,17 @@ class _CeruWebViewOperation {
   }
 })();
 ''';
+    await prepare();
+    if (_disposed) throw const CeruOperationCancelled();
+    final controller = await _ready.future;
+    if (controller == null || _disposed) throw const CeruOperationCancelled();
+    await controller.evaluateJavascript(source: source);
+    return _result.future;
+  }
+
+  Future<void> prepare() => _preparing ??= _prepare();
+
+  Future<void> _prepare() async {
     var started = false;
     _webView = HeadlessInAppWebView(
       initialData: InAppWebViewInitialData(
@@ -445,24 +488,19 @@ class _CeruWebViewOperation {
           },
         );
       },
-      onLoadStop: (controller, url) async {
+      onLoadStop: (controller, url) {
         if (started || _disposed) return;
         started = true;
-        try {
-          await controller.evaluateJavascript(source: source);
-        } catch (error) {
-          if (!_result.isCompleted) _result.completeError(error);
-        }
+        if (!_ready.isCompleted) _ready.complete(controller);
       },
     );
     await _webView!.run();
     // Some platform implementations ignore dispose() until run() completes.
-    // Cancellation during startup must still release the eventual WebView.
     if (_disposed) {
       await _webView!.dispose();
       throw const CeruOperationCancelled();
     }
-    return _result.future;
+    await _ready.future;
   }
 
   Future<Map<String, dynamic>> _http(List<dynamic> args) async {
@@ -512,6 +550,7 @@ class _CeruWebViewOperation {
 
   Future<void> dispose() async {
     _disposed = true;
+    if (!_ready.isCompleted) _ready.complete(null);
     _client.close(force: true);
     while (_waitingRequests.isNotEmpty) {
       _waitingRequests.removeFirst().complete();

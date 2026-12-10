@@ -5,6 +5,24 @@ import 'package:rengar_music/core/ceru_runtime.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('预热的 WebView 只供首次操作使用', (tester) async {
+    await CeruRuntime.prewarm();
+    expect(CeruRuntime.debugHasPreparedWebView, isTrue);
+    const plugin = """
+exports.manifest = {id:'test.prewarm', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('test', {tracks:{search: async () => ({items:[{title:'可搜索'}]})}});
+};
+""";
+    final items = await const CeruRuntime().search(
+      script: plugin,
+      providerId: 'test',
+      query: '',
+    );
+    expect(items.single['title'], '可搜索');
+    expect(CeruRuntime.debugHasPreparedWebView, isFalse);
+  });
+
   testWidgets('通过隔离运行时加载兼容层并调用插件搜索', (tester) async {
     const plugin = '''
 exports.manifest = {id:'test.plugin', version:'1', config:{}, provides:{providers:[]}};

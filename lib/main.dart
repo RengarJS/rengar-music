@@ -75,12 +75,14 @@ class _StartupAppState extends State<_StartupApp> {
 
   @override
   void dispose() {
+    unawaited(CeruRuntime.disposePrewarmed());
     notifications.dispose();
     super.dispose();
   }
 
   Future<AppDeviceInfo> _initialize() async {
     try {
+      unawaited(CeruRuntime.prewarm());
       final deviceInfo = await AppDeviceInfo.load();
       await _initializeAudio();
       return deviceInfo;
