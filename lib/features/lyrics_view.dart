@@ -183,11 +183,13 @@ class LyricsPreview extends StatefulWidget {
     required this.player,
     required this.lines,
     this.offset = Duration.zero,
+    this.fontSize = 24,
   });
 
   final AudioPlayer player;
   final List<LyricLine> lines;
   final Duration offset;
+  final double fontSize;
 
   @override
   State<LyricsPreview> createState() => _LyricsPreviewState();
@@ -240,7 +242,7 @@ class _LyricsPreviewState extends State<LyricsPreview> {
                   active: i == index,
                   activeColor: Theme.of(context).colorScheme.primary,
                   inactiveColor: _inactiveLyricColor(context),
-                  fontSize: 20,
+                  fontSize: widget.fontSize * 20 / 24,
                   preview: true,
                 ),
               ),
@@ -276,11 +278,13 @@ class LyricsView extends StatefulWidget {
     required this.player,
     required this.lines,
     this.offset = Duration.zero,
+    this.fontSize = 24,
   });
 
   final AudioPlayer player;
   final List<LyricLine> lines;
   final Duration offset;
+  final double fontSize;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -455,7 +459,11 @@ class _LyricsViewState extends State<LyricsView> {
                                     widget.player.seek(target);
                                   },
                                   child: TweenAnimationBuilder<double>(
-                                    tween: Tween(end: i == _index ? 30 : 24),
+                                    tween: Tween(
+                                      end:
+                                          widget.fontSize *
+                                          (i == _index ? 1.25 : 1),
+                                    ),
                                     duration: const Duration(milliseconds: 350),
                                     curve: Curves.easeOutCubic,
                                     onEnd: () {

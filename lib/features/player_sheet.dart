@@ -23,6 +23,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   bool startedAtTop = false;
   int? lyricsPointer;
   bool lyricsExpanded = false;
+  final lyricsSize = ValueNotifier<int>(LyricsSizePreference.defaultSize);
+  int lyricsSizeRevision = 0;
   late final bool autoHideControls;
   late final bool isMacOS;
   bool controlsVisible = true;
@@ -35,6 +37,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   @override
   void initState() {
     super.initState();
+    lyricsSize.addListener(_onLyricsSizeChanged);
+    LyricsSizePreference.changes.addListener(_loadLyricsSize);
+    _loadLyricsSize();
     final device = ref.read(deviceInfoProvider);
     autoHideControls = device.isPc;
     isMacOS = device.operatingSystem == 'macos';
@@ -49,6 +54,29 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       _bindPlayer();
     }
     _resetControlsTimer();
+  }
+
+  void _onLyricsSizeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadLyricsSize() async {
+    final revision = ++lyricsSizeRevision;
+    final size = await LyricsSizePreference.load();
+    if (mounted && revision == lyricsSizeRevision) lyricsSize.value = size;
+  }
+
+  Future<void> _changeLyricsSize(int size) async {
+    ++lyricsSizeRevision;
+    lyricsSize.value = size;
+    try {
+      await LyricsSizePreference.save(size);
+    } catch (_) {
+      if (mounted) {
+        AppErrors.report(Exception('保存歌词大小失败，请重试'));
+        await _loadLyricsSize();
+      }
+    }
   }
 
   void _bindPlayer() {
@@ -214,6 +242,33 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     ),
                   ),
                 ),
+                ValueListenableBuilder<int>(
+                  valueListenable: lyricsSize,
+                  builder: (context, size, _) => _PlayerMoreRow(
+                    icon: Icons.format_size_rounded,
+                    title: '歌词大小',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '缩小歌词',
+                          onPressed: size > LyricsSizePreference.minSize
+                              ? () => _changeLyricsSize(size - 2)
+                              : null,
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Text('$size'),
+                        IconButton(
+                          tooltip: '放大歌词',
+                          onPressed: size < LyricsSizePreference.maxSize
+                              ? () => _changeLyricsSize(size + 2)
+                              : null,
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 _PlayerMoreRow(
                   icon: Icons.sync_rounded,
                   title: '拉取歌词',
@@ -349,6 +404,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
 
   @override
   void dispose() {
+    LyricsSizePreference.changes.removeListener(_loadLyricsSize);
+    lyricsSize.removeListener(_onLyricsSizeChanged);
+    lyricsSize.dispose();
     controlsTimer?.cancel();
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
@@ -497,11 +555,15 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         child: music.lyricsLoading
                             ? const Center(child: CircularProgressIndicator())
                             : music.lyrics.isNotEmpty
-                            ? LyricsView(
-                                key: ObjectKey(music.lyrics),
-                                player: music.player,
-                                lines: music.lyrics,
-                                offset: music.lyricsOffset,
+                            ? ValueListenableBuilder<int>(
+                                valueListenable: lyricsSize,
+                                builder: (context, size, _) => LyricsView(
+                                  key: ObjectKey(music.lyrics),
+                                  player: music.player,
+                                  lines: music.lyrics,
+                                  offset: music.lyricsOffset,
+                                  fontSize: size.toDouble(),
+                                ),
                               )
                             : music.lyricsError == null ||
                                   music.lyricsError == '暂无歌词' ||
@@ -575,7 +637,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                               100.0,
                               double.infinity,
                             )
-                          : 82.0;
+                          : 82.0 *
+                                lyricsSize.value /
+                                LyricsSizePreference.defaultSize;
                       final headerWidth = constraints.maxWidth - 60;
                       return SingleChildScrollView(
                         controller: scrollController,
@@ -847,11 +911,20 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                                           )
                                         : music.lyrics.isNotEmpty
                                         ? lyricsExpanded
-                                              ? LyricsView(
-                                                  key: ObjectKey(music.lyrics),
-                                                  player: music.player,
-                                                  lines: music.lyrics,
-                                                  offset: music.lyricsOffset,
+                                              ? ValueListenableBuilder<int>(
+                                                  valueListenable: lyricsSize,
+                                                  builder: (context, size, _) =>
+                                                      LyricsView(
+                                                        key: ObjectKey(
+                                                          music.lyrics,
+                                                        ),
+                                                        player: music.player,
+                                                        lines: music.lyrics,
+                                                        offset:
+                                                            music.lyricsOffset,
+                                                        fontSize: size
+                                                            .toDouble(),
+                                                      ),
                                                 )
                                               : Semantics(
                                                   button: true,
@@ -866,11 +939,24 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                                                         setLyricsExpanded(true),
                                                     child: SizedBox(
                                                       width: double.infinity,
-                                                      child: LyricsPreview(
-                                                        player: music.player,
-                                                        lines: music.lyrics,
-                                                        offset:
-                                                            music.lyricsOffset,
+                                                      child: ValueListenableBuilder<int>(
+                                                        valueListenable:
+                                                            lyricsSize,
+                                                        builder:
+                                                            (
+                                                              context,
+                                                              size,
+                                                              _,
+                                                            ) => LyricsPreview(
+                                                              player:
+                                                                  music.player,
+                                                              lines:
+                                                                  music.lyrics,
+                                                              offset: music
+                                                                  .lyricsOffset,
+                                                              fontSize: size
+                                                                  .toDouble(),
+                                                            ),
                                                       ),
                                                     ),
                                                   ),

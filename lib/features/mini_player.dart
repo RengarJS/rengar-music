@@ -14,6 +14,7 @@ import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/lyrics_size_preference.dart';
 import 'package:rengar_music/features/playlist_picker.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';

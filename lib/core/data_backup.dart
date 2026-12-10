@@ -6,6 +6,7 @@ import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/lyrics_size_preference.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/record_icon_preference.dart';
@@ -25,15 +26,19 @@ class DataBackup {
     DesktopCloseController.preferenceKey,
     DesktopLyrics.preferenceKey,
     RecordIconPreference.key,
+    LyricsSizePreference.key,
     AudioMixingController.preferenceKey,
     AudioCache.preferenceKey,
   ];
 
-  Future<String> export() async => jsonEncode({
-    'format': 'rengar-music-backup',
-    'version': 1,
-    'data': await storage.readBackupValues(keys),
-  });
+  Future<String> export() async {
+    await LyricsSizePreference.waitForPendingWrites();
+    return jsonEncode({
+      'format': 'rengar-music-backup',
+      'version': 1,
+      'data': await storage.readBackupValues(keys),
+    });
+  }
 
   Map<String, Object?> parse(String contents) {
     try {
@@ -52,6 +57,7 @@ class DataBackup {
                     key != DesktopCloseController.preferenceKey &&
                     key != DesktopLyrics.preferenceKey &&
                     key != RecordIconPreference.key &&
+                    key != LyricsSizePreference.key &&
                     key != AudioMixingController.preferenceKey &&
                     key != AudioCache.preferenceKey,
               )
@@ -127,6 +133,11 @@ class DataBackup {
       if (recordIcon != null && !['visible', 'hidden'].contains(recordIcon)) {
         throw const FormatException();
       }
+      final lyricsSize = data[LyricsSizePreference.key];
+      if (lyricsSize != null &&
+          !LyricsSizePreference.valid(lyricsSize as String)) {
+        throw const FormatException();
+      }
       final mixing = data[AudioMixingController.preferenceKey];
       if (mixing != null && !['enabled', 'disabled'].contains(mixing)) {
         throw const FormatException();
@@ -148,12 +159,16 @@ class DataBackup {
   }
 
   Future<void> restore(Map<String, Object?> data) async {
+    await LyricsSizePreference.waitForPendingWrites();
     await storage.restoreBackupValues(data);
     if (data.containsKey(DesktopCloseController.preferenceKey)) {
       DesktopCloseController.preferenceChanges.value++;
     }
     if (data.containsKey(RecordIconPreference.key)) {
       RecordIconPreference.changes.value++;
+    }
+    if (data.containsKey(LyricsSizePreference.key)) {
+      LyricsSizePreference.changes.value++;
     }
   }
 }
