@@ -359,10 +359,35 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
 
   Widget buildWideContent(BoxConstraints constraints) {
     final contentWidth = (constraints.maxWidth - 60).clamp(0.0, 1120.0);
-    final coverSize = ((contentWidth - 32) * .4)
-        .clamp(100.0, 330.0)
-        .clamp(100.0, (constraints.maxHeight - 180).clamp(100.0, 330.0));
-    final availableLyricsWidth = (contentWidth - coverSize - 48).clamp(
+    final textScaler = MediaQuery.textScalerOf(context);
+    double lineHeight(TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: '歌曲', style: style),
+        textDirection: Directionality.of(context),
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      return painter.height;
+    }
+
+    final titleStyle = Theme.of(context).textTheme.headlineSmall
+        ?.copyWith(fontWeight: FontWeight.w800);
+    final detailsHeight =
+        16 +
+        lineHeight(titleStyle) +
+        4 +
+        lineHeight(DefaultTextStyle.of(context).style);
+    // The artwork is centered by reserving the same details height above it.
+    // Include both copies, the header, and the scroll view padding here.
+    final availableCoverHeight =
+        constraints.maxHeight - 48 - 24 - 2 * detailsHeight;
+    final gap = (contentWidth * .08).clamp(0.0, 48.0);
+    final maxCoverWidth = ((contentWidth - gap) * .4).clamp(0.0, 330.0);
+    final coverSize = maxCoverWidth.clamp(
+      0.0,
+      availableCoverHeight.clamp(maxCoverWidth.clamp(0.0, 100.0), 330.0),
+    );
+    final availableLyricsWidth = (contentWidth - coverSize - gap).clamp(
       0.0,
       double.infinity,
     );
@@ -380,8 +405,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           music.current!.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w800),
+          style: titleStyle,
         ),
         const SizedBox(height: 4),
         Text(
@@ -462,7 +486,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 48),
+                  SizedBox(width: gap),
                   SizedBox(
                     width: lyricsWidth,
                     child: Listener(
@@ -535,9 +559,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      if (widget.wideLayout &&
-                          constraints.maxWidth >= 800 &&
-                          constraints.maxHeight >= 300) {
+                      if (widget.wideLayout) {
                         return buildWideContent(constraints);
                       }
                       final maxCoverSize = (constraints.maxWidth - 60).clamp(
