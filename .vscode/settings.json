@@ -1,5 +1,6 @@
 {
   "dart.flutterHotReloadOnSave": "allIfDirty",
   "cmake.sourceDirectory": "/Users/ashuicoder/RengarJS/rengar_music/windows",
-  "cmake.ignoreCMakeListsMissing": true
+  "cmake.ignoreCMakeListsMissing": true,
+  "java.configuration.updateBuildConfiguration": "automatic"
 }
