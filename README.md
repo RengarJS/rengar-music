@@ -52,7 +52,7 @@ uv run test
 python3 -m unittest discover -s tool/tests
 ```
 
-Flutter 单元和组件测试位于 `test/`，Python 脚本测试位于 `tool/tests/`。测试脚本会定位 QuickJS 原生库，并将后续参数传给 `flutter test`，例如 `uv run test test/source_download_test.dart`。macOS 使用依赖包自带的动态库；其他平台需要先构建 QuickJS 原生库，或通过 `LIBQUICKJSC_TEST_PATH` 指定库文件。
+Flutter 单元和组件测试位于 `test/`，Python 脚本测试位于 `tool/tests/`。测试脚本将后续参数传给 `flutter test`，例如 `uv run test test/source_download_test.dart`。
 
 设备集成测试位于 `integration_test/`，连接设备或启动模拟器后单独运行：
 

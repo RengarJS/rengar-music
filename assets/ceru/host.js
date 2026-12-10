@@ -62,6 +62,17 @@ async function __startPlugin(checkingUpdate = false) {
     providers: {register: (id, impl) => { __providers[id] = impl; return () => delete __providers[id]; }},
     effects: {add: () => {}},
     actions: {register: __noop}, lyricConverters: {register: __noop}, playlistImporters: {register: __noop},
+    // Registration must not prevent unrelated capabilities from loading.
+    // Results requiring stream processing are rejected by the Dart host.
+    streams: {registerTransform: __noop},
+    // Service registration alone must not block this plugin's own providers.
+    // Cross-plugin invocation is not available in this host.
+    services: {register: __noop},
+    plugins: {
+      use: async () => { throw new Error('当前版本不支持插件间服务调用'); },
+      list: async () => [],
+      on: __noop,
+    },
     log: console,
     ui: {toast: async () => {}, pluginUpdate: {request: async (update) => { if (__checkingUpdate) __updateRequest = update; }}, playlistImport: {open: async () => {}}},
     playback: {failure: (error) => ({ok: false, error})}

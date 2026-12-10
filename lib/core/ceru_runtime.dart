@@ -4,13 +4,11 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:quickjs_engine/quickjs_engine.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 class CeruOperationCancelled implements Exception {
   const CeruOperationCancelled();
@@ -45,7 +43,7 @@ class CeruCancellationToken {
   }
 }
 
-/// A separate isolate per operation: plugin state and secrets stay local to the operation.
+/// Each operation runs in a separate headless WebView.
 class CeruRuntime {
   const CeruRuntime({this.testResponse});
 
@@ -265,24 +263,22 @@ class CeruRuntime {
     if (cancellationToken?.isCancelled ?? false) {
       throw const CeruOperationCancelled();
     }
-    final port = ReceivePort();
-    final isolate = await Isolate.spawn(_worker, [
-      port.sendPort,
-      polyfills,
-      host,
-      script,
-      providerId,
-      argument,
-      testResponse,
-      operation,
-      quality,
-    ]);
+    final worker = _CeruWebViewOperation(testResponse: testResponse);
     try {
+      final pending = worker.run(
+        polyfills: polyfills,
+        host: host,
+        script: script,
+        providerId: providerId,
+        argument: argument,
+        operation: operation,
+        quality: quality,
+      );
       final message =
           await (cancellationToken == null
-                  ? port.first
+                  ? pending
                   : Future.any([
-                      port.first,
+                      pending,
                       cancellationToken.whenCancelled.then<Object?>(
                         (_) => throw const CeruOperationCancelled(),
                       ),
@@ -319,6 +315,11 @@ class CeruRuntime {
           result['items'] is! List) {
         throw const CeruPluginException('插件返回的数据无效');
       }
+      if (operation == 'resolve' &&
+          result['ok'] == true &&
+          result['stream'] != null) {
+        throw const CeruPluginException('该音源需要音频流处理，当前版本暂不支持');
+      }
       if (operation == 'resolve' && result['ok'] == false) {
         final fault = result['error'];
         final code = fault is Map ? fault['code'] : null;
@@ -339,154 +340,170 @@ class CeruRuntime {
       }
       return result;
     } finally {
-      isolate.kill(priority: Isolate.immediate);
-      port.close();
+      await worker.dispose();
     }
   }
 }
 
-Future<void> _worker(List<dynamic> input) async {
-  final SendPort send = input[0] as SendPort;
-  JavascriptRuntime? runtime;
-  var stage = 'create';
-  var activeRequests = 0;
-  final waitingRequests = Queue<Completer<void>>();
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-  try {
-    runtime = getJavascriptRuntime(
-      xhr: false,
-      // The bundled browserify polyfills need more stack on mobile platforms.
-      extraArgs: {
-        'stackSize':
-            (Platform.isMacOS || Platform.isIOS || Platform.isAndroid
-                ? 2 * 1024
-                : 512) *
-            1024,
-      },
-    );
-    runtime.onMessage('ceruRandom', (args) {
-      final count = (args['count'] as num).toInt().clamp(0, 65536);
-      final random = Random.secure();
-      return List<int>.generate(count, (_) => random.nextInt(256));
-    });
-    runtime.onMessage('ceruHttp', (args) async {
-      try {
-        if (activeRequests >= 8) {
-          if (waitingRequests.length >= 64) return {'error': '网络请求过多'};
-          final ready = Completer<void>();
-          waitingRequests.addLast(ready);
-          await ready.future;
-        } else {
-          activeRequests++;
-        }
-        try {
-          if (input[6] != null) {
-            // Yield so tests also exercise concurrent requests and the queue.
-            await Future<void>.delayed(Duration.zero);
-            return input[6];
-          }
-          return await _fetch(client, Map<String, dynamic>.from(args as Map));
-        } finally {
-          if (waitingRequests.isEmpty) {
-            activeRequests--;
-          } else {
-            waitingRequests.removeFirst().complete();
-          }
-        }
-      } on _CeruNetworkException catch (error) {
-        return {'error': error.message};
-      } on HandshakeException {
-        return {'error': 'HTTPS 安全连接失败，请检查证书或网络代理'};
-      } on TimeoutException {
-        return {'error': '网络请求超时，请检查网络连接'};
-      } on SocketException {
-        return {'error': '无法连接音源服务器，请检查网络或代理'};
-      } on HttpException {
-        return {'error': '音源服务器连接中断或响应异常'};
-      } catch (error) {
-        return {'error': '网络请求失败 [诊断2：请求桥接，${error.runtimeType}]'};
-      }
-    });
-    void evaluate(String code) {
-      final value = runtime!.evaluate(code);
-      if (value.isError) {
-        final message = value.stringResult
-            .split(RegExp(r'[\r\n]'))
-            .first
-            .trim();
-        throw FormatException(
-          (stage == 'polyfills' || stage == 'plugin') && message.isNotEmpty
-              ? message
-              : '插件初始化失败',
-        );
-      }
-    }
+class _CeruWebViewOperation {
+  _CeruWebViewOperation({this.testResponse});
 
-    evaluate(
-      "globalThis.crypto = {getRandomValues: function(a) { const r=sendMessage('ceruRandom', JSON.stringify({count:a.length})); for(let i=0;i<a.length;i++) a[i]=r[i]; return a; }}; globalThis.window=globalThis;",
-    );
-    stage = 'polyfills';
-    evaluate(input[1] as String);
-    stage = 'host';
-    evaluate(input[2] as String);
-    stage = 'plugin';
-    evaluate(input[3] as String);
-    stage = 'activate';
-    final started = runtime.evaluate(
-      input[7] == 'checkUpdate' ? '__startPlugin(true)' : '__startPlugin()',
-    );
-    final ready = await runtime.handlePromise(
-      started,
-      timeout: const Duration(seconds: 20),
-    );
-    if (ready.isError) throw const FormatException('插件初始化失败');
-    final argument = jsonEncode(input[5]);
-    final provider = jsonEncode(input[4]);
-    final operation = input[7] as String;
-    stage = operation;
+  final Map<String, dynamic>? testResponse;
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  final _result = Completer<Object?>();
+  final _waitingRequests = Queue<Completer<void>>();
+  HeadlessInAppWebView? _webView;
+  int _activeRequests = 0;
+  bool _disposed = false;
+
+  Future<Object?> run({
+    required String polyfills,
+    required String host,
+    required String script,
+    required String providerId,
+    required Object argument,
+    required String operation,
+    String? quality,
+  }) async {
+    final provider = jsonEncode(providerId);
+    final value = jsonEncode(argument);
+    final extra = jsonEncode(quality);
     final invocation = switch (operation) {
       'checkUpdate' => '__checkUpdate()',
-      'search' => '__search($provider, $argument, ${jsonEncode(input[8])})',
-      'playlistSearch' =>
-        '__playlistSearch($provider, $argument, ${jsonEncode(input[8])})',
-      'resolve' => '__resolve($provider, $argument, ${jsonEncode(input[8])})',
-      'lyrics' => '__lyrics($provider, $argument)',
+      'search' => '__search($provider, $value, $extra)',
+      'playlistSearch' => '__playlistSearch($provider, $value, $extra)',
+      'resolve' => '__resolve($provider, $value, $extra)',
+      'lyrics' => '__lyrics($provider, $value)',
       'playlistCategories' => '__playlistCategories($provider)',
-      'playlistList' =>
-        '__playlistList($provider, $argument, ${jsonEncode(input[8])})',
-      'playlistGet' =>
-        '__playlistGet($provider, $argument, ${jsonEncode(input[8])})',
+      'playlistList' => '__playlistList($provider, $value, $extra)',
+      'playlistGet' => '__playlistGet($provider, $value, $extra)',
       'chartList' => '__chartList($provider)',
-      'chartTracks' =>
-        '__chartTracks($provider, $argument, ${jsonEncode(input[8])})',
+      'chartTracks' => '__chartTracks($provider, $value, $extra)',
       _ => throw const FormatException('不支持的插件操作'),
     };
-    final pending = runtime.evaluate(
-      '(async () => { try { return JSON.stringify(await $invocation); } catch (error) { return JSON.stringify({__ceruError: String(error && error.message || error || "插件调用失败").slice(0, 200)}); } })()',
-    );
-    final result = await runtime.handlePromise(
-      pending,
-      timeout: const Duration(seconds: 30),
-    );
-    if (result.isError) throw const FormatException('插件调用失败');
-    final firstDecode = jsonDecode(result.stringResult);
-    final decoded = firstDecode is String
-        ? jsonDecode(firstDecode)
-        : firstDecode;
-    if (decoded is! Map) throw const FormatException('插件结果无效');
-    send.send({'ok': true, 'result': decoded});
+    final source =
+        '''
+(async () => {
+  let stage = 'polyfills';
+  try {
+    globalThis.sendMessage = (name, payload) => window.flutter_inappwebview.callHandler(name, JSON.parse(payload));
+    (0, eval)(${jsonEncode(polyfills)});
+    stage = 'host';
+    (0, eval)(${jsonEncode(host)});
+    stage = 'plugin';
+    (0, eval)(${jsonEncode(script)});
+    stage = 'activate';
+    await __startPlugin(${operation == 'checkUpdate'});
+    stage = ${jsonEncode(operation)};
+    const result = await $invocation;
+    await window.flutter_inappwebview.callHandler('ceruResult', {ok:true, result});
   } catch (error) {
-    final detail =
-        (stage == 'polyfills' || stage == 'plugin') && error is FormatException
-        ? error.message.split(RegExp(r'[\r\n]')).first.trim()
-        : error.runtimeType.toString();
-    final diagnostic = detail.length <= 160
-        ? detail
-        : '${detail.substring(0, 157)}...';
-    send.send({'ok': false, 'stage': '$stage: $diagnostic'});
-  } finally {
-    client.close(force: true);
-    runtime?.dispose();
+    await window.flutter_inappwebview.callHandler('ceruResult', {
+      ok:false, stage, error: String(error && error.message || error || '插件调用失败').slice(0, 200)
+    });
+  }
+})();
+''';
+    var started = false;
+    _webView = HeadlessInAppWebView(
+      initialData: InAppWebViewInitialData(
+        data: '''<!doctype html><html><head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'none'; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+</head><body></body></html>''',
+      ),
+      initialSettings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        incognito: true,
+        useShouldOverrideUrlLoading: true,
+        supportMultipleWindows: false,
+        allowFileAccess: false,
+        allowContentAccess: false,
+      ),
+      shouldOverrideUrlLoading: (controller, action) async {
+        return !started && action.request.url.toString() == 'about:blank'
+            ? NavigationActionPolicy.ALLOW
+            : NavigationActionPolicy.CANCEL;
+      },
+      onWebViewCreated: (controller) {
+        controller.addJavaScriptHandler(
+          handlerName: 'ceruHttp',
+          callback: (args) => _http(args),
+        );
+        controller.addJavaScriptHandler(
+          handlerName: 'ceruResult',
+          callback: (args) {
+            if (!_result.isCompleted && args.isNotEmpty) {
+              _result.complete(args[0]);
+            }
+          },
+        );
+      },
+      onLoadStop: (controller, url) async {
+        if (started || _disposed) return;
+        started = true;
+        try {
+          await controller.evaluateJavascript(source: source);
+        } catch (error) {
+          if (!_result.isCompleted) _result.completeError(error);
+        }
+      },
+    );
+    await _webView!.run();
+    return _result.future;
+  }
+
+  Future<Map<String, dynamic>> _http(List<dynamic> args) async {
+    try {
+      if (_disposed || args.isEmpty || args.first is! Map) {
+        return {'error': '网络请求无效'};
+      }
+      if (_activeRequests >= 8) {
+        if (_waitingRequests.length >= 64) return {'error': '网络请求过多'};
+        final ready = Completer<void>();
+        _waitingRequests.addLast(ready);
+        await ready.future;
+      } else {
+        _activeRequests++;
+      }
+      try {
+        if (_disposed) return {'error': '请求已取消'};
+        if (testResponse != null) {
+          await Future<void>.delayed(Duration.zero);
+          return testResponse!;
+        }
+        return await _fetch(
+          _client,
+          Map<String, dynamic>.from(args.first as Map),
+        );
+      } finally {
+        if (_waitingRequests.isEmpty) {
+          _activeRequests--;
+        } else {
+          _waitingRequests.removeFirst().complete();
+        }
+      }
+    } on _CeruNetworkException catch (error) {
+      return {'error': error.message};
+    } on HandshakeException {
+      return {'error': 'HTTPS 安全连接失败，请检查证书或网络代理'};
+    } on TimeoutException {
+      return {'error': '网络请求超时，请检查网络连接'};
+    } on SocketException {
+      return {'error': '无法连接音源服务器，请检查网络或代理'};
+    } on HttpException {
+      return {'error': '音源服务器连接中断或响应异常'};
+    } catch (error) {
+      return {'error': '网络请求失败 [诊断2：请求桥接，${error.runtimeType}]'};
+    }
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    _client.close(force: true);
+    while (_waitingRequests.isNotEmpty) {
+      _waitingRequests.removeFirst().complete();
+    }
+    await _webView?.dispose();
   }
 }
 
