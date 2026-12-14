@@ -453,7 +453,9 @@ class _LyricsViewState extends State<LyricsView> {
                                       target = Duration.zero;
                                     }
                                     final duration = widget.player.duration;
-                                    if (duration != null && target > duration) {
+                                    if (duration != null &&
+                                        duration > Duration.zero &&
+                                        target > duration) {
                                       target = duration;
                                     }
                                     widget.player.seek(target);

@@ -249,6 +249,7 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
         _format = null;
         response = await _request(start, end);
       }
+      response = _serveCachedRange(response, start, end);
       Stream<List<int>> tracked() async* {
         try {
           yield* response.stream;
@@ -264,6 +265,59 @@ class _FormatAwareCachingAudioSource extends LockCachingAudioSource {
       if (pendingRequests == 0) onIdle?.call();
       rethrow;
     }
+  }
+
+  // LockCachingAudioSource treats an absent Accept-Ranges header as proof
+  // that ranges are unsupported. Some servers still implement Range correctly.
+  // Its in-progress cache supplies the whole response in that case, so expose
+  // a range by slicing that stream when the full length is known.
+  StreamAudioResponse _serveCachedRange(
+    StreamAudioResponse response,
+    int? start,
+    int? end,
+  ) {
+    final length = response.contentLength;
+    if (response.rangeRequestsSupported ||
+        response.offset != null ||
+        length == null ||
+        length <= 0) {
+      return response;
+    }
+    if (start == null) {
+      return StreamAudioResponse(
+        rangeRequestsSupported: true,
+        sourceLength: null,
+        contentLength: length,
+        offset: null,
+        stream: response.stream,
+        contentType: response.contentType,
+      );
+    }
+    if (start >= length) return response;
+    final stop = min(end ?? length, length);
+    Stream<List<int>> slice() async* {
+      var offset = 0;
+      await for (final chunk in response.stream) {
+        final next = offset + chunk.length;
+        if (next > start && offset < stop) {
+          yield chunk.sublist(
+            max(0, start - offset),
+            min(chunk.length, stop - offset),
+          );
+        }
+        offset = next;
+        if (offset >= stop) break;
+      }
+    }
+
+    return StreamAudioResponse(
+      rangeRequestsSupported: true,
+      sourceLength: length,
+      contentLength: max(0, stop - start),
+      offset: start,
+      stream: slice(),
+      contentType: response.contentType,
+    );
   }
 
   Future<StreamAudioResponse> _request(int? start, int? end) async {
