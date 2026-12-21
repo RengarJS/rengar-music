@@ -23,6 +23,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:rengar_music/core/source_download.dart';
+import 'package:rengar_music/core/plugin_stream.dart';
 
 import 'package:amlv/amlv.dart' show LyricLine;
 
@@ -173,8 +174,43 @@ class MusicController extends ChangeNotifier {
         headers[entry.key as String] = entry.value as String;
       }
     }
-    return DownloadAddress(result['url'] as String, headers);
+    final url = result['url'] as String;
+    final stream = result['stream'] as Map<String, dynamic>?;
+    if (stream != null) {
+      final server = await _openPluginStream(
+        script,
+        song.source,
+        Uri.parse(url),
+        headers,
+        stream,
+      );
+      return DownloadAddress(server.uri.toString(), const {}, server.close);
+    }
+    return DownloadAddress(url, headers);
   }
+
+  Future<PluginStreamServer> _openPluginStream(
+    String script,
+    String provider,
+    Uri url,
+    Map<String, String> headers,
+    Map<String, dynamic> stream,
+  ) => PluginStreamServer.start(
+    PluginStream(
+      uri: url,
+      headers: headers,
+      length: stream['contentLength'] as int,
+      contentType: stream['contentType'] as String,
+      transform: (offset, bytes, cancellation) => runtime.transformAudio(
+        script: script,
+        providerId: provider,
+        info: stream['info'] as Map<String, dynamic>,
+        offset: offset,
+        bytes: bytes,
+        cancellationToken: cancellation,
+      ),
+    ),
+  );
 
   Future<Map<String, dynamic>?> _resolveDownloadLyrics(Song song) async {
     final source = sources
@@ -662,6 +698,7 @@ class MusicController extends ChangeNotifier {
   int _searchGeneration = 0;
   int _playGeneration = 0;
   PluginCancellationToken? _playCancellation;
+  PluginStreamServer? _pluginStreamServer;
   int? _loadingSourceGeneration;
   Future<void>? _interruptingSourceLoad;
   int queueIndex = -1;
@@ -1076,6 +1113,8 @@ class MusicController extends ChangeNotifier {
   void _cancelPlayRequest() {
     _playCancellation?.cancel();
     _playCancellation = null;
+    _pluginStreamServer?.close();
+    _pluginStreamServer = null;
   }
 
   Future<void>? _interruptSourceLoad({bool stop = false}) {
@@ -2674,6 +2713,7 @@ class MusicController extends ChangeNotifier {
       var address = song.url;
       File? cacheFile;
       var headers = <String, String>{};
+      PluginStreamServer? streamServer;
       final localTask = _localDownloads[_songKey(song)];
       File? localFile;
       if (localTask != null) {
@@ -2771,6 +2811,24 @@ class MusicController extends ChangeNotifier {
               headers[entry.key as String] = entry.value as String;
             }
           }
+          final stream = result['stream'] as Map<String, dynamic>?;
+          if (stream != null && address != null) {
+            streamServer = await _openPluginStream(
+              script,
+              song.source,
+              Uri.parse(address),
+              headers,
+              stream,
+            );
+            if (generation != _playGeneration || _disposed) {
+              streamServer.close();
+              return;
+            }
+            _pluginStreamServer = streamServer;
+            address = streamServer.uri.toString();
+            headers = {};
+            cacheFile = null;
+          }
         }
       } else {
         try {
@@ -2811,6 +2869,10 @@ class MusicController extends ChangeNotifier {
           audioSource = Platform.isIOS || needsPreciseDarwinTiming
               ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
+        } else if (streamServer != null) {
+          audioSource = needsPreciseDarwinTiming
+              ? _preciseDarwinSource(streamServer.uri, tag: tag)
+              : AudioSource.uri(streamServer.uri, tag: tag);
         } else if (Platform.isWindows) {
           // just_audio 0.10.6 renames its .part cache before closing the write
           // stream. Windows rejects that rename, so stream directly instead.

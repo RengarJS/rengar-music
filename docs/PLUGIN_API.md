@@ -28,6 +28,7 @@
 |---|---|---|---|
 | 分类搜索 | `search` | `search` | 指定分类的结果列表 |
 | 播放、切换音质、下载 | `music.resolve` | `resolve` | 音频直链 |
+| 音频分块处理 | `audio.transform` | `transformAudio` | 等长处理后的 Base64 音频数据 |
 | 显示歌词 | `lyrics.get` | `lyrics` | 带时间的歌词行 |
 | 发现音乐 | `discover` | `discover` | 完整的发现页面数据树 |
 | 打开歌单 | `playlist.detail` | `playlistDetail` | 歌单里的歌曲 |
@@ -163,7 +164,15 @@ searchTypes: [
 { url: 'https://example.org/tone.wav' }
 ```
 
-成功时返回 `url`，可附加字符串请求头对象 `headers`。v1 不支持 `stream`。失败时返回错误对象，例如 `{ error: { code: 'NOT_FOUND' } }`。
+成功时返回 `url`，可附加字符串请求头对象 `headers`。需要客户端处理音频字节时，可以声明 `audio.transform` 能力并返回 `stream`。失败时返回错误对象，例如 `{ error: { code: 'NOT_FOUND' } }`。
+
+```js
+{ url: 'https://example.org/encrypted.audio', stream: {
+  contentLength: 123456, contentType: 'audio/flac', info: { key: 'example' }
+} }
+```
+
+App 按播放器所需的字节范围请求 `url`。源站须支持正确的 HTTP Range。每批数据独立调用 `transformAudio(ctx, { provider, info, offset, data })`，其中 `offset` 是原文件字节偏移，`data` 是 Base64 字符串。返回 `{ data }`，解码后的结果必须和输入等长。插件负责据偏移处理数据，不能依赖前一次调用的 JS 状态。播放、拖动、下载共用此能力。
 
 支持的错误码包括 `NOT_FOUND`、`UNSUPPORTED`、`AUTH_REQUIRED`、`ENTITLEMENT_EXPIRED`、`RATE_LIMITED`、`REGION_UNAVAILABLE` 和 `PERMISSION_DENIED`。
 
@@ -304,7 +313,7 @@ const response = await ctx.request({ url: 'https://example.org/tracks' })
 { status: 200, headers: { 'content-type': 'application/json' }, body: '[]' }
 ```
 
-响应头名称为小写。响应体 `body` 为文本，JSON 内容由插件解析。请求不自动跟随重定向。网络错误会导致 Promise 被拒绝。
+响应头名称为小写。响应体 `body` 默认为文本，JSON 内容由插件解析。读取二进制时指定 `responseType: 'base64'`，响应体返回 Base64 字符串。请求不自动跟随重定向。网络错误会导致 Promise 被拒绝。
 
 ## 运行限制
 

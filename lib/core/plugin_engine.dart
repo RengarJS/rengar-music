@@ -151,6 +151,7 @@ class PluginEngine {
     final method = options['method'] ?? 'GET';
     final headers = options['headers'] ?? {};
     final body = options['body'];
+    final responseType = options['responseType'] ?? 'text';
     if (!const [
           'GET',
           'POST',
@@ -160,6 +161,7 @@ class PluginEngine {
           'HEAD',
         ].contains(method) ||
         headers is! Map ||
+        !const ['text', 'base64'].contains(responseType) ||
         (body != null && body is! String)) {
       throw const FormatException();
     }
@@ -188,8 +190,11 @@ class PluginEngine {
     if (body is String) request.add(utf8.encode(body));
     final response = await request.close();
     final bytes = <int>[];
+    final limit = responseType == 'base64'
+        ? maxSourceBytes * 3 ~/ 4 - 1024
+        : maxSourceBytes;
     await for (final chunk in response) {
-      if (bytes.length + chunk.length > maxSourceBytes) {
+      if (bytes.length + chunk.length > limit) {
         throw const FormatException();
       }
       bytes.addAll(chunk);
@@ -201,7 +206,9 @@ class PluginEngine {
     return {
       'status': response.statusCode,
       'headers': responseHeaders,
-      'body': utf8.decode(bytes),
+      'body': responseType == 'base64'
+          ? base64Encode(bytes)
+          : utf8.decode(bytes),
     };
   }
 

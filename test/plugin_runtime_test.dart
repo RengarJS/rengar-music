@@ -12,6 +12,45 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 void main() {
   final example = File('examples/plugin.js').readAsStringSync();
   const runtime = PluginRuntime();
+  test('二进制音频处理使用 Base64 和独立字节偏移', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.add([0, 1, 254, 255]);
+      await request.response.close();
+    });
+    final script =
+        '''
+export default {
+  manifest:{apiVersion:1,id:'stream',name:'Stream',version:'1',providers:[
+    {id:'tone',name:'Tone',capabilities:['music.resolve','audio.transform']}]},
+  async resolve(ctx) {
+    const r=await ctx.request({url:'http://127.0.0.1:${server.port}/audio',responseType:'base64'});
+    if(r.body!=='AAH+/w==') throw Error('invalid binary');
+    return {url:'http://127.0.0.1:${server.port}/audio',stream:{contentLength:4,contentType:'audio/flac',info:{key:1}}};
+  },
+  transformAudio(ctx,{offset,info,data}) {
+    if(offset!==8||info.key!==1||data!=='AAH+/w==')throw Error('invalid transform');
+    return {data:'AQD//g=='};
+  }
+}''';
+    final resolved = await runtime.resolve(
+      script: script,
+      providerId: 'tone',
+      id: 'audio',
+    );
+    expect(resolved['stream']['contentLength'], 4);
+    expect(
+      await runtime.transformAudio(
+        script: script,
+        providerId: 'tone',
+        info: {'key': 1},
+        offset: 8,
+        bytes: [0, 1, 254, 255],
+      ),
+      [1, 0, 255, 254],
+    );
+  });
   test('插件列表与选择可持久化', () async {
     SharedPreferences.setMockInitialValues({
       'sources': <String>['unused'],

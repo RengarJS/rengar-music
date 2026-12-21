@@ -7,6 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'package:rengar_music/core/plugin_runtime.dart';
+import 'package:rengar_music/core/plugin_stream.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +23,14 @@ void main() {
         if (request.uri.path == '/resolve') {
           await request.drain<void>();
           request.response.write(
-            jsonEncode({'url': 'http://127.0.0.1:${upstream.port}/audio.flac'}),
+            jsonEncode({
+              'url': 'http://127.0.0.1:${upstream.port}/encrypted.flac',
+              'stream': {
+                'contentType': 'audio/flac',
+                'contentLength': audio.length,
+                'info': {'key': 90},
+              },
+            }),
           );
           await request.response.close();
           return;
@@ -39,7 +47,12 @@ void main() {
           );
         }
         request.response.headers.set('content-type', 'audio/flac');
-        request.response.add(audio.sublist(start, end + 1));
+        final bytes = audio.sublist(start, end + 1);
+        request.response.add(
+          request.uri.path == '/encrypted.flac'
+              ? bytes.map((byte) => byte ^ 90).toList()
+              : bytes,
+        );
         await request.response.close();
       });
       final url = Uri.parse('http://127.0.0.1:${upstream.port}/audio.flac');
@@ -47,10 +60,15 @@ void main() {
           '''
 export default {
   manifest:{apiVersion:1,id:'test',version:'1',name:'Test',
-    providers:[{id:'demo',name:'demo',capabilities:['music.resolve']}]},
+    providers:[{id:'demo',name:'demo',capabilities:['music.resolve','audio.transform']}]},
   async resolve(ctx) {
     const response=await ctx.request({url:'http://127.0.0.1:${upstream.port}/resolve'});
     return JSON.parse(response.body);
+  },
+  transformAudio(ctx,{data,info}) {
+    const bytes=Uint8Array.fromBase64(data);
+    for(let i=0;i<bytes.length;i++)bytes[i]^=info.key;
+    return {data:bytes.toBase64()};
   }
 };
 ''';
@@ -59,7 +77,25 @@ export default {
         providerId: 'demo',
         id: 'tone',
       );
-      final nextUrl = Uri.parse(resolved['url'] as String);
+      final stream = resolved['stream'] as Map<String, dynamic>;
+      final proxy = await PluginStreamServer.start(
+        PluginStream(
+          uri: Uri.parse(resolved['url'] as String),
+          headers: const {},
+          length: stream['contentLength'] as int,
+          contentType: stream['contentType'] as String,
+          transform: (offset, bytes, cancellation) =>
+              const PluginRuntime().transformAudio(
+                script: script,
+                providerId: 'demo',
+                info: stream['info'] as Map<String, dynamic>,
+                offset: offset,
+                bytes: bytes,
+                cancellationToken: cancellation,
+              ),
+        ),
+      );
+      final nextUrl = proxy.uri;
       final player = AudioPlayer();
       try {
         await player.setAudioSource(
@@ -93,6 +129,7 @@ export default {
         expect(player.processingState, ProcessingState.ready);
       } finally {
         await player.dispose();
+        proxy.close();
         await upstream.close(force: true);
       }
     },

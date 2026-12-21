@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 
 import 'plugin_manifest.dart';
@@ -71,6 +72,28 @@ class PluginRuntime {
     operation: 'lyrics.get',
     id: id,
   );
+
+  Future<List<int>> transformAudio({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> info,
+    required int offset,
+    required List<int> bytes,
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    final result = await _run(
+      script: script,
+      providerId: providerId,
+      operation: 'audio.transform',
+      extra: {'info': info, 'offset': offset, 'data': base64Encode(bytes)},
+      cancellationToken: cancellationToken,
+    );
+    final output = base64Decode(result['data'] as String);
+    if (output.length != bytes.length) {
+      throw const FormatException('音频处理器改变了数据长度');
+    }
+    return output;
+  }
 
   Future<Map<String, dynamic>> discover({
     required String script,
@@ -202,6 +225,7 @@ class PluginRuntime {
     String? id,
     String? quality,
     String? cursor,
+    Map<String, dynamic> extra = const {},
     PluginCancellationToken? cancellationToken,
   }) async {
     if (cancellationToken?.isCancelled == true) {
@@ -221,11 +245,27 @@ class PluginRuntime {
         'type': ?type,
         'id': ?id,
         'cursor': ?cursor,
+        ...extra,
         'quality': ?quality,
       }, port.sendPort).whenComplete(port.close);
       if (operation == 'music.resolve') {
-        if (data['stream'] != null) throw const PluginException('v1 只支持音频直链');
         if (data['error'] is Map) return {'ok': false, 'error': data['error']};
+        final stream = data['stream'];
+        if (stream != null &&
+            (stream is! Map<String, dynamic> ||
+                !manifest.providers.any(
+                  (p) =>
+                      p.id == providerId &&
+                      p.capabilities.contains('audio.transform'),
+                ) ||
+                stream['contentLength'] is! int ||
+                stream['contentLength'] <= 0 ||
+                stream['contentType'] is! String ||
+                !RegExp(r'^audio/[a-zA-Z0-9.+-]+$')
+                    .hasMatch(stream['contentType']) ||
+                stream['info'] is! Map<String, dynamic>)) {
+          throw const PluginException('插件音频流声明无效');
+        }
         final headers = data['headers'];
         if (headers != null &&
             (headers is! Map ||
@@ -239,7 +279,12 @@ class PluginRuntime {
           'ok': true,
           'url': pluginUrl(data['url']).toString(),
           'requestHeaders': data['headers'],
+          'stream': ?stream,
         };
+      }
+      if (operation == 'audio.transform') {
+        if (data['data'] is! String) throw const FormatException('音频处理结果无效');
+        return data;
       }
       if (operation == 'lyrics.get') {
         final lines = data['lines'];

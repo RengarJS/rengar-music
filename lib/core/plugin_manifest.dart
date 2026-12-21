@@ -99,6 +99,7 @@ class PluginProvider {
     'playlist.detail': 'playlistDetail',
     'rank.detail': 'rankDetail',
     'music.resolve': 'resolve',
+    'audio.transform': 'transformAudio',
     'lyrics.get': 'lyrics',
   };
   final String id, name;
