@@ -1280,9 +1280,14 @@ class MusicController extends ChangeNotifier {
     final active = selectedSource;
     if (active == null) return;
     final providers = active.platforms;
-    recommendationProviders = providers
-        .where((p) => p.canListPlaylists)
-        .toList();
+    // Stored manifests must also use the current protocol's capabilities.
+    if (providers.any(
+      (provider) =>
+          !provider.capabilities.every(PluginProvider.methods.containsKey),
+    )) {
+      return;
+    }
+    recommendationProviders = providers.where((p) => p.canDiscover).toList();
     searchProviders = providers
         .where((provider) => provider.canSearch)
         .toList();
@@ -1315,21 +1320,15 @@ class MusicController extends ChangeNotifier {
   }
 
   String _recommendationCacheKey({
-    required String operation,
     required MusicSource source,
     required String script,
     required String providerId,
-    String? id,
-    String? cursor,
   }) => jsonEncode([
-    operation,
     source.id,
     source.pluginId,
     source.version,
     script.hashCode,
     providerId,
-    id,
-    cursor,
   ]);
 
   Future<T> _cachedRecommendation<T extends Object>(
@@ -1373,62 +1372,23 @@ class MusicController extends ChangeNotifier {
     _recommendationRequests.clear();
   }
 
-  Future<List<Map<String, dynamic>>> recommendationCategories(
-    String providerId,
-  ) async {
+  Future<List<Map<String, dynamic>>> discover(String providerId) async {
     final (source, script) = await _recommendationSource();
     return _cachedRecommendation(
       _recommendationCacheKey(
-        operation: 'categories',
         source: source,
         script: script,
         providerId: providerId,
       ),
       () async {
-        final result = await runtime.playlistCategories(
+        final result = await runtime.discover(
           script: script,
           providerId: providerId,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
         }
-        return _pluginItems(result);
-      },
-    );
-  }
-
-  Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
-    String providerId,
-    String id, {
-    String? cursor,
-  }) async {
-    final (source, script) = await _recommendationSource();
-    return _cachedRecommendation(
-      _recommendationCacheKey(
-        operation: 'playlists',
-        source: source,
-        script: script,
-        providerId: providerId,
-        id: id,
-        cursor: cursor,
-      ),
-      () async {
-        final result = await runtime.playlistList(
-          script: script,
-          providerId: providerId,
-          id: id,
-          cursor: cursor,
-        );
-        if (!sources.any((s) => s.id == source.id)) {
-          throw const FormatException('音源已删除');
-        }
-        return (
-          _pluginItems(result)
-              .map((item) => PlaylistEntry.fromPlugin(item, source.id))
-              .where((item) => item.title.isNotEmpty)
-              .toList(),
-          result['nextCursor'] as String?,
-        );
+        return List<Map<String, dynamic>>.from(result['sections'] as List);
       },
     );
   }
@@ -1436,13 +1396,25 @@ class MusicController extends ChangeNotifier {
   Future<(List<Song>, String?)> playlistSongs(
     PlaylistEntry playlist, {
     String? cursor,
+  }) => _collectionSongs(playlist, cursor: cursor);
+
+  Future<(List<Song>, String?)> rankSongs(
+    PlaylistEntry rank, {
+    String? cursor,
+  }) => _collectionSongs(rank, cursor: cursor, isRank: true);
+
+  Future<(List<Song>, String?)> _collectionSongs(
+    PlaylistEntry playlist, {
+    String? cursor,
+    bool isRank = false,
   }) async {
     final source = sources.where((s) => s.id == playlist.sourceId).firstOrNull;
     if (source == null) throw const FormatException('音源已删除');
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${source.id}.js')
         .readAsString();
-    final result = await runtime.playlistGet(
+    final load = isRank ? runtime.chartTracks : runtime.playlistGet;
+    final result = await load(
       script: script,
       providerId: playlist.provider,
       id: playlist.id,
@@ -1457,66 +1429,6 @@ class MusicController extends ChangeNotifier {
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
           .toList(),
       result['nextCursor'] as String?,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> recommendationCharts(
-    String providerId,
-  ) async {
-    final (source, script) = await _recommendationSource();
-    return _cachedRecommendation(
-      _recommendationCacheKey(
-        operation: 'charts',
-        source: source,
-        script: script,
-        providerId: providerId,
-      ),
-      () async {
-        final result = await runtime.chartList(
-          script: script,
-          providerId: providerId,
-        );
-        if (!sources.any((s) => s.id == source.id)) {
-          throw const FormatException('音源已删除');
-        }
-        return _pluginItems(result);
-      },
-    );
-  }
-
-  Future<(List<Song>, String?)> recommendationChartSongs(
-    String providerId,
-    String id, {
-    String? cursor,
-  }) async {
-    final (source, script) = await _recommendationSource();
-    return _cachedRecommendation(
-      _recommendationCacheKey(
-        operation: 'chartSongs',
-        source: source,
-        script: script,
-        providerId: providerId,
-        id: id,
-        cursor: cursor,
-      ),
-      () async {
-        final page = await runtime.chartTracks(
-          script: script,
-          providerId: providerId,
-          id: id,
-          cursor: cursor,
-        );
-        if (!sources.any((s) => s.id == source.id)) {
-          throw const FormatException('音源已删除');
-        }
-        return (
-          _pluginItems(page)
-              .map((item) => Song.fromPlugin(item, sourceId: source.id))
-              .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-              .toList(),
-          page['nextCursor'] as String?,
-        );
-      },
     );
   }
 

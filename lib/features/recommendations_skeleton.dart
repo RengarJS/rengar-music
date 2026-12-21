@@ -93,281 +93,73 @@ class _SkeletonBlock extends StatelessWidget {
   );
 }
 
-// The invisible reference uses the same controls as the loaded UI, so text
-// scaling and Material's minimum tap targets produce matching section heights.
-class _SkeletonSizeReference extends StatelessWidget {
-  const _SkeletonSizeReference({required this.reference, required this.child});
+class _DiscoverySkeleton extends StatelessWidget {
+  const _DiscoverySkeleton({required this.wideLayout});
 
-  final Widget reference;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      ExcludeSemantics(
-        child: IgnorePointer(child: Opacity(opacity: 0, child: reference)),
-      ),
-      Positioned.fill(child: child),
-    ],
-  );
-}
-
-class _SectionHeaderSkeleton extends StatelessWidget {
-  const _SectionHeaderSkeleton({
-    this.showAction = false,
-    this.showSongCount = false,
-  });
-
-  final bool showAction;
-  final bool showSongCount;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载标题',
+    label: '正在加载发现内容',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 22),
-          child: _SkeletonSizeReference(
-            reference: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    ' ',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                if (showAction)
-                  TextButton(onPressed: () {}, child: const Text('查看全部 ›')),
-                if (showSongCount)
-                  IconButton.filledTonal(
-                    onPressed: () {},
-                    icon: const Icon(Icons.play_arrow_rounded),
-                  ),
-              ],
-            ),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _SkeletonBlock(width: 120, height: 20),
-                  ),
-                ),
-                if (showAction) const _SkeletonBlock(width: 70, height: 16),
-                if (showSongCount)
-                  const _SkeletonBlock(width: 40, height: 40, radius: 20),
-              ],
-            ),
+        const _SkeletonBlock(width: 132, height: 22),
+        const SizedBox(height: 14),
+        const SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: NeverScrollableScrollPhysics(),
+          child: Row(
+            children: [
+              _SkeletonBlock(width: 72, height: 32, radius: 10),
+              SizedBox(width: 8),
+              _SkeletonBlock(width: 92, height: 32, radius: 10),
+              SizedBox(width: 8),
+              _SkeletonBlock(width: 76, height: 32, radius: 10),
+            ],
           ),
         ),
-        if (showSongCount) ...[
-          const SizedBox(height: 6),
-          const _SkeletonSizeReference(
-            reference: Text(' ', style: TextStyle(fontSize: 13)),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _SkeletonBlock(width: 64, height: 12),
-            ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: _discoveryCardHeight(context),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final count =
+                  (constraints.maxWidth / (_discoveryCardWidth + 14)).ceil() +
+                  1;
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: count,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (_, _) => const SizedBox(
+                  width: _discoveryCardWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SkeletonBlock(
+                        key: ValueKey('discovery_playlist_skeleton_cover'),
+                        height: _discoveryCardWidth,
+                        radius: 14,
+                      ),
+                      SizedBox(height: 9),
+                      _SkeletonBlock(width: 126, height: 14),
+                      SizedBox(height: 8),
+                      _SkeletonBlock(width: 96, height: 12),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-        ],
+        ),
+        const SizedBox(height: 28),
+        const _SkeletonBlock(width: 110, height: 22),
+        const SizedBox(height: 14),
+        _SkeletonSongRows(count: 4, wideLayout: wideLayout),
       ],
     ),
   );
-}
-
-class _CategoryChipsSkeleton extends StatelessWidget {
-  const _CategoryChipsSkeleton();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载分类',
-    child: _SkeletonSizeReference(
-      reference: Row(
-        children: [
-          const Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 19, vertical: 10),
-                child: Text(' ', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.keyboard_arrow_down),
-          ),
-        ],
-      ),
-      child: const SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: NeverScrollableScrollPhysics(),
-        child: Row(
-          children: [
-            _SkeletonBlock(width: 76, height: 40, radius: 20),
-            SizedBox(width: 8),
-            _SkeletonBlock(width: 88, height: 40, radius: 20),
-            SizedBox(width: 8),
-            _SkeletonBlock(width: 76, height: 40, radius: 20),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _PlaylistGridSkeletonCard extends StatelessWidget {
-  const _PlaylistGridSkeletonCard();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载更多歌单',
-    child: LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SkeletonBlock(height: constraints.maxWidth, radius: 14),
-          const SizedBox(height: 9),
-          const FractionallySizedBox(
-            widthFactor: .8,
-            child: _SkeletonBlock(height: 13),
-          ),
-          const SizedBox(height: 7),
-          const FractionallySizedBox(
-            widthFactor: .55,
-            child: _SkeletonBlock(height: 12),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _PlaylistSkeleton extends StatelessWidget {
-  const _PlaylistSkeleton();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载歌单',
-    child: SizedBox(
-      height: 190 + MediaQuery.textScalerOf(context).scale(42),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(right: 22),
-        itemCount: 4,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, index) => const SizedBox(
-          width: 152,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SkeletonBlock(
-                key: ValueKey('discovery_playlist_skeleton_cover'),
-                width: 152,
-                height: 152,
-                radius: 14,
-              ),
-              SizedBox(height: 9),
-              _SkeletonBlock(width: 132, height: 13),
-              SizedBox(height: 7),
-              _SkeletonBlock(width: 92, height: 12),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _ChartChipsSkeleton extends StatelessWidget {
-  const _ChartChipsSkeleton();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载榜单',
-    child: _SkeletonSizeReference(
-      reference: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ChoiceChip(
-                label: const Text(' '),
-                selected: true,
-                onSelected: (_) {},
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.keyboard_arrow_down),
-          ),
-        ],
-      ),
-      child: const SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: NeverScrollableScrollPhysics(),
-        child: Row(
-          children: [
-            _SkeletonBlock(width: 88, height: 40, radius: 12),
-            SizedBox(width: 8),
-            _SkeletonBlock(width: 100, height: 40, radius: 12),
-            SizedBox(width: 8),
-            _SkeletonBlock(width: 88, height: 40, radius: 12),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _ChartSongsSkeleton extends StatelessWidget {
-  const _ChartSongsSkeleton({this.twoColumns = false});
-
-  final bool twoColumns;
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载榜单歌曲',
-    child: Padding(
-      padding: const EdgeInsets.only(right: 22),
-      child: _songRows(),
-    ),
-  );
-
-  Widget _songRows() {
-    final rows = List<Widget>.generate(
-      4,
-      (index) => const ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: _SkeletonBlock(
-          key: ValueKey('discovery_chart_skeleton_cover'),
-          width: 54,
-          height: 54,
-          radius: 9,
-        ),
-        minTileHeight: 72,
-        title: _SkeletonSizeReference(
-          reference: SongDetails(
-            song: Song(id: '', title: ' ', artist: ' ', source: 'fixture'),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SkeletonBlock(width: 140, height: 14),
-              SizedBox(height: 9),
-              _SkeletonBlock(width: 90, height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
-    return twoColumns ? SongListLayout(children: rows) : Column(children: rows);
-  }
 }
 
 class _PlaylistSongsSkeleton extends StatelessWidget {
@@ -391,14 +183,21 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        _songRows(),
+        _SkeletonSongRows(count: showHeader ? 6 : 3, wideLayout: wideLayout),
       ],
     ),
   );
+}
 
-  Widget _songRows() {
+class _SkeletonSongRows extends StatelessWidget {
+  const _SkeletonSongRows({required this.count, required this.wideLayout});
+  final int count;
+  final bool wideLayout;
+
+  @override
+  Widget build(BuildContext context) {
     final rows = List<Widget>.generate(
-      showHeader ? 6 : 3,
+      count,
       (index) => SizedBox(
         key: ValueKey('playlist_song_skeleton_row_$index'),
         height: 72,

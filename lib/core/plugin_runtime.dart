@@ -72,27 +72,10 @@ class PluginRuntime {
     id: id,
   );
 
-  Future<Map<String, dynamic>> playlistCategories({
+  Future<Map<String, dynamic>> discover({
     required String script,
     required String providerId,
-  }) => _run(
-    script: script,
-    providerId: providerId,
-    operation: 'playlist.categories',
-  );
-
-  Future<Map<String, dynamic>> playlistList({
-    required String script,
-    required String providerId,
-    required String id,
-    String? cursor,
-  }) => _run(
-    script: script,
-    providerId: providerId,
-    operation: 'playlist.list',
-    id: id,
-    cursor: cursor,
-  );
+  }) => _run(script: script, providerId: providerId, operation: 'discover');
 
   Future<Map<String, dynamic>> playlistGet({
     required String script,
@@ -107,11 +90,6 @@ class PluginRuntime {
     cursor: cursor,
   );
 
-  Future<Map<String, dynamic>> chartList({
-    required String script,
-    required String providerId,
-  }) => _run(script: script, providerId: providerId, operation: 'rank.list');
-
   Future<Map<String, dynamic>> chartTracks({
     required String script,
     required String providerId,
@@ -124,6 +102,96 @@ class PluginRuntime {
     id: id,
     cursor: cursor,
   );
+
+  static void _validateItem(
+    Object? item,
+    PluginManifest manifest,
+    String providerId,
+  ) {
+    if (item is! Map ||
+        item['id'] is! String ||
+        (item['id'] as String).isEmpty ||
+        item['title'] is! String ||
+        (item['title'] as String).trim().isEmpty) {
+      throw const FormatException();
+    }
+    if (item['durationMs'] != null &&
+        (item['durationMs'] is! int ||
+            item['durationMs'] < 0 ||
+            item['durationMs'] > 2147483647)) {
+      throw const FormatException();
+    }
+    final owner = item['provider'] ?? providerId;
+    if (!manifest.providers.any((p) => p.id == owner)) {
+      throw const FormatException();
+    }
+    item['provider'] = owner;
+    if (item['cover'] != null) pluginUrl(item['cover']);
+    for (final key in ['artists', 'qualities']) {
+      final values = item[key];
+      if (values != null &&
+          (values is! List ||
+              values.any((v) => v is! String || v.trim().isEmpty))) {
+        throw const FormatException();
+      }
+    }
+    for (final key in ['album', 'subtitle']) {
+      if (item[key] != null && item[key] is! String) {
+        throw const FormatException();
+      }
+    }
+    final count = item['trackCount'];
+    if (count != null && (count is! int || count < 0)) {
+      throw const FormatException();
+    }
+  }
+
+  static void _validateDiscovery(
+    Object? nodes,
+    PluginManifest manifest,
+    String providerId, {
+    bool root = false,
+    int depth = 0,
+  }) {
+    if (nodes is! List || depth > 16) {
+      throw const FormatException();
+    }
+    final groupIds = <String>{};
+    for (final node in nodes) {
+      if (node is! Map) throw const FormatException();
+      final kind = node['kind'];
+      if (kind == null) {
+        if (node['id'] is! String ||
+            (node['id'] as String).trim().isEmpty ||
+            !groupIds.add(node['id'] as String) ||
+            node['title'] is! String ||
+            (node['title'] as String).trim().isEmpty) {
+          throw const FormatException();
+        }
+        _validateDiscovery(
+          node['children'],
+          manifest,
+          providerId,
+          depth: depth + 1,
+        );
+        continue;
+      }
+      if (root ||
+          !const ['song', 'playlist', 'rank'].contains(kind) ||
+          node.containsKey('children')) {
+        throw const FormatException();
+      }
+      _validateItem(node, manifest, providerId);
+      final owner = manifest.providers.firstWhere(
+        (p) => p.id == node['provider'],
+      );
+      if ((kind == 'playlist' &&
+              !owner.capabilities.contains('playlist.detail')) ||
+          (kind == 'rank' && !owner.capabilities.contains('rank.detail'))) {
+        throw const FormatException();
+      }
+    }
+  }
 
   Future<Map<String, dynamic>> _run({
     required String script,
@@ -182,6 +250,10 @@ class PluginRuntime {
         }
         return data;
       }
+      if (operation == 'discover') {
+        _validateDiscovery(data['sections'], manifest, providerId, root: true);
+        return data;
+      }
       final items = data['items'];
       final cursorValue = data['nextCursor'];
       if (items is! List ||
@@ -192,42 +264,7 @@ class PluginRuntime {
         throw const FormatException();
       }
       for (final item in items) {
-        if (item is! Map ||
-            item['id'] is! String ||
-            (item['id'] as String).isEmpty ||
-            item['title'] is! String ||
-            (item['title'] as String).trim().isEmpty) {
-          throw const FormatException();
-        }
-        if (item['durationMs'] != null &&
-            (item['durationMs'] is! int ||
-                item['durationMs'] < 0 ||
-                item['durationMs'] > 2147483647)) {
-          throw const FormatException();
-        }
-        final owner = item['provider'] ?? providerId;
-        if (!manifest.providers.any((p) => p.id == owner)) {
-          throw const FormatException();
-        }
-        item['provider'] = owner;
-        if (item['cover'] != null) pluginUrl(item['cover']);
-        for (final key in ['artists', 'qualities']) {
-          final values = item[key];
-          if (values != null &&
-              (values is! List ||
-                  values.any((v) => v is! String || v.trim().isEmpty))) {
-            throw const FormatException();
-          }
-        }
-        for (final key in ['album', 'subtitle']) {
-          if (item[key] != null && item[key] is! String) {
-            throw const FormatException();
-          }
-        }
-        final count = item['trackCount'];
-        if (count != null && (count is! int || count < 0)) {
-          throw const FormatException();
-        }
+        _validateItem(item, manifest, providerId);
       }
       return data;
     }

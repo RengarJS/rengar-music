@@ -49,7 +49,19 @@ void main() {
       await expectLater(PluginEngine.inspect(script), throwsFormatException);
     }
   });
-  test('示例插件支持全部八种调用', () async {
+  test('拒绝声明旧发现能力的插件', () async {
+    for (final (capability, method) in [
+      ('playlist.categories', 'playlistCategories'),
+      ('playlist.list', 'playlistList'),
+      ('rank.list', 'rankList'),
+    ]) {
+      final script = example
+          .replaceFirst("'discover'", "'$capability'")
+          .replaceFirst('  discover()', '  $method()');
+      await expectLater(PluginEngine.inspect(script), throwsFormatException);
+    }
+  });
+  test('示例插件支持全部六种调用', () async {
     const provider = 'tone';
     final types = (await PluginEngine.inspect(example))
         .providers
@@ -84,21 +96,20 @@ void main() {
       ))['items'],
       hasLength(1),
     );
-    expect(
-      (await runtime.playlistCategories(
-        script: example,
-        providerId: provider,
-      ))['items'][0]['id'],
-      'practice',
+    final discovery = await runtime.discover(
+      script: example,
+      providerId: provider,
     );
-    expect(
-      (await runtime.playlistList(
-        script: example,
-        providerId: provider,
-        id: 'hot',
-      ))['items'][0]['trackCount'],
-      1,
-    );
+    final sections = discovery['sections'] as List;
+    expect(sections.map((section) => section['id']), [
+      'playlists',
+      'charts',
+      'songs',
+    ]);
+    expect(sections.first['children'][0]['children'][0]['trackCount'], 1);
+    expect(sections.first['children'][0]['children'][0]['provider'], provider);
+    expect(sections[1]['children'][0]['kind'], 'rank');
+    expect(sections[2]['children'][0]['kind'], 'song');
     expect(
       (await runtime.playlistGet(
         script: example,
@@ -106,13 +117,6 @@ void main() {
         id: 'demo',
       ))['items'][0]['id'],
       'a4',
-    );
-    expect(
-      (await runtime.chartList(
-        script: example,
-        providerId: provider,
-      ))['items'][0]['id'],
-      'top',
     );
     expect(
       (await runtime.chartTracks(
@@ -139,6 +143,26 @@ void main() {
       ))['lines'],
       hasLength(2),
     );
+  });
+  test('发现数据树拒绝无效分类、资源和能力', () async {
+    for (final script in [
+      example.replaceFirst("id: 'playlists'", "id: ''"),
+      example.replaceFirst("kind: 'rank'", "kind: 'unknown'"),
+      example.replaceFirst(
+        "kind: 'song', ...song",
+        "kind: 'song', ...song, provider: 'unknown'",
+      ),
+      example.replaceFirst("'rank.detail',", ''),
+      example.replaceFirst(
+        "id: 'practice', title: '练习'",
+        "id: 'hot', title: '练习'",
+      ),
+    ]) {
+      await expectLater(
+        runtime.discover(script: script, providerId: 'tone'),
+        throwsA(isA<PluginException>()),
+      );
+    }
   });
   test('JS 自定义请求和数据转换、能力校验、取消', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

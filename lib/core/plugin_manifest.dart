@@ -95,10 +95,8 @@ class PluginProvider {
   });
   static const methods = {
     'search': 'search',
-    'playlist.categories': 'playlistCategories',
-    'playlist.list': 'playlistList',
+    'discover': 'discover',
     'playlist.detail': 'playlistDetail',
-    'rank.list': 'rankList',
     'rank.detail': 'rankDetail',
     'music.resolve': 'resolve',
     'lyrics.get': 'lyrics',
@@ -109,12 +107,7 @@ class PluginProvider {
   bool get canSearch => capabilities.contains('search');
   bool get canResolve => capabilities.contains('music.resolve');
   bool get canGetLyrics => capabilities.contains('lyrics.get');
-  bool get canListCharts =>
-      capabilities.contains('rank.list') &&
-      capabilities.contains('rank.detail');
-  bool get canListPlaylists =>
-      capabilities.contains('playlist.list') &&
-      capabilities.contains('playlist.detail');
+  bool get canDiscover => capabilities.contains('discover');
 }
 
 class SearchType {

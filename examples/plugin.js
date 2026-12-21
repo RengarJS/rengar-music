@@ -13,7 +13,7 @@ export default {
     id: 'example.tone',
     name: '声音实验室',
     author: 'Example',
-    version: '1.0.0',
+    version: '1.1.0',
     providers: [{
       id: 'tone',
       name: '测试音',
@@ -24,8 +24,7 @@ export default {
         { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
       ],
       capabilities: [
-        'search', 'playlist.categories',
-        'playlist.list', 'playlist.detail', 'rank.list',
+        'search', 'discover', 'playlist.detail',
         'rank.detail', 'music.resolve', 'lyrics.get'
       ]
     }]
@@ -35,17 +34,28 @@ export default {
     if (type === 'playlist') return page(matches(playlist.title, query) ? [playlist] : [])
     return page(matches([song.title, ...song.artists, song.album].join(' '), query) ? [song] : [])
   },
-  playlistCategories() {
-    return page([{ id: 'practice', title: '练习' }])
-  },
-  playlistList(ctx, { id }) {
-    return page(['hot', 'practice'].includes(id) ? [playlist] : [])
+  discover() {
+    return {
+      sections: [
+        {
+          id: 'playlists', title: '推荐歌单', children: [
+            { id: 'hot', title: '热门', children: [{ kind: 'playlist', ...playlist }] },
+            { id: 'practice', title: '练习', children: [{ kind: 'playlist', ...playlist }] }
+          ]
+        },
+        {
+          id: 'charts', title: '排行榜', children: [
+            { kind: 'rank', id: 'top', title: '测试榜' }
+          ]
+        },
+        {
+          id: 'songs', title: '推荐歌曲', children: [{ kind: 'song', ...song }]
+        }
+      ]
+    }
   },
   playlistDetail(ctx, { id }) {
     return page(id === playlist.id ? [song] : [])
-  },
-  rankList() {
-    return page([{ id: 'top', title: '测试榜' }])
   },
   rankDetail(ctx, { id }) {
     return page(id === 'top' ? [song] : [])

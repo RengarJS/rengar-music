@@ -29,21 +29,18 @@
 | 分类搜索 | `search` | `search` | 指定分类的结果列表 |
 | 播放、切换音质、下载 | `music.resolve` | `resolve` | 音频直链 |
 | 显示歌词 | `lyrics.get` | `lyrics` | 带时间的歌词行 |
-| 浏览歌单分类 | `playlist.categories` | `playlistCategories` | 分类列表 |
-| 浏览分类下的歌单 | `playlist.list` | `playlistList` | 歌单列表 |
+| 发现音乐 | `discover` | `discover` | 完整的发现页面数据树 |
 | 打开歌单 | `playlist.detail` | `playlistDetail` | 歌单里的歌曲 |
-| 浏览排行榜 | `rank.list` | `rankList` | 榜单列表 |
 | 打开榜单 | `rank.detail` | `rankDetail` | 榜单里的歌曲 |
 
 客户端根据以下条件展示功能入口。
 
 - **平台选择器**展示声明 `search` 的平台。
-- **首页歌单**要求当前平台同时声明 `playlist.list` 和 `playlist.detail`。
-- **首页榜单**位于歌单区域内，另需声明 `rank.list` 和 `rank.detail`。
+- **发现页面**展示当前平台声明 `discover` 后返回的分区、分类与歌曲、歌单、榜单。歌单和榜单节点的所属平台须分别声明 `playlist.detail` 和 `rank.detail`。
 
 ## 插件示例
 
-以下示例声明歌曲搜索和播放解析能力。音频地址为占位地址，实际播放需要有效的音频直链。[完整示例](../examples/plugin.js) 实现了全部八个方法。
+以下示例声明歌曲搜索和播放解析能力。音频地址为占位地址，实际播放需要有效的音频直链。[完整示例](../examples/plugin.js) 实现了全部六个方法。
 
 ```js
 export default {
@@ -199,33 +196,55 @@ searchTypes: [
 }
 ```
 
-### `playlistCategories(ctx, params)` · 获取歌单分类
+### `discover(ctx, params)` · 获取发现页面
 
-返回当前平台的全部歌单分类，不分页。客户端自动添加「热门」分类，保留标识为 `hot`。
+根据当前平台返回发现页面的完整数据树，不分页。`sections` 是有序分区数组，分区和内部分类可包含子分类或资源节点。客户端按返回顺序渲染一级分区、子分类切换栏和相应的资源列表。插件可以自由组合分区及资源类型。
 
 ```js
 // 请求
 { provider: 'tone' }
 
 // 响应
-{ items: [{ id: 'practice', title: '练习' }] }
+{
+  sections: [
+    {
+      id: 'recommend', title: '推荐歌单', children: [
+        {
+          id: 'hot', title: '热门', children: [
+            { kind: 'playlist', id: 'demo', title: '音高练习', trackCount: 1 }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'charts', title: '排行榜', children: [
+        { kind: 'rank', id: 'top', title: '测试榜' }
+      ]
+    },
+    {
+      id: 'songs', title: '推荐歌曲', children: [
+        { kind: 'song', id: 'a4', title: '440 Hz', artists: ['测试音'] }
+      ]
+    }
+  ]
+}
 ```
 
-### `playlistList(ctx, params)` · 获取分类歌单
+分区和分类对象须包含非空字符串 `id`、`title` 以及数组 `children`，同层分类标识唯一。`sections` 中只能放分区。分类可以继续嵌套，数据树最多支持 16 层嵌套。相邻子分类组成独立的分类切换栏，默认展示第一个分类。
 
-根据分类 `id` 返回歌单列表，支持 `cursor` 分页。默认分类为 `hot`，其他分类标识来自 `playlistCategories`。
+资源节点须声明 `kind`，并包含对应资源的 `id`、`title`。资源的可选 `provider` 指定所属平台，省略时沿用当前平台。资源节点的字段与搜索结果一致。
 
-```js
-// 请求
-{ provider: 'tone', id: 'practice' }
+| `kind` | 展示及操作 |
+|---|---|
+| `song` | 歌曲列表，使用 `resolve` 播放 |
+| `playlist` | 歌单卡片，打开后调用 `playlistDetail` |
+| `rank` | 榜单卡片，打开后调用 `rankDetail` |
 
-// 响应
-{ items: [{ id: 'demo', title: '音高练习', trackCount: 1 }] }
-```
+同一分区内可以混合资源类型，连续的同类资源组合成列表或卡片区域。没有发现内容时返回 `{ sections: [] }`。歌单和榜单的完整歌曲列表由对应详情方法按需加载，详情支持分页。
 
 ### `playlistDetail(ctx, params)` · 获取歌单歌曲
 
-根据歌单 `id` 返回歌曲列表，支持 `cursor` 分页。歌单标识来自 `search` 返回的歌单列表 或 `playlistList`。
+根据歌单 `id` 返回歌曲列表，支持 `cursor` 分页。歌单标识来自 `search` 或 `discover` 返回的歌单资源。
 
 ```js
 // 请求
@@ -240,21 +259,9 @@ searchTypes: [
 }
 ```
 
-### `rankList(ctx, params)` · 获取榜单目录
-
-返回当前平台的全部榜单，不分页。每项的 `id` 为榜单标识，`title` 为榜单名称。
-
-```js
-// 请求
-{ provider: 'tone' }
-
-// 响应
-{ items: [{ id: 'top', title: '测试榜' }] }
-```
-
 ### `rankDetail(ctx, params)` · 获取榜单歌曲
 
-根据榜单 `id` 返回歌曲列表，支持 `cursor` 分页。榜单标识来自 `rankList`。
+根据榜单 `id` 返回歌曲列表，支持 `cursor` 分页。榜单标识来自 `discover` 返回的榜单资源。
 
 ```js
 // 请求
