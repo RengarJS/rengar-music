@@ -14,12 +14,20 @@ function __operation() {
     signal: new AbortController().signal, userIntent: 'user'};
 }
 async function __http(request) {
+  const binary = request.responseType === 'arraybuffer';
   const result = await sendMessage('ceruHttp', JSON.stringify({
+    binary,
     url: request.url, method: request.method || 'GET', headers: request.headers || {},
     body: request.body == null ? null : String(request.body),
     timeoutMs: Math.min(Number(request.timeoutMs) || 15000, 20000)
   }));
   if (!result || result.error) throw new Error(result && result.error || '网络请求失败');
+  if (binary) {
+    const raw = atob(result.body);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    result.body = bytes.buffer;
+  }
   return result;
 }
 function __client(options = {}) {
@@ -35,7 +43,7 @@ function __client(options = {}) {
         url.searchParams.delete(key);
         for (const item of Array.isArray(value) ? value : [value]) if (item != null) url.searchParams.append(key, String(item));
       }
-      const pending = __http({url: url.href, method: input.method || 'GET', headers: {...options.headers, ...input.headers}, body: input.json !== undefined ? JSON.stringify(input.json) : input.body, timeoutMs: input.timeoutMs});
+      const pending = __http({url: url.href, method: input.method || 'GET', headers: {...options.headers, ...input.headers}, body: input.json !== undefined ? JSON.stringify(input.json) : input.body, timeoutMs: input.timeoutMs, responseType: input.responseType ?? options.responseType});
       if (__checkingUpdate) { __updateRequestCount++; __updatePending.add(pending); }
       let response;
       try { response = await pending; }

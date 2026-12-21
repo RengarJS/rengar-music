@@ -658,7 +658,9 @@ Future<Map<String, dynamic>> _fetchWithStages(
     return {
       'status': response.statusCode,
       'headers': headers,
-      'body': utf8.decode(data.takeBytes(), allowMalformed: allowMalformed),
+      'body': input['binary'] == true
+          ? base64Encode(data.takeBytes())
+          : utf8.decode(data.takeBytes(), allowMalformed: allowMalformed),
       'url': url.toString(),
     };
   }

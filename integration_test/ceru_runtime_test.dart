@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
@@ -60,6 +62,38 @@ exports.activate = async ctx => {
     expect(items.single['title'], '42');
     expect(items.single['body'], 'bridge');
     expect(items.single['blocked'], isTrue);
+  });
+
+  testWidgets('音源分段请求原样返回二进制音频', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response
+        ..statusCode = HttpStatus.partialContent
+        ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-3/10')
+        ..add([0, 255, 128, 65])
+        ..close();
+    });
+    final plugin = """
+exports.manifest = {id:'test.range', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.providers.register('test', {tracks:{search: async () => {
+    const {body, headers} = await ctx.http.request({
+      url:'http://127.0.0.1:${server.port}/audio',
+      headers:{Range:'bytes=0-3'}, responseType:'arraybuffer'
+    });
+    if (!(body instanceof ArrayBuffer)) throw new Error('Expected ArrayBuffer');
+    return {items:[{title:headers['content-range'], bytes:Array.from(new Uint8Array(body))}]};
+  }}});
+};
+""";
+    final items = await const CeruRuntime().search(
+      script: plugin,
+      providerId: 'test',
+      query: '',
+    );
+    expect(items.single['title'], 'bytes 0-3/10');
+    expect(items.single['bytes'], [0, 255, 128, 65]);
   });
 
   testWidgets('取消正在执行的音源操作', (tester) async {
