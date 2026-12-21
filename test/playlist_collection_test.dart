@@ -50,9 +50,10 @@ class _FailingStorage extends MusicStorage {
 const _first = Song(id: '1', title: 'One', artist: 'A', source: 'test');
 const _second = Song(id: '2', title: 'Two', artist: 'B', source: 'test');
 
-PlaylistEntry _playlist() => PlaylistEntry.fromCeru({
+PlaylistEntry _playlist() => PlaylistEntry.fromPlugin({
   'title': '远程歌单',
-  'ref': {'providerId': 'test', 'id': '42'},
+  'provider': 'test',
+  'id': '42',
 }, 'source');
 
 void main() {
@@ -119,10 +120,11 @@ void main() {
   test('音源歌曲总数随收藏及备份保存，未知和零首歌曲正确区分', () async {
     final music = _Music();
     addTearDown(music.dispose);
-    final playlist = PlaylistEntry.fromCeru({
+    final playlist = PlaylistEntry.fromPlugin({
       'title': '带总数的歌单',
-      'ref': {'id': 'counted', 'providerId': 'test'},
-      'playlist': {'trackCount': 37},
+      'id': 'counted',
+      'provider': 'test',
+      'trackCount': 37,
     }, 'source');
     expect(_playlist().trackCount, isNull);
     expect(playlist.trackCount, 37);

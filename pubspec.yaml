@@ -47,7 +47,6 @@ dependencies:
   path_provider: ^2.1.6
   crypto: ^3.0.6
   flutter_riverpod: ^3.5.0
-  flutter_inappwebview: ^6.1.5
 
 dev_dependencies:
   flutter_test:
@@ -69,9 +68,6 @@ dev_dependencies:
 flutter:
   assets:
     - assets/app_icon.png
-    - assets/ceru/polyfills.js
-    - assets/ceru/host.js
-    - assets/platform_icons/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/features/platform_widgets.dart';
+
 import 'package:rengar_music/features/queue_add_animation.dart';
 
 /// An action offered by a song item.
@@ -222,37 +222,21 @@ class SongDetails extends StatelessWidget {
   }
 }
 
-/// Shows known platform artwork and preserves unknown provider IDs as text.
 class SongPlatformBadge extends StatelessWidget {
   const SongPlatformBadge({super.key, required this.id});
   final String id;
 
   @override
   Widget build(BuildContext context) {
-    const names = {
-      'tx': 'QQ音乐',
-      'wy': '网易云音乐',
-      'kg': '酷狗音乐',
-      'kw': '酷我音乐',
-      'mg': '咪咕音乐',
-      'qs': '汽水音乐',
-    };
-    final name = names[id];
-    if (name == null) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 72),
-        child: Text(
-          id,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      );
-    }
-    return Semantics(
-      label: name,
-      child: PlatformIcon(id: id, size: 16),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 72),
+      child: Text(
+        id,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
     );
   }
 }

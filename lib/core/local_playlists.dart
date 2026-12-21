@@ -59,7 +59,7 @@ class LocalPlaylist {
             'cover': song.cover,
             'url': song.url,
             'durationMs': song.duration?.inMilliseconds,
-            'raw': song.raw,
+            'qualities': song.qualities,
           },
         )
         .toList(),
@@ -70,7 +70,7 @@ class LocalPlaylist {
     name: json['name'] as String,
     originKey: json['originKey'] as String?,
     remotePlaylist: json['remotePlaylist'] is Map
-        ? PlaylistEntry.fromCeru(
+        ? PlaylistEntry.fromPlugin(
             Map<String, dynamic>.from(json['remotePlaylist'] as Map),
             (json['remotePlaylist'] as Map)['sourceId'] as String,
           )
@@ -94,7 +94,7 @@ class LocalPlaylist {
           duration: data['durationMs'] is num
               ? Duration(milliseconds: (data['durationMs'] as num).toInt())
               : null,
-          raw: Map<String, dynamic>.from(data['raw'] as Map? ?? {}),
+          qualities: List<String>.from(data['qualities'] as List? ?? const []),
         );
       }),
     ),

@@ -13,7 +13,7 @@ import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/quality_display.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
@@ -75,14 +75,12 @@ class _StartupAppState extends State<_StartupApp> {
 
   @override
   void dispose() {
-    unawaited(CeruRuntime.disposePrewarmed());
     notifications.dispose();
     super.dispose();
   }
 
   Future<AppDeviceInfo> _initialize() async {
     try {
-      unawaited(CeruRuntime.prewarm());
       final deviceInfo = await AppDeviceInfo.load();
       await _initializeAudio();
       return deviceInfo;
@@ -198,7 +196,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
             : null,
       )..start();
     }
-    pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
+    pluginErrors = PluginRuntime.errors.listen(notifications.showMessage);
     appErrors = AppErrors.stream.listen(notifications.showMessage);
     qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
       change,

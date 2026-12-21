@@ -46,11 +46,9 @@ String _taskFileStem(DownloadTask task) {
 }
 
 bool _validTaskFileName(DownloadTask task, String name) {
-  final legacy = RegExp('^${RegExp.escape(task.id)}\\.[a-z0-9]+\$');
   final stem = RegExp.escape(_songFileStem(task));
-  return legacy.hasMatch(name) ||
-      RegExp('^$stem(?: \\((?:[2-9]|[1-9][0-9]+)\\))?\\.[a-z0-9]+\$')
-          .hasMatch(name);
+  return RegExp('^$stem(?: \\((?:[2-9]|[1-9][0-9]+)\\))?\\.[a-z0-9]+\$')
+      .hasMatch(name);
 }
 
 class DownloadTask {

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
 
 class MusicSearchBar extends StatelessWidget {
   const MusicSearchBar({
@@ -16,7 +16,7 @@ class MusicSearchBar extends StatelessWidget {
     this.hintText = '搜索歌曲或歌手',
   });
 
-  final List<CeruProvider> providers;
+  final List<PluginProvider> providers;
   final String? selectedProvider;
   final ValueChanged<String> onPlatformSelected;
   final TextEditingController? controller;
@@ -72,7 +72,7 @@ class MusicSearchBar extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 12, right: 5),
                 child: Row(
                   children: [
-                    PlatformIcon(id: selected?.id),
+                    PlatformIcon(id: selected?.id, icon: selected?.icon),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
                       size: 17,
@@ -187,36 +187,32 @@ class MusicSearchBar extends StatelessWidget {
 }
 
 class PlatformIcon extends StatelessWidget {
-  const PlatformIcon({super.key, required this.id, this.size = 22});
+  const PlatformIcon({super.key, required this.id, this.icon, this.size = 22});
 
   final String? id;
+  final String? icon;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final asset = switch (id) {
-      'tx' ||
-      'wy' ||
-      'kg' ||
-      'kw' ||
-      'mg' ||
-      'qs' => 'assets/platform_icons/$id.png',
-      _ => null,
-    };
+    final fallback = Text(
+      id == null || id!.isEmpty ? '♪' : id!.characters.first.toUpperCase(),
+      style: TextStyle(
+        fontSize: size * .8,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    );
     return SizedBox.square(
       dimension: size + 8,
       child: Center(
-        child: asset == null
-            ? Icon(
-                id == 'mix' ? Icons.hub_rounded : Icons.graphic_eq_rounded,
-                size: size,
-                color: Theme.of(context).colorScheme.primary,
-              )
-            : Image.asset(
-                asset,
+        child: icon == null
+            ? fallback
+            : Image.network(
+                icon!,
                 width: size,
                 height: size,
                 excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => fallback,
               ),
       ),
     );
@@ -226,13 +222,13 @@ class PlatformIcon extends StatelessWidget {
 class PlatformOption extends StatelessWidget {
   const PlatformOption({super.key, required this.provider});
 
-  final CeruProvider provider;
+  final PluginProvider provider;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      PlatformIcon(id: provider.id),
+      PlatformIcon(id: provider.id, icon: provider.icon),
       const SizedBox(width: 10),
       Flexible(child: Text(provider.name, overflow: TextOverflow.ellipsis)),
     ],

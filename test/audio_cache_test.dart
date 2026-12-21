@@ -73,14 +73,11 @@ void main() {
     final backup = DataBackup(MusicStorage());
     final saved = backup.parse(await backup.export());
     expect(saved[AudioCache.preferenceKey], '500');
-    final legacy = jsonDecode(await backup.export()) as Map<String, dynamic>;
-    (legacy['data'] as Map).remove(AudioCache.preferenceKey);
-    expect(
-      backup.parse(jsonEncode(legacy)),
-      isNot(contains(AudioCache.preferenceKey)),
-    );
-    (legacy['data'] as Map)[AudioCache.preferenceKey] = '499';
-    expect(() => backup.parse(jsonEncode(legacy)), throwsFormatException);
+    final invalid = jsonDecode(await backup.export()) as Map<String, dynamic>;
+    (invalid['data'] as Map).remove(AudioCache.preferenceKey);
+    expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
+    (invalid['data'] as Map)[AudioCache.preferenceKey] = '499';
+    expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
     await cache.setLimitMegabytes(2048);
     await backup.restore(saved);
     await cache.reloadLimit();

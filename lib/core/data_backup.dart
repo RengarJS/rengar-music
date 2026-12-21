@@ -17,10 +17,10 @@ class DataBackup {
   final MusicStorage storage;
 
   static const keys = <String>[
-    'local_library',
-    'recent_plays',
-    'play_counts',
-    'search_history',
+    'music.local_library',
+    'music.recent_plays',
+    'music.play_counts',
+    'music.search_history',
     'theme_color',
     'theme_mode',
     DesktopCloseController.preferenceKey,
@@ -35,7 +35,7 @@ class DataBackup {
     await LyricsSizePreference.waitForPendingWrites();
     return jsonEncode({
       'format': 'rengar-music-backup',
-      'version': 1,
+      'version': 2,
       'data': await storage.readBackupValues(keys),
     });
   }
@@ -45,45 +45,33 @@ class DataBackup {
       final decoded = jsonDecode(contents);
       if (decoded is! Map ||
           decoded['format'] != 'rengar-music-backup' ||
-          decoded['version'] != 1 ||
+          decoded['version'] != 2 ||
           decoded['data'] is! Map) {
         throw const FormatException();
       }
       final raw = decoded['data'] as Map;
-      if (raw.keys.any((key) => !keys.contains(key)) ||
-          keys
-              .where(
-                (key) =>
-                    key != DesktopCloseController.preferenceKey &&
-                    key != DesktopLyrics.preferenceKey &&
-                    key != RecordIconPreference.key &&
-                    key != LyricsSizePreference.key &&
-                    key != AudioMixingController.preferenceKey &&
-                    key != AudioCache.preferenceKey,
-              )
-              .any((key) => !raw.containsKey(key))) {
+      if (raw.length != keys.length || !keys.every(raw.containsKey)) {
         throw const FormatException();
       }
-      final data = <String, Object?>{
-        for (final key in keys)
-          if (raw.containsKey(key)) key: raw[key],
-      };
-      for (final key in data.keys.where((key) => key != 'search_history')) {
+      final data = Map<String, Object?>.from(raw);
+      for (final key in data.keys.where(
+        (key) => key != 'music.search_history',
+      )) {
         if (data[key] != null && data[key] is! String) {
           throw const FormatException();
         }
       }
-      final history = data['search_history'];
+      final history = data['music.search_history'];
       if (history != null &&
           (history is! List || history.any((v) => v is! String))) {
         throw const FormatException();
       }
       if (history is List) {
-        data['search_history'] = history.cast<String>().toList();
+        data['music.search_history'] = history.cast<String>().toList();
       }
-      final library = data['local_library'] as String?;
+      final library = data['music.local_library'] as String?;
       if (library != null) decodeLocalLibrary(library);
-      final recent = data['recent_plays'] as String?;
+      final recent = data['music.recent_plays'] as String?;
       if (recent != null) {
         final value = jsonDecode(recent) as Map<String, dynamic>;
         if (value['version'] != 1) throw const FormatException();
@@ -93,7 +81,7 @@ class DataBackup {
           'songs': value['songs'],
         });
       }
-      final counts = data['play_counts'] as String?;
+      final counts = data['music.play_counts'] as String?;
       if (counts != null) {
         final value = jsonDecode(counts) as Map<String, dynamic>;
         if (value['version'] != 1 || value['entries'] is! List) {

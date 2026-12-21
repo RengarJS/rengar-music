@@ -57,10 +57,14 @@ Flutter 单元和组件测试位于 `test/`，Python 脚本测试位于 `tool/te
 设备集成测试位于 `integration_test/`，连接设备或启动模拟器后单独运行：
 
 ```bash
-flutter test integration_test/ceru_runtime_test.dart -d <设备 ID>
+flutter test integration_test/main.dart -d <设备 ID>
 ```
 
 推送和 PR 的常规 CI 不运行设备集成测试。
+
+## 第三方音源
+
+[插件开发协议 v1](docs/PLUGIN_API.md) · [示例清单](examples/plugin.json)
 
 ## 构建
 

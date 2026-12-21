@@ -141,7 +141,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            '备份包含本地歌单、最近播放、播放排行、搜索历史和应用设置。不包含音源脚本、播放队列、下载的歌曲或音乐缓存；更换设备后请重新导入音源。',
+            '备份包含本地歌单、最近播放、播放排行、搜索历史和应用设置。不包含插件清单、播放队列、下载的歌曲或音乐缓存。更换设备后请重新导入音源。',
           ),
         ),
       ),

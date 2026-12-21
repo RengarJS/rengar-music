@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 
 /// Reports handled application errors through the same channel as uncaught errors.
@@ -15,7 +15,7 @@ class AppErrors {
     StackTrace? stack,
     String? context,
   }) {
-    if (error is! CeruOperationCancelled) {
+    if (error is! PluginOperationCancelled) {
       DiagnosticLog.instance.record(
         '应用错误',
         error,
@@ -23,8 +23,8 @@ class AppErrors {
         context: context,
       );
     }
-    // CeruRuntime already reports plugin errors before rethrowing them.
-    if (error is CeruPluginException || error is CeruOperationCancelled) return;
+    // PluginRuntime already reports plugin errors before rethrowing them.
+    if (error is PluginException || error is PluginOperationCancelled) return;
     final message = switch (error) {
       FormatException(:final message) when message.isNotEmpty => message,
       PlatformException(:final message)

@@ -15,8 +15,8 @@ import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/diagnostic_log_page.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
@@ -155,7 +155,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   Future<bool> confirmSource(
-    CeruManifest manifest, {
+    PluginManifest manifest, {
     String? action,
     String? currentVersion,
   }) async {
@@ -166,7 +166,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: Text(action == '更新' ? '发现音源更新' : '外部音源安全提示'),
             content: SingleChildScrollView(
               child: Text(
-                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
+                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n服务地址：${manifest.endpoint.origin}\n\n搜索词和所选资源的编号会发送给该服务。请只导入信任的音源。',
               ),
             ),
             actions: [
@@ -208,31 +208,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     try {
       final result = await music.importSource(
         url: url,
-        confirmReplacement: (existing, incoming, isLower) async {
-          if (!mounted) return false;
-          return await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(isLower ? '导入较旧版本？' : '无法比较版本'),
-                  content: Text(
-                    '当前版本：${existing.version.isNotEmpty ? existing.version : '未知'}\n'
-                    '导入版本：${incoming.version.isNotEmpty ? incoming.version : '未知'}\n\n'
-                    '${isLower ? '导入的音源版本较低，是否替换当前音源？' : '无法确定版本先后，是否替换当前音源？'}',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('取消'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('替换'),
-                    ),
-                  ],
-                ),
-              ) ??
-              false;
-        },
+        confirm: (manifest, existing) => confirmSource(
+          manifest,
+          action: existing == null ? null : '替换',
+          currentVersion: existing?.version,
+        ),
       );
       if (result == SourceImportResult.imported) message('音源已导入');
       if (result == SourceImportResult.replaced) message('音源已替换');
@@ -285,7 +265,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (!automatic && result == SourceUpdateResult.upToDate) {
         message('未发现可用更新');
       }
-    } on CeruPluginException {
+    } on PluginException {
       // Plugin errors are shown by the global notification listener.
     } on FormatException catch (error) {
       if (!automatic || acceptedUpdate) message(error.message);
@@ -960,7 +940,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               children: [
                 for (final provider in source.platforms)
                   ListTile(
-                    leading: PlatformIcon(id: provider.id),
+                    leading: PlatformIcon(id: provider.id, icon: provider.icon),
                     title: Text(
                       provider.name,
                       maxLines: 1,

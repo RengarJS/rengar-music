@@ -14,9 +14,8 @@ import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/ios_playback_task.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/audio_cache.dart';
-import 'package:rengar_music/core/plugin_stream.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -93,7 +92,7 @@ class _RecommendationCacheEntry {
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
-    CeruRuntime? runtime,
+    PluginRuntime? runtime,
     MusicStorage? storage,
     AudioCache? audioCache,
     DownloadManager? downloadManager,
@@ -104,7 +103,7 @@ class MusicController extends ChangeNotifier {
        _player = player ?? _createPlayer(),
        _recoveryPlayerFactory =
            recoveryPlayerFactory ?? (player == null ? _createPlayer : null),
-       runtime = runtime ?? CeruRuntime(),
+       runtime = runtime ?? PluginRuntime(),
        storage = storage ?? MusicStorage() {
     downloads =
         downloadManager ??
@@ -124,7 +123,7 @@ class MusicController extends ChangeNotifier {
   final AudioCache audioCache;
   final Duration sourceLoadTimeout;
   final Duration sourceStopTimeout;
-  final CeruRuntime runtime;
+  final PluginRuntime runtime;
   final MusicStorage storage;
   static const _recommendationCacheDuration = Duration(minutes: 5);
   final Map<String, _RecommendationCacheEntry> _recommendationCache = {};
@@ -141,21 +140,20 @@ class MusicController extends ChangeNotifier {
     final source = sources
         .where((item) => item.id == song.sourceId)
         .firstOrNull;
-    final ref = song.raw['ref'];
-    if (source == null || ref is! Map || song.source.isEmpty) {
+    if (source == null || song.id.isEmpty || song.source.isEmpty) {
       throw const FormatException('找不到歌曲所属的音源');
     }
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/sources/${source.id}.js')
+    final manifestJson = await File('${dir.path}/sources/${source.id}.json')
         .readAsString();
-    final manifest = CeruManifest.parse(script);
+    final manifest = PluginManifest.parse(manifestJson);
     if (!manifest.providers.any((p) => p.id == song.source && p.canResolve)) {
       throw const FormatException('该平台不支持下载');
     }
     final result = await runtime.resolve(
-      script: script,
+      manifestJson: manifestJson,
       providerId: song.source,
-      resource: Map<String, dynamic>.from(ref),
+      id: song.id,
       quality: quality,
     );
     if (result['ok'] != true || result['url'] is! String) {
@@ -182,19 +180,18 @@ class MusicController extends ChangeNotifier {
     final source = sources
         .where((item) => item.id == song.sourceId)
         .firstOrNull;
-    final ref = song.raw['ref'];
-    if (source == null || ref is! Map || song.source.isEmpty) return null;
+    if (source == null || song.id.isEmpty || song.source.isEmpty) return null;
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/sources/${source.id}.js')
+    final manifestJson = await File('${dir.path}/sources/${source.id}.json')
         .readAsString();
-    final manifest = CeruManifest.parse(script);
+    final manifest = PluginManifest.parse(manifestJson);
     if (!manifest.providers.any((p) => p.id == song.source && p.canGetLyrics)) {
       return null;
     }
     return runtime.lyrics(
-      script: script,
+      manifestJson: manifestJson,
       providerId: song.source,
-      resource: Map<String, dynamic>.from(ref),
+      id: song.id,
     );
   }
 
@@ -206,7 +203,7 @@ class MusicController extends ChangeNotifier {
   Map<String, Map<String, String>> _platformQualities = {};
   Map<String, String> _selectedProviders = {};
 
-  String? qualityForPlatform(MusicSource source, CeruProvider provider) {
+  String? qualityForPlatform(MusicSource source, PluginProvider provider) {
     if (!provider.canResolve || provider.qualities.isEmpty) return null;
     final selected = _platformQualities[source.id]?[provider.id];
     if (provider.qualities.contains(selected)) return selected;
@@ -215,7 +212,7 @@ class MusicController extends ChangeNotifier {
 
   Future<void> selectPlatformQuality(
     MusicSource source,
-    CeruProvider provider,
+    PluginProvider provider,
     String quality,
   ) async {
     final existing = sources.where((item) => item.id == source.id).firstOrNull;
@@ -230,7 +227,7 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  static List<String> _manifestQualities(CeruManifest manifest) => manifest
+  static List<String> _manifestQualities(PluginManifest manifest) => manifest
       .providers
       .where((provider) => provider.canResolve)
       .expand((provider) => provider.qualities)
@@ -238,13 +235,8 @@ class MusicController extends ChangeNotifier {
       .toList();
 
   MusicSource? get selectedSource =>
-      sources
-          .where(
-            (source) =>
-                source.pluginId.isNotEmpty && source.id == _selectedSourceId,
-          )
-          .firstOrNull ??
-      sources.where((source) => source.pluginId.isNotEmpty).firstOrNull;
+      sources.where((source) => source.id == _selectedSourceId).firstOrNull ??
+      sources.firstOrNull;
   List<LocalPlaylist> _localPlaylists = [LocalPlaylist.favorites];
   List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
   Future<void>? _libraryLoading;
@@ -474,18 +466,8 @@ class MusicController extends ChangeNotifier {
     return id;
   }
 
-  String _playlistOriginKey(PlaylistEntry playlist) {
-    Object? canonicalize(Object? value) {
-      if (value is Map) {
-        final keys = value.keys.cast<String>().toList()..sort();
-        return {for (final key in keys) key: canonicalize(value[key])};
-      }
-      if (value is List) return value.map(canonicalize).toList();
-      return value;
-    }
-
-    return jsonEncode([playlist.sourceId, canonicalize(playlist.ref)]);
-  }
+  String _playlistOriginKey(PlaylistEntry playlist) =>
+      jsonEncode([playlist.sourceId, playlist.provider, playlist.id]);
 
   LocalPlaylist? collectedPlaylist(PlaylistEntry playlist) => _localPlaylists
       .where((item) => item.originKey == _playlistOriginKey(playlist))
@@ -680,7 +662,7 @@ class MusicController extends ChangeNotifier {
   final Set<String> _usedSearchCursors = {};
   bool loadingMoreSearch = false;
   String? searchMoreError;
-  String? _searchScript;
+  String? _searchManifest;
   String? _searchProviderId;
   String? _searchSourceId;
 
@@ -691,7 +673,7 @@ class MusicController extends ChangeNotifier {
     _usedSearchCursors.clear();
     loadingMoreSearch = false;
     searchMoreError = null;
-    _searchScript = null;
+    _searchManifest = null;
     _searchProviderId = null;
     _searchSourceId = null;
     playlistSearchPages.clear();
@@ -700,7 +682,7 @@ class MusicController extends ChangeNotifier {
     _usedPlaylistSearchCursors.clear();
     loadingMorePlaylistSearch = false;
     playlistSearchMoreError = null;
-    _playlistSearchScript = null;
+    _playlistSearchManifest = null;
     _playlistSearchProviderId = null;
     _playlistSearchSourceId = null;
   }
@@ -712,7 +694,7 @@ class MusicController extends ChangeNotifier {
   bool loadingMorePlaylistSearch = false;
   String? playlistSearchMoreError;
   final Set<String> _usedPlaylistSearchCursors = {};
-  String? _playlistSearchScript;
+  String? _playlistSearchManifest;
   String? _playlistSearchProviderId;
   String? _playlistSearchSourceId;
 
@@ -734,8 +716,8 @@ class MusicController extends ChangeNotifier {
   }
 
   List<Song> queue = [];
-  List<CeruProvider> searchProviders = [];
-  List<CeruProvider> recommendationProviders = [];
+  List<PluginProvider> searchProviders = [];
+  List<PluginProvider> recommendationProviders = [];
   String? selectedProvider;
   String? error;
   bool searching = false;
@@ -761,7 +743,7 @@ class MusicController extends ChangeNotifier {
   final Map<String, List<LyricLine>> _lyricsCache = {};
   int _searchGeneration = 0;
   int _playGeneration = 0;
-  CeruCancellationToken? _playCancellation;
+  PluginCancellationToken? _playCancellation;
   int? _loadingSourceGeneration;
   Future<void>? _interruptingSourceLoad;
   int queueIndex = -1;
@@ -834,15 +816,8 @@ class MusicController extends ChangeNotifier {
     );
   }
 
-  List<String> _qualitiesForSong(Song song, CeruProvider provider) {
-    final metadata = song.raw['metadata'];
-    final advertised = metadata is Map ? metadata['qualities'] : null;
-    final songQualities = advertised is List
-        ? advertised
-              .whereType<String>()
-              .where((quality) => quality.isNotEmpty)
-              .toSet()
-        : <String>{};
+  List<String> _qualitiesForSong(Song song, PluginProvider provider) {
+    final songQualities = song.qualities.toSet();
     final declared = provider.qualities.toSet().toList();
     final qualities = declared.isEmpty
         ? songQualities.toList()
@@ -889,7 +864,7 @@ class MusicController extends ChangeNotifier {
 
   String? _initialSongQuality(
     String? preferred,
-    CeruProvider provider,
+    PluginProvider provider,
     List<String> qualities,
   ) {
     if (qualities.contains(preferred)) return preferred;
@@ -915,10 +890,10 @@ class MusicController extends ChangeNotifier {
     if (source == null) return;
     try {
       final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/sources/${source.id}.js')
+      final manifestJson = await File('${dir.path}/sources/${source.id}.json')
           .readAsString();
       if (_disposed || current == null || !sameSong(current!, song)) return;
-      final provider = CeruManifest.parse(script).providers
+      final provider = PluginManifest.parse(manifestJson).providers
           .where((item) => item.id == song.source && item.canResolve)
           .firstOrNull;
       if (provider == null) return;
@@ -1044,7 +1019,7 @@ class MusicController extends ChangeNotifier {
       return false;
     }
     final generation = _playGeneration;
-    final candidates = <(MusicSource, CeruProvider)>[
+    final candidates = <(MusicSource, PluginProvider)>[
       for (final source in sources)
         for (final provider in source.platforms)
           if (provider.canSearch && provider.canResolve) (source, provider),
@@ -1062,17 +1037,17 @@ class MusicController extends ChangeNotifier {
       if (!_attemptedPlatforms.add((source.id, provider.id))) continue;
       try {
         final dir = await getApplicationSupportDirectory();
-        final script = await File('${dir.path}/sources/${source.id}.js')
+        final manifestJson = await File('${dir.path}/sources/${source.id}.json')
             .readAsString();
         if (_disposed || generation != _playGeneration) return true;
         final page = await runtime.searchPage(
-          script: script,
+          manifestJson: manifestJson,
           providerId: provider.id,
           query: '${original.title} ${original.artist}',
         );
         if (_disposed || generation != _playGeneration) return true;
-        final match = _ceruItems(page)
-            .map((item) => Song.fromCeru(item, sourceId: source.id))
+        final match = _pluginItems(page)
+            .map((item) => Song.fromPlugin(item, sourceId: source.id))
             .where(
               (candidate) =>
                   candidate.id.isNotEmpty &&
@@ -1184,11 +1159,7 @@ class MusicController extends ChangeNotifier {
   bool get canSkipTracks =>
       _navigationIndex >= 0 || (_detachedCurrent && queue.isNotEmpty);
 
-  PluginStreamServer? _pluginStreamServer;
-
   void _cancelPlayRequest() {
-    _pluginStreamServer?.close();
-    _pluginStreamServer = null;
     _playCancellation?.cancel();
     _playCancellation = null;
   }
@@ -1242,11 +1213,7 @@ class MusicController extends ChangeNotifier {
       (song.id, song.source, song.sourceId);
 
   bool _samePlaylist(PlaylistEntry a, PlaylistEntry b) =>
-      a.sourceId == b.sourceId &&
-      a.ref['id'] == b.ref['id'] &&
-      a.ref['providerId'] == b.ref['providerId'] &&
-      a.ref['pluginId'] == b.ref['pluginId'] &&
-      a.ref['scope'] == b.ref['scope'];
+      a.sourceId == b.sourceId && a.provider == b.provider && a.id == b.id;
 
   void notePlaylistSongs(PlaylistEntry playlist, Iterable<Song> songs) {
     if (_playlistSession &&
@@ -1324,29 +1291,6 @@ class MusicController extends ChangeNotifier {
     } catch (_) {
       sources = [];
     }
-    // Read platform declarations from older source files on upgrade.
-    for (var i = 0; i < sources.length; i++) {
-      final source = sources[i];
-      if (source.platforms.isNotEmpty || source.pluginId.isEmpty) continue;
-      try {
-        final dir = await getApplicationSupportDirectory();
-        final script = await File('${dir.path}/sources/${source.id}.js')
-            .readAsString();
-        final manifest = CeruManifest.parse(script);
-        sources[i] = MusicSource(
-          id: source.id,
-          name: source.name,
-          version: source.version,
-          author: source.author,
-          pluginId: source.pluginId,
-          providers: source.providers,
-          qualities: _manifestQualities(manifest),
-          platforms: manifest.providers,
-        );
-      } catch (_) {
-        // Keep the source available even if its script cannot be read.
-      }
-    }
     try {
       final saved = await storage.readPlatformQualities();
       if (saved != null) {
@@ -1359,18 +1303,6 @@ class MusicController extends ChangeNotifier {
                     item.key as String: item.value as String,
               },
         };
-      } else {
-        final legacy = await storage.readSourceQualities() ?? {};
-        for (final source in sources) {
-          final selected = legacy[source.id];
-          if (selected is! String) continue;
-          for (final provider in source.platforms) {
-            if (provider.canResolve && provider.qualities.contains(selected)) {
-              (_platformQualities[source.id] ??= {})[provider.id] = selected;
-            }
-          }
-        }
-        await storage.savePlatformQualities(_platformQualities);
       }
     } catch (_) {
       _platformQualities = {};
@@ -1436,9 +1368,9 @@ class MusicController extends ChangeNotifier {
     if (active == null) return;
     try {
       final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/sources/${active.id}.js')
+      final manifestJson = await File('${dir.path}/sources/${active.id}.json')
           .readAsString();
-      final providers = CeruManifest.parse(script).providers;
+      final providers = PluginManifest.parse(manifestJson).providers;
       if (_disposed || generation != _providerLoadGeneration) return;
       recommendationProviders = providers
           .where((p) => p.canListPlaylists)
@@ -1470,28 +1402,28 @@ class MusicController extends ChangeNotifier {
 
   Future<(MusicSource, String)> _recommendationSource() async {
     final source = selectedSource;
-    if (source == null) throw const FormatException('请先导入澜音插件');
+    if (source == null) throw const FormatException('请先导入 Rengar Music 插件');
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/sources/${source.id}.js')
+    final manifestJson = await File('${dir.path}/sources/${source.id}.json')
         .readAsString();
-    return (source, script);
+    return (source, manifestJson);
   }
 
   String _recommendationCacheKey({
     required String operation,
     required MusicSource source,
-    required String script,
+    required String manifestJson,
     required String providerId,
-    Map<String, dynamic>? ref,
+    String? id,
     String? cursor,
   }) => jsonEncode([
     operation,
     source.id,
     source.pluginId,
     source.version,
-    script.hashCode,
+    manifestJson.hashCode,
     providerId,
-    ref,
+    id,
     cursor,
   ]);
 
@@ -1539,56 +1471,56 @@ class MusicController extends ChangeNotifier {
   Future<List<Map<String, dynamic>>> recommendationCategories(
     String providerId,
   ) async {
-    final (source, script) = await _recommendationSource();
+    final (source, manifestJson) = await _recommendationSource();
     return _cachedRecommendation(
       _recommendationCacheKey(
         operation: 'categories',
         source: source,
-        script: script,
+        manifestJson: manifestJson,
         providerId: providerId,
       ),
       () async {
         final result = await runtime.playlistCategories(
-          script: script,
+          manifestJson: manifestJson,
           providerId: providerId,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
         }
-        return _ceruItems(result);
+        return _pluginItems(result);
       },
     );
   }
 
   Future<(List<PlaylistEntry>, String?)> recommendationPlaylists(
     String providerId,
-    Map<String, dynamic> ref, {
+    String id, {
     String? cursor,
   }) async {
-    final (source, script) = await _recommendationSource();
+    final (source, manifestJson) = await _recommendationSource();
     return _cachedRecommendation(
       _recommendationCacheKey(
         operation: 'playlists',
         source: source,
-        script: script,
+        manifestJson: manifestJson,
         providerId: providerId,
-        ref: ref,
+        id: id,
         cursor: cursor,
       ),
       () async {
         final result = await runtime.playlistList(
-          script: script,
+          manifestJson: manifestJson,
           providerId: providerId,
-          resource: ref,
+          id: id,
           cursor: cursor,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
         }
         return (
-          _ceruItems(result)
-              .map((item) => PlaylistEntry.fromCeru(item, source.id))
-              .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
+          _pluginItems(result)
+              .map((item) => PlaylistEntry.fromPlugin(item, source.id))
+              .where((item) => item.title.isNotEmpty)
               .toList(),
           result['nextCursor'] as String?,
         );
@@ -1603,20 +1535,20 @@ class MusicController extends ChangeNotifier {
     final source = sources.where((s) => s.id == playlist.sourceId).firstOrNull;
     if (source == null) throw const FormatException('音源已删除');
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/sources/${source.id}.js')
+    final manifestJson = await File('${dir.path}/sources/${source.id}.json')
         .readAsString();
     final result = await runtime.playlistGet(
-      script: script,
-      providerId: '${playlist.ref['providerId'] ?? ''}',
-      resource: playlist.ref,
+      manifestJson: manifestJson,
+      providerId: playlist.provider,
+      id: playlist.id,
       cursor: cursor,
     );
     if (!sources.any((s) => s.id == source.id)) {
       throw const FormatException('音源已删除');
     }
     return (
-      _ceruItems(result)
-          .map((item) => Song.fromCeru(item, sourceId: source.id))
+      _pluginItems(result)
+          .map((item) => Song.fromPlugin(item, sourceId: source.id))
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
           .toList(),
       result['nextCursor'] as String?,
@@ -1626,60 +1558,55 @@ class MusicController extends ChangeNotifier {
   Future<List<Map<String, dynamic>>> recommendationCharts(
     String providerId,
   ) async {
-    final (source, script) = await _recommendationSource();
+    final (source, manifestJson) = await _recommendationSource();
     return _cachedRecommendation(
       _recommendationCacheKey(
         operation: 'charts',
         source: source,
-        script: script,
+        manifestJson: manifestJson,
         providerId: providerId,
       ),
       () async {
         final result = await runtime.chartList(
-          script: script,
+          manifestJson: manifestJson,
           providerId: providerId,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
         }
-        return _ceruItems(result)
-            .where((item) => item['ref'] is Map && item['title'] is String)
-            .toList();
+        return _pluginItems(result);
       },
     );
   }
 
   Future<(List<Song>, String?)> recommendationChartSongs(
     String providerId,
-    Map<String, dynamic> ref, {
+    String id, {
     String? cursor,
   }) async {
-    final (source, script) = await _recommendationSource();
-    final owner = ref['providerId'] is String
-        ? ref['providerId'] as String
-        : providerId;
+    final (source, manifestJson) = await _recommendationSource();
     return _cachedRecommendation(
       _recommendationCacheKey(
         operation: 'chartSongs',
         source: source,
-        script: script,
-        providerId: owner,
-        ref: ref,
+        manifestJson: manifestJson,
+        providerId: providerId,
+        id: id,
         cursor: cursor,
       ),
       () async {
         final page = await runtime.chartTracks(
-          script: script,
-          providerId: owner,
-          resource: ref,
+          manifestJson: manifestJson,
+          providerId: providerId,
+          id: id,
           cursor: cursor,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
         }
         return (
-          _ceruItems(page)
-              .map((item) => Song.fromCeru(item, sourceId: source.id))
+          _pluginItems(page)
+              .map((item) => Song.fromPlugin(item, sourceId: source.id))
               .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
               .toList(),
           page['nextCursor'] as String?,
@@ -1688,7 +1615,7 @@ class MusicController extends ChangeNotifier {
     );
   }
 
-  List<Map<String, dynamic>> _ceruItems(Map<String, dynamic> result) {
+  List<Map<String, dynamic>> _pluginItems(Map<String, dynamic> result) {
     if (result['items'] is! List) throw const FormatException('插件返回的数据无效');
     return (result['items'] as List)
         .whereType<Map>()
@@ -1739,9 +1666,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> selectSource(MusicSource source) async {
-    if (!sources.any(
-          (item) => item.id == source.id && item.pluginId.isNotEmpty,
-        ) ||
+    if (!sources.any((item) => item.id == source.id) ||
         selectedSource?.id == source.id) {
       return;
     }
@@ -1762,7 +1687,7 @@ class MusicController extends ChangeNotifier {
     searchQuery = query;
     final source = selectedSource;
     if (source == null) {
-      error = '请先导入澜音插件';
+      error = '请先导入 Rengar Music 插件';
       results = [];
       playlistResults = [];
       searching = false;
@@ -1778,9 +1703,9 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
     try {
       final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/sources/${source.id}.js')
+      final manifestJson = await File('${dir.path}/sources/${source.id}.json')
           .readAsString();
-      final manifest = CeruManifest.parse(script);
+      final manifest = PluginManifest.parse(manifestJson);
       final searchable = manifest.providers.where((p) => p.canSearch).toList();
       if (searchable.isEmpty) throw const FormatException('插件未提供搜索能力');
       final provider =
@@ -1789,17 +1714,16 @@ class MusicController extends ChangeNotifier {
       // Playlist search is optional and must not delay the track results.
       final playlistFuture = () async {
         try {
+          if (!provider.capabilities.contains('playlist.search')) return;
           final page = await runtime.searchPlaylists(
-            script: script,
+            manifestJson: manifestJson,
             providerId: provider.id,
             query: query,
           );
           if (generation == _searchGeneration && !_disposed) {
-            playlistResults = _ceruItems(page)
-                .map((item) => PlaylistEntry.fromCeru(item, source.id))
-                .where(
-                  (item) => item.title.isNotEmpty && item.ref['id'] != null,
-                )
+            playlistResults = _pluginItems(page)
+                .map((item) => PlaylistEntry.fromPlugin(item, source.id))
+                .where((item) => item.title.isNotEmpty)
                 .toList();
             playlistSearchPages.add(playlistResults.toList());
             final cursor = page['nextCursor'];
@@ -1807,7 +1731,7 @@ class MusicController extends ChangeNotifier {
                 ? cursor
                 : null;
             _updatePlaylistSearchTotal(page);
-            _playlistSearchScript = script;
+            _playlistSearchManifest = manifestJson;
             _playlistSearchProviderId = provider.id;
             _playlistSearchSourceId = source.id;
           }
@@ -1822,13 +1746,13 @@ class MusicController extends ChangeNotifier {
       }();
       try {
         final data = await runtime.searchPage(
-          script: script,
+          manifestJson: manifestJson,
           providerId: provider.id,
           query: query,
         );
         if (generation == _searchGeneration && !_disposed) {
-          results = _ceruItems(data)
-              .map((item) => Song.fromCeru(item, sourceId: source.id))
+          results = _pluginItems(data)
+              .map((item) => Song.fromPlugin(item, sourceId: source.id))
               .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
               .toList();
           _updateSearchTotal(data);
@@ -1838,13 +1762,13 @@ class MusicController extends ChangeNotifier {
                   (data['nextCursor'] as String).isNotEmpty
               ? data['nextCursor'] as String
               : null;
-          _searchScript = script;
+          _searchManifest = manifestJson;
           _searchProviderId = provider.id;
           _searchSourceId = source.id;
         }
       } catch (failure) {
         if (generation == _searchGeneration && !_disposed) {
-          if (failure is! CeruPluginException) {
+          if (failure is! PluginException) {
             error = '插件搜索失败，请检查网络后重试';
             AppErrors.report(failure, fallback: error);
           }
@@ -1873,13 +1797,13 @@ class MusicController extends ChangeNotifier {
 
   Future<void> loadMoreSearch() async {
     final cursor = searchNextCursor;
-    final script = _searchScript;
+    final manifestJson = _searchManifest;
     final provider = _searchProviderId;
     final source = _searchSourceId;
     final query = searchQuery;
     if (loadingMoreSearch ||
         cursor == null ||
-        script == null ||
+        manifestJson == null ||
         provider == null ||
         source == null ||
         query == null) {
@@ -1891,14 +1815,14 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await runtime.searchPage(
-        script: script,
+        manifestJson: manifestJson,
         providerId: provider,
         query: query,
         cursor: cursor,
       );
       if (generation != _searchGeneration || _disposed) return;
-      final songs = _ceruItems(page)
-          .map((item) => Song.fromCeru(item, sourceId: source))
+      final songs = _pluginItems(page)
+          .map((item) => Song.fromPlugin(item, sourceId: source))
           .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
           .toList();
       final next = page['nextCursor'];
@@ -1928,13 +1852,13 @@ class MusicController extends ChangeNotifier {
 
   Future<void> loadMorePlaylistSearch() async {
     final cursor = playlistSearchNextCursor;
-    final script = _playlistSearchScript;
+    final manifestJson = _playlistSearchManifest;
     final provider = _playlistSearchProviderId;
     final source = _playlistSearchSourceId;
     final query = searchQuery;
     if (loadingMorePlaylistSearch ||
         cursor == null ||
-        script == null ||
+        manifestJson == null ||
         provider == null ||
         source == null ||
         query == null) {
@@ -1946,15 +1870,15 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await runtime.searchPlaylists(
-        script: script,
+        manifestJson: manifestJson,
         providerId: provider,
         query: query,
         cursor: cursor,
       );
       if (generation != _searchGeneration || _disposed) return;
-      final playlists = _ceruItems(page)
-          .map((item) => PlaylistEntry.fromCeru(item, source))
-          .where((item) => item.title.isNotEmpty && item.ref['id'] != null)
+      final playlists = _pluginItems(page)
+          .map((item) => PlaylistEntry.fromPlugin(item, source))
+          .where((item) => item.title.isNotEmpty)
           .toList();
       final next = page['nextCursor'];
       if (next == cursor ||
@@ -1983,10 +1907,10 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<(List<int>, CeruManifest)?> _pickSourceFile() async {
+  Future<(List<int>, PluginManifest)?> _pickSourceFile() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['js'],
+      allowedExtensions: ['json'],
     );
     if (file == null) return null;
     final size = await file.length();
@@ -1997,10 +1921,10 @@ class MusicController extends ChangeNotifier {
     if (bytes.isEmpty || bytes.length > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
-    return (bytes, CeruManifest.parse(utf8.decode(bytes)));
+    return (bytes, PluginManifest.parse(utf8.decode(bytes)));
   }
 
-  MusicSource _sourceFromManifest(String id, CeruManifest manifest) =>
+  MusicSource _sourceFromManifest(String id, PluginManifest manifest) =>
       MusicSource(
         id: id,
         name: manifest.name,
@@ -2018,17 +1942,16 @@ class MusicController extends ChangeNotifier {
   Future<SourceImportResult> importSource({
     String? url,
     required Future<bool> Function(
-      MusicSource existing,
-      CeruManifest incoming,
-      bool isLower,
+      PluginManifest manifest,
+      MusicSource? existing,
     )
-    confirmReplacement,
+    confirm,
   }) async {
     final picked = url == null
         ? await _pickSourceFile()
         : await () async {
             final bytes = await downloadSource(url);
-            return (bytes, CeruManifest.parse(utf8.decode(bytes)));
+            return (bytes, PluginManifest.parse(utf8.decode(bytes)));
           }();
     if (picked == null) return SourceImportResult.cancelled;
     final (bytes, manifest) = picked;
@@ -2046,21 +1969,19 @@ class MusicController extends ChangeNotifier {
               manifest.version == existing.version)) {
         return SourceImportResult.sameVersion;
       }
-      final replaced = await _replaceSource(existing, bytes, manifest, (
-        incoming,
-      ) async {
-        if (comparison != null && comparison > 0) return true;
-        return confirmReplacement(
-          existing,
-          incoming,
-          comparison != null && comparison < 0,
-        );
-      });
+      final replaced = await _replaceSource(
+        existing,
+        bytes,
+        manifest,
+        (incoming) => confirm(incoming, existing),
+      );
       return replaced
           ? SourceImportResult.replaced
           : SourceImportResult.cancelled;
     }
-    if (_disposed) return SourceImportResult.cancelled;
+    if (!await confirm(manifest, null) || _disposed) {
+      return SourceImportResult.cancelled;
+    }
     if (sources.any((source) => source.pluginId == manifest.id)) {
       throw const FormatException('该音源已导入，请重试');
     }
@@ -2069,7 +1990,7 @@ class MusicController extends ChangeNotifier {
       '${(await getApplicationSupportDirectory()).path}/sources',
     );
     await dir.create(recursive: true);
-    await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
+    await File('${dir.path}/$id.json').writeAsBytes(bytes, flush: true);
     final hadSource = selectedSource != null;
     sources = [...sources, _sourceFromManifest(id, manifest)];
     await _saveSources();
@@ -2084,39 +2005,17 @@ class MusicController extends ChangeNotifier {
 
   Future<SourceUpdateResult> updateSource(
     MusicSource source, {
-    required Future<bool> Function(CeruManifest manifest) confirm,
+    required Future<bool> Function(PluginManifest manifest) confirm,
   }) async {
-    if (source.pluginId.isEmpty) throw const FormatException('该音源不支持在线更新');
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/sources/${source.id}.js')
+    final manifestJson = await File('${dir.path}/sources/${source.id}.json')
         .readAsString();
-    final result = await runtime.checkUpdate(script: script);
-    if (result['failed'] == true) {
-      throw const CeruPluginException('检查音源更新失败，请稍后重试');
-    }
-    final update = result['update'];
-    if (update == null) {
-      if (result['requested'] != true) {
-        throw const FormatException('该音源未提供在线更新');
-      }
-      return SourceUpdateResult.upToDate;
-    }
-    if (update is! Map ||
-        update['url'] is! String ||
-        update['version'] is! String ||
-        (update['url'] as String).isEmpty ||
-        (update['version'] as String).isEmpty) {
-      throw const FormatException('音源返回的更新信息无效');
-    }
-    if (update['version'] == source.version) return SourceUpdateResult.upToDate;
-    final bytes = await runtime.downloadUpdate(update['url'] as String);
-    if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
-      throw const FormatException('音源更新文件大小无效');
-    }
-    final manifest = CeruManifest.parse(utf8.decode(bytes));
-    if (manifest.version != update['version']) {
-      throw const FormatException('音源更新版本与声明不一致');
-    }
+    final url = PluginManifest.parse(manifestJson).updateUrl;
+    if (url == null) throw const FormatException('该音源未提供在线更新');
+    final bytes = await downloadSource(url.toString());
+    final manifest = PluginManifest.parse(utf8.decode(bytes));
+    if (manifest.id != source.pluginId) throw const FormatException('音源标识不一致');
+    if (manifest.version == source.version) return SourceUpdateResult.upToDate;
     final applied = await _replaceSource(source, bytes, manifest, confirm);
     return applied ? SourceUpdateResult.updated : SourceUpdateResult.cancelled;
   }
@@ -2124,10 +2023,10 @@ class MusicController extends ChangeNotifier {
   Future<bool> _replaceSource(
     MusicSource source,
     List<int> bytes,
-    CeruManifest manifest,
-    Future<bool> Function(CeruManifest manifest) confirm,
+    PluginManifest manifest,
+    Future<bool> Function(PluginManifest manifest) confirm,
   ) async {
-    if (source.pluginId.isEmpty || manifest.id != source.pluginId) {
+    if (manifest.id != source.pluginId) {
       throw const FormatException('所选文件与当前音源不匹配');
     }
     if (!await confirm(manifest) || _disposed) return false;
@@ -2151,7 +2050,7 @@ class MusicController extends ChangeNotifier {
           )) {
         return false;
       }
-      await temporary.rename('${dir.path}/${source.id}.js');
+      await temporary.rename('${dir.path}/${source.id}.json');
     } finally {
       if (await temporary.exists()) await temporary.delete();
     }
@@ -2187,7 +2086,7 @@ class MusicController extends ChangeNotifier {
   Future<void> removeSource(MusicSource source) async {
     final wasSelected = selectedSource?.id == source.id;
     final dir = await getApplicationSupportDirectory();
-    final file = File('${dir.path}/sources/${source.id}.js');
+    final file = File('${dir.path}/sources/${source.id}.json');
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
     await _saveSources();
@@ -2300,7 +2199,7 @@ class MusicController extends ChangeNotifier {
       }
       final playlist = data['playlist'];
       if (playlist is Map && playlist['sourceId'] is String) {
-        _queuePlaylist = PlaylistEntry.fromCeru(
+        _queuePlaylist = PlaylistEntry.fromPlugin(
           Map<String, dynamic>.from(playlist),
           playlist['sourceId'] as String,
         );
@@ -2778,7 +2677,7 @@ class MusicController extends ChangeNotifier {
         await _saveQueue();
       } catch (failure) {
         if (!_disposed && generation == _queueGeneration) {
-          queueLoadError = failure is CeruPluginException ? '' : '加载更多歌曲失败，请重试';
+          queueLoadError = failure is PluginException ? '' : '加载更多歌曲失败，请重试';
           AppErrors.report(failure, fallback: '加载更多歌曲失败，请重试');
         }
       } finally {
@@ -3053,7 +2952,7 @@ class MusicController extends ChangeNotifier {
     _loadingPlaybackPosition = position ?? Duration.zero;
     final generation = ++_playGeneration;
     _cancelPlayRequest();
-    final cancellation = CeruCancellationToken();
+    final cancellation = PluginCancellationToken();
     _playCancellation = cancellation;
     final previousSong = current;
     final changedSong = previousSong == null || !sameSong(previousSong, song);
@@ -3101,8 +3000,6 @@ class MusicController extends ChangeNotifier {
         if (generation != _playGeneration || _disposed) return;
       }
       var address = song.url;
-      Map? stream;
-      String? streamScript;
       File? cacheFile;
       var headers = <String, String>{};
       final localTask = _localDownloads[_songKey(song)];
@@ -3120,15 +3017,14 @@ class MusicController extends ChangeNotifier {
         final source = sources
             .where((source) => source.id == song.sourceId)
             .firstOrNull;
-        final ref = song.raw['ref'];
-        if (source == null || ref is! Map || song.source.isEmpty) {
+        if (source == null || song.id.isEmpty || song.source.isEmpty) {
           throw const FormatException('找不到这首歌曲所属的音源，请重新搜索');
         }
         final dir = await getApplicationSupportDirectory();
-        final script = await File('${dir.path}/sources/${source.id}.js')
+        final manifestJson = await File('${dir.path}/sources/${source.id}.json')
             .readAsString();
         if (generation != _playGeneration || _disposed) return;
-        final manifest = CeruManifest.parse(script);
+        final manifest = PluginManifest.parse(manifestJson);
         if (!manifest.providers.any(
           (p) => p.id == song.source && p.canResolve,
         )) {
@@ -3170,10 +3066,9 @@ class MusicController extends ChangeNotifier {
         final cached = cacheFile != null && await cacheFile.exists();
         if (!cached || Platform.isWindows) {
           final result = await runtime.resolve(
-            supportsStream: true,
-            script: script,
+            manifestJson: manifestJson,
             providerId: song.source,
-            resource: Map<String, dynamic>.from(ref),
+            id: song.id,
             quality: quality,
             cancellationToken: cancellation,
           );
@@ -3184,7 +3079,7 @@ class MusicController extends ChangeNotifier {
           if (result['ok'] != true) {
             final fault = result['error'];
             final code = fault is Map ? fault['code'] : null;
-            throw CeruPluginException(switch (code) {
+            throw PluginException(switch (code) {
               'AUTH_REQUIRED' || 'ENTITLEMENT_EXPIRED' => '音源需要登录或播放权益已过期',
               'RATE_LIMITED' => '音源请求过于频繁，请稍后重试',
               'NOT_FOUND' || 'REGION_UNAVAILABLE' => '歌曲不存在或当前地区无法播放',
@@ -3193,8 +3088,6 @@ class MusicController extends ChangeNotifier {
               _ => '获取播放地址失败，请检查音源或网络后重试',
             });
           }
-          stream = result['stream'] as Map?;
-          streamScript = script;
           address = result['url'] is String ? result['url'] as String : null;
           final rawHeaders = result['requestHeaders'];
           if (rawHeaders is Map) {
@@ -3249,18 +3142,6 @@ class MusicController extends ChangeNotifier {
           audioSource = Platform.isIOS || needsPreciseDarwinTiming
               ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
-        } else if (stream != null) {
-          final server = await PluginStreamServer.start(
-            runtime.playbackStream(stream, streamScript!, url!, headers),
-          );
-          if (generation != _playGeneration || _disposed) {
-            server.close();
-            return;
-          }
-          _pluginStreamServer = server;
-          audioSource = needsPreciseDarwinTiming || Platform.isIOS
-              ? _preciseDarwinSource(server.uri, tag: tag)
-              : AudioSource.uri(server.uri, tag: tag);
         } else if (Platform.isWindows) {
           // just_audio 0.10.6 renames its .part cache before closing the write
           // stream. Windows rejects that rename, so stream directly instead.
@@ -3389,7 +3270,8 @@ class MusicController extends ChangeNotifier {
       }
     } catch (error, stack) {
       if (generation != _playGeneration || _disposed) return;
-      if (error is! AudioCacheInvalidated && error is! CeruOperationCancelled) {
+      if (error is! AudioCacheInvalidated &&
+          error is! PluginOperationCancelled) {
         DiagnosticLog.instance.record(
           '播放加载失败',
           error,
@@ -3499,7 +3381,7 @@ class MusicController extends ChangeNotifier {
         if (generation != _lyricsGeneration || _disposed) return;
         final parsed = document == null
             ? <LyricLine>[]
-            : parseCeruLyrics(document);
+            : parsePluginLyrics(document);
         if (parsed.isEmpty) {
           lyricsError = '暂无歌词';
         } else {
@@ -3507,24 +3389,23 @@ class MusicController extends ChangeNotifier {
         }
         return;
       }
-      final ref = song.raw['ref'];
       final source = sources
           .where((item) => item.id == song.sourceId)
           .firstOrNull;
-      if (source == null || ref is! Map || song.source.isEmpty) {
+      if (source == null || song.id.isEmpty || song.source.isEmpty) {
         lyricsError = '暂无歌词';
         return;
       }
-      final key = jsonEncode([source.id, ref]);
+      final key = jsonEncode([source.id, song.source, song.id]);
       final cached = _lyricsCache[key];
       if (!forceRefresh && cached != null) {
         lyrics = cached;
         return;
       }
       final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/sources/${source.id}.js')
+      final manifestJson = await File('${dir.path}/sources/${source.id}.json')
           .readAsString();
-      final manifest = CeruManifest.parse(script);
+      final manifest = PluginManifest.parse(manifestJson);
       if (!manifest.providers.any(
         (p) => p.id == song.source && p.canGetLyrics,
       )) {
@@ -3534,16 +3415,16 @@ class MusicController extends ChangeNotifier {
         return;
       }
       final document = await runtime.lyrics(
-        script: script,
+        manifestJson: manifestJson,
         providerId: song.source,
-        resource: Map<String, dynamic>.from(ref),
+        id: song.id,
       );
       if (generation != _lyricsGeneration || _disposed) return;
       if (!sources.any((item) => item.id == source.id)) {
         lyricsError = '音源已删除';
         return;
       }
-      final parsed = parseCeruLyrics(document);
+      final parsed = parsePluginLyrics(document);
       if (parsed.isEmpty) {
         lyricsError = '暂无歌词';
       } else {
@@ -3552,7 +3433,7 @@ class MusicController extends ChangeNotifier {
       }
     } catch (failure) {
       if (generation == _lyricsGeneration && !_disposed) {
-        lyricsError = failure is CeruPluginException ? '' : '获取歌词失败，请重试';
+        lyricsError = failure is PluginException ? '' : '获取歌词失败，请重试';
         AppErrors.report(failure, fallback: '获取歌词失败，请重试');
       }
     } finally {
