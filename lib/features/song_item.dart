@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
-
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 
 /// An action offered by a song item.
@@ -228,6 +228,10 @@ class SongPlatformBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = PlatformIcon.names[id];
+    if (name != null) {
+      return Semantics(label: name, child: PlatformIcon(id: id, size: 16));
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 72),
       child: Text(

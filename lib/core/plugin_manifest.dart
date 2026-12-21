@@ -80,9 +80,6 @@ class PluginManifest {
           name: field(entry['name']),
           capabilities: actions,
           qualities: strings(entry['qualities'] ?? []),
-          icon: entry['icon'] == null
-              ? null
-              : pluginUrl(entry['icon']).toString(),
         ),
       );
     }
@@ -104,7 +101,6 @@ class PluginProvider {
     required this.name,
     required this.capabilities,
     this.qualities = const [],
-    this.icon,
   });
   static const actions = {
     'search',
@@ -118,7 +114,6 @@ class PluginProvider {
     'lyrics.get',
   };
   final String id, name;
-  final String? icon;
   final List<String> capabilities, qualities;
   bool get canSearch => capabilities.contains('search');
   bool get canResolve => capabilities.contains('music.resolve');

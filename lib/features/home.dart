@@ -940,7 +940,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               children: [
                 for (final provider in source.platforms)
                   ListTile(
-                    leading: PlatformIcon(id: provider.id, icon: provider.icon),
+                    leading: PlatformIcon(id: provider.id),
                     title: Text(
                       provider.name,
                       maxLines: 1,

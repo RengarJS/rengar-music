@@ -101,7 +101,6 @@ class MusicSource {
             'id': p.id,
             'name': p.name,
             'capabilities': p.capabilities,
-            'icon': p.icon,
             'qualities': p.qualities,
           },
         )
@@ -122,7 +121,6 @@ class MusicSource {
           (p) => PluginProvider(
             id: p['id'] as String,
             name: p['name'] as String,
-            icon: p['icon'] as String?,
             capabilities:
                 (p['capabilities'] is List
                         ? p['capabilities'] as List

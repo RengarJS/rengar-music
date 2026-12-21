@@ -72,7 +72,7 @@ class MusicSearchBar extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 12, right: 5),
                 child: Row(
                   children: [
-                    PlatformIcon(id: selected?.id, icon: selected?.icon),
+                    PlatformIcon(id: selected?.id),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
                       size: 17,
@@ -187,10 +187,17 @@ class MusicSearchBar extends StatelessWidget {
 }
 
 class PlatformIcon extends StatelessWidget {
-  const PlatformIcon({super.key, required this.id, this.icon, this.size = 22});
+  const PlatformIcon({super.key, required this.id, this.size = 22});
 
   final String? id;
-  final String? icon;
+  static const names = {
+    'tx': 'QQ音乐',
+    'wy': '网易云音乐',
+    'kg': '酷狗音乐',
+    'kw': '酷我音乐',
+    'mg': '咪咕音乐',
+    'qs': '汽水音乐',
+  };
   final double size;
 
   @override
@@ -205,10 +212,10 @@ class PlatformIcon extends StatelessWidget {
     return SizedBox.square(
       dimension: size + 8,
       child: Center(
-        child: icon == null
+        child: !names.containsKey(id)
             ? fallback
-            : Image.network(
-                icon!,
+            : Image.asset(
+                'assets/platform_icons/$id.png',
                 width: size,
                 height: size,
                 excludeFromSemantics: true,
@@ -228,7 +235,7 @@ class PlatformOption extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      PlatformIcon(id: provider.id, icon: provider.icon),
+      PlatformIcon(id: provider.id),
       const SizedBox(width: 10),
       Flexible(child: Text(provider.name, overflow: TextOverflow.ellipsis)),
     ],

@@ -37,3 +37,4 @@ uv run dev -d <设备 ID>
 - 音源只遵循 `docs/PLUGIN_API.md` 定义的 Rengar Music v1 协议。所有后端使用同一份协议，不为特定平台或服务提供专用入口。
 - 修改协议时同步更新文档、示例清单、示例服务和相关测试。
 - 歌单的 `trackCount` 可选。缺失时，只有加载完全部分页才能用歌曲数记录总数。
+- 平台图标由 App 在 `assets/platform_icons/` 中统一维护，按平台 ID 匹配，不从插件读取图标。
