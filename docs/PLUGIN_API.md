@@ -174,6 +174,14 @@ searchTypes: [
 
 App 按播放器所需的字节范围请求 `url`。源站须支持正确的 HTTP Range。每批数据独立调用 `transformAudio(ctx, { provider, info, offset, data })`，其中 `offset` 是原文件字节偏移，`data` 是 Base64 字符串。返回 `{ data }`，解码后的结果必须和输入等长。插件负责据偏移处理数据，不能依赖前一次调用的 JS 状态。播放、拖动、下载共用此能力。
 
+Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 Apple CDN 拉取并在本地完成解密与解码（无需声明 `audio.transform`，播放、拖动、下载同样共用本地代理路径）：
+
+```js
+{ url: 'https://audio-ssl.itunes.apple.com/.../playlist.m3u8', stream: {
+  type: 'apple-hls', adamId: '123456', keyUrl: 'https://example.org/plugin/music/key', codec: 'alac'
+} }
+```
+
 支持的错误码包括 `NOT_FOUND`、`UNSUPPORTED`、`AUTH_REQUIRED`、`ENTITLEMENT_EXPIRED`、`RATE_LIMITED`、`REGION_UNAVAILABLE` 和 `PERMISSION_DENIED`。
 
 ### `lyrics(ctx, params)` · 获取歌词

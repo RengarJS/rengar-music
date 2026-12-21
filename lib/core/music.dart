@@ -23,6 +23,7 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:rengar_music/core/source_download.dart';
+import 'package:rengar_music/core/apple_audio_stream.dart';
 import 'package:rengar_music/core/plugin_stream.dart';
 
 import 'package:amlv/amlv.dart' show LyricLine;
@@ -194,23 +195,37 @@ class MusicController extends ChangeNotifier {
     String provider,
     Uri url,
     Map<String, String> headers,
-    Map<String, dynamic> stream,
-  ) => PluginStreamServer.start(
-    PluginStream(
-      uri: url,
-      headers: headers,
-      length: stream['contentLength'] as int,
-      contentType: stream['contentType'] as String,
-      transform: (offset, bytes, cancellation) => runtime.transformAudio(
-        script: script,
-        providerId: provider,
-        info: stream['info'] as Map<String, dynamic>,
-        offset: offset,
-        bytes: bytes,
-        cancellationToken: cancellation,
+    Map<String, dynamic> stream, {
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    if (stream['type'] == 'apple-hls') {
+      final apple = await AppleAudioStream.open(
+        url: url.toString(),
+        adamId: stream['adamId'] as String,
+        keyUrl: stream['keyUrl'] as String,
+        codec: stream['codec'] as String?,
+        keyHeaders: headers,
+        cancellationToken: cancellationToken,
+      );
+      return PluginStreamServer.start(apple);
+    }
+    return PluginStreamServer.start(
+      PluginStream(
+        uri: url,
+        headers: headers,
+        length: stream['contentLength'] as int,
+        contentType: stream['contentType'] as String,
+        transform: (offset, bytes, cancellation) => runtime.transformAudio(
+          script: script,
+          providerId: provider,
+          info: stream['info'] as Map<String, dynamic>,
+          offset: offset,
+          bytes: bytes,
+          cancellationToken: cancellation,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<Map<String, dynamic>?> _resolveDownloadLyrics(Song song) async {
     final source = sources
@@ -2819,6 +2834,7 @@ class MusicController extends ChangeNotifier {
               Uri.parse(address),
               headers,
               stream,
+              cancellationToken: cancellation,
             );
             if (generation != _playGeneration || _disposed) {
               streamServer.close();

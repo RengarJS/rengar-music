@@ -251,20 +251,35 @@ class PluginRuntime {
       if (operation == 'music.resolve') {
         if (data['error'] is Map) return {'ok': false, 'error': data['error']};
         final stream = data['stream'];
-        if (stream != null &&
-            (stream is! Map<String, dynamic> ||
-                !manifest.providers.any(
-                  (p) =>
-                      p.id == providerId &&
-                      p.capabilities.contains('audio.transform'),
-                ) ||
-                stream['contentLength'] is! int ||
-                stream['contentLength'] <= 0 ||
-                stream['contentType'] is! String ||
-                !RegExp(r'^audio/[a-zA-Z0-9.+-]+$')
-                    .hasMatch(stream['contentType']) ||
-                stream['info'] is! Map<String, dynamic>)) {
-          throw const PluginException('插件音频流声明无效');
+        if (stream != null) {
+          if (stream is! Map<String, dynamic>) {
+            throw const PluginException('插件音频流声明无效');
+          }
+          if (stream['type'] == 'apple-hls') {
+            final adamId = stream['adamId'];
+            final keyUrl = stream['keyUrl'];
+            final codec = stream['codec'];
+            if (adamId is! String ||
+                adamId.trim().isEmpty ||
+                keyUrl is! String ||
+                (codec != null && (codec is! String || codec.trim().isEmpty))) {
+              throw const PluginException('插件音频流声明无效');
+            }
+            pluginUrl(keyUrl);
+          } else if (!manifest.providers.any(
+                (p) =>
+                    p.id == providerId &&
+                    p.capabilities.contains('audio.transform'),
+              ) ||
+              stream['contentLength'] is! int ||
+              stream['contentLength'] <= 0 ||
+              stream['contentType'] is! String ||
+              !RegExp(
+                r'^audio/[a-zA-Z0-9.+-]+$',
+              ).hasMatch(stream['contentType']) ||
+              stream['info'] is! Map<String, dynamic>) {
+            throw const PluginException('插件音频流声明无效');
+          }
         }
         final headers = data['headers'];
         if (headers != null &&

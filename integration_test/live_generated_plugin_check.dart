@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/apple_audio_stream.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/plugin_stream.dart';
 
@@ -41,23 +42,31 @@ void main() {
         );
         final stream = resolved['stream'] as Map<String, dynamic>?;
         if (stream != null) {
-          proxy = await PluginStreamServer.start(
-            PluginStream(
-              uri: url,
-              headers: headers,
-              length: stream['contentLength'] as int,
-              contentType: stream['contentType'] as String,
-              transform: (offset, bytes, cancellation) =>
-                  runtime.transformAudio(
-                    script: script,
-                    providerId: provider,
-                    info: stream['info'] as Map<String, dynamic>,
-                    offset: offset,
-                    bytes: bytes,
-                    cancellationToken: cancellation,
-                  ),
-            ),
-          );
+          final LocalAudioStreamSource source =
+              stream['type'] == 'apple-hls'
+                  ? await AppleAudioStream.open(
+                    url: url.toString(),
+                    adamId: stream['adamId'] as String,
+                    keyUrl: stream['keyUrl'] as String,
+                    codec: stream['codec'] as String?,
+                    keyHeaders: headers,
+                  )
+                  : PluginStream(
+                    uri: url,
+                    headers: headers,
+                    length: stream['contentLength'] as int,
+                    contentType: stream['contentType'] as String,
+                    transform:
+                        (offset, bytes, cancellation) => runtime.transformAudio(
+                          script: script,
+                          providerId: provider,
+                          info: stream['info'] as Map<String, dynamic>,
+                          offset: offset,
+                          bytes: bytes,
+                          cancellationToken: cancellation,
+                        ),
+                  );
+          proxy = await PluginStreamServer.start(source);
           url = proxy.uri;
         }
         await player.setVolume(0);

@@ -14,8 +14,16 @@ typedef PluginTransform = Future<List<int>> Function(
   PluginCancellationToken cancellation,
 );
 
+/// Common random-access stream interface served by [PluginStreamServer].
+abstract interface class LocalAudioStreamSource {
+  int get length;
+  String get contentType;
+  Stream<List<int>> readRange(int start, int end);
+  void cancel();
+}
+
 /// A length-preserving, randomly addressable plugin stream; never caches audio.
-class PluginStream extends StreamAudioSource {
+class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
   PluginStream({
     required this.uri,
     required this.headers,
@@ -28,7 +36,9 @@ class PluginStream extends StreamAudioSource {
 
   final Uri uri;
   final Map<String, String> headers;
+  @override
   final int length;
+  @override
   final String contentType;
   final PluginTransform transform;
   final PluginCancellationToken _cancellation = PluginCancellationToken();
@@ -36,6 +46,7 @@ class PluginStream extends StreamAudioSource {
   final Set<HttpClient> _clients = {};
   bool _cancelled = false;
 
+  @override
   void cancel() {
     _cancelled = true;
     _cancellation.cancel();
@@ -62,6 +73,7 @@ class PluginStream extends StreamAudioSource {
     );
   }
 
+  @override
   Stream<List<int>> readRange(int start, int end) async* {
     if (_cancelled) return;
     final client = HttpClient()
@@ -125,7 +137,7 @@ class PluginStream extends StreamAudioSource {
 class PluginStreamServer {
   PluginStreamServer._(this.source, this._server);
 
-  final PluginStream source;
+  final LocalAudioStreamSource source;
   final HttpServer _server;
   late final Uri uri = Uri.http(
     '127.0.0.1:${_server.port}',
@@ -140,7 +152,7 @@ class PluginStreamServer {
     ).join();
   }
 
-  static Future<PluginStreamServer> start(PluginStream source) async {
+  static Future<PluginStreamServer> start(LocalAudioStreamSource source) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final proxy = PluginStreamServer._(source, server);
     server.listen(proxy._handle);
