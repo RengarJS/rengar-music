@@ -1,4 +1,6 @@
 import 'package:rengar_music/core/diagnostic_log.dart';
+import 'package:rengar_music/core/plugin_audio_transform.dart';
+import 'package:rengar_music/core/plugin_stream.dart';
 
 import 'dart:async';
 import 'dart:collection';
@@ -128,15 +130,72 @@ class CeruRuntime {
     required String providerId,
     required Map<String, dynamic> resource,
     String? quality,
+    bool supportsStream = false,
     CeruCancellationToken? cancellationToken,
-  }) => _run(
-    script: script,
-    providerId: providerId,
-    operation: 'resolve',
-    argument: resource,
-    quality: quality,
-    cancellationToken: cancellationToken,
-  );
+  }) async {
+    final result = await _run(
+      script: script,
+      providerId: providerId,
+      operation: 'resolve',
+      argument: resource,
+      quality: quality,
+      cancellationToken: cancellationToken,
+    );
+    if (!supportsStream && result['stream'] != null) {
+      throw const CeruPluginException('该操作不支持音频流处理');
+    }
+    return result;
+  }
+
+  static bool _supportedStream(Object? value) =>
+      value is Map &&
+      value['seekable'] == true &&
+      value['transform'] is String &&
+      (value['transform'] as String).isNotEmpty &&
+      value['contentLength'] is int &&
+      (value['contentLength'] as int) > 0 &&
+      value['contentType'] is String &&
+      !RegExp(r'[\r\n]').hasMatch(value['contentType']) &&
+      (value['info'] == null || value['info'] is Map);
+
+  PluginStream playbackStream(
+    Map stream,
+    String script,
+    Uri uri,
+    Map<String, String> headers,
+  ) {
+    if (!_supportedStream(stream)) throw const CeruPluginException('音频流处理信息无效');
+    return PluginStream(
+      uri: uri,
+      headers: headers,
+      length: stream['contentLength'],
+      contentType: stream['contentType'],
+      openTransform: (offset) async {
+        final worker = _CeruWebViewOperation();
+        try {
+          final message = await worker
+              .run(
+                polyfills: await rootBundle.loadString(
+                  'assets/ceru/polyfills.js',
+                ),
+                host: await rootBundle.loadString('assets/ceru/host.js'),
+                script: script,
+                providerId: stream['transform'],
+                operation: 'openTransform',
+                argument: {'offset': offset, 'info': stream['info'] ?? {}},
+              )
+              .timeout(const Duration(seconds: 20));
+          if (message is! Map || message['ok'] != true) {
+            throw const CeruPluginException('无法启动音频处理器');
+          }
+          return _CeruTransform(worker);
+        } catch (_) {
+          await worker.dispose();
+          rethrow;
+        }
+      },
+    );
+  }
 
   Future<Map<String, dynamic>> checkUpdate({required String script}) => _run(
     script: script,
@@ -347,7 +406,8 @@ class CeruRuntime {
       }
       if (operation == 'resolve' &&
           result['ok'] == true &&
-          result['stream'] != null) {
+          result['stream'] != null &&
+          !_supportedStream(result['stream'])) {
         throw const CeruPluginException('该音源需要音频流处理，当前版本暂不支持');
       }
       if (operation == 'resolve' && result['ok'] == false) {
@@ -418,6 +478,7 @@ class _CeruWebViewOperation {
       'checkUpdate' => '__checkUpdate()',
       'search' => '__search($provider, $value, $extra)',
       'playlistSearch' => '__playlistSearch($provider, $value, $extra)',
+      'openTransform' => '__openAudioTransform($provider, $value)',
       'resolve' => '__resolve($provider, $value, $extra)',
       'lyrics' => '__lyrics($provider, $value)',
       'playlistCategories' => '__playlistCategories($provider)',
@@ -556,6 +617,45 @@ class _CeruWebViewOperation {
       _waitingRequests.removeFirst().complete();
     }
     await _webView?.dispose();
+  }
+}
+
+class _CeruTransform implements PluginAudioTransform {
+  _CeruTransform(this.worker);
+  final _CeruWebViewOperation worker;
+
+  Future<List<int>> _chunk(String? input) async {
+    final controller = await worker._ready.future;
+    final result = await controller!
+        .callAsyncJavaScript(
+          functionBody: 'return await __audioChunk(input);',
+          arguments: {'input': input},
+        )
+        .timeout(const Duration(seconds: 20));
+    if (result?.value is! String) throw const CeruPluginException('音频分段处理失败');
+    return base64Decode(result!.value as String);
+  }
+
+  @override
+  Future<List<int>> transform(List<int> bytes) => _chunk(base64Encode(bytes));
+
+  @override
+  Future<List<int>> finish() => _chunk(null);
+
+  @override
+  Future<void> close() async {
+    try {
+      final controller = await worker._ready.future;
+      await controller
+          ?.callAsyncJavaScript(
+            functionBody: 'await __audioTransform.close?.();',
+          )
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // The range may have been cancelled during playback.
+    } finally {
+      await worker.dispose();
+    }
   }
 }
 

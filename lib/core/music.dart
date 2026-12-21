@@ -14,6 +14,7 @@ import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/ios_playback_task.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/audio_cache.dart';
+import 'package:rengar_music/core/plugin_stream.dart';
 import 'package:rengar_music/core/ceru_manifest.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -1183,7 +1184,11 @@ class MusicController extends ChangeNotifier {
   bool get canSkipTracks =>
       _navigationIndex >= 0 || (_detachedCurrent && queue.isNotEmpty);
 
+  PluginStreamServer? _pluginStreamServer;
+
   void _cancelPlayRequest() {
+    _pluginStreamServer?.close();
+    _pluginStreamServer = null;
     _playCancellation?.cancel();
     _playCancellation = null;
   }
@@ -3096,6 +3101,8 @@ class MusicController extends ChangeNotifier {
         if (generation != _playGeneration || _disposed) return;
       }
       var address = song.url;
+      Map? stream;
+      String? streamScript;
       File? cacheFile;
       var headers = <String, String>{};
       final localTask = _localDownloads[_songKey(song)];
@@ -3163,6 +3170,7 @@ class MusicController extends ChangeNotifier {
         final cached = cacheFile != null && await cacheFile.exists();
         if (!cached || Platform.isWindows) {
           final result = await runtime.resolve(
+            supportsStream: true,
             script: script,
             providerId: song.source,
             resource: Map<String, dynamic>.from(ref),
@@ -3185,6 +3193,8 @@ class MusicController extends ChangeNotifier {
               _ => '获取播放地址失败，请检查音源或网络后重试',
             });
           }
+          stream = result['stream'] as Map?;
+          streamScript = script;
           address = result['url'] is String ? result['url'] as String : null;
           final rawHeaders = result['requestHeaders'];
           if (rawHeaders is Map) {
@@ -3239,6 +3249,18 @@ class MusicController extends ChangeNotifier {
           audioSource = Platform.isIOS || needsPreciseDarwinTiming
               ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
+        } else if (stream != null) {
+          final server = await PluginStreamServer.start(
+            runtime.playbackStream(stream, streamScript!, url!, headers),
+          );
+          if (generation != _playGeneration || _disposed) {
+            server.close();
+            return;
+          }
+          _pluginStreamServer = server;
+          audioSource = needsPreciseDarwinTiming || Platform.isIOS
+              ? _preciseDarwinSource(server.uri, tag: tag)
+              : AudioSource.uri(server.uri, tag: tag);
         } else if (Platform.isWindows) {
           // just_audio 0.10.6 renames its .part cache before closing the write
           // stream. Windows rejects that rename, so stream directly instead.

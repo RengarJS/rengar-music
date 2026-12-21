@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_stream.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -74,7 +75,8 @@ exports.activate = async ctx => {
         ..add([0, 255, 128, 65])
         ..close();
     });
-    final plugin = """
+    final plugin =
+        """
 exports.manifest = {id:'test.range', version:'1', config:{}, provides:{providers:[]}};
 exports.activate = async ctx => {
   ctx.providers.register('test', {tracks:{search: async () => {
@@ -119,7 +121,56 @@ exports.activate = async ctx => {
     await expectation;
   });
 
-  testWidgets('注册流处理器不影响搜索，播放需要处理的音频时明确拒绝', (tester) async {
+  testWidgets('SQ 播放按请求偏移调用插件并向播放器返回处理后的字节', (tester) async {
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    upstream.listen((request) {
+      request.response
+        ..statusCode = HttpStatus.partialContent
+        ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 2-5/10')
+        ..add([0, 255, 128, 65])
+        ..close();
+    });
+    final plugin =
+        """
+exports.manifest = {id:'test.sq', version:'1', config:{}, provides:{providers:[]}};
+exports.activate = async ctx => {
+  ctx.streams.registerTransform('test', {seekable:true, create({offset,info}) {
+    return {transform(bytes) {return bytes.map(b => b + offset + info.delta);}};
+  }});
+  ctx.providers.register('tx', {tracks:{resolve: async () => ({
+    ok:true, url:'http://127.0.0.1:${upstream.port}/audio',
+    stream:{transform:'test', contentType:'audio/flac', contentLength:10, info:{delta:1}}
+  })}});
+};
+""";
+    const runtime = CeruRuntime();
+    final result = await runtime.resolve(
+      script: plugin,
+      providerId: 'tx',
+      resource: const {'id': 'sq'},
+      quality: 'flac',
+      supportsStream: true,
+    );
+    final server = await PluginStreamServer.start(
+      runtime.playbackStream(
+        result['stream'],
+        plugin,
+        Uri.parse(result['url']),
+        {},
+      ),
+    );
+    addTearDown(server.close);
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final request = await client.getUrl(server.uri);
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=2-5');
+    final response = await request.close();
+    expect(response.statusCode, 206);
+    expect(await response.expand((chunk) => chunk).toList(), [3, 2, 131, 68]);
+  });
+
+  testWidgets('注册流处理器不影响搜索，拒绝缺少长度和类型的流', (tester) async {
     const plugin = """
 exports.manifest = {id:'test.stream', version:'1', config:{}, provides:{providers:[]}};
 exports.activate = async ctx => {

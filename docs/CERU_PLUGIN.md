@@ -14,7 +14,7 @@
 - 推荐页通过插件的 `playlists.categories/list/get` 展示平台分类和横向歌单，并通过 `charts.list/getTracks` 获取榜单歌曲；支持打开歌单及播放，首次联网会征求用户同意。榜单按插件返回的列表选择，并支持分页加载歌曲。内容和实际可用性取决于插件及平台接口。
 - 已使用受控插件和真实插件样本的模拟网络响应验证搜索和解析流程。真实联网播放、后台控制及 iOS 真机兼容性尚待验证，不能依据清单承诺各平台均可用。
 - 插件可注册 `ctx.services.register`，但宿主不提供插件间服务调用。
-- 插件可注册 `ctx.streams.registerTransform` 而不阻碍搜索和普通播放，但宿主尚不执行音频流变换或解密；返回 `stream` 的播放和下载请求会明确提示不支持。
+- 播放支持通过 `ctx.streams.registerTransform` 注册的等长、可随机定位（`seekable: true`）处理器。插件需返回 `stream.transform`、`contentLength` 和 `contentType`。宿主按分段传入 `offset` 和 `info`，只将处理后的数据交给播放器。下载和普通直链解析仍拒绝 `stream`。
 - 宿主只提供搜索、播放和歌单浏览所需的部分接口；插件网络请求支持 HTTP 和 HTTPS，包括本机和内网地址，并限制方法、响应大小、超时和重定向次数。HTTP 内容未经加密，实际可用性仍取决于插件和平台接口。宿主尚未实现完整的 Ceru 协议。
 - 应用启动时后台预热一个空白 WebView，供首次音源调用使用；每次调用使用独立 WebView 并在结束后销毁，后续调用按需创建；iOS、macOS 和 Windows 使用无痕模式，Android 禁用缓存和 DOM 存储，避免无痕设置清除应用内其他 WebView 的 Cookie；浏览器页面策略限制直接网络访问，插件的 Ceru 网络请求继续通过受控 Dart 桥接。WebView 及该策略不构成完整安全沙箱，超时和销毁也不能保证各平台均能可靠终止卡死脚本，仍应只导入可信插件。
 - 支持情况取决于系统 WebView：macOS 已通过搜索、WebAssembly 模块执行和网络桥接集成测试；iOS、Android 和 Windows 的实际设备、后台行为和 WebAssembly 兼容性仍需验证。Windows 需要可用的 WebView2 运行时。WebView 能执行 JavaScript 的 `WebAssembly` 接口并不代表宿主已实现 Ceru 的 `ctx.wasm.instantiate` 资源接口。

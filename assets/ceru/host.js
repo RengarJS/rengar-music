@@ -2,6 +2,8 @@
 // Plugin output and credentials are intentionally not logged.
 var console = {log(){}, info(){}, warn(){}, error(){}, debug(){}};
 var exports = {};
+var __audioTransforms = Object.create(null);
+var __audioTransform = null;
 var __providers = Object.create(null);
 var __noop = () => () => {};
 var __checkingUpdate = false;
@@ -22,12 +24,7 @@ async function __http(request) {
     timeoutMs: Math.min(Number(request.timeoutMs) || 15000, 20000)
   }));
   if (!result || result.error) throw new Error(result && result.error || '网络请求失败');
-  if (binary) {
-    const raw = atob(result.body);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    result.body = bytes.buffer;
-  }
+  if (binary) result.body = __decodeBytes(result.body).buffer;
   return result;
 }
 function __client(options = {}) {
@@ -71,8 +68,11 @@ async function __startPlugin(checkingUpdate = false) {
     effects: {add: () => {}},
     actions: {register: __noop}, lyricConverters: {register: __noop}, playlistImporters: {register: __noop},
     // Registration must not prevent unrelated capabilities from loading.
-    // Results requiring stream processing are rejected by the Dart host.
-    streams: {registerTransform: __noop},
+    streams: {registerTransform: (id, impl) => {
+      if (typeof id !== 'string' || !id || !impl || typeof impl.create !== 'function' || __audioTransforms[id]) throw new Error('音频处理器注册无效');
+      __audioTransforms[id] = impl;
+      return () => delete __audioTransforms[id];
+    }},
     // Service registration alone must not block this plugin's own providers.
     // Cross-plugin invocation is not available in this host.
     services: {register: __noop},
@@ -110,7 +110,9 @@ async function __playlistSearch(providerId, query, cursor) {
 async function __resolve(providerId, resource, quality) {
   const provider = __providers[providerId];
   if (!provider || !provider.tracks || typeof provider.tracks.resolve !== 'function') throw new Error('该平台不支持播放');
-  return await provider.tracks.resolve(resource, quality == null ? undefined : quality, __operation());
+  const result = await provider.tracks.resolve(resource, quality == null ? undefined : quality, __operation());
+  if (result?.stream == null) return result;
+  return {...result, stream: {...result.stream, seekable: __audioTransforms[result.stream.transform]?.seekable === true}};
 }
 
 async function __lyrics(providerId, resource) {
@@ -143,4 +145,28 @@ async function __chartTracks(providerId, resource, cursor) {
   const provider = __providers[providerId];
   if (!provider || typeof provider.charts?.getTracks !== 'function') throw new Error('该平台不支持榜单歌曲');
   return await provider.charts.getTracks(resource, cursor || undefined, __operation());
+}
+
+function __decodeBytes(encoded) {
+  const raw = atob(encoded);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+async function __openAudioTransform(id, options) {
+  const implementation = __audioTransforms[id];
+  if (implementation?.seekable !== true) throw new Error('插件未注册音频处理器');
+  if (__audioTransform) throw new Error('音频处理器已经启动');
+  __audioTransform = await implementation.create({...options, signal:new AbortController().signal});
+  if (!__audioTransform || typeof __audioTransform.transform !== 'function') throw new Error('音频处理器无效');
+  return {ok:true};
+}
+async function __audioChunk(input) {
+  const bytes = input == null
+    ? (await __audioTransform.finish?.() ?? new Uint8Array())
+    : await __audioTransform.transform(__decodeBytes(input));
+  if (!(bytes instanceof Uint8Array)) throw new Error('音频处理器返回无效数据');
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(raw);
 }
