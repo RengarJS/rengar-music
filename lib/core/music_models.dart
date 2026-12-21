@@ -101,6 +101,7 @@ class MusicSource {
             'id': p.id,
             'name': p.name,
             'capabilities': p.capabilities,
+            'searchTypes': p.searchTypes.map((t) => t.toJson()).toList(),
             'qualities': p.qualities,
           },
         )
@@ -121,6 +122,7 @@ class MusicSource {
           (p) => PluginProvider(
             id: p['id'] as String,
             name: p['name'] as String,
+            searchTypes: SearchType.parse(p['searchTypes']),
             capabilities:
                 (p['capabilities'] is List
                         ? p['capabilities'] as List
@@ -172,3 +174,21 @@ class SongPlayCount {
 enum SourceUpdateResult { updated, upToDate, cancelled }
 
 enum SourceImportResult { imported, replaced, sameVersion, cancelled }
+
+class SearchSection {
+  SearchSection(this.category, this.sourceId, this.providerId);
+  final SearchType category;
+  final String sourceId, providerId;
+  final pages = <List<Map<String, dynamic>>>[];
+  final cursors = <String>{};
+  String? nextCursor;
+  int? total;
+  bool loading = false, failed = false;
+  int currentPage = 0;
+  int get pageCount {
+    if (nextCursor == null) return pages.length;
+    final size = pages.first.length;
+    final count = ((total ?? 0) / size).ceil();
+    return count > pages.length ? count : pages.length + 1;
+  }
+}

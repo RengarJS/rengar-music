@@ -18,19 +18,22 @@ export default {
       id: 'tone',
       name: '测试音',
       qualities: ['wav'],
+      searchTypes: [
+        { type: 'song', paginated: true },
+        { type: 'playlist', paginated: false },
+        { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
+      ],
       capabilities: [
-        'search', 'playlist.search', 'playlist.categories',
+        'search', 'playlist.categories',
         'playlist.list', 'playlist.detail', 'rank.list',
         'rank.detail', 'music.resolve', 'lyrics.get'
       ]
     }]
   },
 
-  search(ctx, { query }) {
+  search(ctx, { type, query }) {
+    if (type === 'playlist') return page(matches(playlist.title, query) ? [playlist] : [])
     return page(matches([song.title, ...song.artists, song.album].join(' '), query) ? [song] : [])
-  },
-  searchPlaylists(ctx, { query }) {
-    return page(matches(playlist.title, query) ? [playlist] : [])
   },
   playlistCategories() {
     return page([{ id: 'practice', title: '练习' }])

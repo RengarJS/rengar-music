@@ -341,8 +341,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (confirmed == true) await music.removeSource(source);
   }
 
-  Future<void> play(Song song) => music.play(song, songs: music.results);
-
   @override
   Widget build(BuildContext context) {
     ref.watch(musicControllerProvider);

@@ -1,148 +1,308 @@
-# Rengar Music JavaScript 插件开发指南 v1
+# Rengar Music JavaScript 插件 API 参考（v1）
 
-一个插件就是一个 UTF-8 编码的 `.js` 文件。用 `export default` 导出插件信息和方法。App 传入参数并校验返回的数据，方法内部的实现由作者决定。
+本文档定义 Rengar Music 音源插件的导出格式、能力声明、方法参数和返回值。
 
-## 写第一个插件
+## 插件结构
 
-将下面的代码保存为 `demo.js`，在 App 的音源管理中选择「从本地导入」，搜索「测试」。示例中的音频 URL 是占位地址，试听前请换成自己可用的音频链接。
+插件以单个 UTF-8 编码的 `.js` 文件发布，通过 `export default` 导出一个包含 `manifest` 和功能方法的对象。客户端在导入时校验插件信息及方法完整性。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `manifest.apiVersion` | number | 是 | 协议版本，固定为整数 `1` |
+| `manifest.id` | string | 是 | 插件唯一标识，更新时保持不变 |
+| `manifest.name` | string | 是 | 插件显示名称 |
+| `manifest.version` | string | 是 | 插件版本号 |
+| `manifest.author` | string | 否 | 作者名称 |
+| `manifest.updateUrl` | string | 否 | 指向完整插件文件的更新地址 |
+| `manifest.providers` | object[] | 是 | 非空平台列表 |
+
+每个平台必须提供标识 `id`、显示名称 `name` 和非空能力列表 `capabilities`。可选字段 `qualities` 为音质标识字符串数组。平台标识在同一插件内必须唯一。
+
+插件标识和平台标识均以英文字母或数字开头，仅允许英文字母、数字、点、下划线和短横线，长度为 1 至 128 个字符。
+
+## 能力与方法
+
+`capabilities` 中的每个能力标识都必须对应一个已导出的方法。客户端拒绝导入包含未知能力或缺少对应方法的插件。
+
+| 功能 | 能力名 | 方法 | 返回内容 |
+|---|---|---|---|
+| 分类搜索 | `search` | `search` | 指定分类的结果列表 |
+| 播放、切换音质、下载 | `music.resolve` | `resolve` | 音频直链 |
+| 显示歌词 | `lyrics.get` | `lyrics` | 带时间的歌词行 |
+| 浏览歌单分类 | `playlist.categories` | `playlistCategories` | 分类列表 |
+| 浏览分类下的歌单 | `playlist.list` | `playlistList` | 歌单列表 |
+| 打开歌单 | `playlist.detail` | `playlistDetail` | 歌单里的歌曲 |
+| 浏览排行榜 | `rank.list` | `rankList` | 榜单列表 |
+| 打开榜单 | `rank.detail` | `rankDetail` | 榜单里的歌曲 |
+
+客户端根据以下条件展示功能入口。
+
+- **平台选择器**展示声明 `search` 的平台。
+- **首页歌单**要求当前平台同时声明 `playlist.list` 和 `playlist.detail`。
+- **首页榜单**位于歌单区域内，另需声明 `rank.list` 和 `rank.detail`。
+
+## 插件示例
+
+以下示例声明歌曲搜索和播放解析能力。音频地址为占位地址，实际播放需要有效的音频直链。[完整示例](../examples/plugin.js) 实现了全部八个方法。
 
 ```js
 export default {
   manifest: {
     apiVersion: 1,
-    id: 'example.demo',
-    name: '演示插件',
+    id: 'example.tone',
+    name: '声音实验室',
     version: '1.0.0',
     providers: [{
-      id: 'demo',
-      name: '演示平台',
+      id: 'tone',
+      name: '测试音',
+      qualities: ['wav'],
       capabilities: ['search', 'music.resolve']
     }]
   },
 
   search(ctx, { query }) {
-    const song = { id: '1', title: '测试音乐', artists: ['示例歌手'] }
+    const song = { id: 'a4', title: '440 Hz', artists: ['测试音'] }
     return { items: song.title.includes(query) ? [song] : [] }
   },
 
   async resolve(ctx, { id }) {
-    if (id !== '1') return { error: { code: 'NOT_FOUND' } }
-    return { url: 'https://example.org/song.mp3' }
+    if (id !== 'a4') return { error: { code: 'NOT_FOUND' } }
+    return { url: 'https://example.org/tone.wav' }
   }
 }
 ```
 
-[完整插件示例](../examples/plugin.js) 包含全部九个方法。导入后搜索「440」，或搜索歌单「音高练习」。示例数据内置，播放链接同样需要替换。
+## 方法参考
 
-## 声明插件
+所有方法均接收 `(ctx, params)` 两个参数。下文的请求示例列出 `params` 的内容，响应示例列出方法返回的对象。方法支持同步返回或通过 Promise 返回对象。
 
-- `manifest.apiVersion` 固定为数字 1。插件的 `id`、`name`、`version`、`providers` 必填，`author` 和 `updateUrl` 可选。
-- `providers` 是非空平台数组。每项需要 `id`、`name` 和非空 `capabilities`。可选 `qualities` 是音质标识字符串数组，例如 `['128k', '320k', 'flac']`。
-- 两级 ID 均以英文字母或数字开头，只使用这些字符和点、下划线、短横线，最多 128 个字符。插件 ID 应长期稳定，平台 ID 在插件内唯一。
-- 平台图标由 App 提供。使用 `tx`、`wy`、`kg`、`kw`、`mg`、`qs` 分别匹配 QQ 音乐、网易云音乐、酷狗、酷我、咪咕和汽水音乐。其他 ID 使用文字标识。
-- 远程导入地址和 `updateUrl` 指向完整 JS 文件。更新保留插件 ID 并修改版本号，经用户确认后生效。
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `ctx` | object | 客户端提供的运行上下文，包含 `request` 方法 |
+| `params.provider` | string | 当前平台标识，所有方法均传入 |
+| `params.type` | string | 搜索分类标识，仅调用 `search` 时传入 |
+| `params.query` | string | 搜索关键词，仅搜索方法使用 |
+| `params.id` | string | 资源标识，具体含义由方法定义 |
+| `params.cursor` | string | 可选分页游标，首次请求时省略 |
+| `params.quality` | string | 可选音质标识，仅播放解析使用 |
 
-## 实现方法
+列表项必须包含非空字符串 `id` 和 `title`。可选字段 `provider` 指定资源所属平台，取值必须在当前插件的 `providers` 中声明。省略时沿用请求平台。所有时间字段均以整数毫秒表示。
 
-每个方法接收 `(ctx, params)`，可以直接返回普通对象，也可以返回解析为该对象的 Promise。所有参数均含 `params.provider`，表示本次选择的平台。没有值的可选参数会省略。请不要手动将返回对象转换成 JSON 字符串。
+### `search(ctx, params)` · 分类搜索
 
-| 声明的能力 | 导出的方法 | 其他参数 | 返回 |
-|---|---|---|---|
-| search | search | query、可选 cursor | 歌曲页 |
-| playlist.search | searchPlaylists | query、可选 cursor | 歌单页 |
-| playlist.categories | playlistCategories | 无 | 分类列表 |
-| playlist.list | playlistList | 分类 id、可选 cursor | 歌单页 |
-| playlist.detail | playlistDetail | 歌单 id、可选 cursor | 歌曲页 |
-| rank.list | rankList | 无 | 榜单目录 |
-| rank.detail | rankDetail | 榜单 id、可选 cursor | 歌曲页 |
-| music.resolve | resolve | 歌曲 id、可选 quality | 播放结果 |
-| lyrics.get | lyrics | 歌曲 id | 歌词 |
+客户端按平台的 `searchTypes` 声明顺序展示分类。每次调用传入一个 `type` 和搜索关键词 `query`，插件返回该分类的 `items`。多个分类时，客户端将各分类的首页结果汇总到“综合”页，无需声明或处理额外的分类。
 
-只声明已经实现的能力。导入时会检查对应方法是否存在。多个平台共用一组方法，在方法里通过 `params.provider` 区分。
+#### 分类声明
 
-平台选择器展示声明了 search 的平台。首页歌单还需要 playlist.list 和 playlist.detail，默认分类 ID 为 `hot`，App 自动添加。首页榜单在歌单区域下方，还需要 rank.list 和 rank.detail。播放和歌词按歌曲所属平台调用，不自动跨插件组合。
-
-## 返回数据
-
-### 歌曲页
+`manifest.providers[].searchTypes` 为可选的非空数组。省略时默认为 `[{ type: 'song', paginated: true }]`。
 
 ```js
-return {
+searchTypes: [
+  { type: 'song', paginated: true },
+  { type: 'playlist', paginated: false },
+  { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
+]
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `type` | string | 必填。同一平台内唯一，格式与平台标识相同 |
+| `name` | string | 分类显示名称。自定义分类必填，内置分类可覆盖默认名称 |
+| `kind` | string | 结果类型。内置分类固定与 `type` 相同，自定义分类默认为 `item` |
+| `paginated` | boolean | 默认 `true`。设为 `false` 时一次返回全部结果，客户端忽略 `nextCursor` 和 `totalEstimate` |
+
+内置分类为 `song`（单曲）、`playlist`（歌单）、`artist`（歌手）和 `album`（专辑）。自定义分类的 `kind` 可选上述四种类型或 `item`。客户端按 `kind` 处理结果。歌曲和歌单分别使用播放解析和歌单详情能力。歌手、专辑和通用条目仅展示 `title`、可选的 `subtitle` 和 `cover`。
+
+各分类独立分页。后续请求保持 `provider`、`type` 和 `query` 不变，仅传入该分类上一页返回的游标，详见[分页规则](#分页规则)。
+
+#### 单曲（支持分页）
+
+```js
+// 请求
+{ provider: 'tone', type: 'song', query: '440' }
+
+// 响应
+{
   items: [{
-    id: 'song-1', title: '示例歌曲', artists: ['甲', '乙'],
-    album: '示例专辑', cover: 'https://example.org/cover.jpg',
-    durationMs: 180000, qualities: ['128k', 'flac']
-  }],
-  nextCursor: '2',
-  totalEstimate: 36
-}
-```
-
-所有列表项都需要非空字符串 id、title。可选 provider 指向本插件已声明的平台，省略时沿用当前平台。歌曲的 qualities 可以限定这首歌可选的音质。所有时间使用整数毫秒。
-
-第一次调用没有 cursor。还有下一页时返回非空字符串 nextCursor，App 在下次调用中原样传回。末页省略 nextCursor。搜索建议每页 20 条，totalEstimate 可省略。无结果返回 `{ items: [] }`。
-
-### 歌单、分类与榜单
-
-```js
-// 歌单页
-return { items: [{
-  id: 'p1', title: '夜间歌单', subtitle: '精选',
-  cover: 'https://example.org/list.jpg', trackCount: 80
-}] }
-```
-
-歌单总数 trackCount 为非负整数，未知时省略。分类列表和榜单目录一次返回全部，例如 `{ items: [{ id: 'top', title: '热歌榜' }] }`。歌单详情和榜单详情返回歌曲页。
-
-### 播放与下载
-
-```js
-return { url: 'https://example.org/song.flac', headers: { Referer: 'https://example.org/' } }
-```
-
-url 必须是可直接播放的音频地址。可选 headers 仅含字符串。播放和下载共用 resolve，音质切换时会重新调用。v1 不接收 stream。
-
-解析失败可返回 `{ error: { code: 'NOT_FOUND' } }`。其他可识别错误码有 AUTH_REQUIRED、ENTITLEMENT_EXPIRED、RATE_LIMITED、REGION_UNAVAILABLE、UNSUPPORTED、PERMISSION_DENIED。
-
-### 歌词
-
-```js
-return {
-  offsetMs: 0,
-  lines: [{
-    startTimeMs: 1000, text: '你好', translation: 'Hello', romanization: 'Ni hao',
-    words: [
-      { text: '你', startTimeMs: 1000, endTimeMs: 1300 },
-      { text: '好', startTimeMs: 1300, endTimeMs: 1700 }
-    ]
+    id: 'a4', title: '440 Hz', artists: ['测试音'],
+    album: '音高练习', durationMs: 5000, qualities: ['wav']
   }]
 }
 ```
 
-每行需要 startTimeMs。逐字 words、翻译、罗马音和全局 offsetMs 可省略。没有歌词时返回 `{ lines: [] }`。
+歌曲可选字段包括歌手数组 `artists`、专辑名称 `album`、封面地址 `cover`、时长 `durationMs` 和音质数组 `qualities`。客户端将歌曲的 `id` 传给 `resolve` 和 `lyrics`。
 
-## 可选工具 ctx.request
-
-需要联网时可以调用 `await ctx.request(options)`。下面是一个自定义搜索方法，展示如何把任意数据转换成歌曲页。
+#### 歌单（不分页）
 
 ```js
-async search(ctx, { query }) {
-  const response = await ctx.request({
-    url: 'https://example.org/find?q=' + encodeURIComponent(query),
-    headers: { Accept: 'application/json' }
-  })
-  if (response.status !== 200) throw new Error('搜索失败')
-  const tracks = JSON.parse(response.body)
-  return { items: tracks.map(t => ({ id: String(t.key), title: t.name })) }
+// 请求
+{ provider: 'tone', type: 'playlist', query: '音高' }
+
+// 响应
+{ items: [{ id: 'demo', title: '音高练习', trackCount: 1 }] }
+```
+
+歌单可选字段包括副标题 `subtitle`、封面地址 `cover` 和歌曲总数 `trackCount`。总数必须为非负整数，未知时省略。
+
+#### 自定义分类（歌曲列表）
+
+```js
+// 请求
+{ provider: 'tone', type: 'practice', query: '440' }
+
+// 响应
+{ items: [{ id: 'a4', title: '440 Hz', artists: ['测试音'] }] }
+```
+
+### `resolve(ctx, params)` · 解析播放地址
+
+根据歌曲 `id` 和可选的 `quality` 返回音频直链。播放、切换音质和下载共用此方法。
+
+```js
+// 请求
+{ provider: 'tone', id: 'a4', quality: 'wav' }
+
+// 响应
+{ url: 'https://example.org/tone.wav' }
+```
+
+成功时返回 `url`，可附加字符串请求头对象 `headers`。v1 不支持 `stream`。失败时返回错误对象，例如 `{ error: { code: 'NOT_FOUND' } }`。
+
+支持的错误码包括 `NOT_FOUND`、`UNSUPPORTED`、`AUTH_REQUIRED`、`ENTITLEMENT_EXPIRED`、`RATE_LIMITED`、`REGION_UNAVAILABLE` 和 `PERMISSION_DENIED`。
+
+### `lyrics(ctx, params)` · 获取歌词
+
+根据歌曲 `id` 返回歌词行数组 `lines`。无歌词时返回 `{ lines: [] }`。
+
+```js
+// 请求
+{ provider: 'tone', id: 'a4' }
+
+// 响应
+{
+  lines: [
+    { startTimeMs: 0, text: 'A4' },
+    { startTimeMs: 2500, text: '440 Hz' }
+  ]
 }
 ```
 
-- options 包含 url、可选 method（默认 GET，另支持 POST、PUT、PATCH、DELETE、HEAD）、字符串请求头 headers 和 UTF-8 字符串 body。发送 JSON 时自行序列化并指定 Content-Type。
-- 返回 `{ status, headers, body }`。body 是 UTF-8 文本，响应头名称为小写。非 200 状态由插件处理，不自动跳转。网络错误会拒绝 Promise。
-- 插件自行处理授权信息，App 不提供密钥字段。文件内容对持有者可见，请勿公开带有私人凭证的插件。
+每行必须包含 `startTimeMs`。整首歌词可通过 `offsetMs` 设置时间偏移。以下为包含翻译、罗马音和逐字时间的单行示例。
 
-## 运行边界
+```js
+{
+  startTimeMs: 1000, text: '你好', translation: 'Hello', romanization: 'Ni hao',
+  words: [
+    { text: '你', startTimeMs: 1000, endTimeMs: 1300 },
+    { text: '好', startTimeMs: 1300, endTimeMs: 1700 }
+  ]
+}
+```
 
-每次方法调用都使用新环境。顶层代码在检查插件和每次调用时都会执行，请保持声明稳定，避免顶层副作用。仅支持自包含 ES 模块，不提供外部模块加载、文件系统、DOM、Node.js、定时器或全局 fetch。异步操作请使用 Promise 和 ctx.request。
+### `playlistCategories(ctx, params)` · 获取歌单分类
 
-请求、更新、封面和音频地址使用 HTTPS。本机调试允许 HTTP 的 localhost、127.0.0.1 或 [::1]。地址不带用户信息和片段。插件文件、单次网络响应及宿主交换的 JSON 分别限制在 4 MiB 内。单次方法调用最多 16 次请求，总超时 15 秒，JS 堆限额 48 MiB，模块加载和每轮同步执行均有 1 秒中断限制。
+返回当前平台的全部歌单分类，不分页。客户端自动添加「热门」分类，保留标识为 `hot`。
+
+```js
+// 请求
+{ provider: 'tone' }
+
+// 响应
+{ items: [{ id: 'practice', title: '练习' }] }
+```
+
+### `playlistList(ctx, params)` · 获取分类歌单
+
+根据分类 `id` 返回歌单列表，支持 `cursor` 分页。默认分类为 `hot`，其他分类标识来自 `playlistCategories`。
+
+```js
+// 请求
+{ provider: 'tone', id: 'practice' }
+
+// 响应
+{ items: [{ id: 'demo', title: '音高练习', trackCount: 1 }] }
+```
+
+### `playlistDetail(ctx, params)` · 获取歌单歌曲
+
+根据歌单 `id` 返回歌曲列表，支持 `cursor` 分页。歌单标识来自 `search` 返回的歌单列表 或 `playlistList`。
+
+```js
+// 请求
+{ provider: 'tone', id: 'demo' }
+
+// 响应
+{
+  items: [{
+    id: 'a4', title: '440 Hz', artists: ['测试音'],
+    album: '音高练习', durationMs: 5000, qualities: ['wav']
+  }]
+}
+```
+
+### `rankList(ctx, params)` · 获取榜单目录
+
+返回当前平台的全部榜单，不分页。每项的 `id` 为榜单标识，`title` 为榜单名称。
+
+```js
+// 请求
+{ provider: 'tone' }
+
+// 响应
+{ items: [{ id: 'top', title: '测试榜' }] }
+```
+
+### `rankDetail(ctx, params)` · 获取榜单歌曲
+
+根据榜单 `id` 返回歌曲列表，支持 `cursor` 分页。榜单标识来自 `rankList`。
+
+```js
+// 请求
+{ provider: 'tone', id: 'top' }
+
+// 响应
+{
+  items: [{
+    id: 'a4', title: '440 Hz', artists: ['测试音'],
+    album: '音高练习', durationMs: 5000, qualities: ['wav']
+  }]
+}
+```
+
+## 分页规则
+
+支持分页的方法在首个请求中不接收 `cursor`。存在下一页时，插件返回非空字符串 `nextCursor`。客户端在下一次调用时将其作为 `cursor` 原样传入。末页省略 `nextCursor`，无结果时返回 `{ items: [] }`。搜索结果可通过 `totalEstimate` 提供预计总数。
+
+```js
+// 第一次请求
+{ provider: 'tone', type: 'song', query: '测试' }
+// 第一页响应
+{ items: [{ id: '1', title: '测试一' }], nextCursor: '2', totalEstimate: 2 }
+
+// 第二页请求
+{ provider: 'tone', type: 'song', query: '测试', cursor: '2' }
+// 末页响应
+{ items: [{ id: '2', title: '测试二' }] }
+```
+
+## 上下文方法 `ctx.request(options)`
+
+发送 HTTP 请求，返回 Promise。参数 `url` 必填，`method` 默认为 `GET`，另支持 `POST`、`PUT`、`PATCH`、`DELETE` 和 `HEAD`。可选参数 `headers` 为字符串键值对，`body` 为 UTF-8 字符串。
+
+```js
+// 请求
+const response = await ctx.request({ url: 'https://example.org/tracks' })
+
+// 响应示例
+{ status: 200, headers: { 'content-type': 'application/json' }, body: '[]' }
+```
+
+响应头名称为小写。响应体 `body` 为文本，JSON 内容由插件解析。请求不自动跟随重定向。网络错误会导致 Promise 被拒绝。
+
+## 运行限制
+
+- 每次调用使用独立的 JavaScript 环境。插件必须为自包含模块，不支持外部模块、文件系统、浏览器 DOM、Node.js、定时器或全局 `fetch`。
+- 网络请求、插件更新、封面和音频地址使用 HTTPS。本机调试允许通过 HTTP 访问 `localhost`、`127.0.0.1` 和 `[::1]`。
+- 单次方法调用最多发起 16 次请求，总超时为 15 秒。插件文件、单次网络响应及交换的 JSON 数据大小分别限制为 4 MiB。
+- 平台图标由客户端提供，内置标识为 `tx`、`wy`、`kg`、`kw`、`mg`、`qs`。插件无需声明图标。
+- 插件文件内容对持有者可见。包含私人凭证的文件不应公开分发。

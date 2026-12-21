@@ -38,6 +38,8 @@ void main() {
     for (final script in [
       '{}',
       'export default {}',
+      example.replaceFirst("name: '练习曲',", ''),
+      example.replaceFirst("type: 'practice'", "type: 'song'"),
       example.replaceFirst('apiVersion: 1', 'apiVersion: 2'),
       example.replaceFirst('async resolve', 'async missing'),
       example.replaceFirst("id: 'tone'", "id: 'bad/path'"),
@@ -47,16 +49,35 @@ void main() {
       await expectLater(PluginEngine.inspect(script), throwsFormatException);
     }
   });
-  test('示例插件支持全部九种调用', () async {
+  test('示例插件支持全部八种调用', () async {
     const provider = 'tone';
+    final types = (await PluginEngine.inspect(example))
+        .providers
+        .single
+        .searchTypes;
+    expect(types.last.name, '练习曲');
+    expect(types.last.paginated, isFalse);
+    for (final type in ['unknown', 'practice']) {
+      await expectLater(
+        runtime.search(
+          script: example,
+          providerId: provider,
+          query: '440',
+          type: type,
+          cursor: '2',
+        ),
+        throwsA(isA<PluginException>()),
+      );
+    }
     final result = await runtime.search(
       script: example,
       providerId: provider,
       query: '440',
     );
-    expect(result.single['provider'], 'tone');
+    expect(result['items'].single['provider'], 'tone');
     expect(
-      (await runtime.searchPlaylists(
+      (await runtime.search(
+        type: 'playlist',
         script: example,
         providerId: provider,
         query: '音高',
@@ -149,7 +170,7 @@ export default {
  }
 }
 ''';
-    final page = await runtime.searchPage(
+    final page = await runtime.search(
       script: script,
       providerId: 'tone',
       query: '白',
@@ -220,8 +241,8 @@ export default {
       "return new Promise(()=>{})",
     ]) {
       final script = example.replaceFirst(
-        'search(ctx, { query }) {',
-        'search(ctx, { query }) { $code;',
+        'search(ctx, { type, query }) {',
+        'search(ctx, { type, query }) { $code;',
       );
       await expectLater(
         runtime.search(script: script, providerId: 'tone', query: '440'),

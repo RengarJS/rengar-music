@@ -633,89 +633,13 @@ class MusicController extends ChangeNotifier {
       .songs
       .any((item) => sameSong(item, song));
 
-  List<Song> results = [];
-  final List<List<Song>> searchPages = [];
-  String? searchNextCursor;
-  int? searchTotalEstimate;
-
-  int? get searchPageEstimate {
-    final total = searchTotalEstimate;
-    if (total == null || total <= 0) return null;
-    if (searchNextCursor == null) return searchPages.length;
-    final estimate = (total + 19) ~/ 20;
-    return estimate > searchPages.length ? estimate : searchPages.length + 1;
-  }
-
-  void _updateSearchTotal(Map<String, dynamic> page) {
-    final total = page['totalEstimate'];
-    if (total is num && total.isFinite && total >= 0 && total <= 1000000000) {
-      searchTotalEstimate = total.toInt();
-    }
-  }
-
-  final Set<String> _usedSearchCursors = {};
-  bool loadingMoreSearch = false;
-  String? searchMoreError;
-  String? _searchScript;
-  String? _searchProviderId;
-  String? _searchSourceId;
-
-  void _resetSearchPages() {
-    searchPages.clear();
-    searchNextCursor = null;
-    searchTotalEstimate = null;
-    _usedSearchCursors.clear();
-    loadingMoreSearch = false;
-    searchMoreError = null;
-    _searchScript = null;
-    _searchProviderId = null;
-    _searchSourceId = null;
-    playlistSearchPages.clear();
-    playlistSearchNextCursor = null;
-    playlistSearchTotalEstimate = null;
-    _usedPlaylistSearchCursors.clear();
-    loadingMorePlaylistSearch = false;
-    playlistSearchMoreError = null;
-    _playlistSearchScript = null;
-    _playlistSearchProviderId = null;
-    _playlistSearchSourceId = null;
-  }
-
-  List<PlaylistEntry> playlistResults = [];
-  final List<List<PlaylistEntry>> playlistSearchPages = [];
-  String? playlistSearchNextCursor;
-  int? playlistSearchTotalEstimate;
-  bool loadingMorePlaylistSearch = false;
-  String? playlistSearchMoreError;
-  final Set<String> _usedPlaylistSearchCursors = {};
-  String? _playlistSearchScript;
-  String? _playlistSearchProviderId;
-  String? _playlistSearchSourceId;
-
-  int? get playlistSearchPageEstimate {
-    final total = playlistSearchTotalEstimate;
-    if (total == null || total <= 0) return null;
-    if (playlistSearchNextCursor == null) return playlistSearchPages.length;
-    final estimate = (total + 19) ~/ 20;
-    return estimate > playlistSearchPages.length
-        ? estimate
-        : playlistSearchPages.length + 1;
-  }
-
-  void _updatePlaylistSearchTotal(Map<String, dynamic> page) {
-    final total = page['totalEstimate'];
-    if (total is num && total.isFinite && total >= 0 && total <= 1000000000) {
-      playlistSearchTotalEstimate = total.toInt();
-    }
-  }
-
   List<Song> queue = [];
+  List<SearchSection> searchSections = [];
+  String? _searchScript;
   List<PluginProvider> searchProviders = [];
   List<PluginProvider> recommendationProviders = [];
   String? selectedProvider;
   String? error;
-  bool searching = false;
-  bool playlistSearching = false;
   bool hasSearched = false;
   String? searchQuery;
   bool _disposed = false;
@@ -1008,7 +932,10 @@ class MusicController extends ChangeNotifier {
     final candidates = <(MusicSource, PluginProvider)>[
       for (final source in sources)
         for (final provider in source.platforms)
-          if (provider.canSearch && provider.canResolve) (source, provider),
+          if (provider.canSearch &&
+              provider.canResolve &&
+              provider.searchTypes.any((t) => t.kind == 'song'))
+            (source, provider),
     ];
     final currentIndex = candidates.indexWhere(
       (item) => item.$1.id == song.sourceId && item.$2.id == song.source,
@@ -1026,7 +953,8 @@ class MusicController extends ChangeNotifier {
         final script = await File('${dir.path}/plugins/${source.id}.js')
             .readAsString();
         if (_disposed || generation != _playGeneration) return true;
-        final page = await runtime.searchPage(
+        final page = await runtime.search(
+          type: provider.searchTypes.firstWhere((t) => t.kind == 'song').type,
           script: script,
           providerId: provider.id,
           query: '${original.title} ${original.artist}',
@@ -1605,15 +1533,7 @@ class MusicController extends ChangeNotifier {
     selectedProvider = id;
     final source = selectedSource;
     if (source != null) _selectedProviders[source.id] = id;
-    _searchGeneration++;
-    _resetSearchPages();
-    results = [];
-    playlistResults = [];
-    searching = false;
-    playlistSearching = false;
-    error = null;
-    hasSearched = false;
-    searchQuery = null;
+    _clearSearch();
     notifyListeners();
     if (_storageInitialized && source != null) {
       await storage.saveSelectedProviders(_selectedProviders);
@@ -1622,11 +1542,8 @@ class MusicController extends ChangeNotifier {
 
   void _clearSearch() {
     _searchGeneration++;
-    _resetSearchPages();
-    results = [];
-    playlistResults = [];
-    searching = false;
-    playlistSearching = false;
+    searchSections = [];
+    _searchScript = null;
     error = null;
     hasSearched = false;
     searchQuery = null;
@@ -1658,228 +1575,95 @@ class MusicController extends ChangeNotifier {
   Future<void> search(String keyword) async {
     final query = keyword.trim();
     if (query.isEmpty) return;
-    final generation = ++_searchGeneration;
-    _resetSearchPages();
+    _clearSearch();
+    final generation = _searchGeneration;
     hasSearched = true;
     searchQuery = query;
     final source = selectedSource;
-    if (source == null) {
-      error = '请先导入 Rengar Music 插件';
-      results = [];
-      playlistResults = [];
-      searching = false;
-      playlistSearching = false;
+    final provider = searchProviders
+        .where((p) => p.id == selectedProvider)
+        .firstOrNull;
+    if (source == null || provider == null) {
+      error = source == null ? '请先导入 Rengar Music 插件' : '插件未提供搜索能力';
       notifyListeners();
       return;
     }
-    searching = true;
-    playlistSearching = true;
-    error = null;
-    results = [];
-    playlistResults = [];
+    final sections = provider.searchTypes
+        .map((t) => SearchSection(t, source.id, provider.id))
+        .toList();
+    searchSections = sections;
     notifyListeners();
     try {
       final dir = await getApplicationSupportDirectory();
       final script = await File('${dir.path}/plugins/${source.id}.js')
           .readAsString();
-      final searchable = source.platforms.where((p) => p.canSearch).toList();
-      if (searchable.isEmpty) throw const FormatException('插件未提供搜索能力');
-      final provider =
-          searchable.where((p) => p.id == selectedProvider).firstOrNull ??
-          searchable.first;
-      // Playlist search is optional and must not delay the track results.
-      final playlistFuture = () async {
-        try {
-          if (!provider.capabilities.contains('playlist.search')) return;
-          final page = await runtime.searchPlaylists(
-            script: script,
-            providerId: provider.id,
-            query: query,
-          );
-          if (generation == _searchGeneration && !_disposed) {
-            playlistResults = _pluginItems(page)
-                .map((item) => PlaylistEntry.fromPlugin(item, source.id))
-                .where((item) => item.title.isNotEmpty)
-                .toList();
-            playlistSearchPages.add(playlistResults.toList());
-            final cursor = page['nextCursor'];
-            playlistSearchNextCursor = cursor is String && cursor.isNotEmpty
-                ? cursor
-                : null;
-            _updatePlaylistSearchTotal(page);
-            _playlistSearchScript = script;
-            _playlistSearchProviderId = provider.id;
-            _playlistSearchSourceId = source.id;
-          }
-        } catch (_) {
-          // Providers may implement track search without playlist search.
-        } finally {
-          if (generation == _searchGeneration && !_disposed) {
-            playlistSearching = false;
-            notifyListeners();
-          }
-        }
-      }();
-      try {
-        final data = await runtime.searchPage(
-          script: script,
-          providerId: provider.id,
-          query: query,
-        );
-        if (generation == _searchGeneration && !_disposed) {
-          results = _pluginItems(data)
-              .map((item) => Song.fromPlugin(item, sourceId: source.id))
-              .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-              .toList();
-          _updateSearchTotal(data);
-          searchPages.add(results.toList());
-          searchNextCursor =
-              data['nextCursor'] is String &&
-                  (data['nextCursor'] as String).isNotEmpty
-              ? data['nextCursor'] as String
-              : null;
-          _searchScript = script;
-          _searchProviderId = provider.id;
-          _searchSourceId = source.id;
-        }
-      } catch (failure) {
-        if (generation == _searchGeneration && !_disposed) {
-          if (failure is! PluginException) {
-            error = '插件搜索失败，请检查网络后重试';
-            AppErrors.report(failure, fallback: error);
-          }
-        }
-      } finally {
-        if (generation == _searchGeneration && !_disposed) {
-          searching = false;
-          notifyListeners();
+      if (_disposed || generation != _searchGeneration) return;
+      _searchScript = script;
+      // Limit concurrent plugin runtimes when a provider declares many types.
+      final pending = sections.iterator;
+      Future<void> worker() async {
+        while (!_disposed &&
+            generation == _searchGeneration &&
+            pending.moveNext()) {
+          await loadSearchPage(pending.current);
         }
       }
-      await playlistFuture;
-    } catch (failure) {
-      if (generation == _searchGeneration) {
-        AppErrors.report(failure, fallback: '插件搜索失败，请检查网络后重试');
-        error = '插件搜索失败，请检查网络后重试';
-        results = [];
-      }
-    } finally {
-      if (generation == _searchGeneration && !_disposed) {
-        searching = false;
-        playlistSearching = false;
-        notifyListeners();
-      }
+
+      await Future.wait(
+        List.generate(min(3, sections.length), (_) => worker()),
+      );
+    } catch (_) {
+      if (_disposed || generation != _searchGeneration) return;
+      error = '无法读取搜索插件';
+      notifyListeners();
     }
   }
 
-  Future<void> loadMoreSearch() async {
-    final cursor = searchNextCursor;
+  Future<void> loadSearchPage(SearchSection section) async {
     final script = _searchScript;
-    final provider = _searchProviderId;
-    final source = _searchSourceId;
     final query = searchQuery;
-    if (loadingMoreSearch ||
-        cursor == null ||
-        script == null ||
-        provider == null ||
-        source == null ||
-        query == null) {
+    final cursor = section.nextCursor;
+    if (script == null ||
+        query == null ||
+        section.loading ||
+        !searchSections.contains(section) ||
+        (section.pages.isNotEmpty &&
+            (cursor == null || !section.category.paginated))) {
       return;
     }
     final generation = _searchGeneration;
-    loadingMoreSearch = true;
-    searchMoreError = null;
+    section.loading = true;
+    section.failed = false;
     notifyListeners();
     try {
-      final page = await runtime.searchPage(
+      final page = await runtime.search(
         script: script,
-        providerId: provider,
+        providerId: section.providerId,
         query: query,
+        type: section.category.type,
         cursor: cursor,
       );
-      if (generation != _searchGeneration || _disposed) return;
-      final songs = _pluginItems(page)
-          .map((item) => Song.fromPlugin(item, sourceId: source))
-          .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
-          .toList();
-      final next = page['nextCursor'];
-      if (next == cursor ||
-          (next is String && _usedSearchCursors.contains(next)) ||
-          (songs.isEmpty && next is String && next.isNotEmpty)) {
-        throw const FormatException('插件返回了无效的分页游标');
-      }
-      _updateSearchTotal(page);
-      _usedSearchCursors.add(cursor);
-      if (songs.isNotEmpty) {
-        searchPages.add(songs);
-        results = [...results, ...songs];
-      }
-      searchNextCursor = next is String && next.isNotEmpty ? next : null;
-    } catch (_) {
-      if (generation == _searchGeneration && !_disposed) {
-        searchMoreError = '加载失败，请重试';
-      }
-    } finally {
-      if (generation == _searchGeneration && !_disposed) {
-        loadingMoreSearch = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<void> loadMorePlaylistSearch() async {
-    final cursor = playlistSearchNextCursor;
-    final script = _playlistSearchScript;
-    final provider = _playlistSearchProviderId;
-    final source = _playlistSearchSourceId;
-    final query = searchQuery;
-    if (loadingMorePlaylistSearch ||
-        cursor == null ||
-        script == null ||
-        provider == null ||
-        source == null ||
-        query == null) {
-      return;
-    }
-    final generation = _searchGeneration;
-    loadingMorePlaylistSearch = true;
-    playlistSearchMoreError = null;
-    notifyListeners();
-    try {
-      final page = await runtime.searchPlaylists(
-        script: script,
-        providerId: provider,
-        query: query,
-        cursor: cursor,
-      );
-      if (generation != _searchGeneration || _disposed) return;
-      final playlists = _pluginItems(page)
-          .map((item) => PlaylistEntry.fromPlugin(item, source))
-          .where((item) => item.title.isNotEmpty)
-          .toList();
-      final next = page['nextCursor'];
-      if (next == cursor ||
-          (next is String && _usedPlaylistSearchCursors.contains(next)) ||
-          (playlists.isEmpty && next is String && next.isNotEmpty)) {
-        throw const FormatException('插件返回了无效的分页游标');
-      }
-      _updatePlaylistSearchTotal(page);
-      _usedPlaylistSearchCursors.add(cursor);
-      if (playlists.isNotEmpty) {
-        playlistSearchPages.add(playlists);
-        playlistResults = [...playlistResults, ...playlists];
-      }
-      playlistSearchNextCursor = next is String && next.isNotEmpty
-          ? next
+      if (_disposed || generation != _searchGeneration) return;
+      final items = _pluginItems(page);
+      final next = section.category.paginated
+          ? page['nextCursor'] as String?
           : null;
+      if (next != null &&
+          (items.isEmpty || next == cursor || section.cursors.contains(next))) {
+        throw const FormatException('分页游标无效');
+      }
+      final total = page['totalEstimate'];
+      if (total is int && total >= 0 && total <= 1000000000) {
+        section.total = total;
+      }
+      if (cursor != null) section.cursors.add(cursor);
+      if (items.isNotEmpty || section.pages.isEmpty) section.pages.add(items);
+      section.nextCursor = next;
     } catch (_) {
-      if (generation == _searchGeneration && !_disposed) {
-        playlistSearchMoreError = '加载失败，请重试';
-      }
+      section.failed = true;
     } finally {
-      if (generation == _searchGeneration && !_disposed) {
-        loadingMorePlaylistSearch = false;
-        notifyListeners();
-      }
+      section.loading = false;
+      if (!_disposed && generation == _searchGeneration) notifyListeners();
     }
   }
 

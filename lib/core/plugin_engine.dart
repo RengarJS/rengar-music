@@ -63,6 +63,16 @@ class PluginEngine {
       if (provider == null || !provider.capabilities.contains(operation)) {
         throw const FormatException('平台未声明该能力');
       }
+      SearchType? category;
+      if (operation == 'search') {
+        category = provider.searchTypes
+            .where((t) => t.type == params['type'])
+            .firstOrNull;
+        if (category == null ||
+            (!category.paginated && params.containsKey('cursor'))) {
+          throw const FormatException('搜索分类未声明或不支持分页');
+        }
+      }
       final method = PluginProvider.methods[operation]!;
       var state = engine._eval('__start("$method",${jsonEncode(params)})');
       for (var count = 0; state.containsKey('request'); count++) {
@@ -81,6 +91,10 @@ class PluginEngine {
       final result = state['result'];
       if (result is! Map<String, dynamic>) {
         throw const FormatException('插件方法未返回有效对象');
+      }
+      if (category?.paginated == false) {
+        result.remove('nextCursor');
+        result.remove('totalEstimate');
       }
       return (manifest, result);
     } finally {

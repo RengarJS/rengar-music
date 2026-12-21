@@ -70,6 +70,7 @@ class PluginManifest {
           name: field(entry['name']),
           capabilities: actions,
           qualities: strings(entry['qualities'] ?? []),
+          searchTypes: SearchType.parse(entry['searchTypes']),
         ),
       );
     }
@@ -90,10 +91,10 @@ class PluginProvider {
     required this.name,
     required this.capabilities,
     this.qualities = const [],
+    this.searchTypes = const [SearchType.song],
   });
   static const methods = {
     'search': 'search',
-    'playlist.search': 'searchPlaylists',
     'playlist.categories': 'playlistCategories',
     'playlist.list': 'playlistList',
     'playlist.detail': 'playlistDetail',
@@ -104,6 +105,7 @@ class PluginProvider {
   };
   final String id, name;
   final List<String> capabilities, qualities;
+  final List<SearchType> searchTypes;
   bool get canSearch => capabilities.contains('search');
   bool get canResolve => capabilities.contains('music.resolve');
   bool get canGetLyrics => capabilities.contains('lyrics.get');
@@ -113,4 +115,53 @@ class PluginProvider {
   bool get canListPlaylists =>
       capabilities.contains('playlist.list') &&
       capabilities.contains('playlist.detail');
+}
+
+class SearchType {
+  const SearchType(this.type, this.name, this.kind, this.paginated);
+  static const song = SearchType('song', '单曲', 'song', true);
+  static const _names = {
+    'song': '单曲',
+    'playlist': '歌单',
+    'artist': '歌手',
+    'album': '专辑',
+  };
+  final String type, name, kind;
+  final bool paginated;
+
+  static List<SearchType> parse(Object? entries) {
+    if (entries == null) return const [song];
+    if (entries is! List || entries.isEmpty) {
+      throw const FormatException('搜索分类不能为空');
+    }
+    final types = <String>{};
+    return entries.map((entry) {
+      if (entry is! Map) throw const FormatException('搜索分类格式无效');
+      final type = entry['type'];
+      if (type is! String ||
+          !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$').hasMatch(type) ||
+          !types.add(type)) {
+        throw const FormatException('搜索分类标识无效或重复');
+      }
+      final name = entry['name'] ?? _names[type];
+      final kind = entry['kind'] ?? (_names.containsKey(type) ? type : 'item');
+      final paginated = entry['paginated'] ?? true;
+      if (name is! String ||
+          name.trim().isEmpty ||
+          paginated is! bool ||
+          kind is! String ||
+          !(kind == 'item' || _names.containsKey(kind)) ||
+          (_names.containsKey(type) && kind != type)) {
+        throw const FormatException('搜索分类名称、结果类型或分页设置无效');
+      }
+      return SearchType(type, name.trim(), kind, paginated);
+    }).toList();
+  }
+
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    'name': name,
+    'kind': kind,
+    'paginated': paginated,
+  };
 }

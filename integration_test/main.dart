@@ -19,10 +19,11 @@ export default {
   manifest: {
     apiVersion: 1, id: 'test.lifecycle', name: 'Example',
     version: '$version', updateUrl: '$url',
-    providers: [{ id: 'tone', name: 'Tone', capabilities: ['search'] }]
+    providers: [{ id: 'tone', name: 'Tone', capabilities: ['search'],
+      searchTypes: [{type:'song'}, {type:'playlist',paginated:false}, {type:'custom',name:'精选',kind:'song'}] }]
   },
-  search(ctx, {query}) {
-    return {items: [{id:'song', title: query + ' $version'}]}
+  search(ctx, {type,query,cursor}) {
+    return {items: [{id:type, title: query + ' $version'}],nextCursor:cursor?null:'2', totalEstimate:2}
   }
 }
 ''');
@@ -33,14 +34,30 @@ export default {
       await music.importSource(url: url, confirm: (_, _) async => true);
       expect(music.selectedProvider, 'tone');
       await music.search('歌曲');
-      expect(music.results.single.title, '歌曲 1.0.0');
+      expect(
+        music.searchSections.first.pages.single.single['title'],
+        '歌曲 1.0.0',
+      );
+      final [songs, playlists, custom] = music.searchSections;
+      expect(playlists.nextCursor, isNull);
+      await music.loadSearchPage(playlists);
+      expect(playlists.pages, hasLength(1));
+      await music.loadSearchPage(custom);
+      expect(custom.pages, hasLength(2));
+      expect(custom.pages.last.single['id'], 'custom');
+      expect(custom.nextCursor, isNull);
+      expect(songs.nextCursor, '2');
+      expect(songs.pages, hasLength(1));
       version = '1.0.1';
       await music.updateSource(
         music.selectedSource!,
         confirm: (_) async => true,
       );
       await music.search('歌曲');
-      expect(music.results.single.title, '歌曲 1.0.1');
+      expect(
+        music.searchSections.first.pages.single.single['title'],
+        '歌曲 1.0.1',
+      );
     } finally {
       for (final source in music.sources.toList()) {
         await music.removeSource(source);

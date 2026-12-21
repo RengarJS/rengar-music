@@ -28,45 +28,18 @@ class PluginRuntime {
   static final _errors = StreamController<String>.broadcast(sync: true);
   static Stream<String> get errors => _errors.stream;
 
-  Future<List<Map<String, dynamic>>> search({
+  Future<Map<String, dynamic>> search({
     required String script,
     required String providerId,
     required String query,
-  }) async {
-    final result = await searchPage(
-      script: script,
-      providerId: providerId,
-      query: query,
-    );
-    return (result['items'] as List)
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-  }
-
-  Future<Map<String, dynamic>> searchPage({
-    required String script,
-    required String providerId,
-    required String query,
+    String type = 'song',
     String? cursor,
   }) => _run(
     script: script,
     providerId: providerId,
     operation: 'search',
     query: query,
-    cursor: cursor,
-  );
-
-  Future<Map<String, dynamic>> searchPlaylists({
-    required String script,
-    required String providerId,
-    required String query,
-    String? cursor,
-  }) => _run(
-    script: script,
-    providerId: providerId,
-    operation: 'playlist.search',
-    query: query,
+    type: type,
     cursor: cursor,
   );
 
@@ -157,6 +130,7 @@ class PluginRuntime {
     required String providerId,
     required String operation,
     String? query,
+    String? type,
     String? id,
     String? quality,
     String? cursor,
@@ -176,6 +150,7 @@ class PluginRuntime {
       final (manifest, data) = await PluginEngine.invoke(script, operation, {
         'provider': providerId,
         'query': ?query,
+        'type': ?type,
         'id': ?id,
         'cursor': ?cursor,
         'quality': ?quality,
