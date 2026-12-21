@@ -1,77 +1,148 @@
-# Rengar Music 第三方音源协议 v1
+# Rengar Music JavaScript 插件开发指南 v1
 
-App 只读取 UTF-8 JSON 清单，通过 HTTP 调用插件。所有服务使用相同协议，开发者自行决定后端语言、上游来源和部署方式。App 没有内置服务、预配置密钥或按平台标识分派的服务请求。
+一个插件就是一个 UTF-8 编码的 `.js` 文件。用 `export default` 导出插件信息和方法。App 传入参数并校验返回的数据，方法内部的实现由作者决定。
 
-## 在本机体验
+## 写第一个插件
 
-在项目根目录运行 `python3 examples/server.py`，在同一台电脑的 App 里打开音源管理，远程导入 `http://127.0.0.1:8765/plugin.json`，也可直接选择 [plugin.json](../examples/plugin.json)。搜索任意关键词，播放 5 秒的 440 Hz 测试音，查看两行歌词。示例固定返回一首歌，用于验证接入，音量请调低。停止服务可按 Ctrl+C。
+将下面的代码保存为 `demo.js`，在 App 的音源管理中选择「从本地导入」，搜索「测试」。示例中的音频 URL 是占位地址，试听前请换成自己可用的音频链接。
 
-[示例服务](../examples/server.py) 只监听本机。真机的 127.0.0.1 指向设备自身。跨设备请部署 HTTPS 服务并同时改清单和播放地址。示例不会随 App 安装。
+```js
+export default {
+  manifest: {
+    apiVersion: 1,
+    id: 'example.demo',
+    name: '演示插件',
+    version: '1.0.0',
+    providers: [{
+      id: 'demo',
+      name: '演示平台',
+      capabilities: ['search', 'music.resolve']
+    }]
+  },
 
-## 清单
+  search(ctx, { query }) {
+    const song = { id: '1', title: '测试音乐', artists: ['示例歌手'] }
+    return { items: song.title.includes(query) ? [song] : [] }
+  },
 
-以示例为准。必填字段为整数 `apiVersion: 1`、`type: "http"`、稳定的插件 id、name、version、endpoint 和非空 providers。author 可选。updateUrl 可选，返回完整新清单，id 必须相同，版本变化后由用户确认。建议使用语义化版本，每次变更都递增版本。
-
-每个平台必须提供 id、name 和非空 capabilities 数组。平台 id 在当前插件内唯一。两级 id 都以英文字母或数字开头，只包含这些字符和点、下划线、短横线，最多 128 个字符。可选字段 qualities 为音质标识字符串数组，建议从低到高。能力名称必须来自下表。
-
-平台图标由 App 内置，插件无需提供图片。平台 id 使用 `tx`（QQ 音乐）、`wy`（网易云音乐）、`kg`（酷狗音乐）、`kw`（酷我音乐）、`mg`（咪咕音乐）或 `qs`（汽水音乐）时，App 自动显示对应图标。其他平台默认显示标识或首字符。
-
-endpoint 是完整的 POST 地址。endpoint、updateUrl、封面、音频地址使用 HTTPS，本机调试可用 HTTP 的 localhost、127.0.0.1 或 [::1]。地址不含用户名、密码和片段。清单对用户可见，服务端凭证只保存在开发者自己的后端。请仅安装信任的插件。服务会收到查询词、资源标识、分页游标、所选音质等相应数据。
-
-## 调用
-
-每次向 endpoint POST 一个 application/json 对象。示例请求如下。
-
-```json
-{"apiVersion":1,"provider":"tone","action":"search","query":"440"}
-```
-
-| action | 附加参数 | 响应 |
-|---|---|---|
-| search | query、可选 cursor | 歌曲页 |
-| playlist.search | query、可选 cursor | 歌单页 |
-| playlist.categories | 无 | 分类列表 |
-| playlist.list | id 为分类编号，默认 hot，可选 cursor | 歌单页 |
-| playlist.detail | id 为歌单编号，可选 cursor | 歌曲页 |
-| rank.list | 无 | 榜单目录 |
-| rank.detail | id 为榜单编号，可选 cursor | 歌曲页 |
-| music.resolve | id 为歌曲编号，可选 quality | 播放对象 |
-| lyrics.get | id 为歌曲编号 | 歌词对象 |
-
-当前界面的平台选择器展示声明 search 的平台。歌单搜索需另声明 playlist.search。首页歌单需同时声明 playlist.list 和 playlist.detail，分类可选。首页榜单位于歌单区域下方，另需 rank.list 和 rank.detail。播放和歌词按歌曲所属平台调用，不跨插件自动匹配。可在同一插件内用聚合平台搜索，再用结果中的 provider 指向实际平台。
-
-返回 HTTP 200 和 JSON 对象，无外层 data 包装。操作请求不跟随重定向，超时 15 秒，响应最多 4 MiB。其他 HTTP 状态视为失败。音乐文件由播放器另行获取，不受 JSON 响应大小限制。
-
-### 列表和分页
-
-```json
-{
-  "items": [{
-    "id": "a4",
-    "title": "440 Hz",
-    "artists": ["测试音"],
-    "album": "音高练习",
-    "durationMs": 5000,
-    "qualities": ["wav"]
-  }],
-  "totalEstimate": 1
+  async resolve(ctx, { id }) {
+    if (id !== '1') return { error: { code: 'NOT_FOUND' } }
+    return { url: 'https://example.org/song.mp3' }
+  }
 }
 ```
 
-每项必须含非空字符串 id、title。可选 provider 必须属于本插件，默认使用请求平台。封面字段为 cover。歌单可附 subtitle 和非负整数 trackCount，未知总数时省略。分类和榜单目录只需 id 和 title。歌曲附加字段见上例。所有时间均以毫秒表示。
+[完整插件示例](../examples/plugin.js) 包含全部九个方法。导入后搜索「440」，或搜索歌单「音高练习」。示例数据内置，播放链接同样需要替换。
 
-首请求无 cursor。还有下一页时返回非空字符串 nextCursor，下次请求原样传回，末页省略。空列表返回空数组。搜索建议每页 20 条，可返回 totalEstimate。分类和榜单目录一次返回全部。
+## 声明插件
 
-### 播放和歌词
+- `manifest.apiVersion` 固定为数字 1。插件的 `id`、`name`、`version`、`providers` 必填，`author` 和 `updateUrl` 可选。
+- `providers` 是非空平台数组。每项需要 `id`、`name` 和非空 `capabilities`。可选 `qualities` 是音质标识字符串数组，例如 `['128k', '320k', 'flac']`。
+- 两级 ID 均以英文字母或数字开头，只使用这些字符和点、下划线、短横线，最多 128 个字符。插件 ID 应长期稳定，平台 ID 在插件内唯一。
+- 平台图标由 App 提供。使用 `tx`、`wy`、`kg`、`kw`、`mg`、`qs` 分别匹配 QQ 音乐、网易云音乐、酷狗、酷我、咪咕和汽水音乐。其他 ID 使用文字标识。
+- 远程导入地址和 `updateUrl` 指向完整 JS 文件。更新保留插件 ID 并修改版本号，经用户确认后生效。
 
-```json
-{"url":"https://media.example.org/song.wav","headers":{"Referer":"https://example.org/"}}
+## 实现方法
+
+每个方法接收 `(ctx, params)`，可以直接返回普通对象，也可以返回解析为该对象的 Promise。所有参数均含 `params.provider`，表示本次选择的平台。没有值的可选参数会省略。请不要手动将返回对象转换成 JSON 字符串。
+
+| 声明的能力 | 导出的方法 | 其他参数 | 返回 |
+|---|---|---|---|
+| search | search | query、可选 cursor | 歌曲页 |
+| playlist.search | searchPlaylists | query、可选 cursor | 歌单页 |
+| playlist.categories | playlistCategories | 无 | 分类列表 |
+| playlist.list | playlistList | 分类 id、可选 cursor | 歌单页 |
+| playlist.detail | playlistDetail | 歌单 id、可选 cursor | 歌曲页 |
+| rank.list | rankList | 无 | 榜单目录 |
+| rank.detail | rankDetail | 榜单 id、可选 cursor | 歌曲页 |
+| music.resolve | resolve | 歌曲 id、可选 quality | 播放结果 |
+| lyrics.get | lyrics | 歌曲 id | 歌词 |
+
+只声明已经实现的能力。导入时会检查对应方法是否存在。多个平台共用一组方法，在方法里通过 `params.provider` 区分。
+
+平台选择器展示声明了 search 的平台。首页歌单还需要 playlist.list 和 playlist.detail，默认分类 ID 为 `hot`，App 自动添加。首页榜单在歌单区域下方，还需要 rank.list 和 rank.detail。播放和歌词按歌曲所属平台调用，不自动跨插件组合。
+
+## 返回数据
+
+### 歌曲页
+
+```js
+return {
+  items: [{
+    id: 'song-1', title: '示例歌曲', artists: ['甲', '乙'],
+    album: '示例专辑', cover: 'https://example.org/cover.jpg',
+    durationMs: 180000, qualities: ['128k', 'flac']
+  }],
+  nextCursor: '2',
+  totalEstimate: 36
+}
 ```
 
-headers 可选，只含字符串。返回播放器可直接读取的音频，建议支持 Range。v1 拒绝 stream。解析失败可返回 `{"error":{"code":"NOT_FOUND"}}`。其他识别的错误码有 AUTH_REQUIRED、ENTITLEMENT_EXPIRED、RATE_LIMITED、REGION_UNAVAILABLE、UNSUPPORTED、PERMISSION_DENIED。
+所有列表项都需要非空字符串 id、title。可选 provider 指向本插件已声明的平台，省略时沿用当前平台。歌曲的 qualities 可以限定这首歌可选的音质。所有时间使用整数毫秒。
 
-```json
-{"offsetMs":0,"lines":[{"startTimeMs":0,"text":"第一行","words":[{"startTimeMs":0,"endTimeMs":800,"text":"第一行"}]}]}
+第一次调用没有 cursor。还有下一页时返回非空字符串 nextCursor，App 在下次调用中原样传回。末页省略 nextCursor。搜索建议每页 20 条，totalEstimate 可省略。无结果返回 `{ items: [] }`。
+
+### 歌单、分类与榜单
+
+```js
+// 歌单页
+return { items: [{
+  id: 'p1', title: '夜间歌单', subtitle: '精选',
+  cover: 'https://example.org/list.jpg', trackCount: 80
+}] }
 ```
 
-无歌词返回空 lines。逐字 words 和全局 offsetMs 可省略。
+歌单总数 trackCount 为非负整数，未知时省略。分类列表和榜单目录一次返回全部，例如 `{ items: [{ id: 'top', title: '热歌榜' }] }`。歌单详情和榜单详情返回歌曲页。
+
+### 播放与下载
+
+```js
+return { url: 'https://example.org/song.flac', headers: { Referer: 'https://example.org/' } }
+```
+
+url 必须是可直接播放的音频地址。可选 headers 仅含字符串。播放和下载共用 resolve，音质切换时会重新调用。v1 不接收 stream。
+
+解析失败可返回 `{ error: { code: 'NOT_FOUND' } }`。其他可识别错误码有 AUTH_REQUIRED、ENTITLEMENT_EXPIRED、RATE_LIMITED、REGION_UNAVAILABLE、UNSUPPORTED、PERMISSION_DENIED。
+
+### 歌词
+
+```js
+return {
+  offsetMs: 0,
+  lines: [{
+    startTimeMs: 1000, text: '你好', translation: 'Hello', romanization: 'Ni hao',
+    words: [
+      { text: '你', startTimeMs: 1000, endTimeMs: 1300 },
+      { text: '好', startTimeMs: 1300, endTimeMs: 1700 }
+    ]
+  }]
+}
+```
+
+每行需要 startTimeMs。逐字 words、翻译、罗马音和全局 offsetMs 可省略。没有歌词时返回 `{ lines: [] }`。
+
+## 可选工具 ctx.request
+
+需要联网时可以调用 `await ctx.request(options)`。下面是一个自定义搜索方法，展示如何把任意数据转换成歌曲页。
+
+```js
+async search(ctx, { query }) {
+  const response = await ctx.request({
+    url: 'https://example.org/find?q=' + encodeURIComponent(query),
+    headers: { Accept: 'application/json' }
+  })
+  if (response.status !== 200) throw new Error('搜索失败')
+  const tracks = JSON.parse(response.body)
+  return { items: tracks.map(t => ({ id: String(t.key), title: t.name })) }
+}
+```
+
+- options 包含 url、可选 method（默认 GET，另支持 POST、PUT、PATCH、DELETE、HEAD）、字符串请求头 headers 和 UTF-8 字符串 body。发送 JSON 时自行序列化并指定 Content-Type。
+- 返回 `{ status, headers, body }`。body 是 UTF-8 文本，响应头名称为小写。非 200 状态由插件处理，不自动跳转。网络错误会拒绝 Promise。
+- 插件自行处理授权信息，App 不提供密钥字段。文件内容对持有者可见，请勿公开带有私人凭证的插件。
+
+## 运行边界
+
+每次方法调用都使用新环境。顶层代码在检查插件和每次调用时都会执行，请保持声明稳定，避免顶层副作用。仅支持自包含 ES 模块，不提供外部模块加载、文件系统、DOM、Node.js、定时器或全局 fetch。异步操作请使用 Promise 和 ctx.request。
+
+请求、更新、封面和音频地址使用 HTTPS。本机调试允许 HTTP 的 localhost、127.0.0.1 或 [::1]。地址不带用户信息和片段。插件文件、单次网络响应及宿主交换的 JSON 分别限制在 4 MiB 内。单次方法调用最多 16 次请求，总超时 15 秒，JS 堆限额 48 MiB，模块加载和每轮同步执行均有 1 秒中断限制。

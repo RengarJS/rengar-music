@@ -46,6 +46,10 @@ dependencies:
   shared_preferences: ^2.5.6
   path_provider: ^2.1.6
   crypto: ^3.0.6
+  ffi: ^2.2.0
+  hooks: ^2.2.0
+  native_toolchain_c: ^0.19.5
+  code_assets: ^2.2.0
   flutter_riverpod: ^3.5.0
 
 dev_dependencies:

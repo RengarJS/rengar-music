@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Stores music data for the HTTP plugin model.
+/// Stores music data for the JavaScript plugin model.
 class MusicStorage {
   Future<SharedPreferences>? _preferences;
   final Map<String, Future<void>> _writes = {};
@@ -27,7 +27,7 @@ class MusicStorage {
       (await _prefs).getStringList('music.search_history') ?? [];
 
   Future<List<String>> readSources() async =>
-      (await _prefs).getStringList('plugins_v1') ?? [];
+      (await _prefs).getStringList('js_plugins_v1') ?? [];
 
   Future<Map<String, dynamic>?> readPlatformQualities() =>
       _readJson('music.platform_qualities');
@@ -36,7 +36,7 @@ class MusicStorage {
       _saveJson('music.platform_qualities', value);
 
   Future<String?> readSelectedSource() async =>
-      (await _prefs).getString('selected_plugin_v1');
+      (await _prefs).getString('selected_js_plugin_v1');
 
   Future<Map<String, dynamic>?> readSelectedProviders() =>
       _readJson('music.selected_providers');
@@ -79,17 +79,17 @@ class MusicStorage {
 
   Future<void> saveSources(List<String> value) {
     final snapshot = List<String>.of(value);
-    return _write('plugins_v1', (prefs) async {
-      await prefs.setStringList('plugins_v1', snapshot);
+    return _write('js_plugins_v1', (prefs) async {
+      await prefs.setStringList('js_plugins_v1', snapshot);
     });
   }
 
   Future<void> saveSelectedSource(String? value) =>
-      _write('selected_plugin_v1', (prefs) async {
+      _write('selected_js_plugin_v1', (prefs) async {
         if (value == null) {
-          await prefs.remove('selected_plugin_v1');
+          await prefs.remove('selected_js_plugin_v1');
         } else {
-          await prefs.setString('selected_plugin_v1', value);
+          await prefs.setString('selected_js_plugin_v1', value);
         }
       });
 

@@ -50,11 +50,11 @@ void main() {
       }
       await tester.enterText(
         find.byType(TextField),
-        ' https://example.com/a.json ',
+        ' https://example.com/a.js ',
       );
       await tester.tap(find.text('导入'));
       await tester.pumpAndSettle();
-      expect(url, 'https://example.com/a.json');
+      expect(url, 'https://example.com/a.js');
       expect(tester.takeException(), isNull);
     });
   }

@@ -64,7 +64,7 @@ flutter test integration_test/main.dart -d <设备 ID>
 
 ## 第三方音源
 
-[插件开发协议 v1](docs/PLUGIN_API.md) · [示例清单](examples/plugin.json)
+[插件开发协议 v1](docs/PLUGIN_API.md) · [完整 JavaScript 插件示例](examples/plugin.js)
 
 ## 构建
 

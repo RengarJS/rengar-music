@@ -11,7 +11,7 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'HTTP plugin audio supports playback and switching at a position',
+    'JavaScript plugin audio supports playback and switching at a position',
     (tester) async {
       // Eight seconds of silent stereo FLAC generated with ffmpeg anullsrc.
       final audio = base64Decode(
@@ -43,23 +43,19 @@ void main() {
         await request.response.close();
       });
       final url = Uri.parse('http://127.0.0.1:${upstream.port}/audio.flac');
-      final manifestJson = jsonEncode({
-        'apiVersion': 1,
-        'type': 'http',
-        'id': 'test',
-        'version': '1',
-        'name': 'Test',
-        'endpoint': 'http://127.0.0.1:${upstream.port}/resolve',
-        'providers': [
-          {
-            'id': 'demo',
-            'name': 'demo',
-            'capabilities': ['music.resolve'],
-          },
-        ],
-      });
+      final script =
+          '''
+export default {
+  manifest:{apiVersion:1,id:'test',version:'1',name:'Test',
+    providers:[{id:'demo',name:'demo',capabilities:['music.resolve']}]},
+  async resolve(ctx) {
+    const response=await ctx.request({url:'http://127.0.0.1:${upstream.port}/resolve'});
+    return JSON.parse(response.body);
+  }
+};
+''';
       final resolved = await const PluginRuntime().resolve(
-        manifestJson: manifestJson,
+        script: script,
         providerId: 'demo',
         id: 'tone',
       );

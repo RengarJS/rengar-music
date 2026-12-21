@@ -109,7 +109,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
         enableSuggestions: false,
         decoration: const InputDecoration(
           labelText: '音源 URL',
-          hintText: 'https://example.org/plugin.json',
+          hintText: 'https://example.org/plugin.js',
           prefixIcon: Icon(Icons.link_rounded),
           border: OutlineInputBorder(),
         ),

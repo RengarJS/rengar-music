@@ -166,7 +166,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: Text(action == '更新' ? '发现音源更新' : '外部音源安全提示'),
             content: SingleChildScrollView(
               child: Text(
-                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n服务地址：${manifest.endpoint.origin}\n\n搜索词和所选资源的编号会发送给该服务。请只导入信任的音源。',
+                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
               ),
             ),
             actions: [

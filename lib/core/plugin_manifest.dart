@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 Uri pluginUrl(Object? value) {
   final uri = value is String ? Uri.tryParse(value) : null;
   if (uri == null ||
@@ -20,25 +18,16 @@ class PluginManifest {
     this.name,
     this.version,
     this.author,
-    this.endpoint,
     this.updateUrl,
     this.providers,
   );
   final String id, name, version, author;
-  final Uri endpoint;
   final Uri? updateUrl;
   final List<PluginProvider> providers;
 
-  factory PluginManifest.parse(String text) {
-    if (!text.trimLeft().startsWith('{')) {
-      throw const FormatException('请导入 Rengar Music v1 JSON 插件');
-    }
-    final data = jsonDecode(text);
-    if (data is! Map ||
-        data['apiVersion'] is! int ||
-        data['apiVersion'] != 1 ||
-        data['type'] != 'http') {
-      throw const FormatException('不支持的插件协议或类型');
+  factory PluginManifest.fromJson(Object? data) {
+    if (data is! Map || data['apiVersion'] is! int || data['apiVersion'] != 1) {
+      throw const FormatException('请导入 Rengar Music v1 JS 插件');
     }
     String field(Object? value) {
       if (value is! String || value.trim().isEmpty) {
@@ -71,7 +60,8 @@ class PluginManifest {
         throw const FormatException('平台无效或标识重复');
       }
       final actions = strings(entry['capabilities']);
-      if (actions.isEmpty || !PluginProvider.actions.containsAll(actions)) {
+      if (actions.isEmpty ||
+          !actions.every(PluginProvider.methods.containsKey)) {
         throw const FormatException('未声明有效的平台能力');
       }
       providers.add(
@@ -88,7 +78,6 @@ class PluginManifest {
       field(data['name']),
       field(data['version']),
       data['author'] == null ? '' : field(data['author']),
-      pluginUrl(data['endpoint']),
       data['updateUrl'] == null ? null : pluginUrl(data['updateUrl']),
       providers,
     );
@@ -102,16 +91,16 @@ class PluginProvider {
     required this.capabilities,
     this.qualities = const [],
   });
-  static const actions = {
-    'search',
-    'playlist.search',
-    'playlist.categories',
-    'playlist.list',
-    'playlist.detail',
-    'rank.list',
-    'rank.detail',
-    'music.resolve',
-    'lyrics.get',
+  static const methods = {
+    'search': 'search',
+    'playlist.search': 'searchPlaylists',
+    'playlist.categories': 'playlistCategories',
+    'playlist.list': 'playlistList',
+    'playlist.detail': 'playlistDetail',
+    'rank.list': 'rankList',
+    'rank.detail': 'rankDetail',
+    'music.resolve': 'resolve',
+    'lyrics.get': 'lyrics',
   };
   final String id, name;
   final List<String> capabilities, qualities;

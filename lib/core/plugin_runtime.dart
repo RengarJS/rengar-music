@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
+import 'dart:isolate';
 
 import 'plugin_manifest.dart';
-import 'source_download.dart';
+import 'plugin_engine.dart';
 
 class PluginOperationCancelled implements Exception {
   const PluginOperationCancelled();
@@ -30,12 +29,12 @@ class PluginRuntime {
   static Stream<String> get errors => _errors.stream;
 
   Future<List<Map<String, dynamic>>> search({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String query,
   }) async {
     final result = await searchPage(
-      manifestJson: manifestJson,
+      script: script,
       providerId: providerId,
       query: query,
     );
@@ -46,12 +45,12 @@ class PluginRuntime {
   }
 
   Future<Map<String, dynamic>> searchPage({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String query,
     String? cursor,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'search',
     query: query,
@@ -59,12 +58,12 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> searchPlaylists({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String query,
     String? cursor,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'playlist.search',
     query: query,
@@ -72,15 +71,14 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> resolve({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String id,
     String? quality,
-
     PluginCancellationToken? cancellationToken,
   }) async {
     final result = await _run(
-      manifestJson: manifestJson,
+      script: script,
       providerId: providerId,
       operation: 'music.resolve',
       id: id,
@@ -91,32 +89,32 @@ class PluginRuntime {
   }
 
   Future<Map<String, dynamic>> lyrics({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String id,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'lyrics.get',
     id: id,
   );
 
   Future<Map<String, dynamic>> playlistCategories({
-    required String manifestJson,
+    required String script,
     required String providerId,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'playlist.categories',
   );
 
   Future<Map<String, dynamic>> playlistList({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String id,
     String? cursor,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'playlist.list',
     id: id,
@@ -124,12 +122,12 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> playlistGet({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String id,
     String? cursor,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'playlist.detail',
     id: id,
@@ -137,21 +135,17 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> chartList({
-    required String manifestJson,
+    required String script,
     required String providerId,
-  }) => _run(
-    manifestJson: manifestJson,
-    providerId: providerId,
-    operation: 'rank.list',
-  );
+  }) => _run(script: script, providerId: providerId, operation: 'rank.list');
 
   Future<Map<String, dynamic>> chartTracks({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String id,
     String? cursor,
   }) => _run(
-    manifestJson: manifestJson,
+    script: script,
     providerId: providerId,
     operation: 'rank.detail',
     id: id,
@@ -159,7 +153,7 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> _run({
-    required String manifestJson,
+    required String script,
     required String providerId,
     required String operation,
     String? query,
@@ -168,47 +162,24 @@ class PluginRuntime {
     String? cursor,
     PluginCancellationToken? cancellationToken,
   }) async {
-    final manifest = PluginManifest.parse(manifestJson);
-    final provider = manifest.providers
-        .where((p) => p.id == providerId)
-        .firstOrNull;
-    if (provider == null || !provider.capabilities.contains(operation)) {
-      throw const FormatException('平台未声明该能力');
-    }
     if (cancellationToken?.isCancelled == true) {
       throw const PluginOperationCancelled();
     }
-    final client = HttpClient();
+    final port = ReceivePort();
+    SendPort? cancel;
+    var finished = false;
+    port.listen((message) {
+      cancel = message as SendPort;
+      if (finished) cancel!.send(null);
+    });
     Future<Map<String, dynamic>> send() async {
-      final request = await client.postUrl(manifest.endpoint);
-      request.followRedirects = false;
-      request.headers.contentType = ContentType.json;
-      request.add(
-        utf8.encode(
-          jsonEncode({
-            'apiVersion': 1,
-            'provider': providerId,
-            'action': operation,
-            'query': ?query,
-            'id': ?id,
-            'cursor': ?cursor,
-            'quality': ?quality,
-          }),
-        ),
-      );
-      final response = await request.close();
-      if (response.statusCode != 200) {
-        throw PluginException('音源请求失败（HTTP ${response.statusCode}）');
-      }
-      final bytes = <int>[];
-      await for (final chunk in response) {
-        if (bytes.length + chunk.length > maxSourceBytes) {
-          throw const PluginException('音源响应超过 4 MB');
-        }
-        bytes.addAll(chunk);
-      }
-      final data = jsonDecode(utf8.decode(bytes));
-      if (data is! Map<String, dynamic>) throw const FormatException();
+      final (manifest, data) = await PluginEngine.invoke(script, operation, {
+        'provider': providerId,
+        'query': ?query,
+        'id': ?id,
+        'cursor': ?cursor,
+        'quality': ?quality,
+      }, port.sendPort).whenComplete(port.close);
       if (operation == 'music.resolve') {
         if (data['stream'] != null) throw const PluginException('v1 只支持音频直链');
         if (data['error'] is Map) return {'ok': false, 'error': data['error']};
@@ -237,8 +208,12 @@ class PluginRuntime {
         return data;
       }
       final items = data['items'];
+      final cursorValue = data['nextCursor'];
       if (items is! List ||
-          (data['nextCursor'] != null && data['nextCursor'] is! String)) {
+          (cursorValue != null &&
+              (cursorValue is! String ||
+                  cursorValue.isEmpty ||
+                  cursorValue == cursor))) {
         throw const FormatException();
       }
       for (final item in items) {
@@ -296,12 +271,13 @@ class PluginRuntime {
       final failure = error is PluginException
           ? error
           : PluginException(
-              error is FormatException ? '音源响应格式无效' : '音源请求失败，请检查网络或服务状态',
+              error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
             );
       _errors.add(failure.message);
       throw failure;
     } finally {
-      client.close(force: true);
+      finished = true;
+      cancel?.send(null);
     }
   }
 }

@@ -19,7 +19,7 @@ void main() {
           'http://localhost:${server.port}/source',
         );
       } else {
-        request.response.write('音源清单');
+        request.response.write('export default {}');
       }
       await request.response.close();
     });
@@ -29,7 +29,10 @@ void main() {
 
   test('音源更新可请求本机地址及重定向到 localhost', () async {
     for (final path in ['/source', '/redirect']) {
-      expect(utf8.decode(await downloadSource('$baseUrl$path')), '音源清单');
+      expect(
+        utf8.decode(await downloadSource('$baseUrl$path')),
+        'export default {}',
+      );
     }
   });
 
