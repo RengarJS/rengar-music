@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,12 +12,15 @@ import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
+  _Player({this.playing = false});
+
+  final states = StreamController<PlayerState>.broadcast(sync: true);
   @override
-  bool get playing => false;
+  bool playing;
   @override
   ProcessingState get processingState => ProcessingState.idle;
   @override
-  Stream<PlayerState> get playerStateStream => const Stream.empty();
+  Stream<PlayerState> get playerStateStream => states.stream;
   @override
   Stream<Duration?> get durationStream => const Stream.empty();
   @override
@@ -37,10 +42,67 @@ class _Player extends Fake implements AudioPlayer {
   @override
   double get speed => 1;
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async => states.close();
+}
+
+class _Music extends MusicController {
+  _Music(this.testPlayer) : super(player: testPlayer);
+
+  _Player testPlayer;
+  @override
+  AudioPlayer get player => testPlayer;
+
+  void replacePlayer(_Player player) {
+    testPlayer = player;
+    notifyListeners();
+  }
 }
 
 void main() {
+  testWidgets('桌面播放页在播放器重建后暂停时显示操作按钮', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final oldPlayer = _Player(playing: true);
+    final newPlayer = _Player();
+    final music = _Music(
+      oldPlayer,
+    )..current = const Song(id: '1', title: '歌名', artist: '歌手', source: 'test');
+    addTearDown(() async {
+      music.dispose();
+      await newPlayer.dispose();
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.pc,
+              operatingSystem: 'test',
+              operatingSystemVersion: '',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(body: MusicMiniPlayer(music: music, wideLayout: true)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌名'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    expect(playerWindowControlsVisible.value, isFalse);
+
+    music.replacePlayer(newPlayer);
+    await tester.pump();
+    expect(playerWindowControlsVisible.value, isTrue);
+
+    newPlayer.states.add(PlayerState(true, ProcessingState.ready));
+    await tester.pump(const Duration(seconds: 4));
+    expect(playerWindowControlsVisible.value, isFalse);
+    newPlayer.states.add(PlayerState(false, ProcessingState.ready));
+    await tester.pump();
+    expect(playerWindowControlsVisible.value, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('更多中的歌词大小即时生效并在重新打开后保留', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final music = MusicController(player: _Player())

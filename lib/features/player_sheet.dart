@@ -109,7 +109,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   void _resetControlsTimer() {
     if (!autoHideControls) return;
     controlsTimer?.cancel();
-    if (autoHideControls) music.removeListener(_bindPlayer);
     if (!controlsVisible && mounted) {
       setState(() => controlsVisible = true);
       _setWindowButtonsVisible(true);
@@ -408,6 +407,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     lyricsSize.removeListener(_onLyricsSizeChanged);
     lyricsSize.dispose();
     controlsTimer?.cancel();
+    if (autoHideControls) music.removeListener(_bindPlayer);
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
     if (!controlsVisible) _setWindowButtonsVisible(true);
