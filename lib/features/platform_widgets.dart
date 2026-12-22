@@ -197,6 +197,16 @@ class PlatformIcon extends StatelessWidget {
     'kw': '酷我音乐',
     'mg': '咪咕音乐',
     'qs': '汽水音乐',
+    'am': 'Apple Music',
+  };
+  static const _iconFiles = {
+    'tx': 'tx.png',
+    'wy': 'wy.png',
+    'kg': 'kg.png',
+    'kw': 'kw.png',
+    'mg': 'mg.png',
+    'qs': 'qs.png',
+    'am': 'apple.png',
   };
   final double size;
 
@@ -209,13 +219,14 @@ class PlatformIcon extends StatelessWidget {
         color: Theme.of(context).colorScheme.primary,
       ),
     );
+    final iconFile = _iconFiles[id];
     return SizedBox.square(
       dimension: size + 8,
       child: Center(
-        child: !names.containsKey(id)
+        child: iconFile == null
             ? fallback
             : Image.asset(
-                'assets/platform_icons/$id.png',
+                'assets/platform_icons/$iconFile',
                 width: size,
                 height: size,
                 excludeFromSemantics: true,
