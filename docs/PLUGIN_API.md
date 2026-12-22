@@ -17,7 +17,7 @@
 | `manifest.providers` | object[] | 是 | 非空平台列表 |
 | `manifest.aggregate` | object | 否 | 聚合搜索及发现的能力声明 |
 
-每个平台必须提供标识 `id`、显示名称 `name` 和非空能力列表 `capabilities`。可选字段 `qualities` 为音质标识字符串数组。平台标识在同一插件内必须唯一。
+每个平台必须提供标识 `id`、显示名称 `name` 和非空能力列表 `capabilities`。可选字段 `qualities` 为音质对象数组，每项包含非空的 `id`（传给 `resolve` 的唯一音质标识）和 `name`（展示名称）；按音质从低到高排列。歌曲的 `qualities` 仍为音质标识字符串数组，必须使用平台声明的标识。App 只展示插件提供的名称，不提供名称兜底。旧版字符串音质声明不再接受；已安装的旧插件可通过在线更新或重新导入升级。平台标识在同一插件内必须唯一。
 
 插件标识和平台标识均以英文字母或数字开头，仅允许英文字母、数字、点、下划线和短横线，长度为 1 至 128 个字符。
 
@@ -102,7 +102,7 @@ export default {
     providers: [{
       id: 'tone',
       name: '测试音',
-      qualities: ['wav'],
+      qualities: [{ id: 'wav', name: 'WAV' }],
       capabilities: ['search', 'music.resolve']
     }]
   },
