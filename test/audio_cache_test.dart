@@ -17,6 +17,9 @@ class _PageCache extends AudioCache {
   int get maxBytes => limit;
 
   @override
+  Future<int> usedBytes() async => 2 * AudioCache.bytesPerMegabyte;
+
+  @override
   Future<void> loadLimit({bool reload = false}) async {}
 
   @override
@@ -26,6 +29,33 @@ class _PageCache extends AudioCache {
 }
 
 void main() {
+  test(
+    'cache separates plugins, platforms and qualities across restarts',
+    () async {
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      AudioCache create() =>
+          AudioCache(directory: () async => dir, maxBytes: 1024);
+      final cache = create();
+      addTearDown(cache.dispose);
+      const key = ['plugin', 'qq', '42', 'sq'];
+      await (await cache.fileFor(key)).writeAsBytes([1, 2, 3]);
+      for (final other in [
+        ['other', 'qq', '42', 'sq'],
+        ['plugin', 'apple', '42', 'sq'],
+        ['plugin', 'qq', '42', 'hq'],
+      ]) {
+        expect(await (await cache.fileFor(other)).exists(), isFalse);
+      }
+      final next = create();
+      addTearDown(next.dispose);
+      expect(await next.usedBytes(), 3);
+      expect(await (await next.fileFor(key)).readAsBytes(), [1, 2, 3]);
+      await next.clear();
+      expect(await next.usedBytes(), 0);
+    },
+  );
+
   testWidgets('cache management validates the minimum and confirms clearing', (
     tester,
   ) async {
@@ -43,6 +73,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('已占用 2.0 MB'), findsOneWidget);
     expect(find.text('1024'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '499');
     await tester.tap(find.text('保存'));

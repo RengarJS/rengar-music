@@ -155,6 +155,10 @@ void main() {
         transform: _transform,
       );
       final proxy = await PluginStreamServer.start(source);
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/audio');
+      proxy.cacheTo(file);
       final client = HttpClient();
       try {
         Future<HttpClientResponse> get([String? range]) async {
@@ -163,6 +167,13 @@ void main() {
           return request.close();
         }
 
+        await (await get('bytes=50-')).drain<void>();
+        expect(await file.exists(), isFalse);
+        await (await get('bytes=0-24')).drain<void>();
+        expect(await file.exists(), isFalse);
+        await (await get('bytes=20-55')).drain<void>();
+        expect(await file.readAsBytes(), List.filled(100, 0));
+        expect(await File('${file.path}.mime').readAsString(), 'audio/mpeg');
         final full = await get();
         expect(full.statusCode, 200);
         expect(full.contentLength, 100);
@@ -174,6 +185,14 @@ void main() {
         final suffix = await get('bytes=-5');
         expect(suffix.headers.value('content-range'), 'bytes 95-99/100');
         expect(await suffix.expand((x) => x).toList(), List.filled(5, 0));
+        final direct = await PluginStreamServer.tryDirect(source.uri, {});
+        expect(direct, isNotNull);
+        try {
+          final raw = await (await client.getUrl(direct!.uri)).close();
+          expect(await raw.expand((x) => x).toList(), input);
+        } finally {
+          direct?.close();
+        }
         final invalid = await get('bytes=100-');
         expect(invalid.statusCode, 416);
         await invalid.drain<void>();

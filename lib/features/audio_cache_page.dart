@@ -18,6 +18,15 @@ class _AudioCachePageState extends State<AudioCachePage> {
   bool busy = false;
   bool loadFailed = false;
   String? error;
+  int? used;
+
+  Future<void> refreshUsage() async {
+    try {
+      used = await widget.cache.usedBytes();
+    } catch (_) {
+      used = null;
+    }
+  }
 
   @override
   void initState() {
@@ -28,6 +37,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
   Future<void> load() async {
     try {
       await widget.cache.loadLimit();
+      await refreshUsage();
       if (!mounted) return;
       limit.text = '${widget.cache.maxBytes ~/ AudioCache.bytesPerMegabyte}';
     } catch (_) {
@@ -62,6 +72,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
     });
     try {
       await widget.cache.setLimitMegabytes(int.parse(value));
+      await refreshUsage();
       message('缓存上限已保存');
     } catch (_) {
       message('保存缓存上限失败，请重试');
@@ -92,6 +103,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
     setState(() => busy = true);
     try {
       await widget.cache.clear();
+      await refreshUsage();
       message('音乐缓存已清空');
     } catch (_) {
       message('清空音乐缓存失败，请重试');
@@ -140,6 +152,13 @@ class _AudioCachePageState extends State<AudioCachePage> {
         child: ListTile(
           leading: const Icon(Icons.cleaning_services_outlined),
           title: const Text('清空音乐缓存'),
+          subtitle: loading
+              ? null
+              : Text(
+                  used == null
+                      ? '无法读取缓存大小'
+                      : '已占用 ${(used! / AudioCache.bytesPerMegabyte).toStringAsFixed(1)} MB',
+                ),
           trailing: const Icon(Icons.delete_outline_rounded),
           onTap: busy ? null : clear,
         ),

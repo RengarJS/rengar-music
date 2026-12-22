@@ -137,6 +137,12 @@ class PluginStreamServer {
 
   final LocalAudioStreamSource source;
   final HttpServer _server;
+  _RangeCache? _cache;
+
+  void cacheTo(File file) {
+    _cache = _RangeCache(file, source.length, source.contentType);
+  }
+
   late final Uri uri = Uri.http(
     '127.0.0.1:${_server.port}',
     '/${_token()}/audio',
@@ -148,6 +154,43 @@ class PluginStreamServer {
       16,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
+  }
+
+  // Windows cannot rename just_audio's open .part file. Use our range
+  // server when the origin supports seeking, otherwise keep direct playback.
+  static Future<PluginStreamServer?> tryDirect(
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final request = await client.getUrl(uri);
+      request.followRedirects = false;
+      headers.forEach(request.headers.set);
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+      final response = await request.close().timeout(
+        const Duration(seconds: 5),
+      );
+      final range = response.headers.value(HttpHeaders.contentRangeHeader);
+      final match = RegExp(r'^bytes 0-0/([1-9]\d*)$').firstMatch(range ?? '');
+      if (response.statusCode != 206 || match == null) return null;
+      final mime = response.headers.contentType?.mimeType ?? 'audio/mpeg';
+      if (mime.contains('mpegurl')) return null;
+      return await start(
+        PluginStream(
+          uri: uri,
+          headers: headers,
+          length: int.parse(match[1]!),
+          contentType: mime,
+          transform: (_, bytes, _) async => bytes,
+        ),
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static Future<PluginStreamServer> start(LocalAudioStreamSource source) async {
@@ -207,7 +250,11 @@ class PluginStreamServer {
       response.headers.set(HttpHeaders.contentTypeHeader, source.contentType);
       response.contentLength = end - start;
       if (request.method == 'GET') {
-        await response.addStream(source.readRange(start, end));
+        final bytes = source.readRange(start, end);
+        final cache = _cache;
+        await response.addStream(
+          cache == null ? bytes : cache.record(bytes, start),
+        );
       }
     } catch (_) {
       // Abort a response whose upstream request or transform failed.
@@ -217,7 +264,76 @@ class PluginStreamServer {
   }
 
   void close() {
+    _cache?.close();
     source.cancel();
     _server.close(force: true);
+  }
+}
+
+// Players can probe the tail and seek concurrently. File length alone cannot
+// distinguish complete audio from a sparse file with gaps.
+class _RangeCache {
+  _RangeCache(this.file, this.length, this.mime);
+
+  final File file;
+  final int length;
+  final String mime;
+  late final part = File('${file.path}.${PluginStreamServer._token()}.part');
+  RandomAccessFile? _handle;
+  final _ranges = <(int, int)>[];
+  Future<void> _pending = Future.value();
+  bool _done = false;
+
+  Stream<List<int>> record(Stream<List<int>> bytes, int offset) async* {
+    await for (final chunk in bytes) {
+      if (!_done) {
+        _pending = _pending.then((_) => _write(offset, chunk));
+        await _pending;
+      }
+      offset += chunk.length;
+      yield chunk;
+    }
+  }
+
+  Future<void> _write(int start, List<int> chunk) async {
+    if (_done || chunk.isEmpty) return;
+    var end = start + chunk.length;
+    try {
+      if (end > length) return await _discard();
+      final handle = _handle ??= await part.open(mode: FileMode.write);
+      await handle.setPosition(start);
+      await handle.writeFrom(chunk);
+      _ranges.removeWhere((range) {
+        if (range.$2 < start || range.$1 > end) return false;
+        start = min(start, range.$1);
+        end = max(end, range.$2);
+        return true;
+      });
+      _ranges.add((start, end));
+      if (start != 0 || end != length) return;
+      await handle.close();
+      _handle = null;
+      await File('${file.path}.mime').writeAsString(mime);
+      await part.rename(file.path);
+      _done = true;
+    } on FileSystemException {
+      await _discard();
+    }
+  }
+
+  Future<void> _discard() async {
+    _done = true;
+    try {
+      await _handle?.close();
+      await part.delete();
+    } on FileSystemException {
+      // Clearing the cache can already have removed the directory.
+    }
+  }
+
+  void close() {
+    _pending = _pending.then((_) async {
+      if (!_done) await _discard();
+    });
   }
 }

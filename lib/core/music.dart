@@ -2822,10 +2822,6 @@ class MusicController extends ChangeNotifier {
         if (source == null || song.id.isEmpty || song.source.isEmpty) {
           throw const FormatException('找不到这首歌曲所属的音源，请重新搜索');
         }
-        final dir = await getApplicationSupportDirectory();
-        final script = await File('${dir.path}/plugins/${source.id}.js')
-            .readAsString();
-        if (generation != _playGeneration || _disposed) return;
         if (!source.platforms.any((p) => p.id == song.source && p.canResolve)) {
           throw const FormatException('该平台不支持播放');
         }
@@ -2863,7 +2859,12 @@ class MusicController extends ChangeNotifier {
         }
         if (generation != _playGeneration || _disposed) return;
         final cached = cacheFile != null && await cacheFile.exists();
-        if (!cached || Platform.isWindows) {
+        if (!cached) {
+          final dir = await getApplicationSupportDirectory();
+          final script = await File('${dir.path}/plugins/${source.id}.js')
+              .readAsString();
+          if (generation != _playGeneration || _disposed) return;
+
           final result = await runtime.resolve(
             script: script,
             providerId: song.source,
@@ -2918,10 +2919,10 @@ class MusicController extends ChangeNotifier {
             _pluginStreamServer = streamServer;
             address = streamServer.uri.toString();
             headers = {};
-            cacheFile = null;
+            if (cacheFile != null) streamServer.cacheTo(cacheFile);
           }
         }
-      } else {
+      } else if (localFile == null) {
         try {
           cacheFile = await audioCache.fileFor([
             song.sourceId,
@@ -2935,7 +2936,7 @@ class MusicController extends ChangeNotifier {
       final cached = cacheFile != null && await cacheFile.exists();
       final url = Uri.tryParse(address ?? '');
       if (localFile == null &&
-          (!cached || Platform.isWindows) &&
+          !cached &&
           (url == null ||
               (url.scheme != 'https' && url.scheme != 'http') ||
               url.host.isEmpty ||
@@ -2943,6 +2944,18 @@ class MusicController extends ChangeNotifier {
         throw const FormatException('音源没有返回有效的 HTTP 或 HTTPS 播放地址');
       }
       if (generation != _playGeneration || _disposed) return;
+      if (Platform.isWindows &&
+          streamServer == null &&
+          cacheFile != null &&
+          !cached) {
+        streamServer = await PluginStreamServer.tryDirect(url!, headers);
+        if (generation != _playGeneration || _disposed) {
+          streamServer?.close();
+          return;
+        }
+        streamServer?.cacheTo(cacheFile);
+        _pluginStreamServer = streamServer;
+      }
       _loadingSourceGeneration = generation;
       try {
         final tag = MediaItem(
@@ -2962,12 +2975,13 @@ class MusicController extends ChangeNotifier {
               : AudioSource.file(localFile.path, tag: tag);
         } else if (streamServer != null) {
           // Avoid AVFoundation's extra tail probe on fresh FLAC starts.
-          final freshFlac = streamServer.source.contentType == 'audio/flac' &&
+          final freshFlac =
+              streamServer.source.contentType == 'audio/flac' &&
               (position == null || position == Duration.zero);
           audioSource = needsPreciseDarwinTiming && !freshFlac
               ? _preciseDarwinSource(streamServer.uri, tag: tag)
               : AudioSource.uri(streamServer.uri, tag: tag);
-        } else if (Platform.isWindows) {
+        } else if (Platform.isWindows && !cached) {
           // just_audio 0.10.6 renames its .part cache before closing the write
           // stream. Windows rejects that rename, so stream directly instead.
           audioSource = AudioSource.uri(
@@ -2977,7 +2991,9 @@ class MusicController extends ChangeNotifier {
           );
         } else if (cacheFile != null) {
           final cacheUri = url ?? Uri.parse('https://cache.invalid/');
-          if (Platform.isIOS || (Platform.isMacOS && preciseTiming)) {
+          if (Platform.isIOS ||
+              Platform.isWindows ||
+              (Platform.isMacOS && preciseTiming)) {
             audioSource = await audioCache.isolatedSource(
               file: cacheFile,
               uri: cacheUri,

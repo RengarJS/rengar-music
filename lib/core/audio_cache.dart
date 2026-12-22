@@ -538,6 +538,17 @@ class AudioCache {
     return file;
   }
 
+  Future<int> usedBytes() async {
+    await _initialize();
+    final dir = Directory('${_root.path}/$_generation');
+    if (!await dir.exists()) return 0;
+    var total = 0;
+    await for (final entry in dir.list(followLinks: false)) {
+      if (entry is File) total += (await entry.stat()).size;
+    }
+    return total;
+  }
+
   Future<void> _prune() {
     final task = _pruning.then((_) => _pruneFiles());
     _pruning = task.catchError((Object _) {});
@@ -552,8 +563,9 @@ class AudioCache {
     await for (final entry in dir.list()) {
       if (entry is! File) continue;
       final name = entry.path.split(Platform.pathSeparator).last;
-      final match = RegExp(r'^([a-f0-9]{64})(?:\.part|\.mime)?$')
-          .firstMatch(name);
+      final match = RegExp(
+        r'^([a-f0-9]{64})(?:(?:\.[a-f0-9]{32})?\.part|\.mime)?$',
+      ).firstMatch(name);
       if (match == null) continue;
       try {
         final stat = await entry.stat();
