@@ -22,7 +22,7 @@ const _requestTimeout = Duration(seconds: 30);
 const _connectTimeout = Duration(seconds: 15);
 const _keyTimeout = Duration(seconds: 20);
 const _initialHeaderProbe = 16 * 1024;
-const _segmentConcurrency = 6;
+const _segmentConcurrency = 10;
 const _maxFetchAttempts = 3;
 const _appleUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
@@ -41,7 +41,7 @@ HttpClient _createAppleHttpClient() =>
     HttpClient()
       ..connectionTimeout = _connectTimeout
       ..idleTimeout = const Duration(seconds: 15)
-      ..maxConnectionsPerHost = 6
+      ..maxConnectionsPerHost = _segmentConcurrency
       ..userAgent = _appleUserAgent;
 
 Uri validateAppleUrl(String value, {bool allowLoopback = false}) {
@@ -648,7 +648,8 @@ class AppleAudioStream implements LocalAudioStreamSource {
     if (pending != null) return pending;
 
     var batchEnd = sample.offset + sample.size;
-    for (var next = index + 1; next < _samples.length; next++) {
+    var next = index + 1;
+    for (; next < _samples.length; next++) {
       final candidate = _samples[next];
       if (candidate.offset != batchEnd ||
           batchEnd + candidate.size - sample.offset > maxBatchBytes) {
@@ -664,7 +665,7 @@ class AppleAudioStream implements LocalAudioStreamSource {
       allowLoopback: _allowLoopback,
       isCancelled: () => _cancelled,
     ).then((fetched) {
-      final batch = _CachedBatch(sample.offset, fetched.bytes);
+      final batch = _CachedBatch(sample.offset, fetched.bytes, next);
       if (!_cancelled) {
         _batchCache.add(batch);
         while (_batchCache.length > _maxCachedBatches) {
@@ -680,29 +681,6 @@ class AppleAudioStream implements LocalAudioStreamSource {
     return future;
   }
 
-  void _prefetchNextBatch(int currentIndex, int maxBatchBytes) {
-    if (_cancelled) return;
-    final sample = _samples[currentIndex];
-    var batchEnd = sample.offset + sample.size;
-    var nextIndex = currentIndex + 1;
-    while (nextIndex < _samples.length) {
-      final candidate = _samples[nextIndex];
-      if (candidate.offset != batchEnd ||
-          batchEnd + candidate.size - sample.offset > maxBatchBytes) {
-        break;
-      }
-      batchEnd += candidate.size;
-      nextIndex++;
-    }
-    if (nextIndex >= _samples.length) return;
-    final nextSample = _samples[nextIndex];
-    for (final cached in _batchCache) {
-      if (cached.contains(nextSample.offset, nextSample.size)) return;
-    }
-    if (_pendingBatches.containsKey(nextSample.offset)) return;
-    _fetchSampleBatch(nextIndex, maxBatchBytes: maxBatchBytes);
-  }
-
   Future<Uint8List> _readDecryptedSample(
     int index, {
     required int maxBatchBytes,
@@ -715,7 +693,9 @@ class AppleAudioStream implements LocalAudioStreamSource {
         sample.keyUri.isEmpty ? null : _getDecryptor(sample.keyUri);
     final batch = await batchFuture;
     if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
-    if (prefetch) _prefetchNextBatch(index, maxBatchBytes);
+    if (prefetch && batch.nextIndex < _samples.length) {
+      _fetchSampleBatch(batch.nextIndex, maxBatchBytes: maxBatchBytes).ignore();
+    }
     final data = batch.copySlice(sample.offset, sample.size);
     if (decryptorFuture == null) return data;
 
@@ -1195,7 +1175,8 @@ class _AlacTrack {
 }
 
 class _CachedBatch {
-  const _CachedBatch(this.start, this.bytes);
+  const _CachedBatch(this.start, this.bytes, this.nextIndex);
+  final int nextIndex;
   final int start;
   final Uint8List bytes;
 

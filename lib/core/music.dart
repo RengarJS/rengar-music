@@ -2961,7 +2961,10 @@ class MusicController extends ChangeNotifier {
               ? _preciseDarwinSource(localFile.uri, tag: tag)
               : AudioSource.file(localFile.path, tag: tag);
         } else if (streamServer != null) {
-          audioSource = needsPreciseDarwinTiming
+          // Avoid AVFoundation's extra tail probe on fresh FLAC starts.
+          final freshFlac = streamServer.source.contentType == 'audio/flac' &&
+              (position == null || position == Duration.zero);
+          audioSource = needsPreciseDarwinTiming && !freshFlac
               ? _preciseDarwinSource(streamServer.uri, tag: tag)
               : AudioSource.uri(streamServer.uri, tag: tag);
         } else if (Platform.isWindows) {

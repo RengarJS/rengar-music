@@ -468,10 +468,13 @@ void main() {
     }
   });
 
-  test('AppleAudioStream retries transient CDN connection resets before headers', () async {
+  test('AppleAudioStream retries resets and prefetches each audio batch once', () async {
     final init = _buildInitSegment(codec: 'mp4a');
-    final sample = Uint8List.fromList(List.generate(32, (i) => i + 7));
-    final frag = _buildFragment(samples: [sample], durations: [1024]);
+    final sample = Uint8List(32 * 1024)..last = 7;
+    final frag = _buildFragment(
+      samples: List.filled(16, sample),
+      durations: List.filled(16, 1024),
+    );
     final fileBytes = _concat([init, frag]);
 
     var m3u8Attempts = 0;
@@ -528,7 +531,8 @@ void main() {
       );
       expect(bytes.sublist(bytes.length - sample.length), sample);
       expect(m3u8Attempts, 2);
-      expect(rangeAttempts, greaterThanOrEqualTo(3));
+      // Failed init, retried init, fragment header and two audio batches.
+      expect(rangeAttempts, 5);
     } finally {
       stream.cancel();
       await server.close(force: true);

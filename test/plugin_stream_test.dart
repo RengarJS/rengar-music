@@ -16,7 +16,7 @@ void main() {
       'range $start emits its first bytes before the next batch arrives',
       () async {
         const length = 512 * 1024;
-        const firstSize = 32 * 1024;
+        const firstSize = 8 * 1024;
         final release = Completer<void>();
         final first = Completer<List<int>>();
         final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -189,7 +189,9 @@ void main() {
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final input = List<int>.generate(100, (i) => i);
+      final ports = <int>{};
       server.listen((request) async {
+        ports.add(request.connectionInfo!.remotePort);
         final range = RegExp(r'bytes=(\d+)-(\d+)')
             .firstMatch(request.headers.value('range')!)!;
         final start = int.parse(range[1]!);
@@ -207,6 +209,7 @@ void main() {
           contentType: 'audio/mpeg',
           transform: _transform,
         );
+        addTearDown(source.cancel);
         final first = await source.request(0, 10);
         final seek = await source.request(25, 40);
         expect(
@@ -214,6 +217,7 @@ void main() {
           List.filled(10, 0),
         );
         expect(await seek.stream.expand((x) => x).toList(), List.filled(15, 0));
+        expect(ports, hasLength(1));
       } finally {
         await server.close(force: true);
       }

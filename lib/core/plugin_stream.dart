@@ -1,5 +1,6 @@
 // ignore_for_file: experimental_member_use
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -43,18 +44,14 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
   final PluginTransform transform;
   final PluginCancellationToken _cancellation = PluginCancellationToken();
   final int batchSize;
-  final Set<HttpClient> _clients = {};
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   bool _cancelled = false;
 
   @override
   void cancel() {
     _cancelled = true;
     _cancellation.cancel();
-    final clients = _clients.toList();
-    _clients.clear();
-    for (final client in clients) {
-      client.close(force: true);
-    }
+    _client.close(force: true);
   }
 
   @override
@@ -76,21 +73,23 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
   @override
   Stream<List<int>> readRange(int start, int end) async* {
     if (_cancelled) return;
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
-    _clients.add(client);
     try {
-      final request = await client.getUrl(uri);
+      final request = await _client.getUrl(uri);
       request.followRedirects = false;
       headers.forEach(request.headers.set);
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-${end - 1}');
       final response = await request.close().timeout(
         const Duration(seconds: 20),
+        onTimeout: () {
+          request.abort();
+          throw TimeoutException('音频范围请求超时');
+        },
       );
       final range = response.headers.value(HttpHeaders.contentRangeHeader);
       if (response.statusCode != HttpStatus.partialContent ||
           range != 'bytes $start-${end - 1}/$length') {
+        await response.listen(null).cancel();
         throw const FormatException('音源没有返回有效的音频范围');
       }
       if (_cancelled) return;
@@ -99,7 +98,7 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
       await for (final chunk in response.timeout(const Duration(seconds: 20))) {
         pending.add(chunk);
         // Deliver the header and first frames without waiting for a full batch.
-        final target = processed == 0 ? min(batchSize, 32 * 1024) : batchSize;
+        final target = processed == 0 ? min(batchSize, 8 * 1024) : batchSize;
         if (pending.length < target) continue;
         final input = pending.takeBytes();
         final bytes = await transform(start + processed, input, _cancellation);
@@ -127,9 +126,6 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
       }
     } catch (_) {
       if (!_cancelled) rethrow;
-    } finally {
-      client.close(force: true);
-      _clients.remove(client);
     }
   }
 }
