@@ -12,7 +12,6 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/lyrics_size_preference.dart';
 import 'package:rengar_music/features/playlist_picker.dart';
@@ -227,7 +226,6 @@ class _SongQualitySelector extends StatelessWidget {
 
   Future<void> _showMenu(BuildContext context) async {
     final song = music.current;
-    final platformId = song?.source;
     final qualities = music.currentSongQualities;
     if (song == null || qualities.length < 2) {
       return;
@@ -312,9 +310,9 @@ class _SongQualitySelector extends StatelessWidget {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                getQualityDisplayName(
+                                                music.qualityName(
+                                                  song,
                                                   quality,
-                                                  platformId: platformId,
                                                 ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
@@ -363,7 +361,6 @@ class _SongQualitySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quality = music.currentSongQuality!;
-    final platformId = music.current?.source;
     final enabled = music.currentSongQualities.length > 1;
     final color = Theme.of(context).colorScheme.primary;
     return Builder(
@@ -380,7 +377,7 @@ class _SongQualitySelector extends StatelessWidget {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 80),
                   child: Text(
-                    getQualityDisplayName(quality, platformId: platformId),
+                    music.qualityName(music.current!, quality),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium

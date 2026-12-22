@@ -29,6 +29,20 @@ class PluginEngine {
     }
   });
 
+  static Future<Uri?> inspectUpdateUrl(String script) => Isolate.run(() {
+    final engine = PluginEngine._(script);
+    try {
+      final meta = engine._eval(_bootstrap);
+      final manifest = meta['manifest'];
+      if (manifest is! Map) throw const FormatException('插件声明无效');
+      return manifest['updateUrl'] == null
+          ? null
+          : pluginUrl(manifest['updateUrl']);
+    } finally {
+      _close(engine._handle);
+    }
+  });
+
   static Future<(PluginManifest, Map<String, dynamic>)> invoke(
     String script,
     String operation,

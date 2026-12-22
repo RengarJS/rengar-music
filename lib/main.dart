@@ -12,7 +12,6 @@ import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
@@ -202,7 +201,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       change,
     ) {
       notifications.showMessage(
-        '${getQualityDisplayName(change.unavailable, platformId: change.source)}音质不可用，已自动切换成${getQualityDisplayName(change.selected, platformId: change.source)}',
+        '${change.unavailable}音质不可用，已自动切换成${change.selected}',
       );
     });
     themeController.load();

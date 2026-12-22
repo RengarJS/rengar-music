@@ -9,7 +9,6 @@ import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
@@ -968,12 +967,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 .map(
                                   (value) => PopupMenuItem(
                                     value: value,
-                                    child: Text(
-                                      getQualityDisplayName(
-                                        value,
-                                        platformId: provider.id,
-                                      ),
-                                    ),
+                                    child: Text(provider.qualityNames[value]!),
                                   ),
                                 )
                                 .toList(),
@@ -990,13 +984,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                       maxWidth: 100,
                                     ),
                                     child: Text(
-                                      getQualityDisplayName(
-                                        music.qualityForPlatform(
-                                          source,
-                                          provider,
-                                        ),
-                                        platformId: provider.id,
-                                      ),
+                                      provider.qualityNames[music
+                                          .qualityForPlatform(
+                                            source,
+                                            provider,
+                                          )]!,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),

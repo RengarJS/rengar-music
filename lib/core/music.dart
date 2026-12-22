@@ -251,10 +251,26 @@ class MusicController extends ChangeNotifier {
   Map<String, String> _selectedProviders = {};
 
   String? qualityForPlatform(MusicSource source, PluginProvider provider) {
-    if (!provider.canResolve || provider.qualities.isEmpty) return null;
+    if (!provider.canResolve ||
+        provider.qualities.isEmpty ||
+        provider.qualities.any(
+          (quality) => !provider.qualityNames.containsKey(quality),
+        )) {
+      return null;
+    }
     final selected = _platformQualities[source.id]?[provider.id];
     if (provider.qualities.contains(selected)) return selected;
     return provider.qualities[provider.qualities.length > 1 ? 1 : 0];
+  }
+
+  String qualityName(Song song, String? quality) {
+    final source = sources
+        .where((item) => item.id == song.sourceId)
+        .firstOrNull;
+    final provider = source?.platforms
+        .where((item) => item.id == song.source)
+        .firstOrNull;
+    return provider?.qualityNames[quality] ?? '';
   }
 
   Future<void> selectPlatformQuality(
@@ -790,13 +806,14 @@ class MusicController extends ChangeNotifier {
 
   List<String> _qualitiesForSong(Song song, PluginProvider provider) {
     final songQualities = song.qualities.toSet();
-    final declared = provider.qualities.toSet().toList();
-    final qualities = declared.isEmpty
-        ? songQualities.toList()
-        : songQualities.isEmpty
+    final declared = provider.qualities
+        .where(provider.qualityNames.containsKey)
+        .toSet()
+        .toList();
+    final qualities = songQualities.isEmpty
         ? declared
         : declared.where(songQualities.contains).toList();
-    return _orderedQualities(qualities);
+    return qualities;
   }
 
   int? _qualityRank(String quality) {
@@ -825,22 +842,13 @@ class MusicController extends ChangeNotifier {
     return rank != null && rank >= 1000;
   }
 
-  List<String> _orderedQualities(List<String> input) {
-    final qualities = List<String>.of(input);
-    // Unknown labels keep the provider's order rather than guessing their rank.
-    if (qualities.every((quality) => _qualityRank(quality) != null)) {
-      qualities.sort((a, b) => _qualityRank(a)!.compareTo(_qualityRank(b)!));
-    }
-    return qualities;
-  }
-
   String? _initialSongQuality(
     String? preferred,
     PluginProvider provider,
     List<String> qualities,
   ) {
     if (qualities.contains(preferred)) return preferred;
-    final ordered = _orderedQualities(provider.qualities);
+    final ordered = provider.qualities;
     final index = ordered.indexOf(preferred ?? '');
     if (index >= 0) {
       for (var i = index - 1; i >= 0; i--) {
@@ -1788,7 +1796,7 @@ class MusicController extends ChangeNotifier {
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${installed.id}.js')
         .readAsString();
-    final url = (await PluginEngine.inspect(script)).updateUrl;
+    final url = await PluginEngine.inspectUpdateUrl(script);
     if (url == null) throw const FormatException('该音源未提供在线更新');
     final bytes = await downloadSource(url.toString());
     final manifest = await PluginEngine.inspect(utf8.decode(bytes));
@@ -3064,8 +3072,8 @@ class MusicController extends ChangeNotifier {
               unavailable != selected) {
             _setSongPlatformQuality(song, selected, onlyIf: unavailable);
             _qualitySwitches.add((
-              unavailable: unavailable,
-              selected: selected,
+              unavailable: qualityName(song, unavailable),
+              selected: qualityName(song, selected),
               source: song.source,
             ));
           }

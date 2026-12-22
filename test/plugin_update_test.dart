@@ -138,6 +138,12 @@ export default {
       expect(music.selectedSource?.version, '1.0.0');
       expect(await pluginFile.readAsString(), original);
 
+      await pluginFile.writeAsString(
+        original.replaceFirst(
+          "capabilities: ['search']",
+          "capabilities: ['search'], qualities: ['128k']",
+        ),
+      );
       updatePath = '/latest';
       expect(await check(), SourceUpdateResult.updated);
       expect(music.selectedSource?.id, localId);

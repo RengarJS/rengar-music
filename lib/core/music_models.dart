@@ -110,6 +110,7 @@ class MusicSource {
             'capabilities': p.capabilities,
             'searchTypes': p.searchTypes.map((t) => t.toJson()).toList(),
             'qualities': p.qualities,
+            'qualityNames': p.qualityNames,
           },
         )
         .toList(),
@@ -129,6 +130,12 @@ class MusicSource {
                         : const [])
                     .whereType<String>()
                     .toList(),
+            qualityNames:
+                (p['qualityNames'] is Map ? p['qualityNames'] as Map : const {})
+                    .map(
+                      (key, value) =>
+                          MapEntry(key.toString(), value.toString()),
+                    ),
             qualities:
                 (p['qualities'] is List ? p['qualities'] as List : const [])
                     .whereType<String>()

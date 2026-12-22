@@ -19,7 +19,7 @@ export default {
     providers: [{
       id: 'tone',
       name: '测试音',
-      qualities: ['wav'],
+      qualities: [{ id: 'wav', name: 'WAV' }],
       searchTypes: [
         { type: 'song', paginated: true },
         { type: 'playlist', paginated: false },
