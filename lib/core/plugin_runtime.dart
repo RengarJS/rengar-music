@@ -31,7 +31,7 @@ class PluginRuntime {
 
   Future<Map<String, dynamic>> search({
     required String script,
-    required String providerId,
+    String? providerId,
     required String query,
     String type = 'song',
     String? cursor,
@@ -97,7 +97,7 @@ class PluginRuntime {
 
   Future<Map<String, dynamic>> discover({
     required String script,
-    required String providerId,
+    String? providerId,
   }) => _run(script: script, providerId: providerId, operation: 'discover');
 
   Future<Map<String, dynamic>> playlistGet({
@@ -129,7 +129,7 @@ class PluginRuntime {
   static void _validateItem(
     Object? item,
     PluginManifest manifest,
-    String providerId,
+    String? providerId,
   ) {
     if (item is! Map ||
         item['id'] is! String ||
@@ -172,7 +172,7 @@ class PluginRuntime {
   static void _validateDiscovery(
     Object? nodes,
     PluginManifest manifest,
-    String providerId, {
+    String? providerId, {
     bool root = false,
     int depth = 0,
   }) {
@@ -218,7 +218,7 @@ class PluginRuntime {
 
   Future<Map<String, dynamic>> _run({
     required String script,
-    required String providerId,
+    required String? providerId,
     required String operation,
     String? query,
     String? type,
@@ -240,7 +240,7 @@ class PluginRuntime {
     });
     Future<Map<String, dynamic>> send() async {
       final (manifest, data) = await PluginEngine.invoke(script, operation, {
-        'provider': providerId,
+        'provider': ?providerId,
         'query': ?query,
         'type': ?type,
         'id': ?id,
@@ -274,9 +274,8 @@ class PluginRuntime {
               stream['contentLength'] is! int ||
               stream['contentLength'] <= 0 ||
               stream['contentType'] is! String ||
-              !RegExp(
-                r'^audio/[a-zA-Z0-9.+-]+$',
-              ).hasMatch(stream['contentType']) ||
+              !RegExp(r'^audio/[a-zA-Z0-9.+-]+$')
+                  .hasMatch(stream['contentType']) ||
               stream['info'] is! Map<String, dynamic>) {
             throw const PluginException('插件音频流声明无效');
           }

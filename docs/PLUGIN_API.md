@@ -11,14 +11,62 @@
 | `manifest.apiVersion` | number | 是 | 协议版本，固定为整数 `1` |
 | `manifest.id` | string | 是 | 插件唯一标识，更新时保持不变 |
 | `manifest.name` | string | 是 | 插件显示名称 |
-| `manifest.version` | string | 是 | 插件版本号 |
+| `manifest.version` | string | 是 | 插件版本号，建议使用递增的语义化版本 |
 | `manifest.author` | string | 否 | 作者名称 |
-| `manifest.updateUrl` | string | 否 | 指向完整插件文件的更新地址 |
+| `manifest.updateUrl` | string | 否 | 指向最新完整插件文件的在线更新地址 |
 | `manifest.providers` | object[] | 是 | 非空平台列表 |
+| `manifest.aggregate` | object | 否 | 聚合搜索及发现的能力声明 |
 
 每个平台必须提供标识 `id`、显示名称 `name` 和非空能力列表 `capabilities`。可选字段 `qualities` 为音质标识字符串数组。平台标识在同一插件内必须唯一。
 
 插件标识和平台标识均以英文字母或数字开头，仅允许英文字母、数字、点、下划线和短横线，长度为 1 至 128 个字符。
+
+`aggregate` 是客户端保留的聚合入口标识。声明聚合能力时不得同时声明 ID 为 `aggregate` 的真实平台，已有插件若未声明聚合能力则仍按原平台处理。支持聚合的插件可声明：
+
+```js
+aggregate: {
+  capabilities: ['search', 'discover'],
+  searchTypes: [{ type: 'song', paginated: true }, { type: 'playlist', paginated: true }]
+}
+```
+
+`capabilities` 必须为非空数组，只允许 `search` 和 `discover`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。客户端只为声明聚合能力的插件显示“聚合”平台入口，旧插件仍按原平台调用。
+
+## 在线导入与在线更新
+
+### 在线导入
+
+插件作者可以提供一个可直接访问的插件 URL。用户在客户端的“从远程导入”入口输入此地址，客户端使用 HTTP `GET` 下载完整插件，并验证默认导出、协议版本、插件标识、平台及能力声明。通过验证且经用户确认后安装。
+
+在线插件地址及 HTTP 响应应满足以下约定：
+
+- URL 使用 HTTPS，本机调试允许 `http://localhost`、`http://127.0.0.1` 和 `http://[::1]`。地址可包含查询参数，不能包含用户信息和片段。客户端最多跟随五次重定向，每次都校验目标地址。
+- 成功响应使用 HTTP `200`，返回完整 UTF-8 JavaScript 源文件，大小大于零且不超过 4 MiB。建议使用 `Content-Type: application/javascript`。地址应能通过普通 GET 请求访问，不依赖浏览器登录状态或自定义认证请求头。
+- 插件以 `manifest.id` 唯一识别。同一插件版本重复导入时无需安装，不同版本可由用户确认后手动替换现有插件。
+
+### 在线更新
+
+支持在线更新的插件需在 `manifest` 中声明完整、稳定的 `updateUrl`，该地址可以与在线导入地址相同。例如：
+
+```js
+manifest: {
+  apiVersion: 1,
+  id: 'example.tone',
+  name: '声音实验室',
+  version: '1.1.0',
+  updateUrl: 'https://example.org/plugins/tone.js',
+  providers: [/* ... */]
+}
+```
+
+客户端使用当前已安装插件声明的 `updateUrl` 进行 GET 请求，按照在线导入规则下载并校验最新完整 JS 文件。服务器每次发布时提升 `manifest.version`，保持 `manifest.id` 不变，并通过该地址返回新文件。建议最新版本接口使用 `Cache-Control: no-store`，避免更新检查读到旧缓存。
+
+- 未声明 `updateUrl` 的插件仍支持本地、远程导入和手动替换。
+- 下载插件的 `manifest.id` 必须与已安装插件一致。建议版本采用 `1.2.3` 格式，可使用预发布后缀（如 `1.2.3-beta.1`）。同版本及可比较的低版本不会触发在线更新。旧插件使用无法排序的版本号时，版本不同时仍须由用户确认。
+- 用户确认后，客户端替换插件文件、保留本地音源标识并刷新能力和音源状态。网络异常、校验失败或用户取消时保留当前已安装的插件。
+- 更新后的插件可继续声明自己的 `updateUrl`。之后的更新检查以新版本中的地址为准。
+
+Rengar Server 提供的在线导入与更新地址格式为 `https://example.org/plugin/download?baseUrl=https%3A%2F%2Fexample.org%2Fplugin`。其中 `baseUrl` 是公开可访问的插件 API 基础地址，服务端生成的插件会将同一个下载地址写入 `manifest.updateUrl`。
 
 ## 能力与方法
 
@@ -77,14 +125,14 @@ export default {
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `ctx` | object | 客户端提供的运行上下文，包含 `request` 方法 |
-| `params.provider` | string | 当前平台标识，所有方法均传入 |
+| `params.provider` | string | 当前平台标识；仅聚合 `search` 和 `discover` 时省略 |
 | `params.type` | string | 搜索分类标识，仅调用 `search` 时传入 |
 | `params.query` | string | 搜索关键词，仅搜索方法使用 |
 | `params.id` | string | 资源标识，具体含义由方法定义 |
 | `params.cursor` | string | 可选分页游标，首次请求时省略 |
 | `params.quality` | string | 可选音质标识，仅播放解析使用 |
 
-列表项必须包含非空字符串 `id` 和 `title`。可选字段 `provider` 指定资源所属平台，取值必须在当前插件的 `providers` 中声明。省略时沿用请求平台。所有时间字段均以整数毫秒表示。
+列表项必须包含非空字符串 `id` 和 `title`。字段 `provider` 指定资源所属平台，取值必须在当前插件的 `providers` 中声明。单平台请求省略该字段时沿用请求平台；聚合请求的每个资源必须显式返回真实 `provider`。不同平台相同的 `id` 是独立资源。播放、歌词及歌单、榜单详情始终使用资源所属平台进行调用。所有时间字段均以整数毫秒表示。
 
 ### `search(ctx, params)` · 分类搜索
 
@@ -112,6 +160,8 @@ searchTypes: [
 内置分类为 `song`（单曲）、`playlist`（歌单）、`artist`（歌手）和 `album`（专辑）。自定义分类的 `kind` 可选上述四种类型或 `item`。客户端按 `kind` 处理结果。歌曲和歌单分别使用播放解析和歌单详情能力。歌手、专辑和通用条目仅展示 `title`、可选的 `subtitle` 和 `cover`。
 
 各分类独立分页。后续请求保持 `provider`、`type` 和 `query` 不变，仅传入该分类上一页返回的游标，详见[分页规则](#分页规则)。
+
+聚合搜索请求为 `{ type: 'song', query: '测试' }`。插件应搜索所有支持该分类的平台，并将资源合并在同一 `items` 数组中，保留各自真实平台标识。分页游标由插件维护各平台的独立进度，已结束的平台无需再次请求。某个平台失败时应尽可能返回其他平台的有效结果，并保留失败平台的进度供后续分页重试；全部失败时报告调用失败。聚合页面的大小可能随各平台的结果变化，不确定总数时省略 `totalEstimate`。
 
 #### 单曲（支持分页）
 
@@ -218,6 +268,8 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 ### `discover(ctx, params)` · 获取发现页面
 
 根据当前平台返回发现页面的完整数据树，不分页。`sections` 是有序分区数组，分区和内部分类可包含子分类或资源节点。客户端按返回顺序渲染一级分区、子分类切换栏和相应的资源列表。插件可以自由组合分区及资源类型。
+
+聚合发现请求为 `{}`。插件汇总所有声明 `discover` 的平台的发现数据，确保同层分区、分类标识唯一，每个资源节点都包含真实 `provider`。部分平台失败时保留其他平台的有效分区；全部失败时报告调用失败。
 
 ```js
 // 请求
@@ -329,6 +381,6 @@ const response = await ctx.request({ url: 'https://example.org/tracks' })
 
 - 每次调用使用独立的 JavaScript 环境。插件必须为自包含模块，不支持外部模块、文件系统、浏览器 DOM、Node.js、定时器或全局 `fetch`。
 - 网络请求、插件更新、封面和音频地址使用 HTTPS。本机调试允许通过 HTTP 访问 `localhost`、`127.0.0.1` 和 `[::1]`。
-- 单次方法调用最多发起 16 次请求，总超时为 15 秒。插件文件、单次网络响应及交换的 JSON 数据大小分别限制为 4 MiB。
-- 平台图标由客户端提供，内置标识为 `tx`、`wy`、`kg`、`kw`、`mg`、`qs`、`am`。插件无需声明图标。
+- 单平台方法调用最多发起 16 次请求，聚合调用最多发起 128 次请求，最多同时执行 16 次网络请求。总超时均为 15 秒，聚合搜索单次网络请求最多等待 10 秒，聚合发现最多等待 3 秒。插件文件、单次网络响应及交换的 JSON 数据大小分别限制为 4 MiB。
+- 平台图标由客户端提供，内置标识为 `tx`、`wy`、`kg`、`kw`、`mg`、`qs`、`am` 及聚合入口 `aggregate`。插件无需声明图标。
 - 插件文件内容对持有者可见。包含私人凭证的文件不应公开分发。

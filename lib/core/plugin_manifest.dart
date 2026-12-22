@@ -20,10 +20,12 @@ class PluginManifest {
     this.author,
     this.updateUrl,
     this.providers,
+    this.aggregate,
   );
   final String id, name, version, author;
   final Uri? updateUrl;
   final List<PluginProvider> providers;
+  final PluginProvider? aggregate;
 
   factory PluginManifest.fromJson(Object? data) {
     if (data is! Map || data['apiVersion'] is! int || data['apiVersion'] != 1) {
@@ -81,6 +83,7 @@ class PluginManifest {
       data['author'] == null ? '' : field(data['author']),
       data['updateUrl'] == null ? null : pluginUrl(data['updateUrl']),
       providers,
+      PluginProvider.parseAggregate(data['aggregate'], providers),
     );
   }
 }
@@ -102,6 +105,49 @@ class PluginProvider {
     'audio.transform': 'transformAudio',
     'lyrics.get': 'lyrics',
   };
+  static const aggregateId = 'aggregate';
+
+  static PluginProvider? parseAggregate(
+    Object? data,
+    List<PluginProvider> providers,
+  ) {
+    if (data == null) return null;
+    if (data is! Map ||
+        data['capabilities'] is! List ||
+        providers.any((p) => p.id == aggregateId)) {
+      throw const FormatException('聚合能力声明无效');
+    }
+    final capabilities = data['capabilities'] as List;
+    if (capabilities.isEmpty ||
+        !capabilities.every(
+          (action) =>
+              const ['search', 'discover'].contains(action) &&
+              providers.any((p) => p.capabilities.contains(action)),
+        )) {
+      throw const FormatException('聚合能力声明无效');
+    }
+    final searchTypes = SearchType.parse(data['searchTypes']);
+    if (capabilities.contains('search') &&
+        !searchTypes.every(
+          (type) => providers.any(
+            (p) =>
+                p.canSearch &&
+                p.searchTypes.any(
+                  (category) =>
+                      category.type == type.type && category.kind == type.kind,
+                ),
+          ),
+        )) {
+      throw const FormatException('聚合搜索分类未声明在平台中');
+    }
+    return PluginProvider(
+      id: aggregateId,
+      name: '聚合',
+      capabilities: capabilities.cast<String>().toSet().toList(),
+      searchTypes: searchTypes,
+    );
+  }
+
   final String id, name;
   final List<String> capabilities, qualities;
   final List<SearchType> searchTypes;

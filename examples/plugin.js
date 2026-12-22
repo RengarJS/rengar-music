@@ -1,9 +1,9 @@
 // Rengar Music v1. Replace the sample URL with an accessible audio file.
 const song = {
-  id: 'a4', title: '440 Hz', artists: ['测试音'], album: '音高练习',
+  id: 'a4', provider: 'tone', title: '440 Hz', artists: ['测试音'], album: '音高练习',
   durationMs: 5000, qualities: ['wav']
 }
-const playlist = { id: 'demo', title: '音高练习', trackCount: 1 }
+const playlist = { id: 'demo', provider: 'tone', title: '音高练习', trackCount: 1 }
 const page = items => ({ items })
 const matches = (text, query) => text.toLowerCase().includes(query.toLowerCase())
 
@@ -13,7 +13,9 @@ export default {
     id: 'example.tone',
     name: '声音实验室',
     author: 'Example',
-    version: '1.1.0',
+    version: '1.2.0',
+    // 发布到线上后可声明稳定的更新地址，例如：
+    // updateUrl: 'https://example.org/plugins/tone.js',
     providers: [{
       id: 'tone',
       name: '测试音',
@@ -27,7 +29,11 @@ export default {
         'search', 'discover', 'playlist.detail',
         'rank.detail', 'music.resolve', 'lyrics.get'
       ]
-    }]
+    }],
+    aggregate: {
+      capabilities: ['search', 'discover'],
+      searchTypes: [{ type: 'song' }, { type: 'playlist', paginated: false }]
+    }
   },
 
   search(ctx, { type, query }) {
@@ -45,7 +51,7 @@ export default {
         },
         {
           id: 'charts', title: '排行榜', children: [
-            { kind: 'rank', id: 'top', title: '测试榜' }
+            { kind: 'rank', id: 'top', provider: 'tone', title: '测试榜' }
           ]
         },
         {

@@ -747,6 +747,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       playlist: playlist,
       heroTag: heroTag,
       cover: _artwork(playlist.artwork, width, icon: Icons.queue_music_rounded),
+      coverBadge: playlist.provider == section.providerId
+          ? null
+          : SongPlatformBadge(id: playlist.provider),
       titleMaxLines: 1,
       titleHeight: null,
       coverSpacing: 8,

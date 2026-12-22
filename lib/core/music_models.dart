@@ -81,12 +81,14 @@ class MusicSource {
     this.providers = const [],
     this.qualities = const [],
     this.platforms = const [],
+    this.aggregate,
   });
   final String id, name, version, author;
   final String pluginId;
   final List<String> providers;
   final List<String> qualities;
   final List<PluginProvider> platforms;
+  final PluginProvider? aggregate;
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -95,6 +97,11 @@ class MusicSource {
     'pluginId': pluginId,
     'providers': providers,
     'qualities': qualities,
+    if (aggregate != null)
+      'aggregate': {
+        'capabilities': aggregate!.capabilities,
+        'searchTypes': aggregate!.searchTypes.map((t) => t.toJson()).toList(),
+      },
     'platforms': platforms
         .map(
           (p) => {
@@ -107,15 +114,8 @@ class MusicSource {
         )
         .toList(),
   };
-  factory MusicSource.fromJson(Map<String, dynamic> json) => MusicSource(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    version: json['version'] as String,
-    author: json['author'] as String,
-    pluginId: json['pluginId'] as String,
-    providers: (json['providers'] as List? ?? []).whereType<String>().toList(),
-    qualities: (json['qualities'] as List? ?? []).whereType<String>().toList(),
-    platforms: (json['platforms'] as List? ?? [])
+  factory MusicSource.fromJson(Map<String, dynamic> json) {
+    final platforms = (json['platforms'] as List? ?? [])
         .whereType<Map>()
         .where((p) => p['id'] is String && p['name'] is String)
         .map(
@@ -135,8 +135,23 @@ class MusicSource {
                     .toList(),
           ),
         )
-        .toList(),
-  );
+        .toList();
+    return MusicSource(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      version: json['version'] as String,
+      author: json['author'] as String,
+      pluginId: json['pluginId'] as String,
+      providers: (json['providers'] as List? ?? [])
+          .whereType<String>()
+          .toList(),
+      qualities: (json['qualities'] as List? ?? [])
+          .whereType<String>()
+          .toList(),
+      platforms: platforms,
+      aggregate: PluginProvider.parseAggregate(json['aggregate'], platforms),
+    );
+  }
 }
 
 class PlaylistEntry {
@@ -178,7 +193,8 @@ enum SourceImportResult { imported, replaced, sameVersion, cancelled }
 class SearchSection {
   SearchSection(this.category, this.sourceId, this.providerId);
   final SearchType category;
-  final String sourceId, providerId;
+  final String sourceId;
+  final String? providerId;
   final pages = <List<Map<String, dynamic>>>[];
   final cursors = <String>{};
   String? nextCursor;

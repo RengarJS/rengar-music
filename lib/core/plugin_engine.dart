@@ -43,12 +43,16 @@ class PluginEngine {
     SendPort cancelPort,
   ) async {
     final client = HttpClient();
+    final aggregateClients = <HttpClient>{};
     final cancel = ReceivePort();
     cancelPort.send(cancel.sendPort);
     bool stopped = false;
     void stop() {
       stopped = true;
       client.close(force: true);
+      for (final connection in aggregateClients) {
+        connection.close(force: true);
+      }
     }
 
     cancel.listen((_) => stop());
@@ -57,9 +61,12 @@ class PluginEngine {
     try {
       engine = PluginEngine._(script);
       final manifest = engine.manifest;
-      final provider = manifest.providers
-          .where((p) => p.id == params['provider'])
-          .firstOrNull;
+      final aggregate = !params.containsKey('provider');
+      final provider = aggregate
+          ? manifest.aggregate
+          : manifest.providers
+                .where((p) => p.id == params['provider'])
+                .firstOrNull;
       if (provider == null || !provider.capabilities.contains(operation)) {
         throw const FormatException('平台未声明该能力');
       }
@@ -75,18 +82,42 @@ class PluginEngine {
       }
       final method = PluginProvider.methods[operation]!;
       var state = engine._eval('__start("$method",${jsonEncode(params)})');
-      for (var count = 0; state.containsKey('request'); count++) {
-        if (count >= 16 || stopped) throw const FormatException('插件超出请求限制');
-        Map<String, dynamic>? reply;
+      final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
+      Future<Map<String, dynamic>?> request(Object? options) async {
+        final connection = aggregate ? HttpClient() : client;
+        if (aggregate) aggregateClients.add(connection);
         try {
-          reply = await _request(client, state['request']);
+          final response = _request(connection, options);
+          return await (aggregate
+              ? response.timeout(requestTimeout)
+              : response);
         } on IOException {
           // Never expose host errors or credentials through diagnostics.
         } on FormatException {
           // The plugin may handle a rejected request.
+        } on TimeoutException {
+          // Other platforms can still return data.
+        } finally {
+          if (aggregate) {
+            aggregateClients.remove(connection);
+            connection.close(force: true);
+          }
         }
+        return null;
+      }
+
+      var count = 0;
+      final limit = aggregate ? 128 : 16;
+      while (state['requests'] is List) {
+        final requests = state['requests'] as List;
+        count += requests.length;
+        if (count > limit || stopped) throw const FormatException('插件超出请求限制');
+        final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
-        state = engine._eval('__resume(${jsonEncode(reply)})');
+        for (final reply in replies) {
+          state = engine._eval('__resume(${jsonEncode(reply)})');
+          if (state.containsKey('result') || state.containsKey('failed')) break;
+        }
       }
       final result = state['result'];
       if (result is! Map<String, dynamic>) {
@@ -130,7 +161,7 @@ class PluginEngine {
   PluginManifest get manifest {
     final meta = _eval(_bootstrap);
     final manifest = PluginManifest.fromJson(meta['manifest']);
-    for (final provider in manifest.providers) {
+    for (final provider in [...manifest.providers, ?manifest.aggregate]) {
       for (final action in provider.capabilities) {
         final method = PluginProvider.methods[action]!;
         if (meta['methods'] is! List ||
@@ -215,12 +246,14 @@ class PluginEngine {
   static final _bootstrap =
       '''
 const __queue = [];
+let __batchSize = 1;
 let __state = {manifest:__plugin.manifest,methods:${jsonEncode(PluginProvider.methods.values.toList())}.filter(name=>typeof __plugin[name]==="function")};
 const __ctx = Object.freeze({
   request: options => new Promise((resolve,reject)=>__queue.push({options,resolve,reject}))
 });
 function __start(name,params) {
   __state = null;
+  __batchSize = Object.hasOwn(params,'provider') ? 1 : 16;
   Promise.resolve().then(()=>__plugin[name](__ctx,params)).then(
     result=>{__state={result}},()=>{__state={failed:true}});
 }
@@ -230,7 +263,7 @@ function __resume(response) {
   else pending.resolve(response);
 }
 function __poll(){
-  return JSON.stringify(__state ?? (__queue.length ? {request:__queue[0].options} : {}));
+  return JSON.stringify(__state ?? (__queue.length ? {requests:__queue.slice(0,__batchSize).map(p=>p.options)} : {}));
 }
 ''';
 }

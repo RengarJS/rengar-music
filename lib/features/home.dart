@@ -552,6 +552,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   void openSearch() {
+    if (music.searchProviders.isNotEmpty &&
+        !music.searchProviders.any((p) => p.id == music.selectedProvider)) {
+      unawaited(music.selectProvider(music.searchProviders.first.id));
+    }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
       setState(() => showingSearch = true);
@@ -567,9 +571,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget searchEntry({
     bool showAppLogo = false,
+    bool discovery = false,
     ValueChanged<String>? onPlatformSelected,
   }) => MusicSearchBar(
-    providers: music.searchProviders,
+    providers: [
+      ...music.searchProviders,
+      if (discovery)
+        ...music.recommendationProviders.where((p) => !p.canSearch),
+    ],
     selectedProvider: music.selectedProvider,
     onPlatformSelected: onPlatformSelected ?? music.selectProvider,
     onTap: showAppLogo ? null : openSearch,
@@ -584,6 +593,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     searchActive: showingSearch,
     searchBarBuilder: (onPlatformSelected) => searchEntry(
       showAppLogo: music.selectedSource == null,
+      discovery: true,
       onPlatformSelected: onPlatformSelected,
     ),
   );

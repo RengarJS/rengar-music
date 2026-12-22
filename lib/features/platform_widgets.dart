@@ -191,6 +191,7 @@ class PlatformIcon extends StatelessWidget {
 
   final String? id;
   static const names = {
+    'aggregate': '聚合',
     'tx': 'QQ音乐',
     'wy': '网易云音乐',
     'kg': '酷狗音乐',
@@ -200,6 +201,7 @@ class PlatformIcon extends StatelessWidget {
     'am': 'Apple Music',
   };
   static const _iconFiles = {
+    'aggregate': 'aggregate.png',
     'tx': 'tx.png',
     'wy': 'wy.png',
     'kg': 'kg.png',

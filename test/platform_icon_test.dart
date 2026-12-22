@@ -5,6 +5,7 @@ import 'package:rengar_music/features/song_item.dart';
 void main() {
   testWidgets('已知平台使用本地图标，其他平台保留标识', (tester) async {
     const expected = {
+      'aggregate': 'aggregate.png',
       'tx': 'tx.png',
       'wy': 'wy.png',
       'kg': 'kg.png',
@@ -15,7 +16,9 @@ void main() {
     };
     for (final id in [...expected.keys, 'custom']) {
       await tester.pumpWidget(
-        MaterialApp(home: Center(child: SongPlatformBadge(id: id))),
+        MaterialApp(
+          home: Center(child: SongPlatformBadge(id: id)),
+        ),
       );
       final file = expected[id];
       if (file == null) {

@@ -100,6 +100,97 @@ export default {
       await expectLater(PluginEngine.inspect(script), throwsFormatException);
     }
   });
+  test('聚合能力持久化，调用省略平台且资源必须指定真实平台', () async {
+    final manifest = await PluginEngine.inspect(example);
+    final source = MusicSource.fromJson(
+      MusicSource(
+        id: 'demo',
+        name: manifest.name,
+        version: manifest.version,
+        author: manifest.author,
+        pluginId: manifest.id,
+        platforms: manifest.providers,
+        aggregate: manifest.aggregate,
+      ).toJson(),
+    );
+    expect(source.aggregate?.canDiscover, isTrue);
+    expect(source.aggregate?.searchTypes.map((type) => type.type), [
+      'song',
+      'playlist',
+    ]);
+    expect(source.platforms.single.id, 'tone');
+
+    final script = example
+        .replaceFirst(
+          'search(ctx, { type, query }) {',
+          "search(ctx, params) { if ('provider' in params) throw Error(); const { type, query } = params;",
+        )
+        .replaceFirst(
+          '  discover() {',
+          "  discover(ctx, params) { if ('provider' in params) throw Error();",
+        );
+    final page = await runtime.search(script: script, query: '440');
+    expect(page['items'].single['provider'], 'tone');
+    final discovery = await runtime.discover(script: script);
+    expect(discovery['sections'][1]['children'][0]['provider'], 'tone');
+    for (final invalid in [
+      script.replaceFirst("provider: 'tone',", ''),
+      script.replaceFirst("provider: 'tone',", "provider: 'aggregate',"),
+      script.replaceFirst('aggregate: {', 'ignored: {'),
+    ]) {
+      await expectLater(
+        runtime.search(script: invalid, query: '440'),
+        throwsA(isA<PluginException>()),
+      );
+    }
+    await expectLater(
+      runtime.resolve(script: script, providerId: 'aggregate', id: 'a4'),
+      throwsA(isA<PluginException>()),
+    );
+    final conflicting = example.replaceAll("'tone'", "'aggregate'");
+    await expectLater(PluginEngine.inspect(conflicting), throwsFormatException);
+    final legacy = conflicting.replaceFirst('aggregate: {', 'ignored: {');
+    expect((await PluginEngine.inspect(legacy)).aggregate, isNull);
+    final legacyResult = await runtime.search(
+      script: legacy,
+      providerId: 'aggregate',
+      query: '440',
+    );
+    expect(legacyResult['items'].single['provider'], 'aggregate');
+  });
+
+  test('聚合调用并行请求超过单平台额度', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var active = 0, peak = 0, count = 0;
+    server.listen((request) async {
+      count++;
+      active++;
+      if (active > peak) peak = active;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      request.response.write('ok');
+      await request.response.close();
+      active--;
+    });
+    final script = example.replaceFirst(
+      'search(ctx, { type, query }) {',
+      '''async search(ctx, { type, query }) {
+        await Promise.all(Array.from({ length: 20 }, () =>
+          ctx.request({ url: 'http://127.0.0.1:${server.port}/search' })));
+      ''',
+    );
+    expect(
+      (await runtime.search(script: script, query: '440'))['items'],
+      hasLength(1),
+    );
+    expect(count, 20);
+    expect(peak, greaterThan(1));
+    expect(peak, lessThanOrEqualTo(16));
+    await expectLater(
+      runtime.search(script: script, query: '440', providerId: 'tone'),
+      throwsA(isA<PluginException>()),
+    );
+  });
   test('示例插件支持全部六种调用', () async {
     const provider = 'tone';
     final types = (await PluginEngine.inspect(example))

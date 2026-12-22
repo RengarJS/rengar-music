@@ -57,6 +57,8 @@ class Recommendations extends StatefulWidget {
 class _RecommendationsState extends State<Recommendations> {
   MusicSource? source;
   String? providerId;
+  int _sourceRevision = -1;
+  bool _wasAvailable = false;
   List<Map<String, dynamic>> sections = [];
   final selectedGroups = <Map<String, dynamic>, int>{};
   final playlistHeroScope = Object();
@@ -72,7 +74,7 @@ class _RecommendationsState extends State<Recommendations> {
   void initState() {
     super.initState();
     widget.music.addListener(syncSelection);
-    syncSelection();
+    _applySelection(force: true, notify: false);
   }
 
   @override
@@ -81,7 +83,9 @@ class _RecommendationsState extends State<Recommendations> {
     if (oldWidget.music != widget.music) {
       oldWidget.music.removeListener(syncSelection);
       widget.music.addListener(syncSelection);
-      syncSelection(force: true);
+      _applySelection(force: true, notify: false);
+    } else {
+      _applySelection(force: false, notify: false);
     }
   }
 
@@ -93,31 +97,57 @@ class _RecommendationsState extends State<Recommendations> {
   }
 
   void syncSelection({bool force = false}) {
+    if (!mounted) return;
+    _applySelection(force: force, notify: true);
+  }
+
+  void _applySelection({required bool force, required bool notify}) {
     final nextSource = widget.music.selectedSource;
     final nextProvider = widget.music.selectedProvider;
-    if (!force && identical(source, nextSource) && providerId == nextProvider) {
+    final nextRevision = widget.music.sourceRevision;
+    final nextAvailable =
+        nextSource != null &&
+        widget.music.recommendationProviders.any((p) => p.id == nextProvider);
+    if (!force &&
+        identical(source, nextSource) &&
+        providerId == nextProvider &&
+        _sourceRevision == nextRevision &&
+        _wasAvailable == nextAvailable) {
       return;
     }
     generation++;
-    setState(() {
+    void update() {
       source = nextSource;
       providerId = nextProvider;
+      _sourceRevision = nextRevision;
+      _wasAvailable = nextAvailable;
       sections = [];
       selectedGroups.clear();
       loading = false;
       failed = false;
-    });
-    if (available) unawaited(load());
+    }
+
+    if (notify) {
+      setState(update);
+    } else {
+      update();
+    }
+    if (available) unawaited(load(notifyStart: notify));
   }
 
-  Future<void> load({bool refresh = false}) async {
+  Future<void> load({bool refresh = false, bool notifyStart = true}) async {
     if (!available) return;
     if (refresh) widget.music.clearRecommendationCache();
     final ticket = ++generation;
-    setState(() {
+    if (notifyStart) {
+      setState(() {
+        loading = true;
+        failed = false;
+      });
+    } else {
       loading = true;
       failed = false;
-    });
+    }
     try {
       final result = await widget.music.discover(providerId!);
       if (!mounted || ticket != generation) return;

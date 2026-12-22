@@ -132,6 +132,8 @@ class MusicController extends ChangeNotifier {
   final Map<String, _RecommendationCacheEntry> _recommendationCache = {};
   final Map<String, Future<Object>> _recommendationRequests = {};
   int _recommendationCacheGeneration = 0;
+  int _sourceRevision = 0;
+  int get sourceRevision => _sourceRevision;
   late final DownloadManager downloads;
 
   void _downloadsChanged() {
@@ -1328,12 +1330,13 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _loadProviders() async {
+    _sourceRevision++;
     searchProviders = [];
     recommendationProviders = [];
     selectedProvider = null;
     final active = selectedSource;
     if (active == null) return;
-    final providers = active.platforms;
+    final providers = [?active.aggregate, ...active.platforms];
     // Stored manifests must also use the current protocol's capabilities.
     if (providers.any(
       (provider) =>
@@ -1347,11 +1350,13 @@ class MusicController extends ChangeNotifier {
         .toList();
     final savedProvider = _selectedProviders[active.id];
     selectedProvider =
-        searchProviders
+        providers
+            .where((provider) => provider.canSearch || provider.canDiscover)
             .where((provider) => provider.id == savedProvider)
             .firstOrNull
             ?.id ??
-        searchProviders.firstOrNull?.id;
+        searchProviders.firstOrNull?.id ??
+        recommendationProviders.firstOrNull?.id;
     if (savedProvider != null && selectedProvider != savedProvider) {
       _selectedProviders.remove(active.id);
       if (_storageInitialized) {
@@ -1437,7 +1442,7 @@ class MusicController extends ChangeNotifier {
       () async {
         final result = await runtime.discover(
           script: script,
-          providerId: providerId,
+          providerId: source.aggregate?.id == providerId ? null : providerId,
         );
         if (!sources.any((s) => s.id == source.id)) {
           throw const FormatException('音源已删除');
@@ -1495,7 +1500,12 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> selectProvider(String id) async {
-    if (!searchProviders.any((provider) => provider.id == id)) return;
+    if (![
+      ...searchProviders,
+      ...recommendationProviders,
+    ].any((provider) => provider.id == id)) {
+      return;
+    }
     selectedProvider = id;
     final source = selectedSource;
     if (source != null) _selectedProviders[source.id] = id;
@@ -1532,6 +1542,7 @@ class MusicController extends ChangeNotifier {
     }
     _selectedSourceId = source.id;
     _clearSearch();
+    clearRecommendationCache();
     final loading = _loadProviders();
     notifyListeners();
     await Future.wait([_saveSelectedSource(), loading]);
@@ -1555,7 +1566,13 @@ class MusicController extends ChangeNotifier {
       return;
     }
     final sections = provider.searchTypes
-        .map((t) => SearchSection(t, source.id, provider.id))
+        .map(
+          (t) => SearchSection(
+            t,
+            source.id,
+            source.aggregate?.id == provider.id ? null : provider.id,
+          ),
+        )
         .toList();
     searchSections = sections;
     notifyListeners();
@@ -1659,6 +1676,7 @@ class MusicController extends ChangeNotifier {
         pluginId: manifest.id,
         qualities: _manifestQualities(manifest),
         platforms: manifest.providers,
+        aggregate: manifest.aggregate,
         providers: manifest.providers
             .where((provider) => provider.canSearch)
             .map((provider) => provider.name)
@@ -1719,13 +1737,19 @@ class MusicController extends ChangeNotifier {
     await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
     final hadSource = selectedSource != null;
     sources = [...sources, _sourceFromManifest(id, manifest)];
-    await _saveSources();
+    Future<void>? loadingProviders;
     if (!hadSource) {
       _selectedSourceId = id;
-      await _saveSelectedSource();
-      await _loadProviders();
+      _clearSearch();
+      clearRecommendationCache();
+      loadingProviders = _loadProviders();
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    await _saveSources();
+    if (!hadSource) {
+      await Future.wait([_saveSelectedSource(), ?loadingProviders]);
+    }
+    if (!_disposed) notifyListeners();
     return SourceImportResult.imported;
   }
 
@@ -1733,16 +1757,32 @@ class MusicController extends ChangeNotifier {
     MusicSource source, {
     required Future<bool> Function(PluginManifest manifest) confirm,
   }) async {
+    final installed = sources
+        .where(
+          (item) => item.id == source.id && item.pluginId == source.pluginId,
+        )
+        .firstOrNull;
+    if (installed == null) throw const FormatException('音源已删除');
     final dir = await getApplicationSupportDirectory();
-    final script = await File('${dir.path}/plugins/${source.id}.js')
+    final script = await File('${dir.path}/plugins/${installed.id}.js')
         .readAsString();
     final url = (await PluginEngine.inspect(script)).updateUrl;
     if (url == null) throw const FormatException('该音源未提供在线更新');
     final bytes = await downloadSource(url.toString());
     final manifest = await PluginEngine.inspect(utf8.decode(bytes));
-    if (manifest.id != source.pluginId) throw const FormatException('音源标识不一致');
-    if (manifest.version == source.version) return SourceUpdateResult.upToDate;
-    final applied = await _replaceSource(source, bytes, manifest, confirm);
+    if (manifest.id != installed.pluginId)
+      throw const FormatException('音源标识不一致');
+    if (_disposed || !sources.contains(installed))
+      return SourceUpdateResult.cancelled;
+    final comparison = compareSourceVersions(
+      manifest.version,
+      installed.version,
+    );
+    if (manifest.version == installed.version ||
+        (comparison != null && comparison <= 0)) {
+      return SourceUpdateResult.upToDate;
+    }
+    final applied = await _replaceSource(installed, bytes, manifest, confirm);
     return applied ? SourceUpdateResult.updated : SourceUpdateResult.cancelled;
   }
 
@@ -1756,10 +1796,8 @@ class MusicController extends ChangeNotifier {
       throw const FormatException('所选文件与当前音源不匹配');
     }
     if (!await confirm(manifest) || _disposed) return false;
-    if (!sources.any(
-      (item) => item.id == source.id && item.pluginId == source.pluginId,
-    )) {
-      throw const FormatException('音源已删除');
+    if (!sources.contains(source)) {
+      throw const FormatException('音源已删除或变更，请重试');
     }
     final dir = Directory(
       '${(await getApplicationSupportDirectory()).path}/plugins',
@@ -1770,10 +1808,7 @@ class MusicController extends ChangeNotifier {
     );
     try {
       await temporary.writeAsBytes(bytes, flush: true);
-      if (_disposed ||
-          !sources.any(
-            (item) => item.id == source.id && item.pluginId == source.pluginId,
-          )) {
+      if (_disposed || !sources.contains(source)) {
         return false;
       }
       await temporary.rename('${dir.path}/${source.id}.js');
@@ -1786,6 +1821,7 @@ class MusicController extends ChangeNotifier {
         if (item.id == source.id) updated else item,
     ];
     final preferences = _platformQualities[source.id];
+    var saveQualities = false;
     if (preferences != null) {
       preferences.removeWhere(
         (id, quality) => !updated.platforms.any(
@@ -1796,15 +1832,20 @@ class MusicController extends ChangeNotifier {
         ),
       );
       if (preferences.isEmpty) _platformQualities.remove(source.id);
-      if (_storageInitialized) {
-        await storage.savePlatformQualities(_platformQualities);
-      }
+      saveQualities = _storageInitialized;
     }
-    await _saveSources();
+    Future<void>? loadingProviders;
     if (selectedSource?.id == source.id) {
       _clearSearch();
-      await _loadProviders();
+      clearRecommendationCache();
+      loadingProviders = _loadProviders();
     }
+    if (!_disposed) notifyListeners();
+    if (saveQualities) {
+      await storage.savePlatformQualities(_platformQualities);
+    }
+    await _saveSources();
+    if (loadingProviders != null) await loadingProviders;
     if (!_disposed) notifyListeners();
     return true;
   }
@@ -1815,9 +1856,17 @@ class MusicController extends ChangeNotifier {
     final file = File('${dir.path}/plugins/${source.id}.js');
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
-    await _saveSources();
     _platformQualities.remove(source.id);
     _selectedProviders.remove(source.id);
+    Future<void>? loadingProviders;
+    if (wasSelected) {
+      _selectedSourceId = selectedSource?.id;
+      _clearSearch();
+      clearRecommendationCache();
+      loadingProviders = _loadProviders();
+    }
+    if (!_disposed) notifyListeners();
+    await _saveSources();
     if (_storageInitialized) {
       await Future.wait([
         storage.savePlatformQualities(_platformQualities),
@@ -1825,13 +1874,9 @@ class MusicController extends ChangeNotifier {
       ]);
     }
     if (wasSelected) {
-      _selectedSourceId = selectedSource?.id;
-      _clearSearch();
-      final loading = _loadProviders();
-      notifyListeners();
-      await Future.wait([_saveSelectedSource(), loading]);
+      await Future.wait([_saveSelectedSource(), ?loadingProviders]);
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> _saveSources() => _storageInitialized

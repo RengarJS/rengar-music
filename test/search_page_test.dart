@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/features/widgets/pagination.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,77 @@ class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  testWidgets('聚合入口可切换真实平台和旧音源', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const provider = PluginProvider(
+      id: 'tone',
+      name: '测试平台',
+      capabilities: ['search', 'discover'],
+    );
+    const old = MusicSource(
+      id: 'old',
+      name: '旧音源',
+      version: '1',
+      author: '',
+      pluginId: 'old',
+      platforms: [provider],
+    );
+    const aggregate = MusicSource(
+      id: 'new',
+      name: '新音源',
+      version: '1',
+      author: '',
+      pluginId: 'new',
+      platforms: [provider],
+      aggregate: PluginProvider(
+        id: PluginProvider.aggregateId,
+        name: '聚合',
+        capabilities: ['search', 'discover'],
+      ),
+    );
+    final music = MusicController(player: _Player())
+      ..sources = [old, aggregate];
+    addTearDown(music.dispose);
+    await music.selectSource(aggregate);
+    expect(music.selectedProvider, 'aggregate');
+    expect(music.recommendationProviders.map((p) => p.id), [
+      'aggregate',
+      'tone',
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicSearchBar(
+              providers: music.searchProviders,
+              selectedProvider: music.selectedProvider,
+              onPlatformSelected: music.selectProvider,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.widget<PlatformIcon>(find.byType(PlatformIcon)).id,
+      'aggregate',
+    );
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试平台'));
+    await tester.pumpAndSettle();
+    expect(music.selectedProvider, 'tone');
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聚合'));
+    await tester.pumpAndSettle();
+    expect(music.selectedProvider, 'aggregate');
+    await music.selectSource(old);
+    await tester.pumpAndSettle();
+    expect(music.selectedProvider, 'tone');
+    expect(music.searchProviders.map((p) => p.id), ['tone']);
+  });
+
   for (final device in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
     testWidgets('$device 按搜索分类切换分页控件', (tester) async {
       SharedPreferences.setMockInitialValues({});
