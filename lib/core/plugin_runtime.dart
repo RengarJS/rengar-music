@@ -100,6 +100,19 @@ class PluginRuntime {
     String? providerId,
   }) => _run(script: script, providerId: providerId, operation: 'discover');
 
+  Future<Map<String, dynamic>> playlistList({
+    required String script,
+    String? providerId,
+    required String category,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlist.list',
+    cursor: cursor,
+    extra: {'category': category},
+  );
+
   Future<Map<String, dynamic>> playlistGet({
     required String script,
     required String providerId,
@@ -324,6 +337,14 @@ class PluginRuntime {
       }
       for (final item in items) {
         _validateItem(item, manifest, providerId);
+        if (operation == 'playlist.list' &&
+            !manifest.providers.any(
+              (p) =>
+                  p.id == (item as Map)['provider'] &&
+                  p.capabilities.contains('playlist.detail'),
+            )) {
+          throw const FormatException('歌单所属平台未声明详情能力');
+        }
       }
       return data;
     }

@@ -30,7 +30,7 @@ aggregate: {
 }
 ```
 
-`capabilities` 必须为非空数组，只允许 `search` 和 `discover`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。客户端只为声明聚合能力的插件显示“聚合”平台入口，旧插件仍按原平台调用。
+`capabilities` 必须为非空数组，只允许 `search`、`discover` 和 `playlist.list`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。客户端只为声明聚合能力的插件显示“聚合”平台入口，旧插件仍按原平台调用。
 
 ## 在线导入与在线更新
 
@@ -79,6 +79,7 @@ Rengar Server 提供的在线导入与更新地址格式为 `https://example.org
 | 音频分块处理 | `audio.transform` | `transformAudio` | 等长处理后的 Base64 音频数据 |
 | 显示歌词 | `lyrics.get` | `lyrics` | 带时间的歌词行 |
 | 发现音乐 | `discover` | `discover` | 完整的发现页面数据树 |
+| 全部歌单分页 | `playlist.list` | `playlistList` | 当前分类的歌单与分页游标 |
 | 打开歌单 | `playlist.detail` | `playlistDetail` | 歌单里的歌曲 |
 | 打开榜单 | `rank.detail` | `rankDetail` | 榜单里的歌曲 |
 
@@ -125,7 +126,7 @@ export default {
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `ctx` | object | 客户端提供的运行上下文，包含 `request` 方法 |
-| `params.provider` | string | 当前平台标识；仅聚合 `search` 和 `discover` 时省略 |
+| `params.provider` | string | 当前平台标识；聚合 `search`、`discover` 和 `playlistList` 时省略 |
 | `params.type` | string | 搜索分类标识，仅调用 `search` 时传入 |
 | `params.query` | string | 搜索关键词，仅搜索方法使用 |
 | `params.id` | string | 资源标识，具体含义由方法定义 |
@@ -271,6 +272,41 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 聚合发现请求为 `{}`。插件汇总所有声明 `discover` 的平台的发现数据，确保同层分区、分类标识唯一，每个资源节点都包含真实 `provider`。部分平台失败时保留其他平台的有效分区；全部失败时报告调用失败。
 
+发现页内容数量建议每个平台提供约 12 个推荐歌单、12 个排行榜和 12 首榜单歌曲。具体数量由插件根据平台数据自行决定，以上仅供参考，不是协议的必填数量或上限。榜单歌曲可通过 `rankDetail` 获取；其分页数量同样不受此建议限制。
+
+#### 发现页布局约定
+
+为呈现“分类、歌单、榜单切换与歌曲”的布局，发现页使用以下分区约定（沿用现有数据树，无需新增方法）：
+
+- `recommend`：歌单分区。其直接子节点为分类时，客户端将这些分类放在搜索栏下方，选中分类后展示其歌单；第一个分类为默认分类，建议命名“热门”。
+- `charts`：榜单分区。榜单以可展开的切换栏展示，默认选中第一个榜单，通过 `rankDetail` 加载歌曲。切换榜单重新加载；有 `nextCursor` 时可继续加载，歌曲可直接播放，支持播放当前已加载的全部歌曲。
+- 聚合请求中，`recommend` 的分类按顺序组织为：`hot`（热门）、`platform-<provider>`（各真实平台）。热门内容由插件混合各平台资源，每个资源须带真实 `provider`。平台分类只包含该平台歌单。分类栏影响歌单列表；榜单栏跟随左上角的平台选择，聚合时展示各平台榜单，平台标识和名称由客户端显示。`charts` 可返回平铺或分组的榜单，客户端按所属平台与 ID 去重。
+- 单平台请求中，`recommend` 分类使用该平台的实际歌单标签；`charts` 返回该平台的榜单，可沿用内部榜单分组，客户端将榜单展开成切换项。左上角切换平台时重新读取该平台发现数据。
+- 歌单提供“查看全部”入口。声明 `playlist.list` 能力后，客户端调用 `playlistList` 从第一页查询当前分类，并按游标继续加载；聚合热门省略 `provider`，聚合中的平台分类以真实 `provider` 和 `category: 'hot'` 查询。首页支持分页时会先查询当前分类第一页，“查看全部”继承已加载歌单与游标，再继续请求下一页。旧插件未声明此能力时仍展示已有发现数据。
+
+聚合结构示例：
+
+```js
+{ sections: [
+  { id: 'recommend', title: '热门歌单', children: [
+    { id: 'hot', title: '热门', children: [
+      { kind: 'playlist', provider: 'tone', id: 'demo', title: '练习歌单' }
+    ] },
+    { id: 'platform-tone', title: '测试平台', children: [
+      { kind: 'playlist', provider: 'tone', id: 'demo', title: '练习歌单' }
+    ] }
+  ] },
+  { id: 'charts', title: '热门榜单', children: [
+    { id: 'hot', title: '热门', children: [
+      { kind: 'rank', provider: 'tone', id: 'top', title: '流行榜' }
+    ] },
+    { id: 'platform-tone', title: '测试平台', children: [
+      { kind: 'rank', provider: 'tone', id: 'top', title: '流行榜' }
+    ] }
+  ] }
+] }
+```
+
 ```js
 // 请求
 { provider: 'tone' }
@@ -309,9 +345,27 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 |---|---|
 | `song` | 歌曲列表，使用 `resolve` 播放 |
 | `playlist` | 歌单卡片，打开后调用 `playlistDetail` |
-| `rank` | 榜单卡片，打开后调用 `rankDetail` |
+| `rank` | 榜单切换项，选中后调用 `rankDetail` 展示歌曲 |
 
 同一分区内可以混合资源类型，连续的同类资源组合成列表或卡片区域。没有发现内容时返回 `{ sections: [] }`。歌单和榜单的完整歌曲列表由对应详情方法按需加载，详情支持分页。
+
+### `playlistList(ctx, params)` · 分页查询全部歌单
+
+平台和聚合入口分别声明 `playlist.list` 能力并导出 `playlistList`。`category` 为 `recommend` 下分类的 `id`，默认为 `hot`；客户端原样传递，插件负责解析。`cursor` 为不透明字符串，首次请求省略，后续传入上次的 `nextCursor`。查询平台或分类改变时从第一页开始。
+
+```js
+// 单平台分类，随后翻页
+{ provider: 'tone', category: 'practice' }
+{ provider: 'tone', category: 'practice', cursor: '2' }
+// 聚合热门，provider 省略
+{ category: 'hot' }
+// 响应；没有下一页时省略 nextCursor
+{ items: [{ id: 'demo', provider: 'tone', title: '练习歌单' }], nextCursor: '2' }
+```
+
+资源字段沿用歌单搜索结果，聚合结果必须包含真实 `provider`。所属平台需支持 `playlist.detail`。每页数量由插件决定，12 个仅为建议。客户端按平台与资源 ID 去重，追加显示；失败重试同一游标，不能跳过失败页。游标必须推进，结束时省略 `nextCursor`，允许空页携带后续游标。
+
+聚合游标由插件维护各平台独立进度，并绑定分类：已结束的平台不再请求；部分平台失败时返回成功平台的数据，保留失败平台进度；全部失败时抛出错误供重试。不得用搜索关键词代替分类查询，也不得在客户端对同一份发现预览切片来模拟分页。
 
 ### `playlistDetail(ctx, params)` · 获取歌单歌曲
 

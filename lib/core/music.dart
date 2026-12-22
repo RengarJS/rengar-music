@@ -1452,6 +1452,28 @@ class MusicController extends ChangeNotifier {
     );
   }
 
+  Future<(List<Map<String, dynamic>>, String?)> discoveryPlaylists(
+    String sourceId,
+    String providerId,
+    String category, {
+    String? cursor,
+  }) async {
+    final source = sources.where((s) => s.id == sourceId).firstOrNull;
+    if (source == null) throw const FormatException('音源已删除');
+    final dir = await getApplicationSupportDirectory();
+    final script = await File('${dir.path}/plugins/${source.id}.js')
+        .readAsString();
+    final result = await runtime.playlistList(
+      script: script,
+      providerId: providerId == source.aggregate?.id ? null : providerId,
+      category: category,
+      cursor: cursor,
+    );
+    if (!sources.any((s) => s.id == source.id))
+      throw const FormatException('音源已删除');
+    return (_pluginItems(result), result['nextCursor'] as String?);
+  }
+
   Future<(List<Song>, String?)> playlistSongs(
     PlaylistEntry playlist, {
     String? cursor,

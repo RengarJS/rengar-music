@@ -26,12 +26,12 @@ export default {
         { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
       ],
       capabilities: [
-        'search', 'discover', 'playlist.detail',
+        'search', 'discover', 'playlist.list', 'playlist.detail',
         'rank.detail', 'music.resolve', 'lyrics.get'
       ]
     }],
     aggregate: {
-      capabilities: ['search', 'discover'],
+      capabilities: ['search', 'discover', 'playlist.list'],
       searchTypes: [{ type: 'song' }, { type: 'playlist', paginated: false }]
     }
   },
@@ -40,11 +40,11 @@ export default {
     if (type === 'playlist') return page(matches(playlist.title, query) ? [playlist] : [])
     return page(matches([song.title, ...song.artists, song.album].join(' '), query) ? [song] : [])
   },
-  discover() {
-    return {
+  discover(ctx, { provider }) {
+    const result = {
       sections: [
         {
-          id: 'playlists', title: '推荐歌单', children: [
+          id: 'recommend', title: '热门歌单', children: [
             { id: 'hot', title: '热门', children: [{ kind: 'playlist', ...playlist }] },
             { id: 'practice', title: '练习', children: [{ kind: 'playlist', ...playlist }] }
           ]
@@ -59,9 +59,25 @@ export default {
         }
       ]
     }
+    if (provider === undefined) {
+      for (const section of result.sections.slice(0, 2)) {
+        const resources = section.id === 'recommend' ? section.children[0].children : section.children
+        section.children = [
+          { id: 'hot', title: '热门', children: resources },
+          { id: 'platform-tone', title: '测试音', children: resources }
+        ]
+      }
+    }
+    return result
+  },
+  playlistList(ctx, { category = 'hot', cursor }) {
+    if (!['hot', 'practice'].includes(category)) throw new Error('未知歌单分类')
+    if (cursor === undefined) return { items: [playlist], nextCursor: '2' }
+    if (cursor !== '2') throw new Error('无效游标')
+    return { items: [{ ...playlist, id: 'demo-next', title: '更多练习' }] }
   },
   playlistDetail(ctx, { id }) {
-    return page(id === playlist.id ? [song] : [])
+    return page([playlist.id, 'demo-next'].includes(id) ? [song] : [])
   },
   rankDetail(ctx, { id }) {
     return page(id === 'top' ? [song] : [])

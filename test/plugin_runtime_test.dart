@@ -12,6 +12,42 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 void main() {
   final example = File('examples/plugin.js').readAsStringSync();
   const runtime = PluginRuntime();
+  test('全部歌单分页支持单平台和聚合、校验分页游标', () async {
+    for (final provider in ['tone', null]) {
+      final first = await runtime.playlistList(
+        script: example,
+        providerId: provider,
+        category: 'hot',
+      );
+      expect(first['items'][0]['provider'], 'tone');
+      expect(first['nextCursor'], '2');
+      final last = await runtime.playlistList(
+        script: example,
+        providerId: provider,
+        category: 'hot',
+        cursor: first['nextCursor'] as String,
+      );
+      expect(last['items'][0]['id'], 'demo-next');
+      expect(last['nextCursor'], isNull);
+    }
+    await expectLater(
+      runtime.playlistList(
+        script: example.replaceFirst("nextCursor: '2'", "nextCursor: 'same'"),
+        providerId: 'tone',
+        category: 'hot',
+        cursor: 'same',
+      ),
+      throwsA(isA<PluginException>()),
+    );
+    await expectLater(
+      runtime.playlistList(
+        script: example.replaceAll("'playlist.list',", ''),
+        providerId: 'tone',
+        category: 'hot',
+      ),
+      throwsA(isA<PluginException>()),
+    );
+  });
   test('二进制音频处理使用 Base64 和独立字节偏移', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -91,12 +127,11 @@ export default {
   test('拒绝声明旧发现能力的插件', () async {
     for (final (capability, method) in [
       ('playlist.categories', 'playlistCategories'),
-      ('playlist.list', 'playlistList'),
       ('rank.list', 'rankList'),
     ]) {
       final script = example
           .replaceFirst("'discover'", "'$capability'")
-          .replaceFirst('  discover()', '  $method()');
+          .replaceFirst('  discover(ctx, { provider })', '  $method()');
       await expectLater(PluginEngine.inspect(script), throwsFormatException);
     }
   });
@@ -126,13 +161,16 @@ export default {
           "search(ctx, params) { if ('provider' in params) throw Error(); const { type, query } = params;",
         )
         .replaceFirst(
-          '  discover() {',
-          "  discover(ctx, params) { if ('provider' in params) throw Error();",
+          '  discover(ctx, { provider }) {',
+          "  discover(ctx, params) { if ('provider' in params) throw Error(); const { provider } = params;",
         );
     final page = await runtime.search(script: script, query: '440');
     expect(page['items'].single['provider'], 'tone');
     final discovery = await runtime.discover(script: script);
-    expect(discovery['sections'][1]['children'][0]['provider'], 'tone');
+    expect(
+      discovery['sections'][1]['children'][0]['children'][0]['provider'],
+      'tone',
+    );
     for (final invalid in [
       script.replaceFirst("provider: 'tone',", ''),
       script.replaceFirst("provider: 'tone',", "provider: 'aggregate',"),
@@ -232,7 +270,7 @@ export default {
     );
     final sections = discovery['sections'] as List;
     expect(sections.map((section) => section['id']), [
-      'playlists',
+      'recommend',
       'charts',
       'songs',
     ]);
@@ -276,7 +314,7 @@ export default {
   });
   test('发现数据树拒绝无效分类、资源和能力', () async {
     for (final script in [
-      example.replaceFirst("id: 'playlists'", "id: ''"),
+      example.replaceFirst("id: 'recommend'", "id: ''"),
       example.replaceFirst("kind: 'rank'", "kind: 'unknown'"),
       example.replaceFirst(
         "kind: 'song', ...song",

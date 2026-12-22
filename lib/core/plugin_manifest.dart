@@ -100,6 +100,7 @@ class PluginProvider {
     'search': 'search',
     'discover': 'discover',
     'playlist.detail': 'playlistDetail',
+    'playlist.list': 'playlistList',
     'rank.detail': 'rankDetail',
     'music.resolve': 'resolve',
     'audio.transform': 'transformAudio',
@@ -121,7 +122,7 @@ class PluginProvider {
     if (capabilities.isEmpty ||
         !capabilities.every(
           (action) =>
-              const ['search', 'discover'].contains(action) &&
+              const ['search', 'discover', 'playlist.list'].contains(action) &&
               providers.any((p) => p.capabilities.contains(action)),
         )) {
       throw const FormatException('聚合能力声明无效');
