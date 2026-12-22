@@ -12,13 +12,13 @@ import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
-  _Player({this.playing = false});
+  _Player({this.playing = false, this.processingState = ProcessingState.idle});
 
   final states = StreamController<PlayerState>.broadcast(sync: true);
   @override
   bool playing;
   @override
-  ProcessingState get processingState => ProcessingState.idle;
+  ProcessingState processingState;
   @override
   Stream<PlayerState> get playerStateStream => states.stream;
   @override
@@ -61,7 +61,10 @@ class _Music extends MusicController {
 void main() {
   testWidgets('桌面播放页在播放器重建后暂停时显示操作按钮', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final oldPlayer = _Player(playing: true);
+    final oldPlayer = _Player(
+      playing: true,
+      processingState: ProcessingState.ready,
+    );
     final newPlayer = _Player();
     final music = _Music(
       oldPlayer,
@@ -87,7 +90,8 @@ void main() {
       ),
     );
     await tester.tap(find.text('歌名'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 4));
     expect(playerWindowControlsVisible.value, isFalse);
 
@@ -101,6 +105,22 @@ void main() {
     newPlayer.states.add(PlayerState(false, ProcessingState.ready));
     await tester.pump();
     expect(playerWindowControlsVisible.value, isTrue);
+
+    for (final state in [
+      ProcessingState.idle,
+      ProcessingState.loading,
+      ProcessingState.buffering,
+      ProcessingState.completed,
+    ]) {
+      newPlayer.states.add(PlayerState(true, ProcessingState.ready));
+      await tester.pump(const Duration(seconds: 4));
+      expect(playerWindowControlsVisible.value, isFalse);
+      newPlayer.states.add(PlayerState(true, state));
+      await tester.pump();
+      expect(playerWindowControlsVisible.value, isTrue);
+      await tester.pump(const Duration(seconds: 4));
+      expect(playerWindowControlsVisible.value, isTrue);
+    }
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('更多中的歌词大小即时生效并在重新打开后保留', (tester) async {

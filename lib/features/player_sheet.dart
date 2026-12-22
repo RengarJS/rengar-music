@@ -45,7 +45,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     isMacOS = device.operatingSystem == 'macos';
     playing =
         music.player.playing &&
-        music.player.processingState != ProcessingState.completed;
+        music.player.processingState == ProcessingState.ready;
     if (autoHideControls) {
       if (device.operatingSystem == 'windows') {
         playerWindowPointerActivity.addListener(_resetControlsTimer);
@@ -85,10 +85,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     boundPlayer = music.player;
     playing =
         music.player.playing &&
-        music.player.processingState != ProcessingState.completed;
+        music.player.processingState == ProcessingState.ready;
     playerStateSubscription = music.player.playerStateStream.listen((state) {
       final isPlaying =
-          state.playing && state.processingState != ProcessingState.completed;
+          state.playing && state.processingState == ProcessingState.ready;
       if (playing == isPlaying) return;
       playing = isPlaying;
       _resetControlsTimer();
