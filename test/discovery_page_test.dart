@@ -6,6 +6,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/collapsing_title_app_bar.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 
 class _Player extends Fake implements AudioPlayer {
   @override
@@ -166,7 +167,41 @@ class _PagedMusic extends _Music {
   }
 }
 
+class _SameNamedRanksMusic extends _Music {
+  @override
+  Future<List<Map<String, dynamic>>> discover(String providerId) async => [
+    group('charts', '热门榜单', [
+      item('rank', 'qq', '飙升榜', 'tx'),
+      item('rank', 'netease', '飙升榜', 'wy'),
+    ]),
+  ];
+}
+
 void main() {
+  testWidgets('同名榜单在横栏和展开菜单中显示所属平台图标', (tester) async {
+    final music = _SameNamedRanksMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: Recommendations(music: music)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final icons = find.descendant(
+      of: find.widgetWithText(ChoiceChip, '飙升榜'),
+      matching: find.byType(PlatformIcon),
+    );
+    expect(tester.widgetList<PlatformIcon>(icons).map((icon) => icon.id), [
+      'tx', 'wy',
+    ]);
+    await tester.tap(find.byTooltip('更多榜单'));
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<PlatformIcon>(icons).map((icon) => icon.id), [
+      'tx', 'wy', 'tx', 'wy',
+    ]);
+  });
   for (final selection in ['aggregate', 'tone', 'platform-tone']) {
     testWidgets('全部歌单分页 $selection 分类、重试与去重', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);

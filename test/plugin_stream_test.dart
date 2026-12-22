@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,61 @@ Future<List<int>> _transform(
 ) async => [for (final byte in bytes) byte ^ (offset++ & 255)];
 
 void main() {
+  for (final start in [0, 37]) {
+    test(
+      'range $start emits its first bytes before the next batch arrives',
+      () async {
+        const length = 512 * 1024;
+        const firstSize = 32 * 1024;
+        final release = Completer<void>();
+        final first = Completer<List<int>>();
+        final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        upstream.listen((request) async {
+          final response = request.response;
+          response.statusCode = 206;
+          response.headers.set(
+            'content-range',
+            'bytes $start-${length - 1}/$length',
+          );
+          response.contentLength = length - start;
+          response.bufferOutput = false;
+          response.add(List.filled(firstSize, 1));
+          await response.flush();
+          await release.future;
+          response.add(List.filled(length - start - firstSize, 2));
+          await response.close();
+        });
+        final source = PluginStream(
+          uri: Uri.parse('http://127.0.0.1:${upstream.port}/audio'),
+          headers: {},
+          length: length,
+          contentType: 'audio/flac',
+          transform: (offset, bytes, cancellation) async => bytes,
+        );
+        final output = source.readRange(start, length).expand((bytes) {
+          if (!first.isCompleted) first.complete(bytes);
+          return bytes;
+        }).toList();
+        try {
+          expect(
+            await first.future.timeout(const Duration(seconds: 2)),
+            List.filled(firstSize, 1),
+          );
+        } finally {
+          release.complete();
+          try {
+            expect(await output, [
+              ...List.filled(firstSize, 1),
+              ...List.filled(length - start - firstSize, 2),
+            ]);
+          } finally {
+            source.cancel();
+            await upstream.close(force: true);
+          }
+        }
+      },
+    );
+  }
   test('larger batches preserve decoded bytes and seek offsets', () async {
     const length = 2 * 1024 * 1024 + 137;
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

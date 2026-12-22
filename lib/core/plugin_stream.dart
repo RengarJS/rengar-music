@@ -98,7 +98,9 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
       final pending = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(const Duration(seconds: 20))) {
         pending.add(chunk);
-        if (pending.length < batchSize) continue;
+        // Deliver the header and first frames without waiting for a full batch.
+        final target = processed == 0 ? min(batchSize, 32 * 1024) : batchSize;
+        if (pending.length < target) continue;
         final input = pending.takeBytes();
         final bytes = await transform(start + processed, input, _cancellation);
         if (_cancelled) return;

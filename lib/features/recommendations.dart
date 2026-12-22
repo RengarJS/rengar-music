@@ -487,22 +487,22 @@ class _RecommendationsState extends State<Recommendations> {
   Widget chartChip(Map<String, dynamic> chart) {
     final title = chart['title'] as String;
     final ref = chart['ref'];
-    final id = providerId == 'aggregate' && ref is Map
-        ? _platformId(Map<String, dynamic>.from(ref))
-        : null;
-    final prefix = id == null ? null : '${_platformNames[id]} · ';
-    final showPlatform = prefix != null && title.startsWith(prefix);
+    final id =
+        chart['provider'] as String? ??
+        (ref is Map ? ref['providerId'] as String? : null);
+    final prefix = id == null ? null : '${PlatformIcon.names[id] ?? id} · ';
+    final hasPrefix = prefix != null && title.startsWith(prefix);
     return ChoiceChip(
-      label: showPlatform
+      label: id != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Semantics(
-                  label: _platformNames[id],
+                  label: PlatformIcon.names[id] ?? id,
                   child: PlatformIcon(id: id, size: 18),
                 ),
                 const SizedBox(width: 2),
-                Text(title.substring(prefix.length)),
+                Text(hasPrefix ? title.substring(prefix.length) : title),
               ],
             )
           : Text(title),
