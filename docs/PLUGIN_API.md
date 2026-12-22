@@ -203,6 +203,8 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 每行必须包含 `startTimeMs`。整首歌词可通过 `offsetMs` 设置时间偏移。以下为包含翻译、罗马音和逐字时间的单行示例。
 
+`words` 可选。逐字歌词的每个字或词使用相对于歌曲起点的毫秒时间，按顺序拼接 `words` 的 `text` 应与该行歌词的 `text` 一致（包括词间空格）。没有逐字时间时，省略 `words` 即可按行显示。
+
 ```js
 {
   startTimeMs: 1000, text: '你好', translation: 'Hello', romanization: 'Ni hao',
