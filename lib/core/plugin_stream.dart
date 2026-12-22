@@ -203,6 +203,7 @@ class PluginStreamServer {
           'bytes $start-${end - 1}/${source.length}',
         );
       }
+      response.bufferOutput = false;
       response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
       response.headers.set(HttpHeaders.contentTypeHeader, source.contentType);

@@ -468,6 +468,73 @@ void main() {
     }
   });
 
+  test('AppleAudioStream retries transient CDN connection resets before headers', () async {
+    final init = _buildInitSegment(codec: 'mp4a');
+    final sample = Uint8List.fromList(List.generate(32, (i) => i + 7));
+    final frag = _buildFragment(samples: [sample], durations: [1024]);
+    final fileBytes = _concat([init, frag]);
+
+    var m3u8Attempts = 0;
+    var rangeAttempts = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((req) async {
+      if (req.uri.path == '/media.m3u8') {
+        m3u8Attempts++;
+        if (m3u8Attempts == 1) {
+          final socket = await req.response.detachSocket(writeHeaders: false);
+          socket.destroy();
+          return;
+        }
+        req.response.write(
+          '#EXTM3U\n'
+          '#EXT-X-MAP:URI="/audio.m4s",BYTERANGE="${init.length}@0"\n'
+          '#EXT-X-KEY:METHOD=NONE\n'
+          '#EXT-X-BYTERANGE:${frag.length}@${init.length}\n'
+          '/audio.m4s\n',
+        );
+      } else if (req.uri.path == '/audio.m4s') {
+        rangeAttempts++;
+        if (rangeAttempts == 1) {
+          final socket = await req.response.detachSocket(writeHeaders: false);
+          socket.destroy();
+          return;
+        }
+        final match = RegExp(r'^bytes=(\d+)-(\d+)$')
+            .firstMatch(req.headers.value('range')!)!;
+        final start = int.parse(match[1]!);
+        final end = int.parse(match[2]!);
+        req.response.statusCode = 206;
+        req.response.headers.set(
+          'content-range',
+          'bytes $start-$end/${fileBytes.length}',
+        );
+        req.response.add(fileBytes.sublist(start, end + 1));
+      } else {
+        req.response.statusCode = 404;
+      }
+      await req.response.close();
+    });
+
+    final stream = await AppleAudioStream.open(
+      url: 'http://127.0.0.1:${server.port}/media.m3u8',
+      adamId: '222',
+      keyUrl: 'http://127.0.0.1:${server.port}/music/key',
+      codec: 'aac',
+      allowLoopback: true,
+    );
+    try {
+      final bytes = Uint8List.fromList(
+        await stream.readRange(0, stream.length).expand((x) => x).toList(),
+      );
+      expect(bytes.sublist(bytes.length - sample.length), sample);
+      expect(m3u8Attempts, 2);
+      expect(rangeAttempts, greaterThanOrEqualTo(3));
+    } finally {
+      stream.cancel();
+      await server.close(force: true);
+    }
+  });
+
   test('PluginRuntime accepts apple-hls stream without audio.transform capability', () async {
     const runtime = PluginRuntime();
     const script = '''

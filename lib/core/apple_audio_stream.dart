@@ -18,17 +18,31 @@ typedef AlacDecoderFactory =
       required int sampleRate,
     });
 
-const _requestTimeout = Duration(seconds: 60);
+const _requestTimeout = Duration(seconds: 30);
+const _connectTimeout = Duration(seconds: 15);
 const _keyTimeout = Duration(seconds: 20);
-const _initialHeaderProbe = 32 * 1024;
-const _segmentConcurrency = 4;
+const _initialHeaderProbe = 16 * 1024;
+const _segmentConcurrency = 6;
+const _maxFetchAttempts = 3;
+const _appleUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
+    '(KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 const _maxInitBytes = 1024 * 1024;
 const _maxRangeBytes = 2 * 1024 * 1024;
-const _sampleBatchBytes = 512 * 1024;
+const _probeBatchBytes = 64 * 1024;
+const _sampleBatchBytes = 256 * 1024;
+const _maxCachedBatches = 4;
 const _mp4ChunkBytes = 64 * 1024;
 const _wavHeaderBytes = 44;
 const _floatBytes = 4;
 const _defaultKeyUri = 'skd://itunes.apple.com/P000000000/s1/e1';
+
+HttpClient _createAppleHttpClient() =>
+    HttpClient()
+      ..connectionTimeout = _connectTimeout
+      ..idleTimeout = const Duration(seconds: 15)
+      ..maxConnectionsPerHost = 6
+      ..userAgent = _appleUserAgent;
 
 Uri validateAppleUrl(String value, {bool allowLoopback = false}) {
   final uri = Uri.tryParse(value);
@@ -61,6 +75,7 @@ class AppleAudioStream implements LocalAudioStreamSource {
   AppleAudioStream._({
     required this.length,
     required this.contentType,
+    required this._cdnClient,
     required this._fileUrl,
     required this._adamId,
     required this._keyUrl,
@@ -81,6 +96,7 @@ class AppleAudioStream implements LocalAudioStreamSource {
   @override
   final String contentType;
 
+  final HttpClient _cdnClient;
   final Uri _fileUrl;
   final String _adamId;
   final Uri _keyUrl;
@@ -94,9 +110,11 @@ class AppleAudioStream implements LocalAudioStreamSource {
   final TemariFactory _temariFactory;
   final AlacDecoderFactory _alacFactory;
 
-  final Set<HttpClient> _clients = {};
+  final Set<HttpClient> _keyClients = {};
   final Map<String, TemariDecryptor> _decryptors = {};
   final Map<String, Future<TemariDecryptor>> _pendingDecryptors = {};
+  final List<_CachedBatch> _batchCache = [];
+  final Map<int, Future<_CachedBatch>> _pendingBatches = {};
   bool _cancelled = false;
 
   static Future<AppleAudioStream> open({
@@ -115,19 +133,14 @@ class AppleAudioStream implements LocalAudioStreamSource {
     }
     final validatedKeyUrl = pluginUrl(keyUrl);
     final initialUrl = validateAppleUrl(url, allowLoopback: allowLoopback);
-    final openerClients = <HttpClient>{};
+    final cdnClient = _createAppleHttpClient();
+    var transferred = false;
     var openDone = false;
-    void abortOpen() {
-      for (final client in openerClients.toList()) {
-        client.close(force: true);
-      }
-      openerClients.clear();
-    }
 
     if (cancellationToken != null) {
       unawaited(
         cancellationToken.whenCancelled.then((_) {
-          if (!openDone) abortOpen();
+          if (!openDone) cdnClient.close();
         }),
       );
     }
@@ -139,8 +152,8 @@ class AppleAudioStream implements LocalAudioStreamSource {
       try {
         return await _fetchApple(
           target,
+          client: cdnClient,
           range: range,
-          clients: openerClients,
           allowLoopback: allowLoopback,
           isCancelled: () => cancellationToken?.isCancelled == true,
         );
@@ -431,9 +444,10 @@ class AppleAudioStream implements LocalAudioStreamSource {
         contentType = 'audio/mp4';
       }
 
-      return AppleAudioStream._(
+      final stream = AppleAudioStream._(
         length: outputLength,
         contentType: contentType,
+        cdnClient: cdnClient,
         fileUrl: fileUrl,
         adamId: adamId,
         keyUrl: validatedKeyUrl,
@@ -459,9 +473,22 @@ class AppleAudioStream implements LocalAudioStreamSource {
               sampleRate: sampleRate,
             ),
       );
+      transferred = true;
+      stream._prefetchKeys();
+      return stream;
     } finally {
       openDone = true;
-      abortOpen();
+      if (!transferred) cdnClient.close();
+    }
+  }
+
+  void _prefetchKeys() {
+    if (_cancelled) return;
+    final seen = <String>{};
+    for (final sample in _samples) {
+      if (sample.keyUri.isNotEmpty && seen.add(sample.keyUri)) {
+        _getDecryptor(sample.keyUri);
+      }
     }
   }
 
@@ -469,51 +496,114 @@ class AppleAudioStream implements LocalAudioStreamSource {
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
-    final clients = _clients.toList();
-    _clients.clear();
+    _cdnClient.close();
+    final clients = _keyClients.toList();
+    _keyClients.clear();
     for (final client in clients) {
-      client.close(force: true);
+      client.close();
     }
     for (final decryptor in _decryptors.values) {
       decryptor.close();
     }
     _decryptors.clear();
     _pendingDecryptors.clear();
+    _batchCache.clear();
+    _pendingBatches.clear();
   }
 
   @override
   Stream<List<int>> readRange(int start, int end) async* {
     if (_cancelled || start >= end) return;
-    final readAhead = _SampleReadAhead();
+    final smallProbe = end - start <= _probeBatchBytes;
+    final maxBatchBytes = smallProbe ? _probeBatchBytes : _sampleBatchBytes;
+    final prefetch = !smallProbe;
     try {
       if (_alac != null && _wavHeader != null) {
-        yield* _readAlacRange(start, end, _alac, _wavHeader, readAhead);
+        final alac = _alac;
+        final wavHeader = _wavHeader;
+        if (start < _wavHeaderBytes) {
+          yield Uint8List.sublistView(
+            wavHeader,
+            start,
+            min(end, _wavHeaderBytes),
+          );
+        }
+        if (end <= _wavHeaderBytes || _cancelled) return;
+        final frameBytes = alac.config.channels * _floatBytes;
+        final decoder = _alacFactory(
+          frameLength: alac.config.frameLength,
+          bitDepth: alac.config.bitDepth,
+          channels: alac.config.channels,
+          sampleRate: alac.config.sampleRate,
+        );
+        try {
+          var pos = max(start, _wavHeaderBytes);
+          var index = _upperBound(
+            alac.pcmStarts,
+            (pos - _wavHeaderBytes) ~/ frameBytes,
+          );
+          while (pos < end) {
+            if (_cancelled) return;
+            final expectedFrames =
+                alac.pcmStarts[index + 1] - alac.pcmStarts[index];
+            if (expectedFrames < 1 ||
+                expectedFrames > alac.config.frameLength) {
+              throw const FormatException('ALAC 样本时长无效');
+            }
+            final sample = await _readDecryptedSample(
+              index,
+              maxBatchBytes: maxBatchBytes,
+              prefetch: prefetch,
+            );
+            if (_cancelled) return;
+            final floats = decoder.decodePacket(sample);
+            final rawBytes = Uint8List.view(
+              floats.buffer,
+              floats.offsetInBytes,
+              floats.lengthInBytes,
+            );
+            final expectedBytes = expectedFrames * frameBytes;
+            final pcmBytes = Uint8List(expectedBytes);
+            final copyLen = min(rawBytes.length, expectedBytes);
+            pcmBytes.setRange(0, copyLen, rawBytes);
+            final chunkStart =
+                _wavHeaderBytes + alac.pcmStarts[index] * frameBytes;
+            final chunkEnd = min(end, chunkStart + pcmBytes.length);
+            yield Uint8List.sublistView(
+              pcmBytes,
+              pos - chunkStart,
+              chunkEnd - chunkStart,
+            );
+            pos = chunkEnd;
+            index++;
+          }
+        } finally {
+          decoder.close();
+        }
       } else {
-        yield* _readMp4Range(start, end, readAhead);
+        for (var offset = start; offset < end;) {
+          if (_cancelled) return;
+          final last = min(end, offset + _mp4ChunkBytes);
+          yield await _readVirtualMp4(
+            offset,
+            last - 1,
+            maxBatchBytes: maxBatchBytes,
+            prefetch: prefetch,
+          );
+          offset = last;
+        }
       }
     } catch (_) {
       if (!_cancelled) rethrow;
     }
   }
 
-  Stream<List<int>> _readMp4Range(
-    int start,
-    int end,
-    _SampleReadAhead readAhead,
-  ) async* {
-    for (var offset = start; offset < end;) {
-      if (_cancelled) return;
-      final last = min(end, offset + _mp4ChunkBytes);
-      yield await _readVirtualMp4(offset, last - 1, readAhead);
-      offset = last;
-    }
-  }
-
   Future<Uint8List> _readVirtualMp4(
     int start,
-    int endInclusive,
-    _SampleReadAhead readAhead,
-  ) async {
+    int endInclusive, {
+    required int maxBatchBytes,
+    required bool prefetch,
+  }) async {
     final output = Uint8List(endInclusive - start + 1);
     final dataStart = _mp4Header.length;
     if (start < dataStart) {
@@ -525,7 +615,11 @@ class AppleAudioStream implements LocalAudioStreamSource {
     var index = _upperBound(_sampleOffsets, pos);
     while (pos <= endInclusive) {
       if (_cancelled) return output;
-      final sample = await _readDecryptedSample(index, readAhead);
+      final sample = await _readDecryptedSample(
+        index,
+        maxBatchBytes: maxBatchBytes,
+        prefetch: prefetch,
+      );
       final sampleEnd = min(endInclusive + 1, _sampleOffsets[index + 1]);
       output.setRange(
         pos - start,
@@ -539,97 +633,93 @@ class AppleAudioStream implements LocalAudioStreamSource {
     return output;
   }
 
-  Stream<List<int>> _readAlacRange(
-    int start,
-    int end,
-    _AlacTrack alac,
-    Uint8List wavHeader,
-    _SampleReadAhead readAhead,
-  ) async* {
-    if (start < _wavHeaderBytes) {
-      yield Uint8List.sublistView(wavHeader, start, min(end, _wavHeaderBytes));
-    }
-    if (end <= _wavHeaderBytes || _cancelled) return;
-
-    final frameBytes = alac.config.channels * _floatBytes;
-    final decoder = _alacFactory(
-      frameLength: alac.config.frameLength,
-      bitDepth: alac.config.bitDepth,
-      channels: alac.config.channels,
-      sampleRate: alac.config.sampleRate,
-    );
-    try {
-      var pos = max(start, _wavHeaderBytes);
-      var index = _upperBound(
-        alac.pcmStarts,
-        (pos - _wavHeaderBytes) ~/ frameBytes,
-      );
-      while (pos < end) {
-        if (_cancelled) return;
-        final expectedFrames =
-            alac.pcmStarts[index + 1] - alac.pcmStarts[index];
-        if (expectedFrames < 1 || expectedFrames > alac.config.frameLength) {
-          throw const FormatException('ALAC 样本时长无效');
-        }
-        final encryptedOrPlainSample = await _readDecryptedSample(
-          index,
-          readAhead,
-        );
-        if (_cancelled) return;
-        final floats = decoder.decodePacket(encryptedOrPlainSample);
-        final rawBytes = Uint8List.view(
-          floats.buffer,
-          floats.offsetInBytes,
-          floats.lengthInBytes,
-        );
-        final expectedBytes = expectedFrames * frameBytes;
-        final pcmBytes = Uint8List(expectedBytes);
-        final copyLen = min(rawBytes.length, expectedBytes);
-        pcmBytes.setRange(0, copyLen, rawBytes);
-        final chunkStart = _wavHeaderBytes + alac.pcmStarts[index] * frameBytes;
-        final chunkEnd = min(end, chunkStart + pcmBytes.length);
-        yield Uint8List.sublistView(
-          pcmBytes,
-          pos - chunkStart,
-          chunkEnd - chunkStart,
-        );
-        pos = chunkEnd;
-        index++;
+  Future<_CachedBatch> _fetchSampleBatch(
+    int index, {
+    int maxBatchBytes = _sampleBatchBytes,
+  }) {
+    final sample = _samples[index];
+    for (var i = _batchCache.length - 1; i >= 0; i--) {
+      final cached = _batchCache[i];
+      if (cached.contains(sample.offset, sample.size)) {
+        return Future.value(cached);
       }
-    } finally {
-      decoder.close();
     }
+    final pending = _pendingBatches[sample.offset];
+    if (pending != null) return pending;
+
+    var batchEnd = sample.offset + sample.size;
+    for (var next = index + 1; next < _samples.length; next++) {
+      final candidate = _samples[next];
+      if (candidate.offset != batchEnd ||
+          batchEnd + candidate.size - sample.offset > maxBatchBytes) {
+        break;
+      }
+      batchEnd += candidate.size;
+    }
+
+    final future = _fetchApple(
+      _fileUrl,
+      client: _cdnClient,
+      range: 'bytes=${sample.offset}-${batchEnd - 1}',
+      allowLoopback: _allowLoopback,
+      isCancelled: () => _cancelled,
+    ).then((fetched) {
+      final batch = _CachedBatch(sample.offset, fetched.bytes);
+      if (!_cancelled) {
+        _batchCache.add(batch);
+        while (_batchCache.length > _maxCachedBatches) {
+          _batchCache.removeAt(0);
+        }
+      }
+      return batch;
+    }).whenComplete(() {
+      _pendingBatches.remove(sample.offset);
+    });
+    future.ignore();
+    _pendingBatches[sample.offset] = future;
+    return future;
+  }
+
+  void _prefetchNextBatch(int currentIndex, int maxBatchBytes) {
+    if (_cancelled) return;
+    final sample = _samples[currentIndex];
+    var batchEnd = sample.offset + sample.size;
+    var nextIndex = currentIndex + 1;
+    while (nextIndex < _samples.length) {
+      final candidate = _samples[nextIndex];
+      if (candidate.offset != batchEnd ||
+          batchEnd + candidate.size - sample.offset > maxBatchBytes) {
+        break;
+      }
+      batchEnd += candidate.size;
+      nextIndex++;
+    }
+    if (nextIndex >= _samples.length) return;
+    final nextSample = _samples[nextIndex];
+    for (final cached in _batchCache) {
+      if (cached.contains(nextSample.offset, nextSample.size)) return;
+    }
+    if (_pendingBatches.containsKey(nextSample.offset)) return;
+    _fetchSampleBatch(nextIndex, maxBatchBytes: maxBatchBytes);
   }
 
   Future<Uint8List> _readDecryptedSample(
-    int index,
-    _SampleReadAhead readAhead,
-  ) async {
+    int index, {
+    required int maxBatchBytes,
+    required bool prefetch,
+  }) async {
     if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
     final sample = _samples[index];
-    if (!readAhead.contains(sample.offset, sample.size)) {
-      var batchEnd = sample.offset + sample.size;
-      for (var next = index + 1; next < _samples.length; next++) {
-        final candidate = _samples[next];
-        if (candidate.offset != batchEnd ||
-            batchEnd + candidate.size - sample.offset > _sampleBatchBytes) {
-          break;
-        }
-        batchEnd += candidate.size;
-      }
-      final fetched = await _fetchApple(
-        _fileUrl,
-        range: 'bytes=${sample.offset}-${batchEnd - 1}',
-        clients: _clients,
-        allowLoopback: _allowLoopback,
-        isCancelled: () => _cancelled,
-      );
-      readAhead.set(sample.offset, fetched.bytes);
-    }
-    final data = readAhead.copySlice(sample.offset, sample.size);
-    if (sample.keyUri.isEmpty) return data;
+    final batchFuture = _fetchSampleBatch(index, maxBatchBytes: maxBatchBytes);
+    final decryptorFuture =
+        sample.keyUri.isEmpty ? null : _getDecryptor(sample.keyUri);
+    final batch = await batchFuture;
+    if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
+    if (prefetch) _prefetchNextBatch(index, maxBatchBytes);
+    final data = batch.copySlice(sample.offset, sample.size);
+    if (decryptorFuture == null) return data;
 
-    final decryptor = await _getDecryptor(sample.keyUri);
+    final decryptor = await decryptorFuture;
     if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
     final subsamples = sample.subsamples;
     if (subsamples == null || subsamples.isEmpty) {
@@ -662,58 +752,79 @@ class AppleAudioStream implements LocalAudioStreamSource {
     final future = _fetchDecryptor(keyUri).whenComplete(() {
       _pendingDecryptors.remove(keyUri);
     });
+    future.ignore();
     _pendingDecryptors[keyUri] = future;
     return future;
   }
 
   Future<TemariDecryptor> _fetchDecryptor(String keyUri) async {
-    final client = HttpClient()..connectionTimeout = _keyTimeout;
-    _clients.add(client);
-    try {
-      final request = await client.postUrl(_keyUrl).timeout(_keyTimeout);
-      request.followRedirects = false;
-      _keyHeaders.forEach(request.headers.set);
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      final payload = jsonEncode({
-        'source': 'am',
-        'musicId': keyUri == _defaultKeyUri ? '0' : _adamId,
-        'uri': keyUri,
-      });
-      request.write(payload);
-      final response = await request.close().timeout(_keyTimeout);
-      final raw = await _readResponseBytes(
-        response,
-        maxBytes: _maxRangeBytes,
-        timeout: _keyTimeout,
-      );
-      if (response.statusCode >= 400) {
-        throw FormatException('解密模板接口返回 ${response.statusCode}');
+    Object? lastError;
+    for (var attempt = 0; attempt < _maxFetchAttempts; attempt++) {
+      if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
+      final client = HttpClient()..connectionTimeout = _keyTimeout;
+      _keyClients.add(client);
+      try {
+        final reqFuture = client.postUrl(_keyUrl);
+        reqFuture.ignore();
+        final request = await reqFuture.timeout(_keyTimeout);
+        request.followRedirects = false;
+        request.persistentConnection = false;
+        _keyHeaders.forEach(request.headers.set);
+        request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+        request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        final payload = jsonEncode({
+          'source': 'am',
+          'musicId': keyUri == _defaultKeyUri ? '0' : _adamId,
+          'uri': keyUri,
+        });
+        request.write(payload);
+        final resFuture = request.close();
+        resFuture.ignore();
+        final response = await resFuture.timeout(_keyTimeout);
+        final raw = await _readResponseBytes(
+          response,
+          maxBytes: _maxRangeBytes,
+          timeout: _keyTimeout,
+          isCancelled: () => _cancelled,
+        );
+        if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
+        if (response.statusCode >= 400) {
+          throw FormatException('解密模板接口返回 ${response.statusCode}');
+        }
+        final decoded = jsonDecode(utf8.decode(raw));
+        final template = decoded is Map ? (decoded['data'] ?? decoded) : null;
+        if (template is! Map) {
+          throw const FormatException('解密模板无效');
+        }
+        if (_cancelled) {
+          throw const FormatException('Apple Music 音轨已关闭');
+        }
+        final decryptor = _temariFactory(template);
+        if (_cancelled) {
+          decryptor.close();
+          throw const FormatException('Apple Music 音轨已关闭');
+        }
+        final existing = _decryptors[keyUri];
+        if (existing != null) {
+          decryptor.close();
+          return existing;
+        }
+        _decryptors[keyUri] = decryptor;
+        return decryptor;
+      } catch (error) {
+        if (_cancelled ||
+            !_isRetryableNetworkError(error) ||
+            attempt + 1 >= _maxFetchAttempts) {
+          rethrow;
+        }
+        lastError = error;
+        await Future<void>.delayed(Duration(milliseconds: 150 * (attempt + 1)));
+      } finally {
+        client.close();
+        _keyClients.remove(client);
       }
-      final decoded = jsonDecode(utf8.decode(raw));
-      final template = decoded is Map ? (decoded['data'] ?? decoded) : null;
-      if (template is! Map) {
-        throw const FormatException('解密模板无效');
-      }
-      if (_cancelled) {
-        throw const FormatException('Apple Music 音轨已关闭');
-      }
-      final decryptor = _temariFactory(template);
-      if (_cancelled) {
-        decryptor.close();
-        throw const FormatException('Apple Music 音轨已关闭');
-      }
-      final existing = _decryptors[keyUri];
-      if (existing != null) {
-        decryptor.close();
-        return existing;
-      }
-      _decryptors[keyUri] = decryptor;
-      return decryptor;
-    } finally {
-      client.close(force: true);
-      _clients.remove(client);
     }
+    throw lastError ?? const FormatException('解密模板获取失败');
   }
 }
 
@@ -725,105 +836,150 @@ class _HttpBytes {
   final String text;
 }
 
+bool _isRetryableNetworkError(Object error) =>
+    error is HttpException ||
+    error is SocketException ||
+    error is HandshakeException ||
+    error is TimeoutException;
+
 Future<_HttpBytes> _fetchApple(
   Uri initialUrl, {
+  required HttpClient client,
   String? range,
-  required Set<HttpClient> clients,
   required bool allowLoopback,
   required bool Function() isCancelled,
 }) async {
-  var current = initialUrl;
-  final client = HttpClient()..connectionTimeout = _requestTimeout;
-  clients.add(client);
-  try {
-    for (var redirects = 0; redirects <= 5; redirects++) {
-      if (isCancelled()) {
-        throw const FormatException('Apple Music 请求已取消');
-      }
-      final request = await client.getUrl(current).timeout(_requestTimeout);
-      request.followRedirects = false;
-      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      if (range != null) {
-        request.headers.set(HttpHeaders.rangeHeader, range);
-        request.headers.set(HttpHeaders.acceptHeader, 'application/octet-stream');
-      } else {
-        request.headers.set(
-          HttpHeaders.acceptHeader,
-          'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
-        );
-      }
-      final response = await request.close().timeout(_requestTimeout);
-      if (const [301, 302, 303, 307, 308].contains(response.statusCode)) {
-        await response.drain<void>().timeout(_requestTimeout);
-        final location = response.headers.value(HttpHeaders.locationHeader);
-        if (location == null || redirects == 5) {
-          throw const FormatException('Apple Music 重定向无效');
-        }
-        current = validateAppleUrl(
-          current.resolve(location).toString(),
-          allowLoopback: allowLoopback,
-        );
-        continue;
-      }
-      final bytes = await _readResponseBytes(
-        response,
-        maxBytes: _maxRangeBytes,
-        timeout: _requestTimeout,
-      );
-      if (response.statusCode >= 400) {
-        throw FormatException('Apple CDN 读取失败 (${response.statusCode})');
-      }
-      final headers = <String, String>{};
-      response.headers.forEach((name, values) {
-        if (values.isNotEmpty) headers[name.toLowerCase()] = values.join(', ');
-      });
-      if (range != null) {
-        final reqMatch = RegExp(r'^bytes=(\d+)-(\d+)$').firstMatch(range);
-        final contentRange = headers['content-range'];
-        final resMatch =
-            contentRange == null
-                ? null
-                : RegExp(
-                  r'^bytes (\d+)-(\d+)/(?:\d+|\*)$',
-                  caseSensitive: false,
-                ).firstMatch(contentRange);
-        if (response.statusCode != HttpStatus.partialContent ||
-            reqMatch == null ||
-            resMatch == null) {
-          throw FormatException(
-            'Apple CDN Range 响应无效（status=${response.statusCode}）',
-          );
-        }
-        final reqStart = int.parse(reqMatch[1]!);
-        final reqEnd = int.parse(reqMatch[2]!);
-        final resStart = int.parse(resMatch[1]!);
-        final resEnd = int.parse(resMatch[2]!);
-        final expectedLen = reqEnd - reqStart + 1;
-        if (resStart != reqStart ||
-            resEnd != reqEnd ||
-            bytes.length != expectedLen) {
-          throw FormatException(
-            'Apple CDN Range 字节不完整（requested=$range received=${bytes.length}）',
-          );
-        }
-      }
-      final text = range == null ? utf8.decode(bytes) : '';
-      return _HttpBytes(response.statusCode, headers, bytes, text);
+  Object? lastError;
+  for (var attempt = 0; attempt < _maxFetchAttempts; attempt++) {
+    if (isCancelled()) {
+      throw const FormatException('Apple Music 请求已取消');
     }
-    throw const FormatException('Apple Music 重定向无效');
-  } finally {
-    client.close(force: true);
-    clients.remove(client);
+    try {
+      return await _fetchAppleOnce(
+        initialUrl,
+        client: client,
+        range: range,
+        allowLoopback: allowLoopback,
+        isCancelled: isCancelled,
+        persistentConnection: attempt == 0,
+      );
+    } catch (error) {
+      if (isCancelled() ||
+          !_isRetryableNetworkError(error) ||
+          attempt + 1 >= _maxFetchAttempts) {
+        rethrow;
+      }
+      lastError = error;
+      await Future<void>.delayed(Duration(milliseconds: 150 * (attempt + 1)));
+    }
   }
+  throw lastError ?? const FormatException('Apple CDN 读取失败');
+}
+
+Future<_HttpBytes> _fetchAppleOnce(
+  Uri initialUrl, {
+  required HttpClient client,
+  String? range,
+  required bool allowLoopback,
+  required bool Function() isCancelled,
+  required bool persistentConnection,
+}) async {
+  var current = initialUrl;
+  for (var redirects = 0; redirects <= 5; redirects++) {
+    if (isCancelled()) {
+      throw const FormatException('Apple Music 请求已取消');
+    }
+    final reqFuture = client.getUrl(current);
+    reqFuture.ignore();
+    final request = await reqFuture.timeout(_requestTimeout);
+    request.followRedirects = false;
+    request.persistentConnection = persistentConnection;
+    request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+    if (range != null) {
+      request.headers.set(HttpHeaders.rangeHeader, range);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/octet-stream');
+    } else {
+      request.headers.set(
+        HttpHeaders.acceptHeader,
+        'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
+      );
+    }
+    final resFuture = request.close();
+    resFuture.ignore();
+    final response = await resFuture.timeout(_requestTimeout);
+    if (const [301, 302, 303, 307, 308].contains(response.statusCode)) {
+      await response.drain<void>().timeout(_requestTimeout);
+      final location = response.headers.value(HttpHeaders.locationHeader);
+      if (location == null || redirects == 5) {
+        throw const FormatException('Apple Music 重定向无效');
+      }
+      current = validateAppleUrl(
+        current.resolve(location).toString(),
+        allowLoopback: allowLoopback,
+      );
+      continue;
+    }
+    final bytes = await _readResponseBytes(
+      response,
+      maxBytes: _maxRangeBytes,
+      timeout: _requestTimeout,
+      isCancelled: isCancelled,
+    );
+    if (isCancelled()) {
+      throw const FormatException('Apple Music 请求已取消');
+    }
+    if (response.statusCode >= 400) {
+      throw FormatException('Apple CDN 读取失败 (${response.statusCode})');
+    }
+    final headers = <String, String>{};
+    response.headers.forEach((name, values) {
+      if (values.isNotEmpty) headers[name.toLowerCase()] = values.join(', ');
+    });
+    if (range != null) {
+      final reqMatch = RegExp(r'^bytes=(\d+)-(\d+)$').firstMatch(range);
+      final contentRange = headers['content-range'];
+      final resMatch =
+          contentRange == null
+              ? null
+              : RegExp(
+                r'^bytes (\d+)-(\d+)/(?:\d+|\*)$',
+                caseSensitive: false,
+              ).firstMatch(contentRange);
+      if (response.statusCode != HttpStatus.partialContent ||
+          reqMatch == null ||
+          resMatch == null) {
+        throw FormatException(
+          'Apple CDN Range 响应无效（status=${response.statusCode}）',
+        );
+      }
+      final reqStart = int.parse(reqMatch[1]!);
+      final reqEnd = int.parse(reqMatch[2]!);
+      final resStart = int.parse(resMatch[1]!);
+      final resEnd = int.parse(resMatch[2]!);
+      final expectedLen = reqEnd - reqStart + 1;
+      if (resStart != reqStart ||
+          resEnd != reqEnd ||
+          bytes.length != expectedLen) {
+        throw FormatException(
+          'Apple CDN Range 字节不完整（requested=$range received=${bytes.length}）',
+        );
+      }
+    }
+    final text = range == null ? utf8.decode(bytes) : '';
+    return _HttpBytes(response.statusCode, headers, bytes, text);
+  }
+  throw const FormatException('Apple Music 重定向无效');
 }
 
 Future<Uint8List> _readResponseBytes(
   HttpClientResponse response, {
   required int maxBytes,
   required Duration timeout,
+  required bool Function() isCancelled,
 }) async {
   final builder = BytesBuilder(copy: false);
   await for (final chunk in response.timeout(timeout)) {
+    if (isCancelled()) break;
     if (builder.length + chunk.length > maxBytes) {
       throw const FormatException('Apple Music 响应体过大');
     }
@@ -1038,24 +1194,18 @@ class _AlacTrack {
   final List<int> pcmStarts;
 }
 
-class _SampleReadAhead {
-  int _start = 0;
-  Uint8List _bytes = Uint8List(0);
+class _CachedBatch {
+  const _CachedBatch(this.start, this.bytes);
+  final int start;
+  final Uint8List bytes;
 
   bool contains(int offset, int size) =>
-      _bytes.isNotEmpty &&
-      offset >= _start &&
-      offset + size <= _start + _bytes.length;
-
-  void set(int start, Uint8List bytes) {
-    _start = start;
-    _bytes = bytes;
-  }
+      bytes.isNotEmpty && offset >= start && offset + size <= start + bytes.length;
 
   Uint8List copySlice(int offset, int size) {
-    final relative = offset - _start;
+    final relative = offset - start;
     return Uint8List.fromList(
-      Uint8List.sublistView(_bytes, relative, relative + size),
+      Uint8List.sublistView(bytes, relative, relative + size),
     );
   }
 }
