@@ -95,6 +95,11 @@ class _SkeletonBlock extends StatelessWidget {
 
 // The invisible reference uses the same controls as the loaded UI, so text
 // scaling and Material's minimum tap targets produce matching section heights.
+Widget _skeletonRetry(Widget skeleton, Widget retry) => _SkeletonSizeReference(
+  reference: TickerMode(enabled: false, child: skeleton),
+  child: Center(child: retry),
+);
+
 class _SkeletonSizeReference extends StatelessWidget {
   const _SkeletonSizeReference({required this.reference, required this.child});
 

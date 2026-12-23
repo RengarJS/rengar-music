@@ -17,6 +17,8 @@ class _Player extends Fake implements AudioPlayer {
 class _SearchMusic extends MusicController {
   _SearchMusic() : super(player: _Player());
 
+  void refreshResults() => notifyListeners();
+
   @override
   Future<void> loadSearchPage(SearchSection section) async {
     section.pages.add([
@@ -100,6 +102,74 @@ void main() {
   });
 
   for (final device in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+    testWidgets('$device 搜索失败时重试文字居中且保留骨架高度', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = TextEditingController(text: '测试');
+      final music = _SearchMusic()
+        ..sources = [
+          const MusicSource(
+            id: 'demo',
+            name: '测试',
+            version: '1',
+            author: '',
+            pluginId: 'demo',
+          ),
+        ]
+        ..hasSearched = true
+        ..searchSections = [
+          SearchSection(
+            const SearchType('song', '单曲', 'song', true),
+            'demo',
+            'tone',
+          ),
+          SearchSection(
+            const SearchType('playlist', '歌单', 'playlist', true),
+            'demo',
+            'tone',
+          ),
+        ];
+      addTearDown(controller.dispose);
+      addTearDown(music.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: device,
+                operatingSystem: 'test',
+                operatingSystemVersion: 'test',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ListenableBuilder(
+                listenable: music,
+                builder: (_, _) =>
+                    MusicSearchPage(music: music, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      final centers = [
+        for (final label in ['单曲', '歌单'])
+          tester.getCenter(
+            find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.label == '正在加载${label}搜索结果',
+            ),
+          ),
+      ];
+      for (final section in music.searchSections) {
+        section.failed = true;
+      }
+      music.refreshResults();
+      await tester.pumpAndSettle();
+      for (final (index, center) in centers.indexed) {
+        expect(tester.getCenter(find.text('加载失败，重试').at(index)), center);
+      }
+    });
+
     testWidgets('$device 搜索滚动到底部自动追加下一页', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = TextEditingController(text: '测试');

@@ -817,12 +817,17 @@ class _RecommendationsState extends State<Recommendations> {
                     if (loading && playlists.isEmpty)
                       const _PlaylistSkeleton()
                     else if (error != null && playlists.isEmpty)
-                      TextButton(
-                        onPressed: selected == null
-                            ? () =>
-                                  loadProvider(providerId!, forceRefresh: true)
-                            : () => loadCategory(selected!),
-                        child: const Text('加载歌单失败，点击重试'),
+                      _skeletonRetry(
+                        const _PlaylistSkeleton(),
+                        TextButton(
+                          onPressed: selected == null
+                              ? () => loadProvider(
+                                  providerId!,
+                                  forceRefresh: true,
+                                )
+                              : () => loadCategory(selected!),
+                          child: const Text('加载歌单失败，点击重试'),
+                        ),
                       )
                     else if (playlists.isEmpty)
                       Padding(
@@ -1046,11 +1051,15 @@ class _RecommendationsState extends State<Recommendations> {
                         (chartSongsLoading && chartSongs.isEmpty))
                       _ChartSongsSkeleton(twoColumns: twoColumns)
                     else if (chartError != null && chartSongs.isEmpty)
-                      TextButton(
-                        onPressed: selectedChart == null
-                            ? () => loadCharts(providerId!, providerGeneration)
-                            : () => selectChart(selectedChart!),
-                        child: const Text('榜单加载失败，点击重试'),
+                      _skeletonRetry(
+                        _ChartSongsSkeleton(twoColumns: twoColumns),
+                        TextButton(
+                          onPressed: selectedChart == null
+                              ? () =>
+                                    loadCharts(providerId!, providerGeneration)
+                              : () => selectChart(selectedChart!),
+                          child: const Text('榜单加载失败，点击重试'),
+                        ),
                       )
                     else if (chartSongs.isEmpty)
                       Padding(
@@ -1818,6 +1827,24 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           showHeader: true,
                           wideLayout: widget.wideLayout,
                         )
+                      else if (songs.isEmpty && error != null)
+                        _skeletonRetry(
+                          _PlaylistSongsSkeleton(
+                            showHeader: true,
+                            wideLayout: widget.wideLayout,
+                          ),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (error!.isNotEmpty)
+                                Text(error!, textAlign: TextAlign.center),
+                              TextButton(
+                                onPressed: load,
+                                child: const Text('重试'),
+                              ),
+                            ],
+                          ),
+                        )
                       else ...[
                         Text(
                           '歌曲  ${songs.length}',
@@ -1827,19 +1854,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (songs.isEmpty && error != null)
-                          Center(
-                            child: Column(
-                              children: [
-                                if (error!.isNotEmpty) Text(error!),
-                                TextButton(
-                                  onPressed: load,
-                                  child: const Text('重试'),
-                                ),
-                              ],
-                            ),
-                          )
-                        else if (songs.isEmpty && error == null)
+                        if (songs.isEmpty)
                           _status(
                             context,
                             Icons.music_off_outlined,

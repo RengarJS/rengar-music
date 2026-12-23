@@ -329,6 +329,15 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    final covers = find.byKey(const ValueKey('discovery_chart_skeleton_cover'));
+    expect(
+      tester.getCenter(find.text('榜单加载失败，点击重试')).dy,
+      closeTo(
+        (tester.getCenter(covers.first).dy + tester.getCenter(covers.last).dy) /
+            2,
+        2,
+      ),
+    );
     music.fail = false;
     await tester.tap(find.text('榜单加载失败，点击重试'));
     await tester.pumpAndSettle();

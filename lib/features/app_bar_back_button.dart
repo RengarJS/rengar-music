@@ -32,7 +32,19 @@ Widget? appBarBackButton(BuildContext context) {
     button: true,
     onTap: () => Navigator.maybePop(context),
     child: const ExcludeSemantics(
-      child: TooltipVisibility(visible: false, child: BackButton()),
+      child: TooltipVisibility(
+        visible: false,
+        child: Center(
+          child: BackButton(
+            style: ButtonStyle(
+              fixedSize: WidgetStatePropertyAll(Size.square(36)),
+              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

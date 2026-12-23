@@ -528,17 +528,22 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   }) {
     final category = section.category;
     if (section.pages.isEmpty) {
-      if (section.failed) {
-        return TextButton(
-          onPressed: () => music.loadSearchPage(section),
-          child: const Text('加载失败，重试'),
-        );
-      }
-      return _SearchSkeleton(
+      final skeleton = _SearchSkeleton(
         kind: category.kind,
         label: category.name,
         horizontal: preview,
         wideLayout: wideLayout,
+      );
+      if (!section.failed) return skeleton;
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(opacity: 0, child: skeleton),
+          TextButton(
+            onPressed: () => music.loadSearchPage(section),
+            child: const Text('加载失败，重试'),
+          ),
+        ],
       );
     }
     final items = preview

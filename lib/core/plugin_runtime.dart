@@ -25,7 +25,11 @@ class PluginCancellationToken {
 }
 
 class PluginRuntime {
-  const PluginRuntime();
+  const PluginRuntime({this._largePages});
+  // 热重载前已创建的实例没有初始化新增字段。
+  final bool? _largePages;
+  bool get largePages => _largePages ?? false;
+
   static final _errors = StreamController<String>.broadcast(sync: true);
   static Stream<String> get errors => _errors.stream;
 
@@ -39,6 +43,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'search',
+    extra: {if (largePages) 'pageSize': 30},
     query: query,
     type: type,
     cursor: cursor,
@@ -110,7 +115,7 @@ class PluginRuntime {
     providerId: providerId,
     operation: 'playlist.list',
     cursor: cursor,
-    extra: {'category': category},
+    extra: {'category': category, if (largePages) 'pageSize': 18},
   );
 
   Future<Map<String, dynamic>> playlistGet({
@@ -122,6 +127,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'playlist.detail',
+    extra: {if (largePages) 'pageSize': 30},
     id: id,
     cursor: cursor,
   );
@@ -135,6 +141,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'rank.detail',
+    extra: {if (largePages) 'pageSize': 30},
     id: id,
     cursor: cursor,
   );
