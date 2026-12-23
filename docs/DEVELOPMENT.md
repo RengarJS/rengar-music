@@ -75,10 +75,10 @@ python -m tool.build_windows
 
 发布前在 GitHub 仓库的 Settings → Secrets and variables → Actions 中配置以下 repository secrets：
 
-- `RENGAR_ANDROID_KEYSTORE_BASE64`：正式签名密钥库文件的 Base64 内容。可用 `base64 < 密钥库文件 | tr -d '\n'` 生成；不要把密钥或输出提交到仓库。
-- `RENGAR_ANDROID_STORE_PASSWORD`：密钥库密码。
-- `RENGAR_ANDROID_KEY_ALIAS`：签名密钥别名。
-- `RENGAR_ANDROID_KEY_PASSWORD`：签名密钥密码。
+- `ANDROID_KEYSTORE_BASE64`：正式签名密钥库文件的 Base64 内容。可用 `base64 < 密钥库文件 | tr -d '\n'` 生成；不要把密钥或输出提交到仓库。
+- `ANDROID_STORE_PASSWORD`：密钥库密码。
+- `ANDROID_KEY_ALIAS`：签名密钥别名。
+- `ANDROID_KEY_PASSWORD`：签名密钥密码。
 
 工作流将密钥库临时写入 runner 并在构建结束后删除；缺少签名配置时 Android 构建失败，Release 不会发布。更新已有安装时必须使用与已安装版本相同的签名密钥。
 
