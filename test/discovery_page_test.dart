@@ -171,7 +171,7 @@ class _PagedMusic extends _Music {
 class _SameNamedRanksMusic extends _Music {
   @override
   Future<List<Map<String, dynamic>>> discover(String providerId) async => [
-    group('charts', '热门榜单', [
+    group('charts', '插件排行', [
       item('rank', 'qq', '飙升榜', 'tx'),
       item('rank', 'netease', '飙升榜', 'wy'),
     ]),
@@ -190,6 +190,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('插件排行'), findsOneWidget);
+    expect(find.text('这里暂时没有歌单'), findsNothing);
     final icons = find.descendant(
       of: find.widgetWithText(ChoiceChip, '飙升榜'),
       matching: find.byType(PlatformIcon),

@@ -165,6 +165,9 @@ void main() {
 
     expect(find.text('当前平台暂无歌单能力'), findsNothing);
     expect(find.text('发现歌单 v2.0.0'), findsOneWidget);
+    expect(find.text('插件歌单区域'), findsOneWidget);
+    expect(find.text('热门'), findsNothing);
+    expect(find.text('暂无榜单'), findsNothing);
     expect(music.discoveryRequests, 1);
 
     // 3. 再次更新音源（同 providerId），发现页重新拉取新版本内容

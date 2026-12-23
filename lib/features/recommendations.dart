@@ -59,15 +59,18 @@ Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
   final sourceId = ref['sourceId'] as String;
   final source = music.sources.where((s) => s.id == sourceId).firstOrNull;
   if (source == null) throw const FormatException('音源已删除');
-  final category = ref['id'] as String;
+  final category = ref['id'] as String?;
   final platform =
-      providerId == source.aggregate?.id && category.startsWith('platform-')
+      category != null &&
+          providerId == source.aggregate?.id &&
+          category.startsWith('platform-')
       ? category.substring(9)
       : providerId;
   final provider = platform == source.aggregate?.id
       ? source.aggregate
       : source.platforms.where((p) => p.id == platform).firstOrNull;
-  if (provider?.capabilities.contains('playlist.list') != true) {
+  if (category == null ||
+      provider?.capabilities.contains('playlist.list') != true) {
     return (
       [
         for (final item in previews ?? [])
@@ -164,6 +167,7 @@ class _RecommendationsState extends State<Recommendations> {
   final _chartMenu = MenuController();
   MenuController get categoryMenu => widget.categoryMenu ?? _categoryMenu;
   MenuController get chartMenu => widget.chartMenu ?? _chartMenu;
+  String? playlistSectionTitle, rankSectionTitle;
   List<Map<String, dynamic>> discovery = [];
   MusicSource? sourceSnapshot;
   int sourceRevision = -1;
@@ -248,6 +252,7 @@ class _RecommendationsState extends State<Recommendations> {
       cursor = null;
       chartCursor = null;
       chartTitle = null;
+      playlistSectionTitle = rankSectionTitle = null;
     });
     if (active != null &&
         selectedId != null &&
@@ -278,6 +283,7 @@ class _RecommendationsState extends State<Recommendations> {
       chartSongs = [];
       charts = [];
       chartTitle = null;
+      playlistSectionTitle = rankSectionTitle = null;
       chartCursor = null;
       cursor = null;
     });
@@ -295,19 +301,27 @@ class _RecommendationsState extends State<Recommendations> {
       final nodes = section == null
           ? <Map<String, dynamic>>[]
           : List<Map<String, dynamic>>.from(section['children'] as List);
-      final groups =
-          nodes.isNotEmpty && nodes.every((n) => n['children'] is List)
-          ? nodes
-          : <Map<String, dynamic>>[
-              {'id': 'hot', 'title': '热门', 'children': nodes},
-            ];
+      final grouped = nodes.every((node) => node['children'] is List);
+      playlistSectionTitle = section?['title'] as String?;
+      rankSectionTitle =
+          result
+                  .where(
+                    (s) => flatten(s['children'] as List, 'rank').isNotEmpty,
+                  )
+                  .firstOrNull?['title']
+              as String?;
       final nextCategories = [
-        for (final group in groups)
-          {
-            'title': group['title'],
-            'items': flatten(group['children'] as List, 'playlist'),
-            'ref': {'id': group['id'], 'providerId': id, 'sourceId': sourceId},
-          },
+        if (grouped)
+          for (final group in nodes)
+            {
+              'title': group['title'],
+              'items': flatten(group['children'] as List, 'playlist'),
+              'ref': {
+                'id': group['id'],
+                'providerId': id,
+                'sourceId': sourceId,
+              },
+            },
       ];
       setState(() {
         categories = nextCategories;
@@ -317,8 +331,12 @@ class _RecommendationsState extends State<Recommendations> {
       await Future.wait([
         if (categories.isNotEmpty)
           loadCategory(categories.first)
-        else
-          Future<void>.value(),
+        else if (!grouped)
+          loadCategory({
+            'title': playlistSectionTitle,
+            'items': flatten(nodes, 'playlist'),
+            'ref': {'sourceId': sourceId},
+          }),
         loadCharts(id, ticket),
       ]);
     } catch (failure) {
@@ -588,9 +606,6 @@ class _RecommendationsState extends State<Recommendations> {
     final music = widget.music;
     final active = music.selectedSource;
     final scheme = Theme.of(context).colorScheme;
-    final currentProvider = music.searchProviders
-        .where((provider) => provider.id == music.selectedProvider)
-        .firstOrNull;
     final available =
         active != null &&
         providerId != null &&
@@ -796,16 +811,14 @@ class _RecommendationsState extends State<Recommendations> {
                   else ...[
                     if (loading && playlists.isEmpty)
                       const _SectionHeaderSkeleton(showAction: true)
-                    else
+                    else if (playlistSectionTitle != null)
                       Padding(
                         padding: const EdgeInsets.only(right: 22),
                         child: Row(
                           children: [
                             Expanded(
                               child: Text(
-                                selected == null || selected!['title'] == '推荐'
-                                    ? '推荐歌单'
-                                    : '${selected!['title']}歌单',
+                                playlistSectionTitle!,
                                 style: const TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w800,
@@ -851,7 +864,7 @@ class _RecommendationsState extends State<Recommendations> {
                           child: const Text('加载歌单失败，点击重试'),
                         ),
                       )
-                    else if (playlists.isEmpty)
+                    else if (playlists.isEmpty && playlistSectionTitle != null)
                       Padding(
                         padding: const EdgeInsets.only(right: 22),
                         child: _status(
@@ -861,7 +874,7 @@ class _RecommendationsState extends State<Recommendations> {
                           '换一个分类或平台试试看。',
                         ),
                       )
-                    else ...[
+                    else if (playlists.isNotEmpty) ...[
                       SizedBox(
                         height:
                             190 + MediaQuery.textScalerOf(context).scale(42),
@@ -909,9 +922,9 @@ class _RecommendationsState extends State<Recommendations> {
                       if (chartLoading)
                         const _SectionHeaderSkeleton()
                       else
-                        const Text(
-                          '热门榜单',
-                          style: TextStyle(
+                        Text(
+                          rankSectionTitle!,
+                          style: const TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1029,123 +1042,119 @@ class _RecommendationsState extends State<Recommendations> {
                           ),
                         ),
                       const SizedBox(height: 16),
-                    ],
-                    if (chartLoading ||
-                        (chartSongsLoading && chartSongs.isEmpty))
-                      const _SectionHeaderSkeleton(showSongCount: true)
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(right: 22),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: chartHeading(
-                                chartTitle == null
-                                    ? '${currentProvider?.name ?? '平台'}榜单'
-                                    : chartTitle!,
-                              ),
-                            ),
-                            if (chartSongs.isNotEmpty)
-                              IconButton.filledTonal(
-                                tooltip: '播放榜单',
-                                onPressed: () => music.play(
-                                  chartSongs.first,
-                                  songs: chartSongs,
-                                ),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                              ),
-                          ],
-                        ),
-                      ),
-                    if (chartSongs.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${chartSongs.length} 首歌曲',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    if (chartLoading ||
-                        (chartSongsLoading && chartSongs.isEmpty))
-                      _ChartSongsSkeleton(twoColumns: twoColumns)
-                    else if (chartError != null && chartSongs.isEmpty)
-                      _skeletonRetry(
-                        _ChartSongsSkeleton(twoColumns: twoColumns),
-                        TextButton(
-                          onPressed: selectedChart == null
-                              ? () =>
-                                    loadCharts(providerId!, providerGeneration)
-                              : () => selectChart(selectedChart!),
-                          child: const Text('榜单加载失败，点击重试'),
-                        ),
-                      )
-                    else if (chartSongs.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 22),
-                        child: _status(
-                          context,
-                          Icons.leaderboard_outlined,
-                          charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
-                          charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
-                        ),
-                      )
-                    else if (!twoColumns)
-                      ...chartSongs.map(
-                        (song) => Padding(
+                      if (chartLoading ||
+                          (chartSongsLoading && chartSongs.isEmpty))
+                        const _SectionHeaderSkeleton(showSongCount: true)
+                      else
+                        Padding(
                           padding: const EdgeInsets.only(right: 22),
-                          child: QueueSongTile(
-                            music: music,
-                            song: song,
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: SizedBox(
-                                width: 54,
-                                height: 54,
-                                child: Artwork(url: song.cover, radius: 9),
-                              ),
-                              minTileHeight: 72,
-                              title: SongDetails(
-                                song: song,
-                                showPlatform: providerId == 'aggregate',
-                              ),
+                          child: Row(
+                            children: [
+                              Expanded(child: chartHeading(chartTitle!)),
+                              if (chartSongs.isNotEmpty)
+                                IconButton.filledTonal(
+                                  tooltip: '播放榜单',
+                                  onPressed: () => music.play(
+                                    chartSongs.first,
+                                    songs: chartSongs,
+                                  ),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (chartSongs.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '${chartSongs.length} 首歌曲',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 13,
                             ),
                           ),
                         ),
-                      )
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(right: 22),
-                        child: SongListLayout(
-                          children: chartSongs
-                              .map(
-                                (song) => QueueSongTile(
-                                  music: music,
+                      const SizedBox(height: 16),
+                      if (chartLoading ||
+                          (chartSongsLoading && chartSongs.isEmpty))
+                        _ChartSongsSkeleton(twoColumns: twoColumns)
+                      else if (chartError != null && chartSongs.isEmpty)
+                        _skeletonRetry(
+                          _ChartSongsSkeleton(twoColumns: twoColumns),
+                          TextButton(
+                            onPressed: selectedChart == null
+                                ? () => loadCharts(
+                                    providerId!,
+                                    providerGeneration,
+                                  )
+                                : () => selectChart(selectedChart!),
+                            child: const Text('榜单加载失败，点击重试'),
+                          ),
+                        )
+                      else if (chartSongs.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 22),
+                          child: _status(
+                            context,
+                            Icons.leaderboard_outlined,
+                            charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
+                            charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
+                          ),
+                        )
+                      else if (!twoColumns)
+                        ...chartSongs.map(
+                          (song) => Padding(
+                            padding: const EdgeInsets.only(right: 22),
+                            child: QueueSongTile(
+                              music: music,
+                              song: song,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: SizedBox(
+                                  width: 54,
+                                  height: 54,
+                                  child: Artwork(url: song.cover, radius: 9),
+                                ),
+                                minTileHeight: 72,
+                                title: SongDetails(
                                   song: song,
-                                  child: ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: SizedBox(
-                                      width: 54,
-                                      height: 54,
-                                      child: Artwork(
-                                        url: song.cover,
-                                        radius: 9,
+                                  showPlatform: providerId == 'aggregate',
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(right: 22),
+                          child: SongListLayout(
+                            children: chartSongs
+                                .map(
+                                  (song) => QueueSongTile(
+                                    music: music,
+                                    song: song,
+                                    child: ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: SizedBox(
+                                        width: 54,
+                                        height: 54,
+                                        child: Artwork(
+                                          url: song.cover,
+                                          radius: 9,
+                                        ),
+                                      ),
+                                      minTileHeight: 72,
+                                      title: SongDetails(
+                                        song: song,
+                                        showPlatform: providerId == 'aggregate',
                                       ),
                                     ),
-                                    minTileHeight: 72,
-                                    title: SongDetails(
-                                      song: song,
-                                      showPlatform: providerId == 'aggregate',
-                                    ),
                                   ),
-                                ),
-                              )
-                              .toList(),
+                                )
+                                .toList(),
+                          ),
                         ),
-                      ),
+                    ],
                   ],
                 ],
               ),
@@ -1536,7 +1545,9 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
               failed: failed,
               onLoadMore: cursor == null ? null : loadMore,
               slivers: [
-                CollapsingTitleAppBar(title: '${widget.category['title']}歌单'),
+                CollapsingTitleAppBar(
+                  title: widget.category['title'] as String,
+                ),
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
