@@ -432,7 +432,8 @@ class _FavoriteButton extends StatelessWidget {
 }
 
 class _VolumeButton extends StatelessWidget {
-  const _VolumeButton({required this.player});
+  const _VolumeButton({required this.player, this.vertical = false});
+  final bool vertical;
 
   final AudioPlayer player;
 
@@ -440,6 +441,7 @@ class _VolumeButton extends StatelessWidget {
     final box = context.findRenderObject()! as RenderBox;
     final buttonTopLeft = box.localToGlobal(Offset.zero);
     final buttonCenterX = buttonTopLeft.dx + box.size.width / 2;
+    final buttonBottom = buttonTopLeft.dy + box.size.height;
     var volume = player.volume.clamp(0.0, 1.0);
 
     showDialog<void>(
@@ -449,14 +451,22 @@ class _VolumeButton extends StatelessWidget {
       useSafeArea: false,
       builder: (dialogContext) => LayoutBuilder(
         builder: (context, constraints) {
-          final width = (constraints.maxWidth - 16).clamp(0.0, 224.0);
+          final width = (constraints.maxWidth - 16).clamp(
+            0.0,
+            vertical ? 64.0 : 224.0,
+          );
+          final height = (constraints.maxHeight - 16).clamp(
+            0.0,
+            vertical ? 208.0 : 60.0,
+          );
           final left = (buttonCenterX - width / 2).clamp(
             8.0,
             constraints.maxWidth - width - 8,
           );
-          final top = (buttonTopLeft.dy - 68).clamp(
+          final above = buttonTopLeft.dy - height - 8;
+          final top = (above >= 8 ? above : buttonBottom + 8).clamp(
             8.0,
-            constraints.maxHeight - 68,
+            constraints.maxHeight - height - 8,
           );
           return Stack(
             children: [
@@ -464,6 +474,7 @@ class _VolumeButton extends StatelessWidget {
                 left: left,
                 top: top,
                 width: width,
+                height: vertical ? height : null,
                 child: Material(
                   key: const ValueKey('volume_popup'),
                   color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -471,27 +482,32 @@ class _VolumeButton extends StatelessWidget {
                   surfaceTintColor: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   child: StatefulBuilder(
-                    builder: (context, setPopupState) => Row(
+                    builder: (context, setPopupState) => Flex(
+                      direction: vertical ? Axis.vertical : Axis.horizontal,
                       children: [
                         Expanded(
-                          child: Slider(
-                            key: const ValueKey('volume_slider'),
-                            value: volume,
-                            semanticFormatterCallback: (value) =>
-                                '音量 ${(value * 100).round()}%',
-                            onChanged: (value) async {
-                              setPopupState(() => volume = value);
-                              try {
-                                await player.setVolume(value);
-                              } catch (_) {
-                                if (context.mounted) {
-                                  AppErrors.report(Exception('设置音量失败，请重试'));
+                          child: RotatedBox(
+                            quarterTurns: vertical ? 3 : 0,
+                            child: Slider(
+                              key: const ValueKey('volume_slider'),
+                              value: volume,
+                              semanticFormatterCallback: (value) =>
+                                  '音量 ${(value * 100).round()}%',
+                              onChanged: (value) async {
+                                setPopupState(() => volume = value);
+                                try {
+                                  await player.setVolume(value);
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    AppErrors.report(Exception('设置音量失败，请重试'));
+                                  }
                                 }
-                              }
-                            },
+                              },
+                            ),
                           ),
                         ),
                         SizedBox(
+                          height: vertical ? 36 : null,
                           width: 52,
                           child: Text(
                             '${(volume * 100).round()}%',

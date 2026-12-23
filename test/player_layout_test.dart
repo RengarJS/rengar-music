@@ -36,7 +36,12 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Stream<double> get volumeStream => const Stream.empty();
   @override
-  double get volume => 1;
+  double volume = 1;
+  @override
+  Future<void> setVolume(double value) async {
+    volume = value;
+  }
+
   @override
   Stream<double> get speedStream => const Stream.empty();
   @override
@@ -259,9 +264,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<LyricsView>(find.byType(LyricsView)).fontSize, 26);
   });
-  for (final type in [DeviceType.pad, DeviceType.pc]) {
-    testWidgets('$type 播放页在小窗口中保持左右布局', (tester) async {
-      tester.view.physicalSize = const Size(640, 480);
+  for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+    testWidgets('$type 播放页布局和音量弹窗', (tester) async {
+      final wide = type != DeviceType.mobile;
+      tester.view.physicalSize = wide
+          ? const Size(640, 480)
+          : const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -286,21 +294,56 @@ void main() {
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: MusicMiniPlayer(music: music, wideLayout: true),
+              body: MusicMiniPlayer(music: music, wideLayout: wide),
             ),
           ),
         ),
       );
-      expect(find.byTooltip('上一首'), findsOneWidget);
-      expect(find.byTooltip('下一首'), findsOneWidget);
+      if (wide) expect(find.byTooltip('上一首'), findsOneWidget);
+      if (wide) expect(find.byTooltip('下一首'), findsOneWidget);
       await tester.tap(find.text('歌名'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('wide_player_content')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wide_player_content')),
+        wide ? findsOneWidget : findsNothing,
+      );
+      if (type != DeviceType.pc) {
+        final button = find.byTooltip('调节音量');
+        final rect = tester.getRect(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final popup = tester.getRect(
+          find.byKey(const ValueKey('volume_popup')),
+        );
+        expect(popup.width, greaterThan(popup.height));
+        expect(popup.overlaps(rect), isFalse);
+        if (!wide) return;
+      }
       final cover = tester.getRect(find.byKey(const ValueKey('player_cover')));
       final lyrics = tester.getRect(
         find.byKey(const ValueKey('player_lyrics_area')),
       );
       expect(cover.right, lessThan(lyrics.left));
+      final play = tester.getCenter(
+        find.byKey(const ValueKey('player_playback_button')),
+      );
+      if (type == DeviceType.pad) {
+        expect(play.dx, lessThan(lyrics.left));
+        expect(play.dy, greaterThan(cover.bottom));
+        expect(play.dy, lessThan(480));
+      } else {
+        expect(play.dy, greaterThan(lyrics.bottom));
+        await tester.tap(find.byTooltip('调节音量'));
+        await tester.pumpAndSettle();
+        final popup = tester.getRect(
+          find.byKey(const ValueKey('volume_popup')),
+        );
+        expect(popup.height, greaterThan(popup.width));
+        expect(popup.bottom, lessThan(play.dy));
+        await tester.dragFrom(popup.center, const Offset(0, 40));
+        await tester.pump();
+        expect(music.player.volume, lessThan(.5));
+      }
       expect(tester.takeException(), isNull);
     });
   }
