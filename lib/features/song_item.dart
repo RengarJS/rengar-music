@@ -156,11 +156,13 @@ class SongDetails extends StatelessWidget {
     super.key,
     required this.song,
     this.showAlbum = false,
+    this.showPlatform = true,
     this.selected = false,
   });
 
   final Song song;
   final bool showAlbum;
+  final bool showPlatform;
   final bool selected;
 
   @override
@@ -187,7 +189,7 @@ class SongDetails extends StatelessWidget {
                 ),
               ),
             ),
-            if (song.source.isNotEmpty) ...[
+            if (showPlatform && song.source.isNotEmpty) ...[
               const SizedBox(width: 8),
               SongPlatformBadge(id: song.source),
             ],

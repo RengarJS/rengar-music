@@ -493,7 +493,7 @@ class _RecommendationsState extends State<Recommendations> {
     final prefix = id == null ? null : '${PlatformIcon.names[id] ?? id} · ';
     final hasPrefix = prefix != null && title.startsWith(prefix);
     return ChoiceChip(
-      label: id != null
+      label: providerId == 'aggregate' && id != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1108,7 +1108,10 @@ class _RecommendationsState extends State<Recommendations> {
                                 child: Artwork(url: song.cover, radius: 9),
                               ),
                               minTileHeight: 72,
-                              title: SongDetails(song: song),
+                              title: SongDetails(
+                                song: song,
+                                showPlatform: providerId == 'aggregate',
+                              ),
                             ),
                           ),
                         ),
@@ -1133,7 +1136,10 @@ class _RecommendationsState extends State<Recommendations> {
                                       ),
                                     ),
                                     minTileHeight: 72,
-                                    title: SongDetails(song: song),
+                                    title: SongDetails(
+                                      song: song,
+                                      showPlatform: providerId == 'aggregate',
+                                    ),
                                   ),
                                 ),
                               )

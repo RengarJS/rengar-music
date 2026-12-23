@@ -7,6 +7,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
+import 'package:rengar_music/features/song_item.dart';
 
 class _Player extends Fake implements AudioPlayer {
   @override
@@ -289,6 +290,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
+      expect(find.byType(SongPlatformBadge), findsWidgets);
       expect(find.text('加载失败，点击重试'), findsOneWidget);
       music.failNextRank = false;
       await tester.ensureVisible(find.text('加载失败，点击重试'));
@@ -301,9 +303,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('摇滚'), findsOneWidget);
       expect(find.text('测试平台'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ChoiceChip, '热歌榜'),
+          matching: find.byType(PlatformIcon),
+        ),
+        findsNothing,
+      );
       await tester.tap(find.widgetWithText(ChoiceChip, '热歌榜'));
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
+      expect(find.byType(SongPlatformBadge), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
