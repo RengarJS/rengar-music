@@ -1,0 +1,466 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rengar_music/core/music_models.dart';
+import 'package:rengar_music/core/music_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rengar_music/core/plugin_engine.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
+
+void main() {
+  final example = File('examples/plugin.js').readAsStringSync();
+  const runtime = PluginRuntime();
+  test('歌单列表大屏传 18 条，手机传 12 条', () async {
+    final script = example.replaceFirst(
+      "nextCursor: '2'",
+      "nextCursor: String(pageSize)",
+    );
+    for (final large in [false, true]) {
+      final page = await PluginRuntime(largePages: large)
+          .playlistList(script: script, providerId: 'tone', category: 'hot');
+      expect(page['nextCursor'], large ? '18' : '12');
+    }
+  });
+  test('全部歌单分页支持单平台和聚合、校验分页游标', () async {
+    for (final provider in ['tone', null]) {
+      final first = await runtime.playlistList(
+        script: example,
+        providerId: provider,
+        category: 'hot',
+      );
+      expect(first['items'][0]['provider'], 'tone');
+      expect(first['nextCursor'], '2');
+      final last = await runtime.playlistList(
+        script: example,
+        providerId: provider,
+        category: 'hot',
+        cursor: first['nextCursor'] as String,
+      );
+      expect(last['items'][0]['id'], 'demo-next');
+      expect(last['nextCursor'], isNull);
+    }
+    await expectLater(
+      runtime.playlistList(
+        script: example.replaceFirst("nextCursor: '2'", "nextCursor: 'same'"),
+        providerId: 'tone',
+        category: 'hot',
+        cursor: 'same',
+      ),
+      throwsA(isA<PluginException>()),
+    );
+    await expectLater(
+      runtime.playlistList(
+        script: example.replaceAll("'playlist.list',", ''),
+        providerId: 'tone',
+        category: 'hot',
+      ),
+      throwsA(isA<PluginException>()),
+    );
+  });
+  test('二进制音频处理使用 Base64 和独立字节偏移', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.add([0, 1, 254, 255]);
+      await request.response.close();
+    });
+    final script =
+        '''
+export default {
+  manifest:{apiVersion:1,id:'stream',name:'Stream',version:'1',providers:[
+    {id:'tone',name:'Tone',capabilities:['music.resolve','audio.transform']}]},
+  async resolve(ctx) {
+    const r=await ctx.request({url:'http://127.0.0.1:${server.port}/audio',responseType:'base64'});
+    if(r.body!=='AAH+/w==') throw Error('invalid binary');
+    return {url:'http://127.0.0.1:${server.port}/audio',stream:{contentLength:4,contentType:'audio/flac',info:{key:1}}};
+  },
+  transformAudio(ctx,{offset,info,data}) {
+    if(offset!==8||info.key!==1||data!=='AAH+/w==')throw Error('invalid transform');
+    return {data:'AQD//g=='};
+  }
+}''';
+    final resolved = await runtime.resolve(
+      script: script,
+      providerId: 'tone',
+      id: 'audio',
+    );
+    expect(resolved['stream']['contentLength'], 4);
+    expect(
+      await runtime.transformAudio(
+        script: script,
+        providerId: 'tone',
+        info: {'key': 1},
+        offset: 8,
+        bytes: [0, 1, 254, 255],
+      ),
+      [1, 0, 255, 254],
+    );
+  });
+  test('插件列表与选择可持久化', () async {
+    SharedPreferences.setMockInitialValues({
+      'sources': <String>['unused'],
+      'local_library': 'unused',
+      'downloads': 'unused',
+      'playback_queue': 'unused',
+    });
+    final storage = MusicStorage();
+    expect(await storage.readSources(), isEmpty);
+    expect(await storage.readLibrary(), isNull);
+    expect(await storage.readDownloads(), isNull);
+    expect(await storage.readPlaybackQueue(), isNull);
+    await storage.saveSources(['demo']);
+    await storage.saveSelectedSource('demo');
+    expect(await storage.readSelectedSource(), 'demo');
+    expect(await storage.readSources(), ['demo']);
+  });
+
+  test('检查协议版本、方法、平台和模块执行限制', () async {
+    expect(
+      (await PluginEngine.inspect(example)).providers.single.canResolve,
+      isTrue,
+    );
+    for (final script in [
+      '{}',
+      'export default {}',
+      example.replaceFirst("name: '练习曲',", ''),
+      example.replaceFirst("type: 'practice'", "type: 'song'"),
+      example.replaceFirst('apiVersion: 1', 'apiVersion: 2'),
+      example.replaceFirst('async resolve', 'async missing'),
+      example.replaceFirst("id: 'tone'", "id: 'bad/path'"),
+      "import x from './other.js'; export default x",
+      "while(true){}",
+    ]) {
+      await expectLater(PluginEngine.inspect(script), throwsFormatException);
+    }
+  });
+  test('拒绝声明旧发现能力的插件', () async {
+    for (final (capability, method) in [
+      ('playlist.categories', 'playlistCategories'),
+      ('rank.list', 'rankList'),
+    ]) {
+      final script = example
+          .replaceFirst("'discover'", "'$capability'")
+          .replaceFirst('  discover(ctx, { provider })', '  $method()');
+      await expectLater(PluginEngine.inspect(script), throwsFormatException);
+    }
+  });
+  test('聚合能力持久化，调用省略平台且资源必须指定真实平台', () async {
+    final manifest = await PluginEngine.inspect(example);
+    final source = MusicSource.fromJson(
+      MusicSource(
+        id: 'demo',
+        name: manifest.name,
+        version: manifest.version,
+        author: manifest.author,
+        pluginId: manifest.id,
+        platforms: manifest.providers,
+        aggregate: manifest.aggregate,
+      ).toJson(),
+    );
+    expect(source.aggregate?.canDiscover, isTrue);
+    expect(source.aggregate?.searchTypes.map((type) => type.type), [
+      'song',
+      'playlist',
+    ]);
+    expect(source.platforms.single.id, 'tone');
+
+    final script = example
+        .replaceFirst(
+          'search(ctx, { type, query }) {',
+          "search(ctx, params) { if ('provider' in params) throw Error(); const { type, query } = params;",
+        )
+        .replaceFirst(
+          '  discover(ctx, { provider }) {',
+          "  discover(ctx, params) { if ('provider' in params) throw Error(); const { provider } = params;",
+        );
+    final page = await runtime.search(script: script, query: '440');
+    expect(page['items'].single['provider'], 'tone');
+    final discovery = await runtime.discover(script: script);
+    expect(
+      discovery['sections'][1]['children'][0]['children'][0]['provider'],
+      'tone',
+    );
+    for (final invalid in [
+      script.replaceFirst("provider: 'tone',", ''),
+      script.replaceFirst("provider: 'tone',", "provider: 'aggregate',"),
+      script.replaceFirst('aggregate: {', 'ignored: {'),
+    ]) {
+      await expectLater(
+        runtime.search(script: invalid, query: '440'),
+        throwsA(isA<PluginException>()),
+      );
+    }
+    await expectLater(
+      runtime.resolve(script: script, providerId: 'aggregate', id: 'a4'),
+      throwsA(isA<PluginException>()),
+    );
+    final conflicting = example.replaceAll("'tone'", "'aggregate'");
+    await expectLater(PluginEngine.inspect(conflicting), throwsFormatException);
+    final legacy = conflicting.replaceFirst('aggregate: {', 'ignored: {');
+    expect((await PluginEngine.inspect(legacy)).aggregate, isNull);
+    final legacyResult = await runtime.search(
+      script: legacy,
+      providerId: 'aggregate',
+      query: '440',
+    );
+    expect(legacyResult['items'].single['provider'], 'aggregate');
+  });
+
+  test('聚合调用并行请求超过单平台额度', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var active = 0, peak = 0, count = 0;
+    server.listen((request) async {
+      count++;
+      active++;
+      if (active > peak) peak = active;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      request.response.write('ok');
+      await request.response.close();
+      active--;
+    });
+    final script = example.replaceFirst(
+      'search(ctx, { type, query }) {',
+      '''async search(ctx, { type, query }) {
+        await Promise.all(Array.from({ length: 20 }, () =>
+          ctx.request({ url: 'http://127.0.0.1:${server.port}/search' })));
+      ''',
+    );
+    expect(
+      (await runtime.search(script: script, query: '440'))['items'],
+      hasLength(1),
+    );
+    expect(count, 20);
+    expect(peak, greaterThan(1));
+    expect(peak, lessThanOrEqualTo(16));
+    await expectLater(
+      runtime.search(script: script, query: '440', providerId: 'tone'),
+      throwsA(isA<PluginException>()),
+    );
+  });
+  test('示例插件支持全部六种调用', () async {
+    const provider = 'tone';
+    final types = (await PluginEngine.inspect(example))
+        .providers
+        .single
+        .searchTypes;
+    expect(types.where((t) => t.fromSongs).map((t) => t.type), [
+      'artist',
+      'album',
+    ]);
+    expect(types.last.name, '练习曲');
+    expect(types.last.paginated, isFalse);
+    for (final type in ['unknown', 'practice', 'artist', 'album']) {
+      await expectLater(
+        runtime.search(
+          script: example,
+          providerId: provider,
+          query: '440',
+          type: type,
+          cursor: '2',
+        ),
+        throwsA(isA<PluginException>()),
+      );
+    }
+    final result = await runtime.search(
+      script: example,
+      providerId: provider,
+      query: '440',
+    );
+    expect(result['items'].single['provider'], 'tone');
+    expect(
+      (await runtime.search(
+        type: 'playlist',
+        script: example,
+        providerId: provider,
+        query: '音高',
+      ))['items'],
+      hasLength(1),
+    );
+    final discovery = await runtime.discover(
+      script: example,
+      providerId: provider,
+    );
+    final sections = discovery['sections'] as List;
+    expect(sections.map((section) => section['id']), [
+      'recommend',
+      'charts',
+      'songs',
+    ]);
+    expect(sections.first['children'][0]['children'][0]['trackCount'], 1);
+    expect(sections.first['children'][0]['children'][0]['provider'], provider);
+    expect(sections[1]['children'][0]['kind'], 'rank');
+    expect(sections[2]['children'][0]['kind'], 'song');
+    expect(
+      (await runtime.playlistGet(
+        script: example,
+        providerId: provider,
+        id: 'demo',
+      ))['items'][0]['id'],
+      'a4',
+    );
+    expect(
+      (await runtime.chartTracks(
+        script: example,
+        providerId: provider,
+        id: 'top',
+      ))['items'][0]['title'],
+      '440 Hz',
+    );
+    expect(
+      (await runtime.resolve(
+        script: example,
+        providerId: provider,
+        id: 'a4',
+        quality: 'wav',
+      ))['url'],
+      'https://example.org/tone.wav',
+    );
+    expect(
+      (await runtime.lyrics(
+        script: example,
+        providerId: provider,
+        id: 'a4',
+      ))['lines'],
+      hasLength(2),
+    );
+  });
+  test('发现数据树拒绝无效分类、资源和能力', () async {
+    for (final script in [
+      example.replaceFirst("id: 'recommend'", "id: ''"),
+      example.replaceFirst("kind: 'rank'", "kind: 'unknown'"),
+      example.replaceFirst(
+        "kind: 'song', ...song",
+        "kind: 'song', ...song, provider: 'unknown'",
+      ),
+      example.replaceFirst("'rank.detail',", ''),
+      example.replaceFirst(
+        "id: 'practice', title: '练习'",
+        "id: 'hot', title: '练习'",
+      ),
+    ]) {
+      await expectLater(
+        runtime.discover(script: script, providerId: 'tone'),
+        throwsA(isA<PluginException>()),
+      );
+    }
+  });
+  test('JS 自定义请求和数据转换、能力校验、取消', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <String>[];
+    server.listen((request) async {
+      requests.add(request.method);
+      expect(request.headers.value('X-Test'), 'demo');
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {
+        'keyword': '白',
+        'page': 'a',
+      });
+      request.response.add(utf8.encode(jsonEncode({'name': '白噪声'})));
+      await request.response.close();
+    });
+    final script =
+        '''
+const key='demo'
+export default {
+ manifest:{apiVersion:1,id:'example',name:'Test',version:'1',providers:[
+ {id:'tone',name:'Test',capabilities:['search','music.resolve']}]},
+ async search(ctx,{query,cursor}) {
+   const r=await ctx.request({url:'http://127.0.0.1:${server.port}/custom',method:'POST',headers:{'X-Test':key},body:JSON.stringify({keyword:query,page:cursor})})
+   return {items:[{id:'x',title:JSON.parse(r.body).name,artists:['示例']}],nextCursor:'b'}
+ },
+ resolve(ctx,{id,quality}){
+   if(id==='bad') return {stream:{}}
+   return {url:'https://example.org/'+id+'.'+quality}
+ }
+}
+''';
+    final page = await runtime.search(
+      script: script,
+      providerId: 'tone',
+      query: '白',
+      cursor: 'a',
+    );
+    expect(page['nextCursor'], 'b');
+    final song = Song.fromPlugin(page['items'][0], sourceId: 'example');
+    expect(song.title, '白噪声');
+    expect(song.artist, '示例');
+    final result = await runtime.resolve(
+      script: script,
+      providerId: song.source,
+      id: song.id,
+      quality: 'wav',
+    );
+    expect(result['url'], 'https://example.org/x.wav');
+    await expectLater(
+      runtime.resolve(script: script, providerId: 'tone', id: 'bad'),
+      throwsA(isA<PluginException>()),
+    );
+    await expectLater(
+      runtime.search(script: script, providerId: 'unknown', query: 'x'),
+      throwsFormatException,
+    );
+    await expectLater(
+      runtime.lyrics(script: script, providerId: 'tone', id: song.id),
+      throwsFormatException,
+    );
+    await expectLater(
+      runtime.resolve(
+        script: script,
+        providerId: 'tone',
+        id: song.id,
+        cancellationToken: PluginCancellationToken()..cancel(),
+      ),
+      throwsA(isA<PluginOperationCancelled>()),
+    );
+    expect(requests, ['POST']);
+  });
+  test('调用中取消会停止等待网络响应', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final started = Completer<void>();
+    server.listen((request) {
+      started.complete();
+    });
+    final token = PluginCancellationToken();
+    final script = example.replaceFirst(
+      "return { url: 'https://example.org/tone.wav' }",
+      "return await ctx.request({url:'http://127.0.0.1:${server.port}/slow'})",
+    );
+    final pending = runtime.resolve(
+      script: script,
+      providerId: 'tone',
+      id: 'a4',
+      cancellationToken: token,
+    );
+    await started.future.timeout(const Duration(seconds: 5));
+    token.cancel();
+    await expectLater(pending, throwsA(isA<PluginOperationCancelled>()));
+  });
+  test('无效数据、脚本异常和本地文件请求均拒绝', () async {
+    for (final code in [
+      "return {items:[{title:'缺少编号'}]}",
+      "return {items:[{id:'x',title:'测试',provider:'unknown'}]}",
+      "return ctx.request({url:'file:///tmp/song'})",
+      "throw new Error('private')",
+      "return new Promise(()=>{})",
+    ]) {
+      final script = example.replaceFirst(
+        'search(ctx, { type, query }) {',
+        'search(ctx, { type, query }) { $code;',
+      );
+      await expectLater(
+        runtime.search(script: script, providerId: 'tone', query: '440'),
+        throwsA(
+          isA<PluginException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains('private')),
+          ),
+        ),
+      );
+    }
+  });
+}

@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:math' as math;
@@ -7,9 +8,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
@@ -17,6 +16,7 @@ import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
+import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
 
 part 'recommendations_skeleton.dart';
 
@@ -49,6 +49,51 @@ Widget _playlistPlatformBadge(String id) => Semantics(
   child: PlatformIcon(id: id, size: 18),
 );
 
+Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
+  MusicController music,
+  String providerId,
+  Map<String, dynamic> ref, {
+  String? cursor,
+  List? previews,
+}) async {
+  final sourceId = ref['sourceId'] as String;
+  final source = music.sources.where((s) => s.id == sourceId).firstOrNull;
+  if (source == null) throw const FormatException('音源已删除');
+  final category = ref['id'] as String?;
+  final platform =
+      category != null &&
+          providerId == source.aggregate?.id &&
+          category.startsWith('platform-')
+      ? category.substring(9)
+      : providerId;
+  final provider = platform == source.aggregate?.id
+      ? source.aggregate
+      : source.platforms.where((p) => p.id == platform).firstOrNull;
+  if (category == null ||
+      provider?.capabilities.contains('playlist.list') != true) {
+    return (
+      [
+        for (final item in previews ?? [])
+          PlaylistEntry.fromPlugin(
+            Map<String, dynamic>.from(item as Map),
+            sourceId,
+          ),
+      ],
+      null,
+    );
+  }
+  final (items, next) = await music.discoveryPlaylists(
+    sourceId,
+    platform,
+    category.startsWith('platform-') ? 'hot' : category,
+    cursor: cursor,
+  );
+  return (
+    items.map((item) => PlaylistEntry.fromPlugin(item, sourceId)).toList(),
+    next,
+  );
+}
+
 class _FrostedDiscoveryMenu extends StatelessWidget {
   const _FrostedDiscoveryMenu({required this.width, required this.child});
 
@@ -77,8 +122,8 @@ class Recommendations extends StatefulWidget {
   const Recommendations({
     super.key,
     required this.music,
-    required this.categoryMenu,
-    required this.chartMenu,
+    this.categoryMenu,
+    this.chartMenu,
     this.searchActive = false,
     this.searchBar,
     this.searchBarBuilder,
@@ -86,8 +131,8 @@ class Recommendations extends StatefulWidget {
     this.wideLayout = false,
   });
   final MusicController music;
-  final MenuController categoryMenu;
-  final MenuController chartMenu;
+  final MenuController? categoryMenu;
+  final MenuController? chartMenu;
   final bool searchActive;
   final Widget? searchBar;
   final Widget Function(ValueChanged<String> onPlatformSelected)?
@@ -118,8 +163,15 @@ class _RecommendationsState extends State<Recommendations> {
   String? error, chartError;
   int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
 
-  MenuController get categoryMenu => widget.categoryMenu;
-  MenuController get chartMenu => widget.chartMenu;
+  final _categoryMenu = MenuController();
+  final _chartMenu = MenuController();
+  MenuController get categoryMenu => widget.categoryMenu ?? _categoryMenu;
+  MenuController get chartMenu => widget.chartMenu ?? _chartMenu;
+  String? playlistSectionTitle, rankSectionTitle;
+  List<Map<String, dynamic>> discovery = [];
+  MusicSource? sourceSnapshot;
+  int sourceRevision = -1;
+  bool wasAvailable = false;
 
   @override
   void initState() {
@@ -141,6 +193,14 @@ class _RecommendationsState extends State<Recommendations> {
   }
 
   @override
+  void reassemble() {
+    super.reassemble();
+    widget.music.removeListener(syncSelection);
+    widget.music.addListener(syncSelection);
+    syncSelection(force: true);
+  }
+
+  @override
   void dispose() {
     widget.music.removeListener(syncSelection);
     categoryScrollController.dispose();
@@ -151,10 +211,24 @@ class _RecommendationsState extends State<Recommendations> {
     super.dispose();
   }
 
-  void syncSelection() {
+  void syncSelection({bool force = false}) {
+    if (!mounted) return;
     final active = widget.music.selectedSource;
     final selectedId = widget.music.selectedProvider;
-    if (sourceId == active?.id && providerId == selectedId) return;
+    final nextAvailable = widget.music.recommendationProviders.any(
+      (p) => p.id == selectedId,
+    );
+    if (!force &&
+        identical(sourceSnapshot, active) &&
+        sourceId == active?.id &&
+        providerId == selectedId &&
+        sourceRevision == widget.music.sourceRevision &&
+        wasAvailable == nextAvailable) {
+      return;
+    }
+    sourceSnapshot = active;
+    sourceRevision = widget.music.sourceRevision;
+    wasAvailable = nextAvailable;
     if (categoryMenu.isOpen) categoryMenu.close();
     if (chartMenu.isOpen) chartMenu.close();
     sourceId = active?.id;
@@ -178,6 +252,7 @@ class _RecommendationsState extends State<Recommendations> {
       cursor = null;
       chartCursor = null;
       chartTitle = null;
+      playlistSectionTitle = rankSectionTitle = null;
     });
     if (active != null &&
         selectedId != null &&
@@ -208,34 +283,90 @@ class _RecommendationsState extends State<Recommendations> {
       chartSongs = [];
       charts = [];
       chartTitle = null;
+      playlistSectionTitle = rankSectionTitle = null;
       chartCursor = null;
       cursor = null;
     });
-    final hot = <String, dynamic>{
-      'title': '热门',
-      'ref': {
-        'pluginId': widget.music.sources
-            .where((s) => s.id == sourceId)
-            .first
-            .pluginId,
-        'providerId': id,
-        'kind': 'playlist-category',
-        'id': '全部',
-        'scope': 'provider',
-        'data': {'sortId': 'hot', 'limit': 30},
-      },
-    };
-    setState(() => categories = [hot]);
-    await Future.wait([
-      loadCategory(hot),
-      loadCharts(id, ticket),
-      loadCategories(id, ticket, hot),
-    ]);
+    try {
+      final result = await widget.music.discover(id);
+      if (!mounted || ticket != providerGeneration) return;
+      discovery = result;
+      final section =
+          result.where((s) => s['id'] == 'recommend').firstOrNull ??
+          result
+              .where(
+                (s) => flatten(s['children'] as List, 'playlist').isNotEmpty,
+              )
+              .firstOrNull;
+      final nodes = section == null
+          ? <Map<String, dynamic>>[]
+          : List<Map<String, dynamic>>.from(section['children'] as List);
+      final grouped = nodes.every((node) => node['children'] is List);
+      playlistSectionTitle = section?['title'] as String?;
+      rankSectionTitle =
+          result
+                  .where(
+                    (s) => flatten(s['children'] as List, 'rank').isNotEmpty,
+                  )
+                  .firstOrNull?['title']
+              as String?;
+      final nextCategories = [
+        if (grouped)
+          for (final group in nodes)
+            {
+              'title': group['title'],
+              'items': flatten(group['children'] as List, 'playlist'),
+              'ref': {
+                'id': group['id'],
+                'providerId': id,
+                'sourceId': sourceId,
+              },
+            },
+      ];
+      setState(() {
+        categories = nextCategories;
+        categoriesLoading = false;
+        if (categories.isEmpty) loading = false;
+      });
+      await Future.wait([
+        if (categories.isNotEmpty)
+          loadCategory(categories.first)
+        else if (!grouped)
+          loadCategory({
+            'title': playlistSectionTitle,
+            'items': flatten(nodes, 'playlist'),
+            'ref': {'sourceId': sourceId},
+          }),
+        loadCharts(id, ticket),
+      ]);
+    } catch (failure) {
+      if (!mounted || ticket != providerGeneration) return;
+      setState(() {
+        loading = false;
+        categoriesLoading = false;
+        chartLoading = false;
+        error = '加载发现页失败，请重试';
+      });
+      AppErrors.report(failure, fallback: '加载发现页失败');
+    }
   }
+
+  List<Map<String, dynamic>> flatten(List nodes, String kind) => [
+    for (final node in nodes)
+      if (node['kind'] == kind)
+        Map<String, dynamic>.from(node as Map)
+      else if (node['children'] is List)
+        ...flatten(node['children'] as List, kind),
+  ];
 
   void selectProvider(String id) {
     final music = widget.music;
-    if (!music.searchProviders.any((provider) => provider.id == id)) return;
+    if (![
+      ...music.searchProviders,
+      ...music.recommendationProviders,
+    ].any((provider) => provider.id == id)) {
+      return;
+    }
     if (id == music.selectedProvider) {
       if (music.selectedSource != null &&
           music.recommendationProviders.any((provider) => provider.id == id)) {
@@ -247,66 +378,33 @@ class _RecommendationsState extends State<Recommendations> {
     unawaited(music.selectProvider(id));
   }
 
-  Future<void> loadCategories(
-    String id,
-    int ticket,
-    Map<String, dynamic> hot,
-  ) async {
-    try {
-      final items = await widget.music.recommendationCategories(id);
-      if (!mounted || ticket != providerGeneration) return;
-      final valid = items
-          .where((item) => item['ref'] is Map && item['title'] is String)
-          .toList();
-      setState(() {
-        categoriesLoading = false;
-        categories = [
-          hot,
-          ...valid
-              .where((item) => (item['ref'] as Map)['id'] != 'hot')
-              .map(
-                (item) => {
-                  ...item,
-                  'ref': {
-                    ...Map<String, dynamic>.from(item['ref'] as Map),
-                    'scope': (item['ref'] as Map)['scope'] ?? 'provider',
-                    'data': {
-                      'sortId': 'hot',
-                      'limit': 30,
-                      if ((item['ref'] as Map)['data'] is Map)
-                        ...Map<String, dynamic>.from(
-                          (item['ref'] as Map)['data'] as Map,
-                        ),
-                    },
-                  },
-                },
-              ),
-        ];
-      });
-    } catch (_) {
-      // The default list can still load when categories fail.
-      if (mounted && ticket == providerGeneration) {
-        setState(() => categoriesLoading = false);
-      }
-    }
-  }
-
   Future<void> loadCharts(String id, int ticket) async {
     try {
-      final result = await widget.music.recommendationCharts(id);
+      final result = [
+        for (final section in discovery)
+          ...flatten(section['children'] as List, 'rank'),
+      ];
+      final unique = <(String, String), Map<String, dynamic>>{};
+      for (final item in result) {
+        unique[(item['provider'] as String, item['id'] as String)] = {
+          ...item,
+          'ref': {'id': item['id'], 'providerId': item['provider']},
+        };
+      }
+      final entries = unique.values.toList();
       if (!mounted || ticket != providerGeneration) return;
       setState(() {
-        charts = result;
+        charts = entries;
         chartLoading = false;
       });
-      if (result.isNotEmpty && selectedChart == null) {
-        await selectChart(result.first);
+      if (entries.isNotEmpty && selectedChart == null) {
+        await selectChart(entries.first);
       }
     } catch (failure) {
       if (mounted && ticket == providerGeneration) {
         setState(() {
           chartLoading = false;
-          chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单';
+          chartError = failure is PluginException ? '' : '暂时无法加载榜单';
           AppErrors.report(failure, fallback: '暂时无法加载榜单');
         });
       }
@@ -318,7 +416,6 @@ class _RecommendationsState extends State<Recommendations> {
     bool more = false,
   }) async {
     final ticket = ++chartGeneration;
-    final provider = providerId!;
     setState(() {
       chartTitle = chart['title'] as String;
       selectedChart = chart;
@@ -330,11 +427,14 @@ class _RecommendationsState extends State<Recommendations> {
       chartError = null;
     });
     try {
-      final (songs, nextCursor) = await widget.music.recommendationChartSongs(
-        provider,
-        Map<String, dynamic>.from(chart['ref'] as Map),
-        cursor: more ? chartCursor : null,
+      final requested = more ? chartCursor : null;
+      final (songs, nextCursor) = await widget.music.rankSongs(
+        PlaylistEntry.fromPlugin(chart, sourceId!),
+        cursor: requested,
       );
+      if (more && nextCursor != null && requested == nextCursor) {
+        throw const FormatException('榜单分页游标未变化');
+      }
       if (!mounted || ticket != chartGeneration) return;
       setState(() {
         chartSongs = more ? [...chartSongs, ...songs] : songs;
@@ -345,7 +445,7 @@ class _RecommendationsState extends State<Recommendations> {
       if (!mounted || ticket != chartGeneration) return;
       setState(() {
         chartSongsLoading = false;
-        chartError = failure is CeruPluginException ? '' : '暂时无法加载榜单歌曲';
+        chartError = failure is PluginException ? '' : '暂时无法加载榜单歌曲';
         AppErrors.report(failure, fallback: '暂时无法加载榜单歌曲');
       });
     }
@@ -361,10 +461,11 @@ class _RecommendationsState extends State<Recommendations> {
       cursor = null;
     });
     try {
-      final (items, nextCursor) = await widget.music.recommendationPlaylists(
+      final (items, nextCursor) = await _loadDiscoveryPlaylists(
+        widget.music,
         providerId!,
         Map<String, dynamic>.from(category['ref'] as Map),
-        cursor: '1',
+        previews: category['items'] as List?,
       );
       if (!mounted || ticket != listGeneration) return;
       setState(() {
@@ -376,7 +477,7 @@ class _RecommendationsState extends State<Recommendations> {
       if (mounted && ticket == listGeneration) {
         setState(() {
           loading = false;
-          error = failure is CeruPluginException ? '' : '加载歌单失败，请检查网络后重试';
+          error = failure is PluginException ? '' : '加载歌单失败，请检查网络后重试';
           AppErrors.report(failure, fallback: '加载歌单失败，请检查网络后重试');
         });
       }
@@ -404,22 +505,22 @@ class _RecommendationsState extends State<Recommendations> {
   Widget chartChip(Map<String, dynamic> chart) {
     final title = chart['title'] as String;
     final ref = chart['ref'];
-    final id = providerId == 'mix' && ref is Map
-        ? _platformId(Map<String, dynamic>.from(ref))
-        : null;
-    final prefix = id == null ? null : '${_platformNames[id]} · ';
-    final showPlatform = prefix != null && title.startsWith(prefix);
+    final id =
+        chart['provider'] as String? ??
+        (ref is Map ? ref['providerId'] as String? : null);
+    final prefix = id == null ? null : '${PlatformIcon.names[id] ?? id} · ';
+    final hasPrefix = prefix != null && title.startsWith(prefix);
     return ChoiceChip(
-      label: showPlatform
+      label: providerId == 'aggregate' && id != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Semantics(
-                  label: _platformNames[id],
+                  label: PlatformIcon.names[id] ?? id,
                   child: PlatformIcon(id: id, size: 18),
                 ),
                 const SizedBox(width: 2),
-                Text(title.substring(prefix.length)),
+                Text(hasPrefix ? title.substring(prefix.length) : title),
               ],
             )
           : Text(title),
@@ -451,7 +552,7 @@ class _RecommendationsState extends State<Recommendations> {
     const style = TextStyle(fontSize: 22, fontWeight: FontWeight.w800);
     final chart = selectedChart;
     final ref = chart?['ref'];
-    final id = providerId == 'mix' && ref is Map
+    final id = providerId == 'aggregate' && ref is Map
         ? _platformId(Map<String, dynamic>.from(ref))
         : null;
     final prefix = id == null ? null : '${_platformNames[id]} · ';
@@ -505,72 +606,341 @@ class _RecommendationsState extends State<Recommendations> {
     final music = widget.music;
     final active = music.selectedSource;
     final scheme = Theme.of(context).colorScheme;
-    final currentProvider = music.searchProviders
-        .where((provider) => provider.id == music.selectedProvider)
-        .firstOrNull;
     final available =
         active != null &&
         providerId != null &&
         music.recommendationProviders.any(
           (provider) => provider.id == providerId,
         );
-    return RefreshIndicator(
-      onRefresh: () async {
-        if (available) await loadProvider(providerId!, forceRefresh: true);
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.depth == 0 &&
-              _scrollingTowardEnd(notification) &&
-              notification.metrics.extentAfter < 200 &&
-              chartCursor != null &&
-              selectedChart != null &&
-              !chartSongsLoading) {
-            unawaited(selectChart(selectedChart!, more: true));
-          }
-          return false;
-        },
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            const rightInset = 0.0;
-            final twoColumns =
-                widget.wideLayout &&
-                constraints.maxWidth - widget.leftPadding - rightInset >= 760;
-            return CustomScrollView(
-              physics: const ClampingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    widget.leftPadding,
-                    16,
-                    rightInset,
-                    36,
-                  ),
-                  sliver: SliverList.list(
-                    children: [
-                      if (widget.searchBar != null ||
-                          widget.searchBarBuilder != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 22),
-                          child:
-                              widget.searchBarBuilder?.call(selectProvider) ??
-                              widget.searchBar!,
-                        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const rightInset = 0.0;
+        final twoColumns =
+            widget.wideLayout &&
+            constraints.maxWidth - widget.leftPadding - rightInset >= 760;
+        final searchBar =
+            widget.searchBarBuilder?.call(selectProvider) ?? widget.searchBar;
+        if (active == null && widget.wideLayout) {
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: SizedBox(
+                width: 880,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (searchBar != null) ...[
+                      searchBar,
                       const SizedBox(height: 27),
-                      if (categoriesLoading) ...[
-                        const _CategoryChipsSkeleton(),
-                        const SizedBox(height: 27),
-                      ] else if (categories.isNotEmpty) ...[
+                    ],
+                    const _DiscoveryEmptyState(),
+                    const SizedBox(height: 28),
+                    _DiscoveryMoodSection(
+                      singleRow: constraints.maxWidth - 48 >= 760,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return PagedScrollView(
+          onRefresh: () async {
+            if (available) await loadProvider(providerId!, forceRefresh: true);
+          },
+          loading: chartSongsLoading,
+          failed: chartError != null,
+          onLoadMore: chartCursor == null || selectedChart == null
+              ? null
+              : () => selectChart(selectedChart!, more: true),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                widget.leftPadding,
+                16,
+                rightInset,
+                36,
+              ),
+              sliver: SliverList.list(
+                children: [
+                  if (searchBar != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: searchBar,
+                    ),
+                  const SizedBox(height: 27),
+                  if (categoriesLoading) ...[
+                    const _CategoryChipsSkeleton(),
+                    const SizedBox(height: 27),
+                  ] else if (categories.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => MenuAnchor(
+                          controller: categoryMenu,
+                          animated: true,
+                          onAnimationStatusChanged: (status) => setState(
+                            () => categoriesExpanded =
+                                status.isForwardOrCompleted,
+                          ),
+                          style: MenuStyle(
+                            alignment: Alignment.bottomLeft,
+                            padding: const WidgetStatePropertyAll(
+                              EdgeInsets.zero,
+                            ),
+                            backgroundColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
+                            surfaceTintColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
+                          ),
+                          menuChildren: [
+                            _FrostedDiscoveryMenu(
+                              width: constraints.maxWidth,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxHeight: 240,
+                                ),
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: categories
+                                        .map(
+                                          (category) =>
+                                              categoryChip(category, scheme),
+                                        )
+                                        .toList(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          builder: (context, controller, child) => Row(
+                            children: [
+                              Expanded(
+                                child: Stack(
+                                  children: [
+                                    MouseDraggableScroll(
+                                      child: SingleChildScrollView(
+                                        controller: categoryScrollController,
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          children: categories
+                                              .map(
+                                                (category) => Padding(
+                                                  key: GlobalObjectKey(
+                                                    category,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 8,
+                                                      ),
+                                                  child: categoryChip(
+                                                    category,
+                                                    scheme,
+                                                  ),
+                                                ),
+                                              )
+                                              .toList(),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned.fill(
+                                      left: null,
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          width: 14,
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                scheme.shadow.withValues(
+                                                  alpha: 0,
+                                                ),
+                                                scheme.shadow.withValues(
+                                                  alpha: .12,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: categoriesExpanded ? '收起分类' : '更多分类',
+                                onPressed: () => categoriesExpanded
+                                    ? controller.close()
+                                    : controller.open(),
+                                icon: Icon(
+                                  categoriesExpanded
+                                      ? Icons.keyboard_arrow_up
+                                      : Icons.keyboard_arrow_down,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 27),
+                  ],
+                  if (!available)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: active == null
+                          ? const Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _DiscoveryEmptyState(),
+                                SizedBox(height: 28),
+                                _DiscoveryMoodSection(),
+                              ],
+                            )
+                          : _status(
+                              context,
+                              Icons.extension_outlined,
+                              '当前平台暂无歌单能力',
+                              '请通过搜索栏切换平台，或导入支持歌单的插件。',
+                            ),
+                    )
+                  else ...[
+                    if (loading && playlists.isEmpty)
+                      const _SectionHeaderSkeleton(showAction: true)
+                    else if (playlistSectionTitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                playlistSectionTitle!,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed:
+                                  selected == null ||
+                                      playlists.isEmpty ||
+                                      loading
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => _CategoryPlaylistsPage(
+                                          music: music,
+                                          providerId: providerId!,
+                                          category: selected!,
+                                          initialPlaylists: playlists,
+                                          initialCursor: cursor,
+                                          wideLayout: widget.wideLayout,
+                                        ),
+                                      ),
+                                    ),
+                              child: const Text('查看全部 ›'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    if (loading && playlists.isEmpty)
+                      const _PlaylistSkeleton()
+                    else if (error != null && playlists.isEmpty)
+                      _skeletonRetry(
+                        const _PlaylistSkeleton(),
+                        TextButton(
+                          onPressed: selected == null
+                              ? () => loadProvider(
+                                  providerId!,
+                                  forceRefresh: true,
+                                )
+                              : () => loadCategory(selected!),
+                          child: const Text('加载歌单失败，点击重试'),
+                        ),
+                      )
+                    else if (playlists.isEmpty && playlistSectionTitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 22),
+                        child: _status(
+                          context,
+                          Icons.album_outlined,
+                          '这里暂时没有歌单',
+                          '换一个分类或平台试试看。',
+                        ),
+                      )
+                    else if (playlists.isNotEmpty) ...[
+                      SizedBox(
+                        height:
+                            190 + MediaQuery.textScalerOf(context).scale(42),
+                        child: MouseDraggableScroll(
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(right: 22),
+                            itemCount: playlists.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, index) {
+                              final item = playlists[index];
+                              final heroTag = (playlistHeroScope, index);
+                              final platformId = providerId == 'aggregate'
+                                  ? item.provider
+                                  : null;
+                              return PlaylistCard(
+                                width: 152,
+                                playlist: item,
+                                heroTag: heroTag,
+                                cover: Artwork(url: item.artwork, radius: 14),
+                                subtitle: _playlistSubtitle(item, platformId),
+                                coverBadge: platformId == null
+                                    ? null
+                                    : _playlistPlatformBadge(platformId),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PlaylistDetail(
+                                      music: music,
+                                      playlist: item,
+                                      heroTag: heroTag,
+                                      wideLayout: widget.wideLayout,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    if (chartLoading || charts.isNotEmpty) ...[
+                      if (chartLoading)
+                        const _SectionHeaderSkeleton()
+                      else
+                        Text(
+                          rankSectionTitle!,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      if (chartLoading)
+                        const _ChartChipsSkeleton()
+                      else
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
                           child: LayoutBuilder(
                             builder: (context, constraints) => MenuAnchor(
-                              controller: categoryMenu,
+                              controller: chartMenu,
                               animated: true,
                               onAnimationStatusChanged: (status) => setState(
-                                () => categoriesExpanded =
+                                () => chartsExpanded =
                                     status.isForwardOrCompleted,
                               ),
                               style: MenuStyle(
@@ -597,13 +967,8 @@ class _RecommendationsState extends State<Recommendations> {
                                       child: Wrap(
                                         spacing: 8,
                                         runSpacing: 8,
-                                        children: categories
-                                            .map(
-                                              (category) => categoryChip(
-                                                category,
-                                                scheme,
-                                              ),
-                                            )
+                                        children: charts
+                                            .map(chartChip)
                                             .toList(),
                                       ),
                                     ),
@@ -617,24 +982,20 @@ class _RecommendationsState extends State<Recommendations> {
                                       children: [
                                         MouseDraggableScroll(
                                           child: SingleChildScrollView(
-                                            controller:
-                                                categoryScrollController,
+                                            controller: chartScrollController,
                                             scrollDirection: Axis.horizontal,
                                             child: Row(
-                                              children: categories
+                                              children: charts
                                                   .map(
-                                                    (category) => Padding(
+                                                    (chart) => Padding(
                                                       key: GlobalObjectKey(
-                                                        category,
+                                                        chart,
                                                       ),
                                                       padding:
                                                           const EdgeInsets.only(
                                                             right: 8,
                                                           ),
-                                                      child: categoryChip(
-                                                        category,
-                                                        scheme,
-                                                      ),
+                                                      child: chartChip(chart),
                                                     ),
                                                   )
                                                   .toList(),
@@ -665,14 +1026,12 @@ class _RecommendationsState extends State<Recommendations> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: categoriesExpanded
-                                        ? '收起分类'
-                                        : '更多分类',
-                                    onPressed: () => categoriesExpanded
+                                    tooltip: chartsExpanded ? '收起榜单' : '更多榜单',
+                                    onPressed: () => chartsExpanded
                                         ? controller.close()
                                         : controller.open(),
                                     icon: Icon(
-                                      categoriesExpanded
+                                      chartsExpanded
                                           ? Icons.keyboard_arrow_up
                                           : Icons.keyboard_arrow_down,
                                     ),
@@ -682,410 +1041,130 @@ class _RecommendationsState extends State<Recommendations> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 27),
-                      ],
-                      if (!available)
+                      const SizedBox(height: 16),
+                      if (chartLoading ||
+                          (chartSongsLoading && chartSongs.isEmpty))
+                        const _SectionHeaderSkeleton(showSongCount: true)
+                      else
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
-                          child: active == null
-                              ? const Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    _DiscoveryEmptyState(),
-                                    SizedBox(height: 28),
-                                    _DiscoveryMoodSection(),
-                                  ],
-                                )
-                              : _status(
-                                  context,
-                                  Icons.extension_outlined,
-                                  '当前平台暂无歌单能力',
-                                  '请通过搜索栏切换平台，或导入支持歌单的插件。',
-                                ),
-                        )
-                      else ...[
-                        if (loading && playlists.isEmpty)
-                          const _SectionHeaderSkeleton(showAction: true)
-                        else
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    selected == null ||
-                                            selected!['title'] == '推荐'
-                                        ? '推荐歌单'
-                                        : '${selected!['title']}歌单',
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                          child: Row(
+                            children: [
+                              Expanded(child: chartHeading(chartTitle!)),
+                              if (chartSongs.isNotEmpty)
+                                IconButton.filledTonal(
+                                  tooltip: '播放榜单',
+                                  onPressed: () => music.play(
+                                    chartSongs.first,
+                                    songs: chartSongs,
                                   ),
+                                  icon: const Icon(Icons.play_arrow_rounded),
                                 ),
-                                TextButton(
-                                  onPressed:
-                                      selected == null ||
-                                          playlists.isEmpty ||
-                                          loading
-                                      ? null
-                                      : () => Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                _CategoryPlaylistsPage(
-                                                  music: music,
-                                                  providerId: providerId!,
-                                                  category: selected!,
-                                                  initialPlaylists: playlists,
-                                                  initialCursor: cursor,
-                                                  wideLayout: widget.wideLayout,
-                                                ),
-                                          ),
-                                        ),
-                                  child: const Text('查看全部 ›'),
-                                ),
-                              ],
+                            ],
+                          ),
+                        ),
+                      if (chartSongs.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '${chartSongs.length} 首歌曲',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 13,
                             ),
                           ),
-                        const SizedBox(height: 14),
-                        if (loading && playlists.isEmpty)
-                          const _PlaylistSkeleton()
-                        else if (error != null && playlists.isEmpty)
-                          const SizedBox.shrink()
-                        else if (playlists.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: _status(
-                              context,
-                              Icons.album_outlined,
-                              '这里暂时没有歌单',
-                              '换一个分类或平台试试看。',
-                            ),
-                          )
-                        else ...[
-                          SizedBox(
-                            height:
-                                190 +
-                                MediaQuery.textScalerOf(context).scale(42),
-                            child: MouseDraggableScroll(
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(right: 22),
-                                itemCount: playlists.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 14),
-                                itemBuilder: (context, index) {
-                                  final item = playlists[index];
-                                  final heroTag = (playlistHeroScope, index);
-                                  final platformId = providerId == 'mix'
-                                      ? _platformId(item.ref)
-                                      : null;
-                                  return PlaylistCard(
-                                    width: 152,
-                                    playlist: item,
-                                    heroTag: heroTag,
-                                    cover: Artwork(
-                                      url: item.artwork,
-                                      radius: 14,
-                                    ),
-                                    subtitle: _playlistSubtitle(
-                                      item,
-                                      platformId,
-                                    ),
-                                    coverBadge: platformId == null
-                                        ? null
-                                        : _playlistPlatformBadge(platformId),
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => PlaylistDetail(
-                                          music: music,
-                                          playlist: item,
-                                          heroTag: heroTag,
-                                          wideLayout: widget.wideLayout,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        if (chartLoading || charts.isNotEmpty) ...[
-                          if (chartLoading)
-                            const _SectionHeaderSkeleton()
-                          else
-                            const Text(
-                              '热门榜单',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          const SizedBox(height: 12),
-                          if (chartLoading)
-                            const _ChartChipsSkeleton()
-                          else
-                            Padding(
-                              padding: const EdgeInsets.only(right: 22),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) => MenuAnchor(
-                                  controller: chartMenu,
-                                  animated: true,
-                                  onAnimationStatusChanged: (status) =>
-                                      setState(
-                                        () => chartsExpanded =
-                                            status.isForwardOrCompleted,
-                                      ),
-                                  style: MenuStyle(
-                                    alignment: Alignment.bottomLeft,
-                                    padding: const WidgetStatePropertyAll(
-                                      EdgeInsets.zero,
-                                    ),
-                                    backgroundColor:
-                                        const WidgetStatePropertyAll(
-                                          Colors.transparent,
-                                        ),
-                                    surfaceTintColor:
-                                        const WidgetStatePropertyAll(
-                                          Colors.transparent,
-                                        ),
-                                  ),
-                                  menuChildren: [
-                                    _FrostedDiscoveryMenu(
-                                      width: constraints.maxWidth,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxHeight: 240,
-                                        ),
-                                        child: SingleChildScrollView(
-                                          primary: false,
-                                          child: Wrap(
-                                            spacing: 8,
-                                            runSpacing: 8,
-                                            children: charts
-                                                .map(chartChip)
-                                                .toList(),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  builder: (context, controller, child) => Row(
-                                    children: [
-                                      Expanded(
-                                        child: Stack(
-                                          children: [
-                                            MouseDraggableScroll(
-                                              child: SingleChildScrollView(
-                                                controller:
-                                                    chartScrollController,
-                                                scrollDirection:
-                                                    Axis.horizontal,
-                                                child: Row(
-                                                  children: charts
-                                                      .map(
-                                                        (chart) => Padding(
-                                                          key: GlobalObjectKey(
-                                                            chart,
-                                                          ),
-                                                          padding:
-                                                              const EdgeInsets.only(
-                                                                right: 8,
-                                                              ),
-                                                          child: chartChip(
-                                                            chart,
-                                                          ),
-                                                        ),
-                                                      )
-                                                      .toList(),
-                                                ),
-                                              ),
-                                            ),
-                                            Positioned.fill(
-                                              left: null,
-                                              child: IgnorePointer(
-                                                child: Container(
-                                                  width: 14,
-                                                  decoration: BoxDecoration(
-                                                    gradient: LinearGradient(
-                                                      colors: [
-                                                        scheme.shadow
-                                                            .withValues(
-                                                              alpha: 0,
-                                                            ),
-                                                        scheme.shadow
-                                                            .withValues(
-                                                              alpha: .12,
-                                                            ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: chartsExpanded
-                                            ? '收起榜单'
-                                            : '更多榜单',
-                                        onPressed: () => chartsExpanded
-                                            ? controller.close()
-                                            : controller.open(),
-                                        icon: Icon(
-                                          chartsExpanded
-                                              ? Icons.keyboard_arrow_up
-                                              : Icons.keyboard_arrow_down,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 16),
-                        ],
-                        if (chartLoading ||
-                            (chartSongsLoading && chartSongs.isEmpty))
-                          const _SectionHeaderSkeleton(showSongCount: true)
-                        else
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: chartHeading(
-                                    chartTitle == null
-                                        ? '${currentProvider?.name ?? '平台'}榜单'
-                                        : chartTitle!,
-                                  ),
-                                ),
-                                if (chartSongs.isNotEmpty)
-                                  IconButton.filledTonal(
-                                    tooltip: '播放榜单',
-                                    onPressed: () => music.play(
-                                      chartSongs.first,
-                                      songs: chartSongs,
-                                    ),
-                                    icon: const Icon(Icons.play_arrow_rounded),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (chartSongs.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              '${chartSongs.length} 首歌曲',
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 16),
-                        if (chartLoading ||
-                            (chartSongsLoading && chartSongs.isEmpty))
-                          _ChartSongsSkeleton(twoColumns: twoColumns)
-                        else if (chartError != null && chartSongs.isEmpty)
-                          const SizedBox.shrink()
-                        else if (chartSongs.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: _status(
-                              context,
-                              Icons.leaderboard_outlined,
-                              charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
-                              charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
-                            ),
-                          )
-                        else if (!twoColumns)
-                          ...chartSongs.map(
-                            (song) => Padding(
-                              padding: const EdgeInsets.only(right: 22),
-                              child: QueueSongTile(
-                                music: music,
-                                song: song,
-                                child: ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: SizedBox(
-                                    width: 54,
-                                    height: 54,
-                                    child: Artwork(url: song.cover, radius: 9),
-                                  ),
-                                  minTileHeight: 72,
-                                  title: SongDetails(song: song),
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          Padding(
-                            padding: const EdgeInsets.only(right: 22),
-                            child: SongListLayout(
-                              children: chartSongs
-                                  .map(
-                                    (song) => QueueSongTile(
-                                      music: music,
-                                      song: song,
-                                      child: ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        leading: SizedBox(
-                                          width: 54,
-                                          height: 54,
-                                          child: Artwork(
-                                            url: song.cover,
-                                            radius: 9,
-                                          ),
-                                        ),
-                                        minTileHeight: 72,
-                                        title: SongDetails(song: song),
-                                      ),
-                                    ),
+                        ),
+                      const SizedBox(height: 16),
+                      if (chartLoading ||
+                          (chartSongsLoading && chartSongs.isEmpty))
+                        _ChartSongsSkeleton(twoColumns: twoColumns)
+                      else if (chartError != null && chartSongs.isEmpty)
+                        _skeletonRetry(
+                          _ChartSongsSkeleton(twoColumns: twoColumns),
+                          TextButton(
+                            onPressed: selectedChart == null
+                                ? () => loadCharts(
+                                    providerId!,
+                                    providerGeneration,
                                   )
-                                  .toList(),
-                            ),
+                                : () => selectChart(selectedChart!),
+                            child: const Text('榜单加载失败，点击重试'),
                           ),
-                        if (chartCursor != null && selectedChart != null)
-                          Padding(
+                        )
+                      else if (chartSongs.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 22),
+                          child: _status(
+                            context,
+                            Icons.leaderboard_outlined,
+                            charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
+                            charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
+                          ),
+                        )
+                      else if (!twoColumns)
+                        ...chartSongs.map(
+                          (song) => Padding(
                             padding: const EdgeInsets.only(right: 22),
-                            child: Center(
-                              child: chartError != null
-                                  ? const SizedBox.shrink()
-                                  : Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
-                                      child: chartSongsLoading
-                                          ? _ChartSongsSkeleton(
-                                              twoColumns: twoColumns,
-                                            )
-                                          : const Text('上拉加载更多'),
-                                    ),
+                            child: QueueSongTile(
+                              music: music,
+                              song: song,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: SizedBox(
+                                  width: 54,
+                                  height: 54,
+                                  child: Artwork(url: song.cover, radius: 9),
+                                ),
+                                minTileHeight: 72,
+                                title: SongDetails(
+                                  song: song,
+                                  showPlatform: providerId == 'aggregate',
+                                ),
+                              ),
                             ),
                           ),
-                      ],
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(right: 22),
+                          child: SongListLayout(
+                            children: chartSongs
+                                .map(
+                                  (song) => QueueSongTile(
+                                    music: music,
+                                    song: song,
+                                    child: ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: SizedBox(
+                                        width: 54,
+                                        height: 54,
+                                        child: Artwork(
+                                          url: song.cover,
+                                          radius: 9,
+                                        ),
+                                      ),
+                                      minTileHeight: 72,
+                                      title: SongDetails(
+                                        song: song,
+                                        showPlatform: providerId == 'aggregate',
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
                     ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
-
-bool _scrollingTowardEnd(ScrollNotification notification) =>
-    (notification is ScrollUpdateNotification &&
-        (notification.scrollDelta ?? 0) > 0) ||
-    (notification is OverscrollNotification && notification.overscroll > 0);
 
 class _DiscoveryEmptyState extends StatelessWidget {
   const _DiscoveryEmptyState();
@@ -1180,11 +1259,35 @@ class _DiscoveryEmptyState extends StatelessWidget {
 }
 
 class _DiscoveryMoodSection extends StatelessWidget {
-  const _DiscoveryMoodSection();
+  const _DiscoveryMoodSection({this.singleRow = false});
+  final bool singleRow;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const cards = [
+      _DiscoveryMoodCard(
+        icon: Icons.nights_stay_outlined,
+        title: '慢一点',
+        detail: '在旋律里放松',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.wb_sunny_outlined,
+        title: '专注此刻',
+        detail: '让思绪找到节奏',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.directions_walk_rounded,
+        title: '自在漫步',
+        detail: '让音乐陪你走走',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.headphones_rounded,
+        title: '享受独处',
+        detail: '留一刻给自己',
+      ),
+    ];
+    final columns = singleRow ? 4 : 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1195,51 +1298,19 @@ class _DiscoveryMoodSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.nights_stay_outlined,
-                  title: '慢一点',
-                  detail: '在旋律里放松',
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.wb_sunny_outlined,
-                  title: '专注此刻',
-                  detail: '让思绪找到节奏',
-                ),
-              ),
-            ],
+        for (var i = 0; i < cards.length; i += columns) ...[
+          if (i > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                for (final card in cards.getRange(i, i + columns))
+                  Expanded(child: card),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        const IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.directions_walk_rounded,
-                  title: '自在漫步',
-                  detail: '让音乐陪你走走',
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.headphones_rounded,
-                  title: '享受独处',
-                  detail: '留一刻给自己',
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
         const SizedBox(height: 28),
         Center(
           child: Text(
@@ -1414,7 +1485,8 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
       failed = false;
     });
     try {
-      final (items, nextCursor) = await widget.music.recommendationPlaylists(
+      final (items, nextCursor) = await _loadDiscoveryPlaylists(
+        widget.music,
         widget.providerId,
         Map<String, dynamic>.from(widget.category['ref'] as Map),
         cursor: requestedCursor,
@@ -1424,7 +1496,10 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
         throw const FormatException('歌单分页游标未变化');
       }
       setState(() {
-        playlists = [...playlists, ...items];
+        playlists = <(String, String), PlaylistEntry>{
+          for (final item in [...playlists, ...items])
+            (item.provider, item.id): item,
+        }.values.toList();
         cursor = nextCursor;
         loading = false;
       });
@@ -1465,87 +1540,57 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                 columns;
             final cardHeight =
                 cardWidth + MediaQuery.textScalerOf(context).scale(72);
-            return NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification.depth == 0 &&
-                    _scrollingTowardEnd(notification) &&
-                    notification.metrics.extentAfter < 400 &&
-                    !loading &&
-                    !failed &&
-                    cursor != null) {
-                  unawaited(loadMore());
-                }
-                return false;
-              },
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  CollapsingTitleAppBar(title: '${widget.category['title']}歌单'),
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      12,
-                      horizontalPadding,
-                      0,
+            return PagedScrollView(
+              loading: loading,
+              failed: failed,
+              onLoadMore: cursor == null ? null : loadMore,
+              slivers: [
+                CollapsingTitleAppBar(
+                  title: widget.category['title'] as String,
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    12,
+                    horizontalPadding,
+                    0,
+                  ),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: spacing,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: cardHeight,
                     ),
-                    sliver: SliverGrid(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: spacing,
-                        mainAxisSpacing: 16,
-                        mainAxisExtent: cardHeight,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          if (index >= playlists.length) {
-                            return const _PlaylistGridSkeletonCard();
-                          }
-                          final item = playlists[index];
-                          final heroTag = (playlistHeroScope, index);
-                          final platformId = widget.providerId == 'mix'
-                              ? _platformId(item.ref)
-                              : null;
-                          return PlaylistCard(
-                            playlist: item,
-                            heroTag: heroTag,
-                            cover: Artwork(url: item.artwork),
-                            subtitle: _playlistSubtitle(item, platformId),
-                            coverBadge: platformId == null
-                                ? null
-                                : _playlistPlatformBadge(platformId),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => PlaylistDetail(
-                                  music: widget.music,
-                                  playlist: item,
-                                  heroTag: heroTag,
-                                  wideLayout: widget.wideLayout,
-                                ),
-                              ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final item = playlists[index];
+                      final heroTag = (playlistHeroScope, index);
+                      final platformId = widget.providerId == 'aggregate'
+                          ? item.provider
+                          : null;
+                      return PlaylistCard(
+                        playlist: item,
+                        heroTag: heroTag,
+                        cover: Artwork(url: item.artwork),
+                        subtitle: _playlistSubtitle(item, platformId),
+                        coverBadge: platformId == null
+                            ? null
+                            : _playlistPlatformBadge(platformId),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PlaylistDetail(
+                              music: widget.music,
+                              playlist: item,
+                              heroTag: heroTag,
+                              wideLayout: widget.wideLayout,
                             ),
-                          );
-                        },
-                        childCount: playlists.length + (loading ? columns : 0),
-                      ),
-                    ),
+                          ),
+                        ),
+                      );
+                    }, childCount: playlists.length),
                   ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 24, bottom: 24),
-                      child: Center(
-                        child: loading
-                            ? const SizedBox.shrink()
-                            : cursor == null
-                            ? const Text('没有更多了')
-                            : TextButton(
-                                onPressed: loadMore,
-                                child: const Text('加载更多'),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             );
           },
         ),
@@ -1562,12 +1607,14 @@ class PlaylistDetail extends StatefulWidget {
     this.heroTag,
     this.wideLayout = false,
     this.displayTitle,
+    this.isRank = false,
   });
   final MusicController music;
   final PlaylistEntry playlist;
   final Object? heroTag;
   final String? displayTitle;
   final bool wideLayout;
+  final bool isRank;
   @override
   State<PlaylistDetail> createState() => _PlaylistDetailState();
 }
@@ -1602,12 +1649,17 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       error = null;
     });
     try {
-      final (items, next) = await widget.music.playlistSongs(
+      final loadSongs = widget.isRank
+          ? widget.music.rankSongs
+          : widget.music.playlistSongs;
+      final (items, next) = await loadSongs(
         widget.playlist,
         cursor: requestedCursor,
       );
       if (!mounted || ticket != loadGeneration) return;
-      widget.music.notePlaylistSongs(widget.playlist, items);
+      if (!widget.isRank) {
+        widget.music.notePlaylistSongs(widget.playlist, items);
+      }
       if (more && next == requestedCursor) {
         throw const FormatException('歌单分页游标未变化');
       }
@@ -1616,7 +1668,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         cursor = next;
         loading = false;
       });
-      if (next == null) {
+      if (next == null && !widget.isRank) {
         unawaited(
           widget.music
               .updateCollectedPlaylistTrackCount(widget.playlist, songs.length)
@@ -1626,8 +1678,15 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     } catch (failure) {
       if (mounted && ticket == loadGeneration) {
         setState(() {
-          error = failure is CeruPluginException ? '' : '歌单加载失败，请检查音源或网络';
-          AppErrors.report(failure, fallback: '歌单加载失败，请检查音源或网络');
+          error = failure is PluginException
+              ? ''
+              : widget.isRank
+              ? '榜单加载失败，请检查音源或网络'
+              : '歌单加载失败，请检查音源或网络';
+          AppErrors.report(
+            failure,
+            fallback: widget.isRank ? '榜单加载失败，请检查音源或网络' : '歌单加载失败，请检查音源或网络',
+          );
           loading = false;
         });
       }
@@ -1657,7 +1716,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   }
 
   Widget _playlistActions() {
-    final copy = widget.music.collectedPlaylist(widget.playlist);
+    final copy = widget.isRank
+        ? null
+        : widget.music.collectedPlaylist(widget.playlist);
     return Wrap(
       spacing: 10,
       runSpacing: 10,
@@ -1668,32 +1729,33 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
               : () => widget.music.play(
                   songs.first,
                   songs: songs,
-                  playlist: widget.playlist,
-                  cursor: cursor,
+                  playlist: widget.isRank ? null : widget.playlist,
+                  cursor: widget.isRank ? null : cursor,
                 ),
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('播放全部'),
         ),
-        OutlinedButton.icon(
-          onPressed: collecting || copy != null ? null : collect,
-          icon: Icon(
-            copy == null
-                ? Icons.favorite_border_rounded
-                : Icons.favorite_rounded,
-            color: copy == null
-                ? null
-                : Theme.of(context).brightness == Brightness.dark
-                ? Colors.red.shade400
-                : Colors.red.shade600,
+        if (!widget.isRank)
+          OutlinedButton.icon(
+            onPressed: collecting || copy != null ? null : collect,
+            icon: Icon(
+              copy == null
+                  ? Icons.favorite_border_rounded
+                  : Icons.favorite_rounded,
+              color: copy == null
+                  ? null
+                  : Theme.of(context).brightness == Brightness.dark
+                  ? Colors.red.shade400
+                  : Colors.red.shade600,
+            ),
+            label: Text(
+              collecting
+                  ? '正在收藏…'
+                  : copy == null
+                  ? '收藏歌单'
+                  : '已收藏',
+            ),
           ),
-          label: Text(
-            collecting
-                ? '正在收藏…'
-                : copy == null
-                ? '收藏歌单'
-                : '已收藏',
-          ),
-        ),
       ],
     );
   }
@@ -1707,207 +1769,174 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         music: widget.music,
         wideLayout: widget.wideLayout,
         messengerKey: _messengerKey,
-        appBar: AppBar(
-          title: const Text('歌单详情'),
-          leading: appBarBackButton(context),
-        ),
+        appBar: musicAppBar(context, title: widget.isRank ? '榜单详情' : '歌单详情'),
         body: SafeArea(
           child: WidePageContent(
             wideLayout: widget.wideLayout,
-            child: RefreshIndicator(
+            child: PagedScrollView(
               onRefresh: load,
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.depth == 0 &&
-                      _scrollingTowardEnd(notification) &&
-                      notification.metrics.extentAfter < 200 &&
-                      cursor != null &&
-                      !loading) {
-                    unawaited(load(more: true));
-                  }
-                  return false;
-                },
-                child: CustomScrollView(
-                  physics: const ClampingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
-                      sliver: SliverList.list(
-                        children: [
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final actionsBesideCover =
-                                  widget.wideLayout &&
-                                  constraints.maxWidth >= 480;
-                              return Column(
+              loading: loading && loadingMore,
+              failed: error != null,
+              onLoadMore: cursor == null || (loading && !loadingMore)
+                  ? null
+                  : () => load(more: true),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
+                  sliver: SliverList.list(
+                    children: [
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final actionsBesideCover =
+                              widget.wideLayout && constraints.maxWidth >= 480;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      SizedBox(
-                                        width: 118,
-                                        height: 118,
-                                        child: widget.heroTag == null
-                                            ? Artwork(
-                                                url: widget.playlist.artwork,
-                                              )
-                                            : PlaylistCoverHero(
-                                                tag: widget.heroTag!,
-                                                child: Artwork(
-                                                  url: widget.playlist.artwork,
-                                                ),
-                                              ),
-                                      ),
-                                      const SizedBox(width: 18),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              widget.displayTitle ??
-                                                  widget.playlist.title,
-                                              maxLines: 3,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 20,
-                                                fontWeight: FontWeight.w800,
-                                              ),
+                                  SizedBox(
+                                    width: 118,
+                                    height: 118,
+                                    child: widget.heroTag == null
+                                        ? Artwork(url: widget.playlist.artwork)
+                                        : PlaylistCoverHero(
+                                            tag: widget.heroTag!,
+                                            child: Artwork(
+                                              url: widget.playlist.artwork,
                                             ),
-                                            const SizedBox(height: 10),
-                                            Text(
-                                              widget.playlist.subtitle,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                            ),
-                                            if (actionsBesideCover) ...[
-                                              const SizedBox(height: 18),
-                                              _playlistActions(),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    ],
+                                          ),
                                   ),
-                                  if (!actionsBesideCover) ...[
-                                    const SizedBox(height: 18),
-                                    _playlistActions(),
-                                  ],
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          widget.displayTitle ??
+                                              widget.playlist.title,
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          widget.playlist.subtitle,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        if (actionsBesideCover) ...[
+                                          const SizedBox(height: 18),
+                                          _playlistActions(),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 28),
-                          if (loading && songs.isEmpty)
-                            _PlaylistSongsSkeleton(
-                              showHeader: true,
-                              wideLayout: widget.wideLayout,
-                            )
-                          else ...[
-                            Text(
-                              '歌曲  ${songs.length}',
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            if (songs.isEmpty && error != null)
-                              Center(
-                                child: Column(
-                                  children: [
-                                    if (error!.isNotEmpty) Text(error!),
-                                    TextButton(
-                                      onPressed: load,
-                                      child: const Text('重试'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else if (songs.isEmpty && error == null)
-                              _status(
-                                context,
-                                Icons.music_off_outlined,
-                                '歌单里暂时没有歌曲',
-                                '试试其他歌单吧。',
-                              )
-                            else if (widget.wideLayout)
-                              SongListLayout(
-                                children: songs.map((song) {
-                                  return QueueSongTile(
-                                    music: widget.music,
-                                    playlist: widget.playlist,
-                                    song: song,
-                                    child: ListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: SizedBox(
-                                        width: 52,
-                                        height: 52,
-                                        child: Artwork(
-                                          url: song.cover,
-                                          radius: 9,
-                                        ),
-                                      ),
-                                      minTileHeight: 72,
-                                      title: SongDetails(
-                                        song: song,
-                                        showAlbum: true,
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              )
-                            else
-                              ...songs.map((song) {
-                                return QueueSongTile(
-                                  music: widget.music,
-                                  playlist: widget.playlist,
-                                  song: song,
-                                  child: ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: SizedBox(
-                                      width: 52,
-                                      height: 52,
-                                      child: Artwork(
-                                        url: song.cover,
-                                        radius: 9,
-                                      ),
-                                    ),
-                                    minTileHeight: 72,
-                                    title: SongDetails(
-                                      song: song,
-                                      showAlbum: true,
-                                    ),
-                                  ),
-                                );
-                              }),
-                          ],
-                          if (loading && loadingMore && songs.isNotEmpty)
-                            _PlaylistSongsSkeleton(
-                              wideLayout: widget.wideLayout,
-                            )
-                          else if (cursor != null && error == null && !loading)
-                            Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                child: Text('上拉加载更多'),
-                              ),
-                            ),
-                        ],
+                              if (!actionsBesideCover) ...[
+                                const SizedBox(height: 18),
+                                _playlistActions(),
+                              ],
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 28),
+                      if (loading && songs.isEmpty)
+                        _PlaylistSongsSkeleton(
+                          showHeader: true,
+                          wideLayout: widget.wideLayout,
+                        )
+                      else if (songs.isEmpty && error != null)
+                        _skeletonRetry(
+                          _PlaylistSongsSkeleton(
+                            showHeader: true,
+                            wideLayout: widget.wideLayout,
+                          ),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (error!.isNotEmpty)
+                                Text(error!, textAlign: TextAlign.center),
+                              TextButton(
+                                onPressed: load,
+                                child: const Text('重试'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        Text(
+                          '歌曲  ${songs.length}',
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (songs.isEmpty)
+                          _status(
+                            context,
+                            Icons.music_off_outlined,
+                            widget.isRank ? '榜单里暂时没有歌曲' : '歌单里暂时没有歌曲',
+                            '试试其他内容吧。',
+                          )
+                        else if (widget.wideLayout)
+                          SongListLayout(
+                            children: songs.map((song) {
+                              return QueueSongTile(
+                                music: widget.music,
+                                playlist: widget.isRank
+                                    ? null
+                                    : widget.playlist,
+                                song: song,
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: SizedBox(
+                                    width: 52,
+                                    height: 52,
+                                    child: Artwork(url: song.cover, radius: 9),
+                                  ),
+                                  minTileHeight: 72,
+                                  title: SongDetails(
+                                    song: song,
+                                    showAlbum: true,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          )
+                        else
+                          ...songs.map((song) {
+                            return QueueSongTile(
+                              music: widget.music,
+                              playlist: widget.isRank ? null : widget.playlist,
+                              song: song,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: SizedBox(
+                                  width: 52,
+                                  height: 52,
+                                  child: Artwork(url: song.cover, radius: 9),
+                                ),
+                                minTileHeight: 72,
+                                title: SongDetails(song: song, showAlbum: true),
+                              ),
+                            );
+                          }),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

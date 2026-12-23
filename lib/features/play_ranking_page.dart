@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/song_item.dart';

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
 
 class MusicSearchBar extends StatelessWidget {
   const MusicSearchBar({
@@ -16,7 +16,7 @@ class MusicSearchBar extends StatelessWidget {
     this.hintText = '搜索歌曲或歌手',
   });
 
-  final List<CeruProvider> providers;
+  final List<PluginProvider> providers;
   final String? selectedProvider;
   final ValueChanged<String> onPlatformSelected;
   final TextEditingController? controller;
@@ -190,33 +190,49 @@ class PlatformIcon extends StatelessWidget {
   const PlatformIcon({super.key, required this.id, this.size = 22});
 
   final String? id;
+  static const names = {
+    'aggregate': '聚合',
+    'tx': 'QQ音乐',
+    'wy': '网易云音乐',
+    'kg': '酷狗音乐',
+    'kw': '酷我音乐',
+    'mg': '咪咕音乐',
+    'qs': '汽水音乐',
+    'am': 'Apple Music',
+  };
+  static const _iconFiles = {
+    'aggregate': 'aggregate.png',
+    'tx': 'tx.png',
+    'wy': 'wy.png',
+    'kg': 'kg.png',
+    'kw': 'kw.png',
+    'mg': 'mg.png',
+    'qs': 'qs.png',
+    'am': 'apple.png',
+  };
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final asset = switch (id) {
-      'tx' ||
-      'wy' ||
-      'kg' ||
-      'kw' ||
-      'mg' ||
-      'qs' => 'assets/platform_icons/$id.png',
-      _ => null,
-    };
+    final fallback = Text(
+      id == null || id!.isEmpty ? '♪' : id!.characters.first.toUpperCase(),
+      style: TextStyle(
+        fontSize: size * .8,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    );
+    final iconFile = _iconFiles[id];
     return SizedBox.square(
       dimension: size + 8,
       child: Center(
-        child: asset == null
-            ? Icon(
-                id == 'mix' ? Icons.hub_rounded : Icons.graphic_eq_rounded,
-                size: size,
-                color: Theme.of(context).colorScheme.primary,
-              )
+        child: iconFile == null
+            ? fallback
             : Image.asset(
-                asset,
+                'assets/platform_icons/$iconFile',
                 width: size,
                 height: size,
                 excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => fallback,
               ),
       ),
     );
@@ -226,7 +242,7 @@ class PlatformIcon extends StatelessWidget {
 class PlatformOption extends StatelessWidget {
   const PlatformOption({super.key, required this.provider});
 
-  final CeruProvider provider;
+  final PluginProvider provider;
 
   @override
   Widget build(BuildContext context) => Row(

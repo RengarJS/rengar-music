@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/features/downloads_page.dart';
@@ -113,6 +114,53 @@ void main() {
     await tester.tap(find.text('歌曲'));
     expect(music.playedIndices, [0]);
   });
+
+  for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+    testWidgets('$type 播放列表按设备类型显示', (tester) async {
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final music = _Music()..queue = [song];
+      addTearDown(music.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: type,
+                operatingSystem: 'test',
+                operatingSystemVersion: '',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showPlaybackQueue(context, music),
+                  child: const Text('打开队列'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开队列'));
+      await tester.pumpAndSettle();
+
+      final header = tester.getRect(find.text('播放列表 (1)'));
+      if (type == DeviceType.mobile) {
+        expect(header.left, lessThan(300));
+      } else {
+        expect(header.left, greaterThan(300));
+        expect(header.top, lessThan(80));
+      }
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.text('播放列表 (1)'))).pop();
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('已下载歌曲单击播放本地文件', (tester) async {
     final task = DownloadTask(id: '1', song: song, quality: null)

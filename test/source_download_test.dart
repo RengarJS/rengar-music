@@ -14,7 +14,7 @@ void main() {
     server.listen((request) async {
       switch (request.uri.path) {
         case '/source':
-          request.response.write('音源脚本');
+          request.response.write('export default {}');
         case '/large':
           request.response.bufferOutput = false;
           request.response.add(List.filled(maxSourceBytes + 1, 65));
@@ -28,12 +28,16 @@ void main() {
   tearDown(() => server.close(force: true));
 
   test('下载远程音源并保留原始内容', () async {
-    expect(utf8.decode(await downloadSource(' $baseUrl/source ')), '音源脚本');
+    expect(
+      utf8.decode(await downloadSource(' $baseUrl/source ')),
+      'export default {}',
+    );
   });
 
   test('拒绝无效地址、失败响应和超出大小限制的内容', () async {
     for (final url in [
       'file:///source.js',
+      'http://example.org/plugin.js',
       '$baseUrl/missing',
       '$baseUrl/large',
     ]) {

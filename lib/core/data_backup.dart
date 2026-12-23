@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/audio_cache.dart';
@@ -17,15 +18,16 @@ class DataBackup {
   final MusicStorage storage;
 
   static const keys = <String>[
-    'local_library',
-    'recent_plays',
-    'play_counts',
-    'search_history',
+    'music.local_library',
+    'music.recent_plays',
+    'music.play_counts',
+    'music.search_history',
     'theme_color',
     'theme_mode',
     DesktopCloseController.preferenceKey,
     DesktopLyrics.preferenceKey,
     RecordIconPreference.key,
+    DuoMode.key,
     LyricsSizePreference.key,
     AudioMixingController.preferenceKey,
     AudioCache.preferenceKey,
@@ -35,7 +37,7 @@ class DataBackup {
     await LyricsSizePreference.waitForPendingWrites();
     return jsonEncode({
       'format': 'rengar-music-backup',
-      'version': 1,
+      'version': 2,
       'data': await storage.readBackupValues(keys),
     });
   }
@@ -45,45 +47,35 @@ class DataBackup {
       final decoded = jsonDecode(contents);
       if (decoded is! Map ||
           decoded['format'] != 'rengar-music-backup' ||
-          decoded['version'] != 1 ||
+          decoded['version'] != 2 ||
           decoded['data'] is! Map) {
         throw const FormatException();
       }
       final raw = decoded['data'] as Map;
-      if (raw.keys.any((key) => !keys.contains(key)) ||
-          keys
-              .where(
-                (key) =>
-                    key != DesktopCloseController.preferenceKey &&
-                    key != DesktopLyrics.preferenceKey &&
-                    key != RecordIconPreference.key &&
-                    key != LyricsSizePreference.key &&
-                    key != AudioMixingController.preferenceKey &&
-                    key != AudioCache.preferenceKey,
-              )
-              .any((key) => !raw.containsKey(key))) {
+      // Earlier v2 backups predate the Duo player.
+      raw.putIfAbsent(DuoMode.key, () => null);
+      if (raw.length != keys.length || !keys.every(raw.containsKey)) {
         throw const FormatException();
       }
-      final data = <String, Object?>{
-        for (final key in keys)
-          if (raw.containsKey(key)) key: raw[key],
-      };
-      for (final key in data.keys.where((key) => key != 'search_history')) {
+      final data = Map<String, Object?>.from(raw);
+      for (final key in data.keys.where(
+        (key) => key != 'music.search_history',
+      )) {
         if (data[key] != null && data[key] is! String) {
           throw const FormatException();
         }
       }
-      final history = data['search_history'];
+      final history = data['music.search_history'];
       if (history != null &&
           (history is! List || history.any((v) => v is! String))) {
         throw const FormatException();
       }
       if (history is List) {
-        data['search_history'] = history.cast<String>().toList();
+        data['music.search_history'] = history.cast<String>().toList();
       }
-      final library = data['local_library'] as String?;
+      final library = data['music.local_library'] as String?;
       if (library != null) decodeLocalLibrary(library);
-      final recent = data['recent_plays'] as String?;
+      final recent = data['music.recent_plays'] as String?;
       if (recent != null) {
         final value = jsonDecode(recent) as Map<String, dynamic>;
         if (value['version'] != 1) throw const FormatException();
@@ -93,7 +85,7 @@ class DataBackup {
           'songs': value['songs'],
         });
       }
-      final counts = data['play_counts'] as String?;
+      final counts = data['music.play_counts'] as String?;
       if (counts != null) {
         final value = jsonDecode(counts) as Map<String, dynamic>;
         if (value['version'] != 1 || value['entries'] is! List) {
@@ -138,9 +130,11 @@ class DataBackup {
           !LyricsSizePreference.valid(lyricsSize as String)) {
         throw const FormatException();
       }
-      final mixing = data[AudioMixingController.preferenceKey];
-      if (mixing != null && !['enabled', 'disabled'].contains(mixing)) {
-        throw const FormatException();
+      for (final key in [AudioMixingController.preferenceKey, DuoMode.key]) {
+        final value = data[key];
+        if (value != null && !['enabled', 'disabled'].contains(value)) {
+          throw const FormatException();
+        }
       }
       final cacheLimit = data[AudioCache.preferenceKey];
       if (cacheLimit != null && !AudioCache.validLimit(cacheLimit as String)) {
@@ -161,6 +155,9 @@ class DataBackup {
   Future<void> restore(Map<String, Object?> data) async {
     await LyricsSizePreference.waitForPendingWrites();
     await storage.restoreBackupValues(data);
+    if (data.containsKey(DuoMode.key)) {
+      DuoMode.enabled.value = data[DuoMode.key] == 'enabled';
+    }
     if (data.containsKey(DesktopCloseController.preferenceKey)) {
       DesktopCloseController.preferenceChanges.value++;
     }

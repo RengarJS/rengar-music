@@ -46,11 +46,9 @@ String _taskFileStem(DownloadTask task) {
 }
 
 bool _validTaskFileName(DownloadTask task, String name) {
-  final legacy = RegExp('^${RegExp.escape(task.id)}\\.[a-z0-9]+\$');
   final stem = RegExp.escape(_songFileStem(task));
-  return legacy.hasMatch(name) ||
-      RegExp('^$stem(?: \\((?:[2-9]|[1-9][0-9]+)\\))?\\.[a-z0-9]+\$')
-          .hasMatch(name);
+  return RegExp('^$stem(?: \\((?:[2-9]|[1-9][0-9]+)\\))?\\.[a-z0-9]+\$')
+      .hasMatch(name);
 }
 
 class DownloadTask {
@@ -112,9 +110,10 @@ class DownloadTask {
 }
 
 class DownloadAddress {
-  const DownloadAddress(this.url, [this.headers = const {}]);
+  const DownloadAddress(this.url, [this.headers = const {}, this.close]);
   final String url;
   final Map<String, String> headers;
+  final void Function()? close;
 }
 
 typedef DownloadResolver = Future<DownloadAddress> Function(
@@ -758,13 +757,14 @@ class DownloadManager extends ChangeNotifier {
   }
 
   Future<void> _run(DownloadTask task) async {
+    DownloadAddress? address;
     File? partial;
     RandomAccessFile? output;
     HttpClient? client;
     Object? failure;
     bool active() => !_disposed && _tasks.contains(task);
     try {
-      final address = await resolve(task.song, task.quality);
+      address = await resolve(task.song, task.quality);
       if (!active()) return;
       final uri = Uri.tryParse(address.url);
       if (uri == null ||
@@ -868,6 +868,7 @@ class DownloadManager extends ChangeNotifier {
       _pendingNames.remove(task.id);
       await output?.close();
       client?.close(force: true);
+      address?.close?.call();
       if (identical(_clients[task.id], client)) _clients.remove(task.id);
       if (partial != null && await partial.exists()) await partial.delete();
     }

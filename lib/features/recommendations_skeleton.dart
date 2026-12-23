@@ -95,6 +95,11 @@ class _SkeletonBlock extends StatelessWidget {
 
 // The invisible reference uses the same controls as the loaded UI, so text
 // scaling and Material's minimum tap targets produce matching section heights.
+Widget _skeletonRetry(Widget skeleton, Widget retry) => _SkeletonSizeReference(
+  reference: TickerMode(enabled: false, child: skeleton),
+  child: Center(child: retry),
+);
+
 class _SkeletonSizeReference extends StatelessWidget {
   const _SkeletonSizeReference({required this.reference, required this.child});
 
@@ -213,33 +218,6 @@ class _CategoryChipsSkeleton extends StatelessWidget {
             _SkeletonBlock(width: 76, height: 40, radius: 20),
           ],
         ),
-      ),
-    ),
-  );
-}
-
-class _PlaylistGridSkeletonCard extends StatelessWidget {
-  const _PlaylistGridSkeletonCard();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载更多歌单',
-    child: LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SkeletonBlock(height: constraints.maxWidth, radius: 14),
-          const SizedBox(height: 9),
-          const FractionallySizedBox(
-            widthFactor: .8,
-            child: _SkeletonBlock(height: 13),
-          ),
-          const SizedBox(height: 7),
-          const FractionallySizedBox(
-            widthFactor: .55,
-            child: _SkeletonBlock(height: 12),
-          ),
-        ],
       ),
     ),
   );

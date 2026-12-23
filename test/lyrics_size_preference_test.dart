@@ -7,7 +7,7 @@ import 'package:rengar_music/core/music_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('歌词大小可持久化并随备份导出和恢复，兼容旧备份', () async {
+  test('歌词大小可持久化并随备份导出和恢复，拒绝不完整的备份', () async {
     SharedPreferences.setMockInitialValues({});
     expect(await LyricsSizePreference.load(), 24);
     await LyricsSizePreference.save(32);
@@ -16,14 +16,11 @@ void main() {
     final exported = await backup.export();
     final data = backup.parse(exported);
     expect(data[LyricsSizePreference.key], '32');
-    final legacy = jsonDecode(exported) as Map<String, dynamic>;
-    (legacy['data'] as Map).remove(LyricsSizePreference.key);
-    expect(
-      backup.parse(jsonEncode(legacy)),
-      isNot(contains(LyricsSizePreference.key)),
-    );
-    (legacy['data'] as Map)[LyricsSizePreference.key] = '42';
-    expect(() => backup.parse(jsonEncode(legacy)), throwsFormatException);
+    final invalid = jsonDecode(exported) as Map<String, dynamic>;
+    (invalid['data'] as Map).remove(LyricsSizePreference.key);
+    expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
+    (invalid['data'] as Map)[LyricsSizePreference.key] = '42';
+    expect(() => backup.parse(jsonEncode(invalid)), throwsFormatException);
     await LyricsSizePreference.save(20);
     final revision = LyricsSizePreference.changes.value;
     await backup.restore(data);

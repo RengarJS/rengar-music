@@ -4,6 +4,7 @@ import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 
 class _Player extends Fake implements AudioPlayer {
@@ -23,10 +24,61 @@ class _Player extends Fake implements AudioPlayer {
   Duration get position => Duration.zero;
 
   @override
+  bool get playing => false;
+
+  @override
   Stream<Duration> get positionStream => positions.stream;
 }
 
 void main() {
+  testWidgets('逐字歌词根据词时间推进高亮并支持回退', (tester) async {
+    final player = _Player();
+    addTearDown(player.positions.close);
+    final lines = parsePluginLyrics({
+      'lines': [
+        {
+          'startTimeMs': 0,
+          'text': '你好',
+          'translation': 'Hello',
+          'words': [
+            {'text': '你', 'startTimeMs': 0, 'endTimeMs': 400},
+            {'text': '好', 'startTimeMs': 400, 'endTimeMs': 800},
+          ],
+        },
+      ],
+    });
+    expect(lines.single, isA<TimedLyricLine>());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LyricsView(player: player, lines: lines),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final clip = find.byKey(const ValueKey('lyric_highlight_clip'));
+    Future<double> highlightWidth(int ms) async {
+      player.positions.add(Duration(milliseconds: ms));
+      await tester.pumpAndSettle();
+      return tester
+          .widget<ClipPath>(clip)
+          .clipper!
+          .getClip(tester.getSize(clip))
+          .getBounds()
+          .width;
+    }
+
+    expect(await highlightWidth(0), 0);
+    final halfWord = await highlightWidth(200);
+    final firstWord = await highlightWidth(400);
+    final secondWord = await highlightWidth(600);
+    expect(halfWord, greaterThan(0));
+    expect(firstWord, greaterThan(halfWord));
+    expect(secondWord, greaterThan(firstWord));
+    expect(await highlightWidth(200), closeTo(halfWord, .01));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('零时长不会把歌词跳转位置限制到开头', (tester) async {
     final player = _Player()..reportedDuration = Duration.zero;
     addTearDown(player.positions.close);

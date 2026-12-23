@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:rengar_music/features/music_app_bar.dart';
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
@@ -12,8 +14,7 @@ import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/quality_display.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
@@ -26,7 +27,6 @@ import 'package:rengar_music/features/windows_title_bar.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 
 const _windowChromeChannel = MethodChannel('rengar_music/window_chrome');
 
@@ -75,16 +75,15 @@ class _StartupAppState extends State<_StartupApp> {
 
   @override
   void dispose() {
-    unawaited(CeruRuntime.disposePrewarmed());
     notifications.dispose();
     super.dispose();
   }
 
   Future<AppDeviceInfo> _initialize() async {
     try {
-      unawaited(CeruRuntime.prewarm());
       final deviceInfo = await AppDeviceInfo.load();
       await _initializeAudio();
+      await DuoMode.load();
       return deviceInfo;
     } catch (error, stack) {
       AppErrors.report(error, stack: stack, context: '应用初始化');
@@ -198,13 +197,13 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
             : null,
       )..start();
     }
-    pluginErrors = CeruRuntime.errors.listen(notifications.showMessage);
+    pluginErrors = PluginRuntime.errors.listen(notifications.showMessage);
     appErrors = AppErrors.stream.listen(notifications.showMessage);
     qualitySwitches = ref.read(musicControllerProvider).qualitySwitches.listen((
       change,
     ) {
       notifications.showMessage(
-        '${getQualityDisplayName(change.unavailable, platformId: change.source)}音质不可用，已自动切换成${getQualityDisplayName(change.selected, platformId: change.source)}',
+        '${change.unavailable}音质不可用，已自动切换成${change.selected}',
       );
     });
     themeController.load();

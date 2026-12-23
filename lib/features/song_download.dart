@@ -2,7 +2,6 @@ import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/sheet_header.dart';
@@ -60,7 +59,6 @@ Future<void> showSongDownload(
       : qualities.firstOrNull;
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
-    showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (dialogContext) => StatefulBuilder(
@@ -85,9 +83,7 @@ Future<void> showSongDownload(
               final isSelected = quality == selected && task == null;
               return ListTile(
                 title: Text(
-                  quality == null
-                      ? '默认音质'
-                      : getQualityDisplayName(quality, platformId: song.source),
+                  quality == null ? '默认音质' : music.qualityName(song, quality),
                 ),
                 subtitle: task == null ? null : Text(status(quality)!),
                 selected: isSelected,

@@ -18,8 +18,8 @@ class TimedLyricLine extends LyricLine {
   final List<TimedLyricWord> words;
 }
 
-/// Converts Ceru's structured lyric document to the line-based AMLV model.
-List<LyricLine> parseCeruLyrics(Map<String, dynamic> document) {
+/// Converts Plugin's structured lyric document to the line-based AMLV model.
+List<LyricLine> parsePluginLyrics(Map<String, dynamic> document) {
   final lines = document['lines'];
   if (lines is! List) return [];
   final offset = (document['offsetMs'] as num?)?.toInt() ?? 0;

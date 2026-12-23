@@ -62,16 +62,9 @@ class DesktopLyricsStyle {
   };
 
   static double _horizontalOffsetFromJson(Map<String, dynamic> data) {
-    if (data['alternatingLayout'] == false) return 0;
     final offsetPercent = data['horizontalOffsetPercent'];
     if (offsetPercent is num) {
       return offsetPercent.toDouble().clamp(-50, 50).toDouble();
-    }
-    final legacyOffset = data['horizontalOffset'];
-    if (legacyOffset is num) {
-      return ((100 + legacyOffset.toDouble()) / 720 * 100)
-          .clamp(0, 50)
-          .toDouble();
     }
     return 0;
   }

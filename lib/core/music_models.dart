@@ -1,4 +1,4 @@
-import 'package:rengar_music/core/ceru_manifest.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
 
 class Song {
   const Song({
@@ -10,14 +10,14 @@ class Song {
     this.cover,
     this.url,
     this.duration,
-    this.raw = const {},
+    this.qualities = const [],
     this.sourceId,
     this.sourcePluginId,
   });
   final String id, title, artist, source, album;
   final String? cover, url;
   final Duration? duration;
-  final Map<String, dynamic> raw;
+  final List<String> qualities;
   final String? sourceId;
   // Stable plugin identity makes it possible to rebind an imported library.
   final String? sourcePluginId;
@@ -31,7 +31,7 @@ class Song {
     cover: cover,
     url: url,
     duration: duration,
-    raw: raw,
+    qualities: qualities,
     sourceId: sourceId,
     sourcePluginId: pluginId,
   );
@@ -45,53 +45,30 @@ class Song {
     cover: localCover,
     url: url,
     duration: duration,
-    raw: raw,
+    qualities: qualities,
     sourceId: sourceId,
     sourcePluginId: sourcePluginId,
   );
 
-  factory Song.fromJson(Map<String, dynamic> json) => Song(
-    id: '${json['id'] ?? ''}',
-    title: '${json['title'] ?? ''}',
-    artist: '${json['artist'] ?? ''}',
-    source: '${json['source'] ?? ''}',
-    album: '${json['album'] ?? ''}',
+  factory Song.fromPlugin(
+    Map<String, dynamic> json, {
+    required String sourceId,
+  }) => Song(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    artist:
+        (json['artists'] as List?)?.join('、') ??
+        json['subtitle'] as String? ??
+        '',
+    source: json['provider'] as String,
+    sourceId: sourceId,
+    album: json['album'] as String? ?? '',
     cover: json['cover'] as String?,
-    url: json['url'] as String?,
-    raw: Map<String, dynamic>.unmodifiable(json),
+    duration: json['durationMs'] == null
+        ? null
+        : Duration(milliseconds: json['durationMs'] as int),
+    qualities: List<String>.from(json['qualities'] as List? ?? const []),
   );
-
-  factory Song.fromCeru(Map<String, dynamic> json, {String? sourceId}) {
-    final ref = json['ref'] is Map
-        ? Map<String, dynamic>.from(json['ref'] as Map)
-        : <String, dynamic>{};
-    final metadata = json['metadata'] is Map
-        ? Map<String, dynamic>.from(json['metadata'] as Map)
-        : <String, dynamic>{};
-    final album = metadata['album'] is Map
-        ? Map<String, dynamic>.from(metadata['album'] as Map)
-        : <String, dynamic>{};
-    final artists = metadata['artists'] is List
-        ? (metadata['artists'] as List).whereType<String>().join('、')
-        : '';
-    return Song(
-      id: '${ref['id'] ?? ''}',
-      title: '${json['title'] ?? ''}',
-      artist: artists.isEmpty ? '${json['subtitle'] ?? ''}' : artists,
-      source: '${ref['providerId'] ?? ''}',
-      album: '${album['title'] ?? ''}',
-      cover: metadata['artworkUrl'] as String?,
-      duration: (metadata['durationMs'] ?? json['durationMs']) is num
-          ? Duration(
-              milliseconds:
-                  ((metadata['durationMs'] ?? json['durationMs']) as num)
-                      .toInt(),
-            )
-          : null,
-      raw: json,
-      sourceId: sourceId,
-    );
-  }
 }
 
 class MusicSource {
@@ -100,16 +77,18 @@ class MusicSource {
     required this.name,
     required this.version,
     required this.author,
-    this.pluginId = '',
+    required this.pluginId,
     this.providers = const [],
     this.qualities = const [],
     this.platforms = const [],
+    this.aggregate,
   });
   final String id, name, version, author;
   final String pluginId;
   final List<String> providers;
   final List<String> qualities;
-  final List<CeruProvider> platforms;
+  final List<PluginProvider> platforms;
+  final PluginProvider? aggregate;
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -118,81 +97,90 @@ class MusicSource {
     'pluginId': pluginId,
     'providers': providers,
     'qualities': qualities,
+    if (aggregate != null)
+      'aggregate': {
+        'capabilities': aggregate!.capabilities,
+        'searchTypes': aggregate!.searchTypes.map((t) => t.toJson()).toList(),
+      },
     'platforms': platforms
         .map(
           (p) => {
             'id': p.id,
             'name': p.name,
-            'protocols': p.protocols,
+            'capabilities': p.capabilities,
+            'searchTypes': p.searchTypes.map((t) => t.toJson()).toList(),
             'qualities': p.qualities,
+            'qualityNames': p.qualityNames,
           },
         )
         .toList(),
   };
-  factory MusicSource.fromJson(Map<String, dynamic> json) => MusicSource(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    version: json['version'] as String,
-    author: json['author'] as String,
-    pluginId: json['pluginId'] as String? ?? '',
-    providers: (json['providers'] as List? ?? []).whereType<String>().toList(),
-    qualities: (json['qualities'] as List? ?? []).whereType<String>().toList(),
-    platforms: (json['platforms'] as List? ?? [])
+  factory MusicSource.fromJson(Map<String, dynamic> json) {
+    final platforms = (json['platforms'] as List? ?? [])
         .whereType<Map>()
         .where((p) => p['id'] is String && p['name'] is String)
         .map(
-          (p) => CeruProvider(
+          (p) => PluginProvider(
             id: p['id'] as String,
             name: p['name'] as String,
-            protocols:
-                (p['protocols'] is List ? p['protocols'] as List : const [])
+            searchTypes: SearchType.parse(p['searchTypes']),
+            capabilities:
+                (p['capabilities'] is List
+                        ? p['capabilities'] as List
+                        : const [])
                     .whereType<String>()
                     .toList(),
+            qualityNames:
+                (p['qualityNames'] is Map ? p['qualityNames'] as Map : const {})
+                    .map(
+                      (key, value) =>
+                          MapEntry(key.toString(), value.toString()),
+                    ),
             qualities:
                 (p['qualities'] is List ? p['qualities'] as List : const [])
                     .whereType<String>()
                     .toList(),
           ),
         )
-        .toList(),
-  );
+        .toList();
+    return MusicSource(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      version: json['version'] as String,
+      author: json['author'] as String,
+      pluginId: json['pluginId'] as String,
+      providers: (json['providers'] as List? ?? [])
+          .whereType<String>()
+          .toList(),
+      qualities: (json['qualities'] as List? ?? [])
+          .whereType<String>()
+          .toList(),
+      platforms: platforms,
+      aggregate: PluginProvider.parseAggregate(json['aggregate'], platforms),
+    );
+  }
 }
 
 class PlaylistEntry {
-  PlaylistEntry.fromCeru(Map<String, dynamic> json, this.sourceId)
-    : ref = json['ref'] is Map
-          ? Map<String, dynamic>.from(json['ref'] as Map)
-          : {},
-      title = '${json['title'] ?? ''}',
-      subtitle = '${json['subtitle'] ?? ''}',
-      artwork = json['playlist'] is Map
-          ? (json['playlist'] as Map)['artworkUrl'] as String?
-          : null,
-      trackCount = _playlistTrackCount(json);
-  final Map<String, dynamic> ref;
-  final String sourceId, title, subtitle;
+  PlaylistEntry.fromPlugin(Map<String, dynamic> json, this.sourceId)
+    : id = json['id'] as String,
+      provider = json['provider'] as String,
+      title = json['title'] as String,
+      subtitle = json['subtitle'] as String? ?? '',
+      artwork = json['cover'] as String?,
+      trackCount = json['trackCount'] as int?;
+  final String id, provider, sourceId, title, subtitle;
   final String? artwork;
   final int? trackCount;
-
-  static int? _playlistTrackCount(Map<String, dynamic> json) {
-    final playlist = json['playlist'];
-    final count = playlist is Map ? playlist['trackCount'] : null;
-    return count is int && count >= 0 ? count : null;
-  }
-
-  PlaylistEntry withTrackCount(int count) => PlaylistEntry.fromCeru({
-    ...toJson(),
-    'playlist': {'artworkUrl': artwork, 'trackCount': count},
-  }, sourceId);
-
+  PlaylistEntry withTrackCount(int count) =>
+      PlaylistEntry.fromPlugin({...toJson(), 'trackCount': count}, sourceId);
   Map<String, dynamic> toJson() => {
-    'ref': ref,
+    'id': id,
+    'provider': provider,
     'title': title,
     'subtitle': subtitle,
-    'playlist': {
-      'artworkUrl': artwork,
-      if (trackCount != null) 'trackCount': trackCount,
-    },
+    'cover': artwork,
+    'trackCount': ?trackCount,
     'sourceId': sourceId,
   };
 }
@@ -208,3 +196,36 @@ class SongPlayCount {
 enum SourceUpdateResult { updated, upToDate, cancelled }
 
 enum SourceImportResult { imported, replaced, sameVersion, cancelled }
+
+class SearchSection {
+  SearchSection(this.category, this.sourceId, this.providerId);
+  final SearchType category;
+  final String sourceId;
+  final String? providerId;
+  final pages = <List<Map<String, dynamic>>>[];
+  final cursors = <String>{};
+  String? nextCursor;
+  bool loading = false, failed = false;
+}
+
+class SearchGroupSelection {
+  const SearchGroupSelection({
+    required this.name,
+    required this.cover,
+    required this.songs,
+    required this.artist,
+    required this.preview,
+    required this.index,
+    required this.offset,
+    required this.section,
+  });
+
+  final String name;
+  final String? cover;
+  final List<Song> songs;
+  final bool artist;
+  final bool preview;
+  final int index;
+  final double offset;
+  final SearchSection section;
+}

@@ -1,0 +1,382 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'plugin_manifest.dart';
+import 'plugin_engine.dart';
+
+class PluginOperationCancelled implements Exception {
+  const PluginOperationCancelled();
+}
+
+class PluginException extends FormatException {
+  const PluginException(super.message);
+}
+
+class PluginCancellationToken {
+  final Completer<void> _cancelled = Completer<void>();
+
+  bool get isCancelled => _cancelled.isCompleted;
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!isCancelled) _cancelled.complete();
+  }
+}
+
+class PluginRuntime {
+  const PluginRuntime({this._largePages});
+  // 热重载前已创建的实例没有初始化新增字段。
+  final bool? _largePages;
+  bool get largePages => _largePages ?? false;
+
+  static final _errors = StreamController<String>.broadcast(sync: true);
+  static Stream<String> get errors => _errors.stream;
+
+  Future<Map<String, dynamic>> search({
+    required String script,
+    String? providerId,
+    required String query,
+    String type = 'song',
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'search',
+    extra: {'pageSize': largePages ? 30 : 20},
+    query: query,
+    type: type,
+    cursor: cursor,
+  );
+
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required String id,
+    String? quality,
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    final result = await _run(
+      script: script,
+      providerId: providerId,
+      operation: 'music.resolve',
+      id: id,
+      quality: quality,
+      cancellationToken: cancellationToken,
+    );
+    return result;
+  }
+
+  Future<Map<String, dynamic>> lyrics({
+    required String script,
+    required String providerId,
+    required String id,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'lyrics.get',
+    id: id,
+  );
+
+  Future<List<int>> transformAudio({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> info,
+    required int offset,
+    required List<int> bytes,
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    final result = await _run(
+      script: script,
+      providerId: providerId,
+      operation: 'audio.transform',
+      extra: {'info': info, 'offset': offset, 'data': base64Encode(bytes)},
+      cancellationToken: cancellationToken,
+    );
+    final output = base64Decode(result['data'] as String);
+    if (output.length != bytes.length) {
+      throw const FormatException('音频处理器改变了数据长度');
+    }
+    return output;
+  }
+
+  Future<Map<String, dynamic>> discover({
+    required String script,
+    String? providerId,
+  }) => _run(script: script, providerId: providerId, operation: 'discover');
+
+  Future<Map<String, dynamic>> playlistList({
+    required String script,
+    String? providerId,
+    required String category,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlist.list',
+    cursor: cursor,
+    extra: {'category': category, 'pageSize': largePages ? 18 : 12},
+  );
+
+  Future<Map<String, dynamic>> playlistGet({
+    required String script,
+    required String providerId,
+    required String id,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'playlist.detail',
+    extra: {'pageSize': largePages ? 30 : 20},
+    id: id,
+    cursor: cursor,
+  );
+
+  Future<Map<String, dynamic>> chartTracks({
+    required String script,
+    required String providerId,
+    required String id,
+    String? cursor,
+  }) => _run(
+    script: script,
+    providerId: providerId,
+    operation: 'rank.detail',
+    extra: {'pageSize': largePages ? 30 : 20},
+    id: id,
+    cursor: cursor,
+  );
+
+  static void _validateItem(
+    Object? item,
+    PluginManifest manifest,
+    String? providerId,
+  ) {
+    if (item is! Map ||
+        item['id'] is! String ||
+        (item['id'] as String).isEmpty ||
+        item['title'] is! String ||
+        (item['title'] as String).trim().isEmpty) {
+      throw const FormatException();
+    }
+    if (item['durationMs'] != null &&
+        (item['durationMs'] is! int ||
+            item['durationMs'] < 0 ||
+            item['durationMs'] > 2147483647)) {
+      throw const FormatException();
+    }
+    final owner = item['provider'] ?? providerId;
+    if (!manifest.providers.any((p) => p.id == owner)) {
+      throw const FormatException();
+    }
+    item['provider'] = owner;
+    if (item['cover'] != null) pluginUrl(item['cover']);
+    for (final key in ['artists', 'qualities']) {
+      final values = item[key];
+      if (values != null &&
+          (values is! List ||
+              values.any((v) => v is! String || v.trim().isEmpty))) {
+        throw const FormatException();
+      }
+    }
+    for (final key in ['album', 'subtitle']) {
+      if (item[key] != null && item[key] is! String) {
+        throw const FormatException();
+      }
+    }
+    final count = item['trackCount'];
+    if (count != null && (count is! int || count < 0)) {
+      throw const FormatException();
+    }
+  }
+
+  static void _validateDiscovery(
+    Object? nodes,
+    PluginManifest manifest,
+    String? providerId, {
+    bool root = false,
+    int depth = 0,
+  }) {
+    if (nodes is! List || depth > 16) {
+      throw const FormatException();
+    }
+    final groupIds = <String>{};
+    for (final node in nodes) {
+      if (node is! Map) throw const FormatException();
+      final kind = node['kind'];
+      if (kind == null) {
+        if (node['id'] is! String ||
+            (node['id'] as String).trim().isEmpty ||
+            !groupIds.add(node['id'] as String) ||
+            node['title'] is! String ||
+            (node['title'] as String).trim().isEmpty) {
+          throw const FormatException();
+        }
+        _validateDiscovery(
+          node['children'],
+          manifest,
+          providerId,
+          depth: depth + 1,
+        );
+        continue;
+      }
+      if (root ||
+          !const ['song', 'playlist', 'rank'].contains(kind) ||
+          node.containsKey('children')) {
+        throw const FormatException();
+      }
+      _validateItem(node, manifest, providerId);
+      final owner = manifest.providers.firstWhere(
+        (p) => p.id == node['provider'],
+      );
+      if ((kind == 'playlist' &&
+              !owner.capabilities.contains('playlist.detail')) ||
+          (kind == 'rank' && !owner.capabilities.contains('rank.detail'))) {
+        throw const FormatException();
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _run({
+    required String script,
+    required String? providerId,
+    required String operation,
+    String? query,
+    String? type,
+    String? id,
+    String? quality,
+    String? cursor,
+    Map<String, dynamic> extra = const {},
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    if (cancellationToken?.isCancelled == true) {
+      throw const PluginOperationCancelled();
+    }
+    final port = ReceivePort();
+    SendPort? cancel;
+    var finished = false;
+    port.listen((message) {
+      cancel = message as SendPort;
+      if (finished) cancel!.send(null);
+    });
+    Future<Map<String, dynamic>> send() async {
+      final (manifest, data) = await PluginEngine.invoke(script, operation, {
+        'provider': ?providerId,
+        'query': ?query,
+        'type': ?type,
+        'id': ?id,
+        'cursor': ?cursor,
+        ...extra,
+        'quality': ?quality,
+      }, port.sendPort).whenComplete(port.close);
+      if (operation == 'music.resolve') {
+        if (data['error'] is Map) return {'ok': false, 'error': data['error']};
+        final stream = data['stream'];
+        if (stream != null) {
+          if (stream is! Map<String, dynamic>) {
+            throw const PluginException('插件音频流声明无效');
+          }
+          if (stream['type'] == 'apple-hls') {
+            final adamId = stream['adamId'];
+            final keyUrl = stream['keyUrl'];
+            final codec = stream['codec'];
+            if (adamId is! String ||
+                adamId.trim().isEmpty ||
+                keyUrl is! String ||
+                (codec != null && (codec is! String || codec.trim().isEmpty))) {
+              throw const PluginException('插件音频流声明无效');
+            }
+            pluginUrl(keyUrl);
+          } else if (!manifest.providers.any(
+                (p) =>
+                    p.id == providerId &&
+                    p.capabilities.contains('audio.transform'),
+              ) ||
+              stream['contentLength'] is! int ||
+              stream['contentLength'] <= 0 ||
+              stream['contentType'] is! String ||
+              !RegExp(r'^audio/[a-zA-Z0-9.+-]+$')
+                  .hasMatch(stream['contentType']) ||
+              stream['info'] is! Map<String, dynamic>) {
+            throw const PluginException('插件音频流声明无效');
+          }
+        }
+        final headers = data['headers'];
+        if (headers != null &&
+            (headers is! Map ||
+                headers.values.any(
+                  (value) =>
+                      value is! String || value.contains(RegExp(r'[\r\n]')),
+                ))) {
+          throw const FormatException();
+        }
+        return {
+          'ok': true,
+          'url': pluginUrl(data['url']).toString(),
+          'requestHeaders': data['headers'],
+          'stream': ?stream,
+        };
+      }
+      if (operation == 'audio.transform') {
+        if (data['data'] is! String) throw const FormatException('音频处理结果无效');
+        return data;
+      }
+      if (operation == 'lyrics.get') {
+        final lines = data['lines'];
+        if (lines is! List ||
+            lines.any((line) => line is! Map || line['startTimeMs'] is! int) ||
+            (data['offsetMs'] != null && data['offsetMs'] is! int)) {
+          throw const FormatException();
+        }
+        return data;
+      }
+      if (operation == 'discover') {
+        _validateDiscovery(data['sections'], manifest, providerId, root: true);
+        return data;
+      }
+      final items = data['items'];
+      final cursorValue = data['nextCursor'];
+      if (items is! List ||
+          (cursorValue != null &&
+              (cursorValue is! String ||
+                  cursorValue.isEmpty ||
+                  cursorValue == cursor))) {
+        throw const FormatException();
+      }
+      for (final item in items) {
+        _validateItem(item, manifest, providerId);
+        if (operation == 'playlist.list' &&
+            !manifest.providers.any(
+              (p) =>
+                  p.id == (item as Map)['provider'] &&
+                  p.capabilities.contains('playlist.detail'),
+            )) {
+          throw const FormatException('歌单所属平台未声明详情能力');
+        }
+      }
+      return data;
+    }
+
+    try {
+      return await Future.any<Map<String, dynamic>>([
+        send(),
+        if (cancellationToken != null)
+          cancellationToken.whenCancelled.then<Map<String, dynamic>>(
+            (_) => throw const PluginOperationCancelled(),
+          ),
+      ]).timeout(const Duration(seconds: 15));
+    } on PluginOperationCancelled {
+      rethrow;
+    } catch (error) {
+      final failure = error is PluginException
+          ? error
+          : PluginException(
+              error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
+            );
+      _errors.add(failure.message);
+      throw failure;
+    } finally {
+      finished = true;
+      cancel?.send(null);
+    }
+  }
+}

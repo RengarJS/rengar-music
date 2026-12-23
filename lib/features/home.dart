@@ -3,20 +3,19 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/features/music_app_bar.dart';
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/downloads_page.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/diagnostic_log_page.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
-import 'package:rengar_music/core/ceru_manifest.dart';
-import 'package:rengar_music/core/ceru_runtime.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
@@ -80,6 +79,7 @@ class MusicHome extends ConsumerStatefulWidget {
 class _MusicHomeState extends ConsumerState<MusicHome> {
   int tab = 0;
   bool showingSearch = false;
+  bool searchMounted = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
   final search = TextEditingController();
@@ -155,7 +155,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   Future<bool> confirmSource(
-    CeruManifest manifest, {
+    PluginManifest manifest, {
     String? action,
     String? currentVersion,
   }) async {
@@ -166,7 +166,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: Text(action == '更新' ? '发现音源更新' : '外部音源安全提示'),
             content: SingleChildScrollView(
               child: Text(
-                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}音源“${manifest.name}”来自外部，其安全性未知。音源在使用时可能发起网络请求，请仅导入信任的来源，注意保护个人信息。\n\n文件格式校验通过不代表音源安全，请谨慎使用。',
+                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
               ),
             ),
             actions: [
@@ -208,31 +208,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     try {
       final result = await music.importSource(
         url: url,
-        confirmReplacement: (existing, incoming, isLower) async {
-          if (!mounted) return false;
-          return await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(isLower ? '导入较旧版本？' : '无法比较版本'),
-                  content: Text(
-                    '当前版本：${existing.version.isNotEmpty ? existing.version : '未知'}\n'
-                    '导入版本：${incoming.version.isNotEmpty ? incoming.version : '未知'}\n\n'
-                    '${isLower ? '导入的音源版本较低，是否替换当前音源？' : '无法确定版本先后，是否替换当前音源？'}',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('取消'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('替换'),
-                    ),
-                  ],
-                ),
-              ) ??
-              false;
-        },
+        confirm: (manifest, existing) => confirmSource(
+          manifest,
+          action: existing == null ? null : '替换',
+          currentVersion: existing?.version,
+        ),
       );
       if (result == SourceImportResult.imported) message('音源已导入');
       if (result == SourceImportResult.replaced) message('音源已替换');
@@ -285,7 +265,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (!automatic && result == SourceUpdateResult.upToDate) {
         message('未发现可用更新');
       }
-    } on CeruPluginException {
+    } on PluginException {
       // Plugin errors are shown by the global notification listener.
     } on FormatException catch (error) {
       if (!automatic || acceptedUpdate) message(error.message);
@@ -361,8 +341,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (confirmed == true) await music.removeSource(source);
   }
 
-  Future<void> play(Song song) => music.play(song, songs: music.results);
-
   @override
   Widget build(BuildContext context) {
     ref.watch(musicControllerProvider);
@@ -378,6 +356,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             if (value != tab) {
               ScaffoldMessenger.of(context).clearSnackBars();
               ScaffoldMessenger.of(context).removeCurrentSnackBar();
+            }
+            if (showingSearch) {
+              FocusManager.instance.primaryFocus?.unfocus();
             }
             setState(() {
               tab = value;
@@ -439,18 +420,31 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                     children: [
                                       Offstage(
                                         offstage: showingSearch,
-                                        child: TickerMode(
-                                          enabled: !showingSearch,
-                                          child: pages,
+                                        child: ExcludeFocus(
+                                          excluding: showingSearch,
+                                          child: TickerMode(
+                                            enabled: !showingSearch,
+                                            child: pages,
+                                          ),
                                         ),
                                       ),
-                                      if (showingSearch)
-                                        BackToTop(
-                                          child: MusicSearchPage(
-                                            music: music,
-                                            controller: search,
-                                            onCancel: closeSearch,
-                                            wideLayout: true,
+                                      if (searchMounted)
+                                        Offstage(
+                                          offstage: !showingSearch,
+                                          child: ExcludeFocus(
+                                            excluding: !showingSearch,
+                                            child: TickerMode(
+                                              enabled: showingSearch,
+                                              child: BackToTop(
+                                                child: MusicSearchPage(
+                                                  music: music,
+                                                  controller: search,
+                                                  onCancel: closeSearch,
+                                                  wideLayout: true,
+                                                  active: showingSearch,
+                                                ),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                     ],
@@ -525,17 +519,22 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         final music = ref.watch(musicControllerProvider);
         final device = ref.watch(deviceInfoProvider);
         final wideLayout = device.isPad || device.isPc;
+        final body = content();
+        final splitSettings = body is _SplitSettings;
         return MusicPageScaffold(
           music: music,
           showPlayer: showPlayer,
           wideLayout: wideLayout,
           appBar: showAppBar
-              ? AppBar(
-                  title: Text(title),
-                  leading: appBarBackButton(routeContext),
+              ? musicAppBar(
+                  routeContext,
+                  title: title,
+                  style: splitSettings
+                      ? MusicAppBarStyle.splitSettings
+                      : MusicAppBarStyle.standard,
                 )
               : null,
-          body: SafeArea(top: !immersiveHeader, child: content()),
+          body: SafeArea(top: !immersiveHeader, child: body),
         );
       },
     );
@@ -562,27 +561,25 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (_desktopLyricsSettingsOpen) return;
     _desktopLyricsSettingsOpen = true;
     try {
-      await openPage(
-        '桌面歌词设置',
-        () => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
-        ),
-        showPlayer: false,
-      );
+      await openPage('桌面歌词设置', () => lyricsSettings(lyrics), showPlayer: false);
     } finally {
       _desktopLyricsSettingsOpen = false;
     }
   }
 
   void openSearch() {
-    if (_recommendationCategoryMenu.isOpen) {
-      _recommendationCategoryMenu.close();
-    }
+    if (_recommendationCategoryMenu.isOpen) _recommendationCategoryMenu.close();
     if (_recommendationChartMenu.isOpen) _recommendationChartMenu.close();
+    if (music.searchProviders.isNotEmpty &&
+        !music.searchProviders.any((p) => p.id == music.selectedProvider)) {
+      unawaited(music.selectProvider(music.searchProviders.first.id));
+    }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
-      setState(() => showingSearch = true);
+      setState(() {
+        searchMounted = true;
+        showingSearch = true;
+      });
     } else {
       openPage('搜索音乐', searchPage, showAppBar: false, slideUp: true);
     }
@@ -595,9 +592,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget searchEntry({
     bool showAppLogo = false,
+    bool discovery = false,
     ValueChanged<String>? onPlatformSelected,
   }) => MusicSearchBar(
-    providers: music.searchProviders,
+    providers: [
+      ...music.searchProviders,
+      if (discovery)
+        ...music.recommendationProviders.where((p) => !p.canSearch),
+    ],
     selectedProvider: music.selectedProvider,
     onPlatformSelected: onPlatformSelected ?? music.selectProvider,
     onTap: showAppLogo ? null : openSearch,
@@ -614,6 +616,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     chartMenu: _recommendationChartMenu,
     searchBarBuilder: (onPlatformSelected) => searchEntry(
       showAppLogo: music.selectedSource == null,
+      discovery: true,
       onPlatformSelected: onPlatformSelected,
     ),
   );
@@ -982,12 +985,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 .map(
                                   (value) => PopupMenuItem(
                                     value: value,
-                                    child: Text(
-                                      getQualityDisplayName(
-                                        value,
-                                        platformId: provider.id,
-                                      ),
-                                    ),
+                                    child: Text(provider.qualityNames[value]!),
                                   ),
                                 )
                                 .toList(),
@@ -1004,13 +1002,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                       maxWidth: 100,
                                     ),
                                     child: Text(
-                                      getQualityDisplayName(
-                                        music.qualityForPlatform(
-                                          source,
-                                          provider,
-                                        ),
-                                        platformId: provider.id,
-                                      ),
+                                      provider.qualityNames[music
+                                          .qualityForPlatform(
+                                            source,
+                                            provider,
+                                          )]!,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -1031,7 +1027,61 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     ],
   );
-  Widget settingsPage() => ListenableBuilder(
+  Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+    child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
+  );
+
+  Widget settingsPage() {
+    final device = ref.read(deviceInfoProvider);
+    final lyrics = DesktopLyricsScope.maybeOf(context);
+    final sections = <_SettingsSection>[
+      if (lyrics != null)
+        ('桌面歌词设置', Icons.lyrics_outlined, () => lyricsSettings(lyrics)),
+      ('音源与音质', Icons.graphic_eq_rounded, sourcePage),
+      ('错误日志', Icons.article_outlined, () => const DiagnosticLogPage()),
+      (
+        '数据管理',
+        Icons.storage_outlined,
+        () => DataManagementPage(
+          music: music,
+          themeController: widget.themeController,
+        ),
+      ),
+      (
+        '音乐缓存管理',
+        Icons.cleaning_services_outlined,
+        () => AudioCachePage(cache: music.audioCache),
+      ),
+      ('关于 RengarMusic', Icons.info_outline_rounded, aboutPage),
+    ];
+    if (device.isPad || device.isPc) {
+      return _SplitSettings([
+        ('通用', Icons.tune_rounded, generalSettings),
+        ...sections,
+      ]);
+    }
+    return generalSettings([
+      for (final (title, icon, page) in sections) ...[
+        const SizedBox(height: 8),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage(
+              page == aboutPage ? '关于' : title,
+              page,
+              showPlayer: false,
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  Widget generalSettings([List<Widget> links = const []]) => ListenableBuilder(
     listenable: widget.themeController,
     builder: (context, _) => ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -1094,6 +1144,27 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder(
+          valueListenable: DuoMode.enabled,
+          builder: (context, enabled, _) => Card(
+            child: SwitchListTile(
+              secondary: const Icon(Icons.view_carousel_outlined),
+              title: const Text('iphone duo播放页'),
+              value: enabled,
+              onChanged: (value) async {
+                try {
+                  await DuoMode.save(value);
+                } catch (_) {
+                  if (context.mounted) {
+                    GlobalNotifications.of(context)
+                        .showMessage('保存 iphone duo播放页失败，请重试');
+                  }
+                }
+              },
+            ),
+          ),
+        ),
         if ([
           'ios',
           'android',
@@ -1103,10 +1174,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             listenable: audioMixing,
             builder: (context, _) => Card(
               child: SwitchListTile(
+                secondary: const Icon(Icons.library_music_outlined),
                 title: const Text('与其他应用同时播放'),
-                subtitle: ref.read(deviceInfoProvider).operatingSystem == 'ios'
-                    ? const Text('开启后，灵动岛和锁屏可能无法显示播放控制')
-                    : null,
                 value: audioMixing.enabled,
                 onChanged: (value) async {
                   try {
@@ -1131,82 +1200,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           const SizedBox(height: 8),
           const DesktopCloseSetting(),
         ],
-        if (DesktopLyricsScope.maybeOf(context) case final lyrics?) ...[
-          const SizedBox(height: 8),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(Icons.lyrics_outlined),
-              title: const Text('桌面歌词设置'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => openDesktopLyricsSettings(lyrics),
-            ),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('音源与音质'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.article_outlined),
-            title: const Text('错误日志'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '错误日志',
-              () => const DiagnosticLogPage(),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: const Text('数据管理'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '数据管理',
-              () => DataManagementPage(
-                music: music,
-                themeController: widget.themeController,
-              ),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('音乐缓存管理'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '音乐缓存管理',
-              () => AudioCachePage(cache: music.audioCache),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.info_outline_rounded),
-            title: const Text('关于 RengarMusic'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('关于', aboutPage, showPlayer: false),
-          ),
-        ),
+        ...links,
       ],
     ),
   );
@@ -1238,4 +1232,93 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     ),
   );
+}
+
+typedef _SettingsSection = (String, IconData, Widget Function());
+
+class _SplitSettings extends StatefulWidget {
+  const _SplitSettings(this.sections);
+  final List<_SettingsSection> sections;
+
+  @override
+  State<_SplitSettings> createState() => _SplitSettingsState();
+}
+
+class _SplitSettingsState extends State<_SplitSettings> {
+  int selected = 0;
+  var navigator = GlobalKey<NavigatorState>();
+
+  void select(int index) {
+    if (selected == index) {
+      navigator.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    setState(() {
+      selected = index;
+      navigator = GlobalKey<NavigatorState>();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (title, _, page) = widget.sections[selected];
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          SizedBox(
+            width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
+            child: Material(
+              color: colors.surface,
+              child: ListView(
+                primary: false,
+                padding: const EdgeInsets.all(10),
+                children: [
+                  for (final (index, section) in widget.sections.indexed)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      minLeadingWidth: 24,
+                      horizontalTitleGap: 10,
+                      leading: Icon(section.$2, size: 21),
+                      title: Text(section.$1),
+                      selected: selected == index,
+                      selectedColor: colors.onPrimaryContainer,
+                      selectedTileColor: colors.primaryContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      onTap: () => select(index),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: NavigatorPopHandler<Object?>(
+              onPopWithResult: (result) => navigator.currentState?.pop(result),
+              child: Navigator(
+                key: navigator,
+                pages: [
+                  MaterialPage<void>(
+                    child: Scaffold(
+                      appBar: musicAppBar(
+                        context,
+                        title: title,
+                        style: MusicAppBarStyle.section,
+                      ),
+                      body: page(),
+                    ),
+                  ),
+                ],
+                onDidRemovePage: (_) {},
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

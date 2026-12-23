@@ -46,7 +46,6 @@ class MusicSongItem extends ConsumerStatefulWidget {
     if (haptic) HapticFeedback.mediumImpact();
     final selected = await showModalBottomSheet<SongItemAction>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
@@ -156,11 +155,13 @@ class SongDetails extends StatelessWidget {
     super.key,
     required this.song,
     this.showAlbum = false,
+    this.showPlatform = true,
     this.selected = false,
   });
 
   final Song song;
   final bool showAlbum;
+  final bool showPlatform;
   final bool selected;
 
   @override
@@ -187,7 +188,7 @@ class SongDetails extends StatelessWidget {
                 ),
               ),
             ),
-            if (song.source.isNotEmpty) ...[
+            if (showPlatform && song.source.isNotEmpty) ...[
               const SizedBox(width: 8),
               SongPlatformBadge(id: song.source),
             ],
@@ -222,37 +223,25 @@ class SongDetails extends StatelessWidget {
   }
 }
 
-/// Shows known platform artwork and preserves unknown provider IDs as text.
 class SongPlatformBadge extends StatelessWidget {
   const SongPlatformBadge({super.key, required this.id});
   final String id;
 
   @override
   Widget build(BuildContext context) {
-    const names = {
-      'tx': 'QQ音乐',
-      'wy': '网易云音乐',
-      'kg': '酷狗音乐',
-      'kw': '酷我音乐',
-      'mg': '咪咕音乐',
-      'qs': '汽水音乐',
-    };
-    final name = names[id];
-    if (name == null) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 72),
-        child: Text(
-          id,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      );
+    final name = PlatformIcon.names[id];
+    if (name != null) {
+      return Semantics(label: name, child: PlatformIcon(id: id, size: 16));
     }
-    return Semantics(
-      label: name,
-      child: PlatformIcon(id: id, size: 16),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 72),
+      child: Text(
+        id,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
     );
   }
 }

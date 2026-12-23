@@ -1,5 +1,7 @@
 part of 'home.dart';
 
+const _destinationHeight = 48.0;
+
 class MusicSidebarNavigation extends StatelessWidget {
   const MusicSidebarNavigation({
     super.key,
@@ -132,23 +134,50 @@ class MusicSidebarNavigation extends StatelessWidget {
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  child: Column(
+                  child: Stack(
                     children: [
-                      for (var index = 0; index < destinations.length; index++)
-                        Tooltip(
-                          message: extended ? '' : destinations[index].label,
-                          child: _SidebarDestinationButton(
-                            width: width,
-                            progress: progress,
-                            iconSize: iconSize,
-                            label: destinations[index].label,
-                            icon: destinations[index].icon,
-                            selectedIcon: destinations[index].selectedIcon,
-                            selected: selectedIndex == index,
-                            indicatorExtension: indicatorExtension,
-                            onTap: () => onDestinationSelected(index),
+                      AnimatedPositioned(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : kThemeAnimationDuration,
+                        curve: Curves.easeInOut,
+                        left: 0,
+                        top: selectedIndex * _destinationHeight + 8,
+                        child: Container(
+                          key: const ValueKey('sidebar_indicator'),
+                          width: 56 + indicatorExtension,
+                          height: _destinationHeight - 16,
+                          decoration: BoxDecoration(
+                            color: scheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
+                      ),
+                      Column(
+                        children: [
+                          for (
+                            var index = 0;
+                            index < destinations.length;
+                            index++
+                          )
+                            Tooltip(
+                              message: extended
+                                  ? ''
+                                  : destinations[index].label,
+                              child: _SidebarDestinationButton(
+                                width: width,
+                                progress: progress,
+                                iconSize: iconSize,
+                                label: destinations[index].label,
+                                icon: destinations[index].icon,
+                                selectedIcon: destinations[index].selectedIcon,
+                                selected: selectedIndex == index,
+                                indicatorExtension: indicatorExtension,
+                                onTap: () => onDestinationSelected(index),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -276,65 +305,44 @@ class _SidebarDestinationButton extends StatelessWidget {
           ),
           hoverColor: scheme.primary.withValues(alpha: .08),
           splashColor: scheme.primary.withValues(alpha: .12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: SizedBox(
-              width: width,
-              height: 36,
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    top: 2,
-                    width: 56 + indicatorExtension,
-                    height: 32,
-                    child: AnimatedContainer(
-                      duration: kThemeAnimationDuration,
-                      curve: Curves.easeInOut,
-                      decoration: BoxDecoration(
-                        color: selected ? scheme.secondaryContainer : null,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+          child: SizedBox(
+            width: width,
+            height: _destinationHeight,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: Center(
+                    child: Icon(
+                      selected ? selectedIcon : icon,
+                      size: iconSize,
+                      color: selected
+                          ? scheme.onSecondaryContainer
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 56,
-                        child: Center(
-                          child: Icon(
-                            selected ? selectedIcon : icon,
-                            size: iconSize,
-                            color: selected
-                                ? scheme.onSecondaryContainer
-                                : scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      if (showLabel)
-                        Expanded(
-                          child: ClipRect(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Opacity(
-                                opacity: progress,
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textStyle?.copyWith(
-                                    fontSize: (textStyle.fontSize ?? 12) + 2,
-                                    color: scheme.onSurface,
-                                  ),
-                                ),
-                              ),
+                ),
+                if (showLabel)
+                  Expanded(
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Opacity(
+                          opacity: progress,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textStyle?.copyWith(
+                              fontSize: (textStyle.fontSize ?? 12) + 2,
+                              color: scheme.onSurface,
                             ),
                           ),
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         ),

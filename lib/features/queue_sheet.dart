@@ -1,7 +1,9 @@
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/artwork.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -259,21 +261,71 @@ Future<void> showPlaybackQueue(
   BuildContext context,
   MusicController music, {
   int? initialIndex,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (context) => SizedBox(
-    height: MediaQuery.sizeOf(context).height * .75 - kMinInteractiveDimension,
-    child: ScaffoldMessenger(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: _QueueSheet(music: music, initialIndex: initialIndex),
+}) {
+  final device = ProviderScope.containerOf(context).read(deviceInfoProvider);
+  if (device.isPc || device.isPad) {
+    return showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (context, animation, secondaryAnimation) => Align(
+        alignment: Alignment.centerRight,
+        child: SizedBox(
+          width: MediaQuery.sizeOf(context).width.clamp(0.0, 440.0).toDouble(),
+          height: MediaQuery.sizeOf(context).height,
+          child: Material(
+            color: Theme.of(context).colorScheme.surface,
+            elevation: 12,
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(20),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              left: false,
+              right: false,
+              child: ScaffoldMessenger(
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: _QueueSheet(
+                    music: music,
+                    initialIndex: initialIndex,
+                    fullHeight: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(1, 0),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
+            child: child,
+          ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) => SizedBox(
+      height:
+          MediaQuery.sizeOf(context).height * .75 - kMinInteractiveDimension,
+      child: ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: _QueueSheet(music: music, initialIndex: initialIndex),
+        ),
       ),
     ),
-  ),
-);
+  );
+}
 
 /// A song row adds to the existing queue and plays on a single tap.
 class QueueSongTile extends StatelessWidget {
@@ -401,9 +453,14 @@ class QueueSongTile extends StatelessWidget {
 enum _SongAction { play, playNext, favorite, remove }
 
 class _QueueSheet extends StatefulWidget {
-  const _QueueSheet({required this.music, this.initialIndex});
+  const _QueueSheet({
+    required this.music,
+    this.initialIndex,
+    this.fullHeight = false,
+  });
   final MusicController music;
   final int? initialIndex;
+  final bool fullHeight;
   @override
   State<_QueueSheet> createState() => _QueueSheetState();
 }
@@ -471,7 +528,9 @@ class _QueueSheetState extends State<_QueueSheet> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: MediaQuery.sizeOf(context).height * .75,
+    height: widget.fullHeight
+        ? double.infinity
+        : MediaQuery.sizeOf(context).height * .75,
     child: ListenableBuilder(
       listenable: widget.music,
       builder: (context, _) {

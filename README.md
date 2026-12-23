@@ -27,17 +27,19 @@ Rengar Music 将音乐发现、播放与个人管理融为一体，提供从歌�
 
 ## 本地运行
 
-准备好 Flutter 开发环境、Python 3.9 或更高版本和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，并连接真机或启动模拟器，然后在项目根目录执行：
+以下命令均在包含 `pubspec.yaml` 和 `pyproject.toml` 的应用根目录执行。CI 使用 Flutter 3.50.1，项目要求 Dart `^3.14.0`。
+
+准备好 Flutter 开发环境、Python 3.9 或更高版本和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，并准备好目标桌面环境、真机或模拟器，然后执行：
 
 ```bash
 flutter pub get
 uv run dev
 ```
 
-脚本会查找 Flutter 支持的已连接设备：只有一个设备时自动使用，多个设备时可在终端选择。也可以通过 `flutter devices` 查看设备 ID，再指定设备启动；非交互式环境中有多个设备时必须指定：
+脚本会查找 Flutter 支持的已连接设备：只有一个设备时自动使用，多个设备时可在终端选择。也可以通过 `flutter devices` 查看设备 ID，再用 `uv run dev -d DEVICE_ID` 指定设备启动；非交互式环境中有多个设备时必须指定唯一设备 ID。以下示例按平台选择 iOS 设备，若匹配多台仍需选择：
 
 ```bash
-uv run dev -d <设备 ID>
+uv run dev -d ios
 ```
 
 脚本监听 `lib/` 下的 Dart 文件并自动热重载。在运行脚本的终端输入 `r`、`R` 或 `q` 并回车，可分别执行热重载、热重启或退出。请避免为同一应用同时启动多个调试会话。详细说明见[本地开发与热重载](docs/DEVELOPMENT.md)。
@@ -54,13 +56,17 @@ python3 -m unittest discover -s tool/tests
 
 Flutter 单元和组件测试位于 `test/`，Python 脚本测试位于 `tool/tests/`。测试脚本将后续参数传给 `flutter test`，例如 `uv run test test/source_download_test.dart`。
 
-设备集成测试位于 `integration_test/`，连接设备或启动模拟器后单独运行：
+设备集成测试位于 `integration_test/`，将 `DEVICE_ID` 替换为实际设备 ID 后单独运行：
 
 ```bash
-flutter test integration_test/ceru_runtime_test.dart -d <设备 ID>
+flutter test integration_test/main.dart -d DEVICE_ID
 ```
 
 推送和 PR 的常规 CI 不运行设备集成测试。
+
+## 第三方音源
+
+[插件开发协议 v1](docs/PLUGIN_API.md) · [JavaScript 插件示例](examples/plugin.js)
 
 ## 构建
 
@@ -70,10 +76,17 @@ flutter test integration_test/ceru_runtime_test.dart -d <设备 ID>
 uv run build
 ```
 
-脚本会询问版本更新方式、更新 `pubspec.yaml` 中的版本或构建号，并尝试构建 iOS IPA 和 macOS DMG，产物输出到 `build/installPackages/`。IPA 未签名，DMG 未使用开发者证书签名或公证；安装和使用限制详见[构建说明](docs/DEVELOPMENT.md#构建-ipa-和-dmg)。
+脚本会询问版本更新方式，**清空 `build/installPackages/` 中的所有内容**，再更新 `pubspec.yaml` 的版本并递增构建号。即使构建失败也保留版本改动。iOS ARM64 IPA 和 macOS Apple 芯片 DMG 均输出到该目录。IPA 未签名，DMG 未使用开发者证书签名或公证；安装和使用限制详见[构建说明](docs/DEVELOPMENT.md#构建-ipa-和-dmg)。
 
 Windows x64 安装包需要在 Windows 上安装 Flutter、Visual Studio 的 C++ 桌面开发工具和 Inno Setup 6，然后运行 `python -m tool.build_windows`。脚本使用 `pubspec.yaml` 中的当前版本，安装包输出到 `build/installPackages/`。
 
+构建 Android ARM64 签名 APK 需要 Flutter、Android SDK 和正式签名密钥。按[签名说明](docs/DEVELOPMENT.md#发布到-github)设置本地 `RENGAR_ANDROID_*` 环境变量后运行 `python3 -m tool.build_android`，产物输出到 `build/installPackages/`。
+
 ## 发布到 GitHub
 
-先提交工作区里的改动并同步远程标签，然后运行 `uv run publish`。选择版本并确认更新日志后，脚本会创建发布提交和版本标签。执行 `git push --follow-tags` 推送提交和标签，GitHub Actions 会自动构建 iOS、macOS 和 Windows x64 安装包并发布 Release。发布流程、签名要求及更新日志的生成方式见[发布说明](docs/DEVELOPMENT.md#发布到-github)。
+1. 在 GitHub Actions 中配置 [Android 签名所需的四个 Secrets](docs/DEVELOPMENT.md#发布到-github)。缺少任一项都会阻止发布。
+2. 确认发布分支已配置上游，提交所有改动，运行 `git fetch --tags` 同步标签。工作区必须干净。
+3. 运行 `uv run publish`，选择尚未使用的版本并确认更新日志。脚本会递增构建号、创建发布提交和附注标签 `v<版本>`，不会自动推送。
+4. 核对待推送的标签后执行 `git push --follow-tags`。这也可能推送其他尚未同步的附注标签。
+
+标签推送触发[发布工作流](.github/workflows/release.yml)。校验、测试和四端构建全部成功后，GitHub Release 会提供 iOS ARM64 IPA、macOS Apple 芯片 DMG、Windows x64 安装包、Android ARM64 签名 APK 和 `SHA256SUMS.txt`。手动运行工作流只校验和构建，不发布 Release。

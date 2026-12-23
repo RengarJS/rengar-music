@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:async';
@@ -9,9 +10,7 @@ import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/local_playlists.dart' show sameSong;
 import 'package:rengar_music/core/music.dart';
-import 'package:rengar_music/core/quality_display.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
@@ -33,10 +32,7 @@ void openDownloadManagement(
           return MusicPageScaffold(
             music: music,
             wideLayout: wideLayout,
-            appBar: AppBar(
-              title: const Text('下载管理'),
-              leading: appBarBackButton(context),
-            ),
+            appBar: musicAppBar(context, title: '下载管理'),
             body: SafeArea(
               child: WidePageContent(
                 wideLayout: wideLayout,
@@ -173,6 +169,9 @@ class _DownloadsViewState extends State<DownloadsView> {
                     index: index,
                     child: _DownloadTile(
                       task: task,
+                      qualityName: task.quality == null
+                          ? '默认音质'
+                          : widget.music.qualityName(task.song, task.quality),
                       downloads: widget.music.downloads,
                       onPlay: (rowContext) => _play(rowContext, task),
                       onRetry: () => widget.music.downloads.retry(task),
@@ -233,6 +232,7 @@ class _DownloadsViewState extends State<DownloadsView> {
 class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.task,
+    required this.qualityName,
     required this.downloads,
     required this.onPlay,
     required this.onRetry,
@@ -240,6 +240,7 @@ class _DownloadTile extends StatelessWidget {
   });
 
   final DownloadTask task;
+  final String qualityName;
   final DownloadManager downloads;
   final void Function(BuildContext) onPlay;
   final VoidCallback onRetry;
@@ -317,15 +318,10 @@ class _DownloadTile extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              _DownloadTag(
-                                label: task.quality == null
-                                    ? '默认音质'
-                                    : getQualityDisplayName(
-                                        task.quality,
-                                        platformId: task.song.source,
-                                      ),
-                              ),
-                              const SizedBox(width: 6),
+                              if (qualityName.isNotEmpty) ...[
+                                _DownloadTag(label: qualityName),
+                                const SizedBox(width: 6),
+                              ],
                               PlatformIcon(id: task.song.source, size: 16),
                             ],
                           ),

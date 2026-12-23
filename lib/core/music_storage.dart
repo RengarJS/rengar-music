@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persists music data using the existing preference keys and JSON formats.
+/// Stores music data for the JavaScript plugin model.
 class MusicStorage {
   Future<SharedPreferences>? _preferences;
   final Map<String, Future<void>> _writes = {};
@@ -15,46 +15,42 @@ class MusicStorage {
   }
 
   Future<String?> readLibrary() async =>
-      (await _prefs).getString('local_library');
+      (await _prefs).getString('music.local_library');
 
-  Future<Map<String, dynamic>?> readRecentPlays() => _readJson('recent_plays');
+  Future<Map<String, dynamic>?> readRecentPlays() =>
+      _readJson('music.recent_plays');
 
-  Future<Map<String, dynamic>?> readPlayCounts() => _readJson('play_counts');
+  Future<Map<String, dynamic>?> readPlayCounts() =>
+      _readJson('music.play_counts');
 
   Future<List<String>> readSearchHistory() async =>
-      (await _prefs).getStringList('search_history') ?? [];
+      (await _prefs).getStringList('music.search_history') ?? [];
 
   Future<List<String>> readSources() async =>
-      (await _prefs).getStringList('sources') ?? [];
-
-  Future<Map<String, dynamic>?> readSourceQualities() =>
-      _readJson('source_qualities');
-
-  Future<void> saveSourceQualities(Map<String, dynamic> value) =>
-      _saveJson('source_qualities', value);
+      (await _prefs).getStringList('js_plugins_v1') ?? [];
 
   Future<Map<String, dynamic>?> readPlatformQualities() =>
-      _readJson('platform_qualities');
+      _readJson('music.platform_qualities');
 
   Future<void> savePlatformQualities(Map<String, dynamic> value) =>
-      _saveJson('platform_qualities', value);
+      _saveJson('music.platform_qualities', value);
 
   Future<String?> readSelectedSource() async =>
-      (await _prefs).getString('selected_source_id');
+      (await _prefs).getString('selected_js_plugin_v1');
 
   Future<Map<String, dynamic>?> readSelectedProviders() =>
-      _readJson('selected_providers');
+      _readJson('music.selected_providers');
 
   Future<void> saveSelectedProviders(Map<String, String> value) =>
-      _saveJson('selected_providers', value);
+      _saveJson('music.selected_providers', value);
 
   Future<Map<String, dynamic>?> readPlaybackQueue() =>
-      _readJson('playback_queue');
+      _readJson('music.playback_queue');
 
-  Future<Map<String, dynamic>?> readDownloads() => _readJson('downloads');
+  Future<Map<String, dynamic>?> readDownloads() => _readJson('music.downloads');
 
   Future<void> saveDownloads(Map<String, dynamic> value) =>
-      _saveJson('downloads', value, checkResult: true);
+      _saveJson('music.downloads', value, checkResult: true);
 
   Future<Map<String, dynamic>?> _readJson(String key) async {
     final value = (await _prefs).getString(key);
@@ -62,43 +58,43 @@ class MusicStorage {
   }
 
   Future<void> saveLibrary(String value) =>
-      _write('local_library', (prefs) async {
-        if (!await prefs.setString('local_library', value)) {
+      _write('music.local_library', (prefs) async {
+        if (!await prefs.setString('music.local_library', value)) {
           throw StateError('保存歌单失败');
         }
       });
 
   Future<void> saveRecentPlays(Map<String, dynamic> value) =>
-      _saveJson('recent_plays', value);
+      _saveJson('music.recent_plays', value);
 
   Future<void> savePlayCounts(Map<String, dynamic> value) =>
-      _saveJson('play_counts', value, checkResult: true);
+      _saveJson('music.play_counts', value, checkResult: true);
 
   Future<void> saveSearchHistory(List<String> value) {
     final snapshot = List<String>.of(value);
-    return _write('search_history', (prefs) async {
-      await prefs.setStringList('search_history', snapshot);
+    return _write('music.search_history', (prefs) async {
+      await prefs.setStringList('music.search_history', snapshot);
     });
   }
 
   Future<void> saveSources(List<String> value) {
     final snapshot = List<String>.of(value);
-    return _write('sources', (prefs) async {
-      await prefs.setStringList('sources', snapshot);
+    return _write('js_plugins_v1', (prefs) async {
+      await prefs.setStringList('js_plugins_v1', snapshot);
     });
   }
 
   Future<void> saveSelectedSource(String? value) =>
-      _write('selected_source_id', (prefs) async {
+      _write('selected_js_plugin_v1', (prefs) async {
         if (value == null) {
-          await prefs.remove('selected_source_id');
+          await prefs.remove('selected_js_plugin_v1');
         } else {
-          await prefs.setString('selected_source_id', value);
+          await prefs.setString('selected_js_plugin_v1', value);
         }
       });
 
   Future<void> savePlaybackQueue(Map<String, dynamic> value) =>
-      _saveJson('playback_queue', value, checkResult: true);
+      _saveJson('music.playback_queue', value, checkResult: true);
 
   Future<void> _saveJson(
     String key,
