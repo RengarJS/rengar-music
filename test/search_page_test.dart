@@ -291,7 +291,7 @@ void main() {
         for (final label in ['单曲', '歌单'])
           tester.getCenter(
             find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.label == '正在加载${label}搜索结果',
+              (w) => w is Semantics && w.properties.label == '正在加载$label搜索结果',
             ),
           ),
       ];

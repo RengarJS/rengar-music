@@ -51,10 +51,9 @@ extern "C" {
 #define wasm_rt_unreachable abort
 #endif
 
-#ifdef __STDC_VERSION__
-#if __STDC_VERSION__ >= 201112L
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L && \
+    !defined(__STDC_NO_ATOMICS__)
 #define WASM_RT_C11_AVAILABLE
-#endif
 #endif
 
 /**

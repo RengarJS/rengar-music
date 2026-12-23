@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -85,7 +86,7 @@ void main() {
               initialPosition: const Duration(seconds: 30),
             )
             .timeout(const Duration(seconds: 35));
-        print(
+        debugPrint(
           '$provider ready ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(2)}s duration=$duration position=${player.position}',
         );
         expect(duration, isNotNull);
@@ -103,7 +104,7 @@ void main() {
           (player.position - const Duration(seconds: 45)).abs(),
           lessThan(const Duration(seconds: 2)),
         );
-        print('$provider seek ready');
+        debugPrint('$provider seek ready');
       } finally {
         await player.dispose();
         proxy?.close();

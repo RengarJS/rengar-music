@@ -1481,8 +1481,9 @@ class MusicController extends ChangeNotifier {
       category: category,
       cursor: cursor,
     );
-    if (!sources.any((s) => s.id == source.id))
+    if (!sources.any((s) => s.id == source.id)) {
       throw const FormatException('音源已删除');
+    }
     return (_pluginItems(result), result['nextCursor'] as String?);
   }
 
@@ -1804,10 +1805,12 @@ class MusicController extends ChangeNotifier {
     if (url == null) throw const FormatException('该音源未提供在线更新');
     final bytes = await downloadSource(url.toString());
     final manifest = await PluginEngine.inspect(utf8.decode(bytes));
-    if (manifest.id != installed.pluginId)
+    if (manifest.id != installed.pluginId) {
       throw const FormatException('音源标识不一致');
-    if (_disposed || !sources.contains(installed))
+    }
+    if (_disposed || !sources.contains(installed)) {
       return SourceUpdateResult.cancelled;
+    }
     final comparison = compareSourceVersions(
       manifest.version,
       installed.version,

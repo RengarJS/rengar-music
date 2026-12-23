@@ -1,3 +1,9 @@
+#ifdef _WIN32
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S
+#endif
+#endif
+
 #include "librempeg_wasm.h"
 #include "temari_wasm.h"
 #include "wasm-rt-exceptions.h"
@@ -8,8 +14,6 @@
 #include <string.h>
 
 #ifdef _WIN32
-#define _CRT_RAND_S
-#include <stdlib.h>
 #include <windows.h>
 #define API __declspec(dllexport)
 #else
