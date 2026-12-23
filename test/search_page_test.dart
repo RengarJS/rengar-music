@@ -2,9 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -374,6 +378,176 @@ void main() {
       expect(find.text('专辑C'), findsNothing);
       expect(find.text('精选B'), findsOneWidget);
       expect(find.text('专辑A'), findsNothing);
+    });
+
+    testWidgets('$device 切换到其他页面再返回搜索页保留数据、激活分类、滚动位置和分组详情', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      const provider = PluginProvider(
+        id: 'tone',
+        name: '测试平台',
+        capabilities: ['search'],
+      );
+      final types = SearchType.parse([
+        {'type': 'song'},
+        {'type': 'artist', 'fromSongs': true, 'paginated': false},
+        {'type': 'album'},
+        {'type': 'playlist'},
+      ]);
+      final music = _SearchMusic()
+        ..sources = [
+          const MusicSource(
+            id: 'demo',
+            name: '测试音源',
+            version: '1',
+            author: '',
+            pluginId: 'demo',
+            platforms: [provider],
+          ),
+        ]
+        ..searchProviders = [provider]
+        ..selectedProvider = 'tone'
+        ..hasSearched = true
+        ..searchQuery = '周杰伦'
+        ..searchSections = [
+          for (final t in types) SearchSection(t, 'demo', 'tone'),
+        ];
+      music.searchSections[0].pages.add([
+        for (final i in [1, 2])
+          {
+            'id': '$i',
+            'title': '歌曲$i',
+            'artists': ['甲', if (i == 2) '乙'],
+            'album': '同名',
+            'provider': 'tone',
+          },
+      ]);
+      music.searchSections[2].pages.add([
+        for (var i = 0; i < 20; i++) {'id': 'alb-$i', 'title': '专辑$i'},
+      ]);
+      music.searchSections[3].pages.add([
+        {'id': 'pl-1', 'title': '歌单1', 'provider': 'tone'},
+      ]);
+      final theme = AppThemeController();
+      final notifications = GlobalNotificationController();
+      addTearDown(music.dispose);
+      addTearDown(theme.dispose);
+      addTearDown(notifications.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: device,
+                operatingSystem: device == DeviceType.pc ? 'macos' : 'ios',
+                operatingSystemVersion: '15.0',
+              ),
+            ),
+            musicControllerOverrideProvider.overrideWithValue(music),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => GlobalNotifications(
+              controller: notifications,
+              child: child ?? const SizedBox.shrink(),
+            ),
+            home: MusicHome(themeController: theme),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> openSearch() async {
+        if (device == DeviceType.mobile) {
+          await tester.tap(find.text('搜索歌曲或歌手').first);
+        } else {
+          await tester.tap(find.byTooltip('搜索'));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> switchToOtherPage() async {
+        if (device == DeviceType.mobile) {
+          await tester.tap(find.text('取消'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text('歌单'),
+            ),
+          );
+        } else {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MusicSidebarNavigation),
+              matching: find.text('歌单'),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+      }
+
+      // 1. 打开搜索页，切换到「专辑」分类并向下滚动
+      await openSearch();
+      final albumTab = find.byKey(const ValueKey('search_tab_3'));
+      await tester.tap(albumTab);
+      await tester.pumpAndSettle();
+      expect(find.text('专辑0'), findsOneWidget);
+      expect(find.text('歌曲1'), findsNothing);
+
+      final searchScroll = find.descendant(
+        of: find.byType(MusicSearchPage),
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.drag(searchScroll, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      final savedOffset = tester
+          .widget<CustomScrollView>(searchScroll)
+          .controller!
+          .offset;
+      expect(savedOffset, greaterThan(0));
+
+      // 2. 切换到「歌单」页面后再返回搜索页，验证激活分类、数据和滚动位置均保留
+      await switchToOtherPage();
+      await openSearch();
+      expect(
+        tester.widget<CustomScrollView>(searchScroll).controller!.offset,
+        closeTo(savedOffset, 1.0),
+      );
+      expect(find.text('歌曲1'), findsNothing);
+      await tester.drag(searchScroll, const Offset(0, 600));
+      await tester.pumpAndSettle();
+      final indicator = find.byKey(const ValueKey('search_tab_indicator'));
+      expect(tester.getCenter(indicator), tester.getCenter(albumTab));
+      expect(find.text('专辑0'), findsOneWidget);
+
+      // 3. 进入歌手分组详情，切换页面后再返回，验证详情保留且可正常返回列表
+      final artistTab = find.byKey(const ValueKey('search_tab_2'));
+      await tester.tap(artistTab);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('甲'));
+      await tester.pumpAndSettle();
+      expect(find.text('歌曲1'), findsOneWidget);
+      expect(find.text('歌曲2'), findsOneWidget);
+
+      await switchToOtherPage();
+      await openSearch();
+      expect(tester.getCenter(indicator), tester.getCenter(artistTab));
+      expect(find.text('歌曲1'), findsOneWidget);
+      expect(find.text('歌曲2'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('返回歌手列表'));
+      await tester.pumpAndSettle();
+      expect(find.text('乙'), findsOneWidget);
+      expect(find.text('歌曲1'), findsNothing);
+
+      // 4. 清空搜索后重置激活分类与滚动偏移
+      music.clearSearch();
+      await tester.pumpAndSettle();
+      expect(music.searchSelectedTab, 0);
+      expect(music.searchScrollOffset, 0);
+      expect(music.searchGroup, isNull);
     });
   }
 }

@@ -207,3 +207,25 @@ class SearchSection {
   String? nextCursor;
   bool loading = false, failed = false;
 }
+
+class SearchGroupSelection {
+  const SearchGroupSelection({
+    required this.name,
+    required this.cover,
+    required this.songs,
+    required this.artist,
+    required this.preview,
+    required this.index,
+    required this.offset,
+    required this.section,
+  });
+
+  final String name;
+  final String? cover;
+  final List<Song> songs;
+  final bool artist;
+  final bool preview;
+  final int index;
+  final double offset;
+  final SearchSection section;
+}

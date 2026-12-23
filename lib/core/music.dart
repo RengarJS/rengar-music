@@ -711,6 +711,9 @@ class MusicController extends ChangeNotifier {
   String? error;
   bool hasSearched = false;
   String? searchQuery;
+  int searchSelectedTab = 0;
+  double searchScrollOffset = 0;
+  SearchGroupSelection? searchGroup;
   bool _disposed = false;
   Song? current;
   List<LyricLine> lyrics = [];
@@ -729,6 +732,7 @@ class MusicController extends ChangeNotifier {
   int _lyricsGeneration = 0;
   final Map<String, List<LyricLine>> _lyricsCache = {};
   int _searchGeneration = 0;
+  int get searchGeneration => _searchGeneration;
   int _playGeneration = 0;
   PluginCancellationToken? _playCancellation;
   PluginStreamServer? _pluginStreamServer;
@@ -1553,6 +1557,9 @@ class MusicController extends ChangeNotifier {
     error = null;
     hasSearched = false;
     searchQuery = null;
+    searchSelectedTab = 0;
+    searchScrollOffset = 0;
+    searchGroup = null;
   }
 
   void clearSearch() {

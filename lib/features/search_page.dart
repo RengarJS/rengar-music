@@ -23,6 +23,7 @@ class MusicSearchPage extends ConsumerStatefulWidget {
     this.onCancel,
     this.wideLayout = false,
     this.animateEntry = false,
+    this.active = true,
   });
 
   final MusicController music;
@@ -30,6 +31,7 @@ class MusicSearchPage extends ConsumerStatefulWidget {
   final VoidCallback? onCancel;
   final bool wideLayout;
   final bool animateEntry;
+  final bool active;
 
   @override
   ConsumerState<MusicSearchPage> createState() => _MusicSearchPageState();
@@ -174,30 +176,26 @@ class _SearchSkeleton extends StatelessWidget {
 
 class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   final FocusNode searchFocusNode = FocusNode();
-  final ScrollController scrollController = ScrollController();
+  late final ScrollController scrollController;
   final Object playlistHeroScope = Object();
   final _resultsKey = GlobalKey();
-  ({
-    String name,
-    String? cover,
-    List<Song> songs,
-    bool artist,
-    bool preview,
-    Rect start,
-    int index,
-    double offset,
-    SearchSection section,
-  })?
-  _group;
+  Rect? _groupStart;
   Rect? _returnCard;
-  int selectedTab = 0;
   double _slideDirection = 1;
+  late int _searchGeneration;
+
+  int get selectedTab {
+    final count = music.searchSections.length;
+    if (count <= 1) return 0;
+    final tab = music.searchSelectedTab;
+    return tab >= 0 && tab <= count ? tab : 0;
+  }
+
   SearchSection? get active {
     final sections = music.searchSections;
     if (sections.length == 1) return sections.first;
-    return selectedTab > 0 && selectedTab <= sections.length
-        ? sections[selectedTab - 1]
-        : null;
+    final tab = selectedTab;
+    return tab > 0 && tab <= sections.length ? sections[tab - 1] : null;
   }
 
   OverlayEntry? _toast;
@@ -207,7 +205,12 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   @override
   void initState() {
     super.initState();
+    _searchGeneration = music.searchGeneration;
+    scrollController = ScrollController(
+      initialScrollOffset: music.hasSearched ? music.searchScrollOffset : 0,
+    )..addListener(_onScroll);
     widget.controller.addListener(_onInputChanged);
+    music.addListener(_onMusicChanged);
     music.loadSearchHistory();
   }
 
@@ -218,17 +221,62 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       oldWidget.controller.removeListener(_onInputChanged);
       widget.controller.addListener(_onInputChanged);
     }
-    if (oldWidget.music != widget.music) music.loadSearchHistory();
+    if (oldWidget.music != widget.music) {
+      oldWidget.music.removeListener(_onMusicChanged);
+      widget.music.addListener(_onMusicChanged);
+      _searchGeneration = music.searchGeneration;
+      _groupStart = null;
+      _returnCard = null;
+      music.loadSearchHistory();
+    }
+    if (oldWidget.active != widget.active) {
+      if (!widget.active) {
+        _dismissToast();
+        searchFocusNode.unfocus();
+      } else if (!music.hasSearched) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.active && !music.hasSearched) {
+            searchFocusNode.requestFocus();
+          }
+        });
+      }
+    }
   }
 
   void _onInputChanged() => setState(() {});
 
-  @override
-  void dispose() {
+  void _onScroll() {
+    if (!scrollController.hasClients || !widget.active) return;
+    music.searchScrollOffset = scrollController.offset;
+  }
+
+  void _onMusicChanged() {
+    if (!mounted) return;
+    if (_searchGeneration != music.searchGeneration) {
+      _searchGeneration = music.searchGeneration;
+      _groupStart = null;
+      _returnCard = null;
+      _slideDirection = 1;
+      if (scrollController.hasClients && scrollController.offset != 0) {
+        scrollController.jumpTo(0);
+      }
+    }
+    setState(() {});
+  }
+
+  void _dismissToast() {
     _toastTimer?.cancel();
     _toast?.remove();
     _toast?.dispose();
+    _toast = null;
+  }
+
+  @override
+  void dispose() {
+    _dismissToast();
     widget.controller.removeListener(_onInputChanged);
+    music.removeListener(_onMusicChanged);
+    scrollController.removeListener(_onScroll);
     searchFocusNode.dispose();
     scrollController.dispose();
     super.dispose();
@@ -240,8 +288,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       if (scrollController.hasClients) scrollController.jumpTo(0);
       setState(() {
         if (selectedTab != 0) _slideDirection = -1;
-        _group = null;
-        selectedTab = 0;
+        _groupStart = null;
+        _returnCard = null;
       });
       music.clearSearch();
       return;
@@ -251,19 +299,18 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       _showSourceToast();
       return;
     }
+    if (scrollController.hasClients) scrollController.jumpTo(0);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
-      _group = null;
-      selectedTab = 0;
+      _groupStart = null;
+      _returnCard = null;
     });
     if (recordHistory) music.addSearchHistory(value);
     music.search(value);
   }
 
   void _showSourceToast() {
-    _toastTimer?.cancel();
-    _toast?.remove();
-    _toast?.dispose();
+    _dismissToast();
     final scheme = Theme.of(context).colorScheme;
     _toast = OverlayEntry(
       builder: (context) => Positioned(
@@ -294,31 +341,31 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       ),
     );
     Overlay.of(context).insert(_toast!);
-    _toastTimer = Timer(const Duration(seconds: 2), () {
-      _toast?.remove();
-      _toast?.dispose();
-      _toast = null;
-    });
+    _toastTimer = Timer(const Duration(seconds: 2), _dismissToast);
   }
 
   void selectPlatform(String id) {
     if (id == music.selectedProvider) return;
     final query = music.hasSearched ? music.searchQuery : null;
-    music.selectProvider(id);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
-      _group = null;
-      selectedTab = 0;
+      _groupStart = null;
+      _returnCard = null;
     });
+    music.selectProvider(id);
     if (query != null) submit(query, recordHistory: false);
   }
 
   void selectTab(int tab) {
     if (scrollController.hasClients) scrollController.jumpTo(0);
     setState(() {
-      if (selectedTab != tab) _slideDirection = tab > selectedTab ? 1 : -1;
-      _group = null;
-      selectedTab = tab;
+      final current = selectedTab;
+      if (current != tab) _slideDirection = tab > current ? 1 : -1;
+      music.searchGroup = null;
+      _groupStart = null;
+      _returnCard = null;
+      music.searchSelectedTab = tab;
+      music.searchScrollOffset = 0;
     });
   }
 
@@ -328,7 +375,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     final device = ref.watch(deviceInfoProvider);
     final wideLayout = device.isPad || device.isPc;
     final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
-    final detail = _group;
+    final detail = music.searchGroup;
     final showGroup =
         detail != null && music.searchSections.contains(detail.section);
     final section = showGroup ? null : active;
@@ -353,7 +400,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                       onPlatformSelected: selectPlatform,
                       controller: widget.controller,
                       focusNode: searchFocusNode,
-                      autofocus: true,
+                      autofocus: widget.active && !music.hasSearched,
                       onSubmitted: submit,
                     ),
                   ),
@@ -724,12 +771,20 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   }
 
   Widget _groupDetail(bool wideLayout) {
-    final group = _group!;
+    final group = music.searchGroup!;
+    final start = _groupStart;
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: _returnCard == null ? 1 : 0),
+      tween: Tween(
+        begin: start == null ? 1.0 : 0.0,
+        end: _returnCard == null ? 1.0 : 0.0,
+      ),
       onEnd: () {
-        if (_returnCard == null || _group != group) return;
-        setState(() => _group = null);
+        if (_returnCard == null || music.searchGroup != group) return;
+        setState(() {
+          music.searchGroup = null;
+          _groupStart = null;
+          _returnCard = null;
+        });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && scrollController.hasClients) {
             scrollController.jumpTo(
@@ -747,7 +802,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       curve: Curves.easeOutCubic,
       child: _songList(group.songs, wideLayout: wideLayout),
       builder: (context, t, child) {
-        final target = _returnCard ?? group.start;
+        final target =
+            _returnCard ?? start ?? const Rect.fromLTWH(48, 4, 40, 40);
         final inset = group.artist && (_returnCard != null || !group.preview)
             ? target.width * .09
             : 0.0;
@@ -906,21 +962,22 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             );
             scrollController.jumpTo(0);
             setState(() {
-              selectedTab =
+              music.searchSelectedTab =
                   music.searchSections.indexWhere(
                     (s) =>
                         s.category.fromSongs &&
                         s.category.kind == (artist ? 'artist' : 'album'),
                   ) +
                   1;
+              music.searchScrollOffset = 0;
               _returnCard = null;
-              _group = (
+              _groupStart = start;
+              music.searchGroup = SearchGroupSelection(
                 artist: artist,
                 preview: preview,
                 name: title,
                 cover: item['cover'] as String?,
                 songs: tracks(),
-                start: start,
                 index: index,
                 offset: preview ? 0.0 : offset,
                 section: section,

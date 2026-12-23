@@ -79,6 +79,7 @@ class MusicHome extends ConsumerStatefulWidget {
 class _MusicHomeState extends ConsumerState<MusicHome> {
   int tab = 0;
   bool showingSearch = false;
+  bool searchMounted = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
   final search = TextEditingController();
@@ -356,6 +357,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               ScaffoldMessenger.of(context).clearSnackBars();
               ScaffoldMessenger.of(context).removeCurrentSnackBar();
             }
+            if (showingSearch) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
             setState(() {
               tab = value;
               showingSearch = false;
@@ -416,18 +420,31 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                     children: [
                                       Offstage(
                                         offstage: showingSearch,
-                                        child: TickerMode(
-                                          enabled: !showingSearch,
-                                          child: pages,
+                                        child: ExcludeFocus(
+                                          excluding: showingSearch,
+                                          child: TickerMode(
+                                            enabled: !showingSearch,
+                                            child: pages,
+                                          ),
                                         ),
                                       ),
-                                      if (showingSearch)
-                                        BackToTop(
-                                          child: MusicSearchPage(
-                                            music: music,
-                                            controller: search,
-                                            onCancel: closeSearch,
-                                            wideLayout: true,
+                                      if (searchMounted)
+                                        Offstage(
+                                          offstage: !showingSearch,
+                                          child: ExcludeFocus(
+                                            excluding: !showingSearch,
+                                            child: TickerMode(
+                                              enabled: showingSearch,
+                                              child: BackToTop(
+                                                child: MusicSearchPage(
+                                                  music: music,
+                                                  controller: search,
+                                                  onCancel: closeSearch,
+                                                  wideLayout: true,
+                                                  active: showingSearch,
+                                                ),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                     ],
@@ -559,7 +576,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
-      setState(() => showingSearch = true);
+      setState(() {
+        searchMounted = true;
+        showingSearch = true;
+      });
     } else {
       openPage('搜索音乐', searchPage, showAppBar: false, slideUp: true);
     }
