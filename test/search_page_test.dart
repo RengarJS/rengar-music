@@ -101,6 +101,137 @@ void main() {
     expect(music.searchProviders.map((p) => p.id), ['tone']);
   });
 
+  testWidgets('单曲分组按歌手去重，同名专辑按歌手区分', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = TextEditingController(text: '测试');
+    final types = SearchType.parse([
+      {'type': 'song'},
+      for (final type in ['artist', 'album'])
+        {'type': type, 'fromSongs': true, 'paginated': false},
+      {'type': 'playlist'},
+    ]);
+    final music = _SearchMusic()
+      ..sources = [
+        const MusicSource(
+          id: 'demo',
+          name: '测试',
+          version: '1',
+          author: '',
+          pluginId: 'demo',
+        ),
+      ]
+      ..hasSearched = true
+      ..searchSections = [
+        for (final t in types) SearchSection(t, 'demo', 'tone'),
+      ];
+    music.searchSections.first.pages.add([
+      for (final i in [1, 2])
+        {
+          'id': '$i',
+          'title': '歌曲$i',
+          'artists': ['甲', if (i == 2) '乙'],
+          'album': '同名',
+          'provider': 'tone',
+        },
+    ]);
+    addTearDown(controller.dispose);
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MusicSearchPage(music: music, controller: controller),
+          ),
+        ),
+      ),
+    );
+    final indicator = find.byKey(const ValueKey('search_tab_indicator'));
+    final artist = find.byKey(const ValueKey('search_tab_2'));
+    await tester.tap(artist);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(indicator), tester.getCenter(artist));
+    expect(find.text('甲'), findsOneWidget);
+    expect(find.text('乙'), findsOneWidget);
+    final avatar = find.byIcon(Icons.person_rounded);
+    final initialSize = tester.getSize(avatar.first).width;
+    await tester.tap(find.text('甲'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final middleSize = tester.getSize(avatar).width;
+    expect(middleSize, lessThan(initialSize));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(avatar).width, lessThan(middleSize));
+    expect(find.text('歌曲1'), findsOneWidget);
+    expect(find.text('歌曲2'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final back = tester.getRect(find.byTooltip('返回歌手列表'));
+    final cover = tester.getRect(
+      find.ancestor(of: avatar, matching: find.byType(ClipRRect)).first,
+    );
+    expect(back.right, lessThanOrEqualTo(cover.left));
+    expect(
+      cover.right,
+      lessThan(
+        tester
+            .getTopLeft(
+              find
+                  .descendant(
+                    of: find.byType(FractionalTranslation),
+                    matching: find.text('甲'),
+                  )
+                  .last,
+            )
+            .dx,
+      ),
+    );
+    final smallSize = tester.getSize(avatar).width;
+    await tester.tap(find.byTooltip('返回歌手列表'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(avatar).width, greaterThan(smallSize));
+    expect(tester.getSize(avatar).width, lessThan(initialSize));
+    await tester.pumpAndSettle();
+    expect(find.text('乙'), findsOneWidget);
+    expect(find.text('歌曲1'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('search_tab_3')));
+    await tester.pumpAndSettle();
+    expect(find.text('同名'), findsNWidgets(2));
+    expect(find.text('甲、乙'), findsOneWidget);
+    await tester.tap(find.text('同名').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('歌曲2'), findsOneWidget);
+    expect(find.text('歌曲1'), findsNothing);
+    final album = find.byIcon(Icons.album_rounded);
+    final smallAlbum = tester.getSize(album).width;
+    await tester.tap(find.byTooltip('返回专辑列表'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(album).width, greaterThan(smallAlbum));
+    await tester.pumpAndSettle();
+    expect(find.text('同名'), findsNWidgets(2));
+    music.searchSections.first.pages.add([
+      for (var i = 0; i < 10; i++)
+        {
+          'id': 'extra$i',
+          'title': '单曲$i',
+          'artists': ['歌手$i'],
+          'provider': 'tone',
+        },
+    ]);
+    await tester.tap(artist);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -460));
+    await tester.pumpAndSettle();
+    final label = find.text('歌手0');
+    final before = tester.getCenter(label);
+    await tester.tap(label);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回歌手列表'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(label), before);
+  });
+
   for (final device in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
     testWidgets('$device 搜索失败时重试文字居中且保留骨架高度', (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -228,17 +359,17 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.widgetWithText(ChoiceChip, '专辑'));
+      await tester.tap(find.byKey(const ValueKey('search_tab_1')));
       await tester.pumpAndSettle();
       expect(find.text('加载更多'), findsNothing);
       expect(find.text('专辑C'), findsNothing);
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -8000));
       await tester.pumpAndSettle();
       expect(find.text('专辑A'), findsOneWidget);
       expect(find.text('专辑C'), findsOneWidget);
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, 1500));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 8000));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, '精选'));
+      await tester.tap(find.byKey(const ValueKey('search_tab_2')));
       await tester.pumpAndSettle();
       expect(find.text('专辑C'), findsNothing);
       expect(find.text('精选B'), findsOneWidget);

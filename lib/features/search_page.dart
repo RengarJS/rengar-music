@@ -164,8 +164,8 @@ class _SearchSkeleton extends StatelessWidget {
     return Semantics(
       label: '正在加载$label搜索结果',
       child: ExcludeSemantics(
-        child: kind == 'playlist'
-            ? cards(circle: false, compact: horizontal)
+        child: const ['artist', 'album', 'playlist'].contains(kind)
+            ? cards(circle: kind == 'artist', compact: horizontal)
             : songRows(),
       ),
     );
@@ -176,6 +176,20 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   final FocusNode searchFocusNode = FocusNode();
   final ScrollController scrollController = ScrollController();
   final Object playlistHeroScope = Object();
+  final _resultsKey = GlobalKey();
+  ({
+    String name,
+    String? cover,
+    List<Song> songs,
+    bool artist,
+    bool preview,
+    Rect start,
+    int index,
+    double offset,
+    SearchSection section,
+  })?
+  _group;
+  Rect? _returnCard;
   int selectedTab = 0;
   double _slideDirection = 1;
   SearchSection? get active {
@@ -226,6 +240,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       if (scrollController.hasClients) scrollController.jumpTo(0);
       setState(() {
         if (selectedTab != 0) _slideDirection = -1;
+        _group = null;
         selectedTab = 0;
       });
       music.clearSearch();
@@ -238,6 +253,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     }
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
+      _group = null;
       selectedTab = 0;
     });
     if (recordHistory) music.addSearchHistory(value);
@@ -291,6 +307,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     music.selectProvider(id);
     setState(() {
       if (selectedTab != 0) _slideDirection = -1;
+      _group = null;
       selectedTab = 0;
     });
     if (query != null) submit(query, recordHistory: false);
@@ -300,6 +317,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     if (scrollController.hasClients) scrollController.jumpTo(0);
     setState(() {
       if (selectedTab != tab) _slideDirection = tab > selectedTab ? 1 : -1;
+      _group = null;
       selectedTab = tab;
     });
   }
@@ -310,7 +328,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     final device = ref.watch(deviceInfoProvider);
     final wideLayout = device.isPad || device.isPc;
     final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
-    final section = active;
+    final detail = _group;
+    final showGroup =
+        detail != null && music.searchSections.contains(detail.section);
+    final section = showGroup ? null : active;
     return Column(
       children: [
         LayoutBuilder(
@@ -374,6 +395,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                         const SizedBox(height: 24),
                       ],
                       ClipRect(
+                        key: _resultsKey,
                         child: AnimatedSwitcher(
                           duration: MediaQuery.disableAnimationsOf(context)
                               ? Duration.zero
@@ -435,6 +457,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                 )
                               else if (music.error != null)
                                 _smallEmpty(music.error!)
+                              else if (showGroup)
+                                _groupDetail(wideLayout)
                               else if (section != null)
                                 _section(section, wideLayout)
                               else
@@ -500,24 +524,92 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   );
 
   Widget _tabBar() {
-    final names = [
+    final tabs = [
       '综合',
       for (final section in music.searchSections) section.category.name,
     ];
-    return Wrap(
-      key: const ValueKey('search_tabs'),
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        for (final (i, name) in names.indexed)
-          ChoiceChip(
-            key: ValueKey('search_tab_$i'),
-            label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            selected: selectedTab == i,
-            showCheckmark: false,
-            onSelected: (_) => selectTab(i),
+    final scheme = Theme.of(context).colorScheme;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: math.max(constraints.maxWidth, tabs.length * 52.0 + 8),
+          child: Container(
+            key: const ValueKey('search_tabs'),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: .6),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedAlign(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(
+                        -1 + 2 * selectedTab / (tabs.length - 1),
+                        0,
+                      ),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / tabs.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          key: const ValueKey('search_tab_indicator'),
+                          decoration: BoxDecoration(
+                            color: scheme.surface,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var index = 0; index < tabs.length; index++)
+                      Expanded(
+                        child: Semantics(
+                          label: tabs[index],
+                          button: true,
+                          selected: selectedTab == index,
+                          child: InkWell(
+                            key: ValueKey('search_tab_$index'),
+                            onTap: () => selectTab(index),
+                            borderRadius: BorderRadius.circular(12),
+
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              child: Text(
+                                tabs[index],
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: selectedTab == index
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: selectedTab == index
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -527,6 +619,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     bool preview = false,
   }) {
     final category = section.category;
+    if (category.fromSongs) {
+      section = music.searchSections.firstWhere(
+        (s) => s.category.type == 'song',
+      );
+    }
     if (section.pages.isEmpty) {
       final skeleton = _SearchSkeleton(
         kind: category.kind,
@@ -546,9 +643,14 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         ],
       );
     }
-    final items = preview
-        ? section.pages.first.take(6).toList()
-        : section.pages.expand((page) => page).toList();
+    final artist = category.kind == 'artist';
+    final all = section.pages.expand((page) => page);
+    final results = category.fromSongs
+        ? _groups(all, artist)
+        : preview
+        ? section.pages.first
+        : all;
+    final items = (preview ? results.take(6) : results).toList();
     if (items.isEmpty) return _smallEmpty('暂无${category.name}结果');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -564,6 +666,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
           )
         else if (category.kind == 'playlist')
           _playlistResults(section, items, preview)
+        else if (artist || category.kind == 'album')
+          _cards(items, preview, artist, section, category.fromSongs)
         else
           for (final item in items)
             ListTile(
@@ -571,12 +675,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               leading: _artwork(
                 item['cover'] as String?,
                 52,
-                circle: category.kind == 'artist',
-                icon: switch (category.kind) {
-                  'artist' => Icons.person_rounded,
-                  'album' => Icons.album_rounded,
-                  _ => Icons.library_music_rounded,
-                },
+                icon: Icons.library_music_rounded,
               ),
               title: Text(
                 item['title'] as String,
@@ -593,6 +692,249 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             ),
       ],
     );
+  }
+
+  Iterable<Map<String, dynamic>> _groups(
+    Iterable<Map<String, dynamic>> songs,
+    bool artist,
+  ) {
+    final groups = <(String, String), Map<String, dynamic>>{};
+    for (final song in songs) {
+      final names = (song['artists'] as List? ?? [])
+          .cast<String>()
+          .map((n) => n.trim())
+          .toSet();
+      final subtitle = artist ? '' : names.join('、');
+      for (final title
+          in artist ? names : [(song['album'] as String? ?? '').trim()]) {
+        if (title.isEmpty) continue;
+        final group = groups.putIfAbsent(
+          (title, subtitle),
+          () => {
+            'title': title,
+            if (subtitle.isNotEmpty) 'subtitle': subtitle,
+            'songs': <Map<String, dynamic>>[],
+          },
+        );
+        group['cover'] ??= song['cover'];
+        (group['songs'] as List).add(song);
+      }
+    }
+    return groups.values;
+  }
+
+  Widget _groupDetail(bool wideLayout) {
+    final group = _group!;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: _returnCard == null ? 1 : 0),
+      onEnd: () {
+        if (_returnCard == null || _group != group) return;
+        setState(() => _group = null);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && scrollController.hasClients) {
+            scrollController.jumpTo(
+              group.offset.clamp(
+                0.0,
+                scrollController.position.maxScrollExtent,
+              ),
+            );
+          }
+        });
+      },
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+      child: _songList(group.songs, wideLayout: wideLayout),
+      builder: (context, t, child) {
+        final target = _returnCard ?? group.start;
+        final inset = group.artist && (_returnCard != null || !group.preview)
+            ? target.width * .09
+            : 0.0;
+        final avatar = Rect.lerp(
+          target.deflate(inset),
+          const Rect.fromLTWH(48, 4, 40, 40),
+          t,
+        )!;
+        final left =
+            (1 - t) * (group.artist ? target.center.dx : target.left) + t * 100;
+        return Stack(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: math.max(0, avatar.bottom + 40),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 64),
+                child: Opacity(opacity: t, child: child),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              child: IconButton(
+                tooltip: group.artist ? '返回歌手列表' : '返回专辑列表',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () {
+                  if (_returnCard != null) return;
+                  final box =
+                      _resultsKey.currentContext!.findRenderObject()
+                          as RenderBox;
+                  final (columns, width) = _gridSize(box.size.width);
+                  final center = Offset(
+                    (group.index % columns) * (width + 16) + width / 2,
+                    (group.index ~/ columns) * (width + 82) +
+                        width / 2 -
+                        group.offset,
+                  );
+                  setState(
+                    () => _returnCard = Rect.fromCenter(
+                      center: center,
+                      width: width,
+                      height: width,
+                    ),
+                  );
+                },
+              ),
+            ),
+            Positioned.fromRect(
+              rect: avatar,
+              child: _artwork(
+                group.cover,
+                avatar.width,
+                circle: group.artist,
+                icon: group.artist ? Icons.person_rounded : Icons.album_rounded,
+              ),
+            ),
+            Positioned(
+              left: left,
+              right: 0,
+              top: (1 - t) * (target.bottom + 8) + t * 12,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionalTranslation(
+                  translation: Offset(group.artist ? (t - 1) / 2 : 0, 0),
+                  child: Text(
+                    group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16 - 2 * t,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _cards(
+    List<Map<String, dynamic>> items,
+    bool preview,
+    bool artist,
+    SearchSection section,
+    bool grouped,
+  ) {
+    Widget card(int index, double width) {
+      final item = items[index];
+      final title = item['title'] as String;
+      final songs = grouped ? item['songs'] : null;
+      final content = SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: artist
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: width,
+              child: Center(
+                child: _artwork(
+                  item['cover'] as String?,
+                  artist && !preview ? width * .82 : width,
+                  circle: artist,
+                  icon: artist ? Icons.person_rounded : Icons.album_rounded,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            if (item['subtitle'] case final String subtitle)
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      );
+      if (songs is! List<Map<String, dynamic>>) return content;
+      List<Song> tracks() => [
+        for (final song in songs)
+          Song.fromPlugin(song, sourceId: section.sourceId),
+      ];
+      return Builder(
+        builder: (cardContext) => InkWell(
+          onTap: () {
+            final box = cardContext.findRenderObject() as RenderBox;
+            final offset = scrollController.offset;
+            final origin =
+                box.localToGlobal(
+                  Offset.zero,
+                  ancestor: _resultsKey.currentContext!.findRenderObject(),
+                ) -
+                Offset(0, offset);
+
+            final start = Rect.fromCenter(
+              center: origin + Offset(width / 2, width / 2),
+              width: width,
+              height: width,
+            );
+            scrollController.jumpTo(0);
+            setState(() {
+              selectedTab =
+                  music.searchSections.indexWhere(
+                    (s) =>
+                        s.category.fromSongs &&
+                        s.category.kind == (artist ? 'artist' : 'album'),
+                  ) +
+                  1;
+              _returnCard = null;
+              _group = (
+                artist: artist,
+                preview: preview,
+                name: title,
+                cover: item['cover'] as String?,
+                songs: tracks(),
+                start: start,
+                index: index,
+                offset: preview ? 0.0 : offset,
+                section: section,
+              );
+            });
+          },
+          child: content,
+        ),
+      );
+    }
+
+    return preview
+        ? _strip(items.length, card)
+        : _grid(count: items.length, itemBuilder: card);
   }
 
   Widget _playlistResults(
@@ -646,15 +988,20 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     return wideLayout ? SongListLayout(children: rows) : Column(children: rows);
   }
 
+  (int, double) _gridSize(double available) {
+    final columns = widget.wideLayout
+        ? math.max(1, ((available + 16) / 190).floor())
+        : 2;
+    final width = (available - 16 * (columns - 1)) / columns;
+    return (columns, width);
+  }
+
   Widget _grid({
     required int count,
     required Widget Function(int, double) itemBuilder,
   }) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = widget.wideLayout
-          ? math.max(1, ((constraints.maxWidth + 16) / 190).floor())
-          : 2;
-      final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
+      final (columns, width) = _gridSize(constraints.maxWidth);
       return GridView.builder(
         key: const ValueKey('search_result_grid'),
         shrinkWrap: true,
@@ -713,19 +1060,25 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   }
 
   Widget _playlists(List<PlaylistEntry> playlists, SearchSection section) =>
-      SizedBox(
-        height: 178,
-        child: MouseDraggableScroll(
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: playlists.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (context, index) {
-              return _playlistCard(section, playlists[index], index, 128);
-            },
-          ),
-        ),
+      _strip(
+        playlists.length,
+        (index, width) =>
+            _playlistCard(section, playlists[index], index, width),
       );
+
+  Widget _strip(int count, Widget Function(int, double) card) => SizedBox(
+    height: 178,
+    child: MouseDraggableScroll(
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: count,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (context, index) {
+          return card(index, 128);
+        },
+      ),
+    ),
+  );
 
   Widget _artwork(
     String? url,

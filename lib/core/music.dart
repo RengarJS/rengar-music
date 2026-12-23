@@ -1613,7 +1613,7 @@ class MusicController extends ChangeNotifier {
       if (_disposed || generation != _searchGeneration) return;
       _searchScript = script;
       // Limit concurrent plugin runtimes when a provider declares many types.
-      final pending = sections.iterator;
+      final pending = sections.where((s) => !s.category.fromSongs).iterator;
       Future<void> worker() async {
         while (!_disposed &&
             generation == _searchGeneration &&
@@ -1633,6 +1633,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> loadSearchPage(SearchSection section) async {
+    if (section.category.fromSongs) return;
     final script = _searchScript;
     final query = searchQuery;
     final cursor = section.nextCursor;

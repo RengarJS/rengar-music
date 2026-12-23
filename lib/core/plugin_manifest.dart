@@ -173,7 +173,13 @@ class PluginProvider {
 }
 
 class SearchType {
-  const SearchType(this.type, this.name, this.kind, this.paginated);
+  const SearchType(
+    this.type,
+    this.name,
+    this.kind,
+    this.paginated, {
+    this.fromSongs = false,
+  });
   static const song = SearchType('song', '单曲', 'song', true);
   static const _names = {
     'song': '单曲',
@@ -182,7 +188,7 @@ class SearchType {
     'album': '专辑',
   };
   final String type, name, kind;
-  final bool paginated;
+  final bool paginated, fromSongs;
 
   static List<SearchType> parse(Object? entries) {
     if (entries == null) return const [song];
@@ -190,7 +196,7 @@ class SearchType {
       throw const FormatException('搜索分类不能为空');
     }
     final types = <String>{};
-    return entries.map((entry) {
+    final result = entries.map((entry) {
       if (entry is! Map) throw const FormatException('搜索分类格式无效');
       final type = entry['type'];
       if (type is! String ||
@@ -201,7 +207,11 @@ class SearchType {
       final name = entry['name'] ?? _names[type];
       final kind = entry['kind'] ?? (_names.containsKey(type) ? type : 'item');
       final paginated = entry['paginated'] ?? true;
-      if (name is! String ||
+      final fromSongs = entry['fromSongs'] ?? false;
+      if (fromSongs is! bool ||
+          (fromSongs &&
+              (paginated != false || !['artist', 'album'].contains(type))) ||
+          name is! String ||
           name.trim().isEmpty ||
           paginated is! bool ||
           kind is! String ||
@@ -209,8 +219,18 @@ class SearchType {
           (_names.containsKey(type) && kind != type)) {
         throw const FormatException('搜索分类名称、结果类型或分页设置无效');
       }
-      return SearchType(type, name.trim(), kind, paginated);
+      return SearchType(
+        type,
+        name.trim(),
+        kind,
+        paginated,
+        fromSongs: fromSongs,
+      );
     }).toList();
+    if (!types.contains('song') && result.any((t) => t.fromSongs)) {
+      throw const FormatException('分组分类需要声明单曲搜索');
+    }
+    return result;
   }
 
   Map<String, dynamic> toJson() => {
@@ -218,5 +238,6 @@ class SearchType {
     'name': name,
     'kind': kind,
     'paginated': paginated,
+    if (fromSongs) 'fromSongs': true,
   };
 }

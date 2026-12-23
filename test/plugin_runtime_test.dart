@@ -246,9 +246,13 @@ export default {
         .providers
         .single
         .searchTypes;
+    expect(types.where((t) => t.fromSongs).map((t) => t.type), [
+      'artist',
+      'album',
+    ]);
     expect(types.last.name, '练习曲');
     expect(types.last.paginated, isFalse);
-    for (final type in ['unknown', 'practice']) {
+    for (final type in ['unknown', 'practice', 'artist', 'album']) {
       await expectLater(
         runtime.search(
           script: example,

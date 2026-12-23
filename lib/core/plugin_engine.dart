@@ -90,6 +90,7 @@ class PluginEngine {
             .where((t) => t.type == params['type'])
             .firstOrNull;
         if (category == null ||
+            category.fromSongs ||
             (!category.paginated && params.containsKey('cursor'))) {
           throw const FormatException('搜索分类未声明或不支持分页');
         }

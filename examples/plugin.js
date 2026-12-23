@@ -22,6 +22,8 @@ export default {
       qualities: [{ id: 'wav', name: 'WAV' }],
       searchTypes: [
         { type: 'song', paginated: true },
+        { type: 'artist', paginated: false, fromSongs: true },
+        { type: 'album', paginated: false, fromSongs: true },
         { type: 'playlist', paginated: false },
         { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
       ],

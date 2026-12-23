@@ -148,6 +148,8 @@ export default {
 ```js
 searchTypes: [
   { type: 'song', paginated: true },
+  { type: 'artist', paginated: false, fromSongs: true },
+  { type: 'album', paginated: false, fromSongs: true },
   { type: 'playlist', paginated: false },
   { type: 'practice', name: '练习曲', kind: 'song', paginated: false }
 ]
@@ -159,8 +161,13 @@ searchTypes: [
 | `name` | string | 分类显示名称。自定义分类必填，内置分类可覆盖默认名称 |
 | `kind` | string | 结果类型。内置分类固定与 `type` 相同，自定义分类默认为 `item` |
 | `paginated` | boolean | 默认 `true`。设为 `false` 时一次返回全部结果，客户端忽略 `nextCursor` 和 `totalEstimate` |
+| `fromSongs` | boolean | 默认 `false`。仅限内置 `artist`、`album`，启用时必须同时声明 `song` 并将分组分类的 `paginated` 设为 `false` |
 
-内置分类为 `song`（单曲）、`playlist`（歌单）、`artist`（歌手）和 `album`（专辑）。自定义分类的 `kind` 可选上述四种类型或 `item`。客户端按 `kind` 处理结果。歌曲和歌单分别使用播放解析和歌单详情能力。歌手、专辑和通用条目仅展示 `title`、可选的 `subtitle` 和 `cover`。
+启用 `fromSongs` 后，客户端复用同一搜索入口已加载的单曲，不对该分类调用 `search`。歌手按 `artists` 中的名称分组，专辑按专辑名和歌手组合分组，封面取组内歌曲的可用封面。单曲翻页后分组同步更新，点击分组可查看对应的已加载歌曲。聚合入口需单独声明该选项。
+
+提供独立歌手或专辑搜索的插件省略 `fromSongs`，按对应 `type` 返回结果。可用 `paginated: true` 和 `nextCursor` 分页，也可用 `paginated: false` 一次返回。
+
+内置分类为 `song`（单曲）、`playlist`（歌单）、`artist`（歌手）和 `album`（专辑）。自定义分类的 `kind` 可选上述四种类型或 `item`。客户端按 `kind` 处理结果。歌曲和歌单分别使用播放解析和歌单详情能力。由插件独立返回的歌手、专辑和通用条目仅展示 `title`、可选的 `subtitle` 和 `cover`。
 
 各分类独立分页。后续请求保持 `provider`、`type` 和 `query` 不变，仅传入该分类上一页返回的游标，详见[分页规则](#分页规则)。
 
