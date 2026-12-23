@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
@@ -1120,6 +1121,26 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   if (color != null) widget.themeController.select(color);
                 },
               ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder(
+          valueListenable: DuoMode.enabled,
+          builder: (context, enabled, _) => Card(
+            child: SwitchListTile(
+              title: const Text('iPhone Duo 模式'),
+              value: enabled,
+              onChanged: (value) async {
+                try {
+                  await DuoMode.save(value);
+                } catch (_) {
+                  if (context.mounted) {
+                    GlobalNotifications.of(context)
+                        .showMessage('保存 iPhone Duo 模式失败，请重试');
+                  }
+                }
+              },
             ),
           ),
         ),

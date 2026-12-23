@@ -59,7 +59,6 @@ Future<void> showSongDownload(
       : qualities.firstOrNull;
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
-    showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (dialogContext) => StatefulBuilder(

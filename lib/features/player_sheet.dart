@@ -149,7 +149,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   Future<void> showMoreActions() async {
     final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) => SafeArea(
@@ -301,7 +300,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   Future<void> showSleepTimer() async {
     final selection = await showModalBottomSheet<int>(
       context: context,
-      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -570,19 +568,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (!isDesktop && contentWidth >= 460)
-                  Semantics(
-                    label: '下滑关闭播放页',
-                    child: Container(
-                      key: const ValueKey('player_drag_indicator'),
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
                 if (!isDesktop)
                   Align(
                     alignment: Alignment.centerRight,
@@ -755,34 +740,13 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     children: [
                       _animatedControls(
                         direction: -1,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Semantics(
-                              label: '下滑关闭播放页',
-                              child: Container(
-                                key: const ValueKey('player_drag_indicator'),
-                                width: 36,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: IconButton(
-                                tooltip: '关闭播放页',
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            tooltip: '关闭播放页',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          ),
                         ),
                       ),
                       ConstrainedBox(

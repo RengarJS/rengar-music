@@ -139,7 +139,6 @@ Future<void> choosePlaylistForSong(
 ) async {
   final id = await showModalBottomSheet<String>(
     context: context,
-    showDragHandle: true,
     builder: (sheetContext) => SafeArea(
       child: ListView(
         shrinkWrap: true,

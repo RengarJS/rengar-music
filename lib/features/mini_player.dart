@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:async';
@@ -24,6 +28,7 @@ import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 
 part 'player_sheet.dart';
+part 'duo_player.dart';
 
 final playerSheetVisible = ValueNotifier<bool>(false);
 final playerWindowControlsVisible = ValueNotifier<bool>(true);
@@ -858,7 +863,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
               width: double.infinity,
               height: MediaQuery.sizeOf(sheetContext).height,
               child: ListenableBuilder(
-                listenable: music,
+                listenable: Listenable.merge([music, DuoMode.enabled]),
                 builder: (context, _) => music.current == null
                     ? SafeArea(
                         child: Column(
@@ -879,6 +884,8 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                           ],
                         ),
                       )
+                    : DuoMode.enabled.value
+                    ? _DuoPlayer(music: music)
                     : PlayerBackground(
                         coverUrl: music.current!.cover,
                         child: _PlayerSheet(

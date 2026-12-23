@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:rengar_music/features/music_app_bar.dart';
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
@@ -82,6 +83,7 @@ class _StartupAppState extends State<_StartupApp> {
     try {
       final deviceInfo = await AppDeviceInfo.load();
       await _initializeAudio();
+      await DuoMode.load();
       return deviceInfo;
     } catch (error, stack) {
       AppErrors.report(error, stack: stack, context: '应用初始化');

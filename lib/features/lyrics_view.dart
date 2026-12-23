@@ -279,12 +279,14 @@ class LyricsView extends StatefulWidget {
     required this.lines,
     this.offset = Duration.zero,
     this.fontSize = 24,
+    this.duo = false,
   });
 
   final AudioPlayer player;
   final List<LyricLine> lines;
   final Duration offset;
   final double fontSize;
+  final bool duo;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -462,9 +464,10 @@ class _LyricsViewState extends State<LyricsView> {
                                   },
                                   child: TweenAnimationBuilder<double>(
                                     tween: Tween(
-                                      end:
-                                          widget.fontSize *
-                                          (i == _index ? 1.25 : 1),
+                                      end: widget.duo
+                                          ? widget.fontSize
+                                          : widget.fontSize *
+                                                (i == _index ? 1.25 : 1),
                                     ),
                                     duration: const Duration(milliseconds: 350),
                                     curve: Curves.easeOutCubic,
@@ -478,19 +481,25 @@ class _LyricsViewState extends State<LyricsView> {
                                           line: widget.lines[i],
                                           position: _position,
                                           active: i == _index,
-                                          activeColor: Theme.of(context)
-                                              .colorScheme
-                                              .primary,
-                                          inactiveColor: _inactiveLyricColor(
-                                            context,
-                                          ),
+                                          activeColor: widget.duo
+                                              ? const Color(0xffffcf89)
+                                              : Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
+                                          inactiveColor: widget.duo
+                                              ? Colors.white70
+                                              : _inactiveLyricColor(context),
                                           fontSize: fontSize,
                                         ),
                                   ),
                                 ),
                               ),
                               if (i != widget.lines.length - 1)
-                                const SizedBox(height: 15),
+                                SizedBox(
+                                  height: widget.duo
+                                      ? widget.fontSize * .55
+                                      : 15,
+                                ),
                             ],
                           ],
                         ),

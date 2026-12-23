@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/audio_cache.dart';
@@ -26,6 +27,7 @@ class DataBackup {
     DesktopCloseController.preferenceKey,
     DesktopLyrics.preferenceKey,
     RecordIconPreference.key,
+    DuoMode.key,
     LyricsSizePreference.key,
     AudioMixingController.preferenceKey,
     AudioCache.preferenceKey,
@@ -50,6 +52,8 @@ class DataBackup {
         throw const FormatException();
       }
       final raw = decoded['data'] as Map;
+      // Earlier v2 backups predate the Duo player.
+      raw.putIfAbsent(DuoMode.key, () => null);
       if (raw.length != keys.length || !keys.every(raw.containsKey)) {
         throw const FormatException();
       }
@@ -126,9 +130,11 @@ class DataBackup {
           !LyricsSizePreference.valid(lyricsSize as String)) {
         throw const FormatException();
       }
-      final mixing = data[AudioMixingController.preferenceKey];
-      if (mixing != null && !['enabled', 'disabled'].contains(mixing)) {
-        throw const FormatException();
+      for (final key in [AudioMixingController.preferenceKey, DuoMode.key]) {
+        final value = data[key];
+        if (value != null && !['enabled', 'disabled'].contains(value)) {
+          throw const FormatException();
+        }
       }
       final cacheLimit = data[AudioCache.preferenceKey];
       if (cacheLimit != null && !AudioCache.validLimit(cacheLimit as String)) {
@@ -149,6 +155,9 @@ class DataBackup {
   Future<void> restore(Map<String, Object?> data) async {
     await LyricsSizePreference.waitForPendingWrites();
     await storage.restoreBackupValues(data);
+    if (data.containsKey(DuoMode.key)) {
+      DuoMode.enabled.value = data[DuoMode.key] == 'enabled';
+    }
     if (data.containsKey(DesktopCloseController.preferenceKey)) {
       DesktopCloseController.preferenceChanges.value++;
     }

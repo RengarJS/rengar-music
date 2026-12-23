@@ -314,7 +314,6 @@ Future<void> showPlaybackQueue(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (context) => SizedBox(
       height:
           MediaQuery.sizeOf(context).height * .75 - kMinInteractiveDimension,

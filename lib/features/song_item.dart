@@ -46,7 +46,6 @@ class MusicSongItem extends ConsumerStatefulWidget {
     if (haptic) HapticFeedback.mediumImpact();
     final selected = await showModalBottomSheet<SongItemAction>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(

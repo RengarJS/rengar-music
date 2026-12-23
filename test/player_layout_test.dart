@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,6 +83,12 @@ class _SwipeMusic extends _Music {
   bool get canSkipTracks => true;
 
   @override
+  Future<void> playQueueIndex(int index, {Duration? position}) async {
+    queueIndex = index;
+    notifyListeners();
+  }
+
+  @override
   Future<void> nextTrack({bool automatic = false}) async {
     resolvingSong = second;
     notifyListeners();
@@ -107,6 +114,68 @@ double _miniOpacity(WidgetTester tester) => tester
     .opacity;
 
 void main() {
+  for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+    testWidgets('Duo $type 横滑只浏览，点居中封面播放，关闭恢复原页', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      DuoMode.enabled.value = true;
+      addTearDown(() => DuoMode.enabled.value = false);
+      final music = _SwipeMusic()
+        ..lyrics = [LyricLine(time: Duration.zero, content: '测试歌词')]
+        ..queue = [_SwipeMusic.first, _SwipeMusic.second]
+        ..queueIndex = 0;
+      addTearDown(music.dispose);
+      final wide = type != DeviceType.mobile;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = switch (type) {
+        DeviceType.mobile => const Size(375, 812),
+        DeviceType.pad => const Size(760, 960),
+        _ => const Size(480, 340),
+      };
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: type,
+                operatingSystem: 'test',
+                operatingSystemVersion: '',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MusicMiniPlayer(music: music, wideLayout: wide),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('甲'));
+      await tester.pumpAndSettle();
+      final flow = find.byKey(const ValueKey('duo_flow'));
+      expect(flow, findsOneWidget);
+      expect(
+        tester.getSize(find.byType(LyricsView)).width,
+        greaterThan(tester.view.physicalSize.width * .4),
+      );
+      await tester.drag(flow, const Offset(-130, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('乙'), findsOneWidget);
+      expect(music.current, _SwipeMusic.first);
+      await tester.tap(flow);
+      await tester.pumpAndSettle();
+      expect(music.queueIndex, 1);
+      await tester.tap(find.byTooltip('关闭播放页'));
+      await tester.pumpAndSettle();
+      await DuoMode.save(false);
+      await tester.tap(find.text('甲'));
+      await tester.pumpAndSettle();
+      expect(flow, findsNothing);
+      expect(find.byKey(const ValueKey('player_page')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('PC 迷你进度条悬停展开，拖动预览并跳转', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final music = _SwipeMusic();
