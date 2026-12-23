@@ -1056,55 +1056,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                                         Icons.skip_previous_rounded,
                                       ),
                                     ),
-                                    StreamBuilder<PlayerState>(
-                                      stream: music.player.playerStateStream,
-                                      builder: (_, snapshot) => IconButton.filled(
-                                        key: const ValueKey(
-                                          'player_playback_button',
-                                        ),
-                                        iconSize: 38,
-                                        onPressed: music.resolvingSong == null
-                                            ? music.togglePlayback
-                                            : null,
-                                        icon: music.resolvingSong != null
-                                            ? SizedBox(
-                                                width: 38,
-                                                height: 38,
-                                                child: Center(
-                                                  child: SizedBox(
-                                                    width: 26,
-                                                    height: 26,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2.5,
-                                                          color: Theme.of(context)
-                                                              .colorScheme
-                                                              .onSurfaceVariant,
-                                                          semanticsLabel:
-                                                              'Loading',
-                                                        ),
-                                                  ),
-                                                ),
-                                              )
-                                            : Icon(
-                                                music.playbackError == null &&
-                                                        snapshot
-                                                                .data
-                                                                ?.playing ==
-                                                            true &&
-                                                        snapshot
-                                                                .data
-                                                                ?.processingState !=
-                                                            ProcessingState
-                                                                .completed
-                                                    ? Icons.pause_rounded
-                                                    : Icons.play_arrow_rounded,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onPrimary,
-                                              ),
-                                      ),
-                                    ),
+                                    _PlaybackButton(music, detail: true),
                                     IconButton(
                                       tooltip: '下一首',
                                       iconSize: 30,

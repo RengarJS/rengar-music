@@ -58,7 +58,91 @@ class _Music extends MusicController {
   }
 }
 
+class _SwipeMusic extends _Music {
+  _SwipeMusic() : super(_Player()) {
+    current = first;
+  }
+
+  static const first = Song(id: '1', title: '甲', artist: '歌手', source: 'test');
+  static const second = Song(id: '2', title: '乙', artist: '歌手', source: 'test');
+
+  @override
+  bool get canSkipTracks => true;
+
+  @override
+  Future<void> nextTrack({bool automatic = false}) async {
+    resolvingSong = second;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> previousTrack() async {
+    resolvingSong = null;
+    current = first;
+    notifyListeners();
+  }
+}
+
 void main() {
+  testWidgets('播放暂停向上切换，加载中断动画，完成后恢复播放键', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = _Player();
+    final music = _Music(player)..current = _SwipeMusic.first;
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MusicMiniPlayer(music: music)),
+      ),
+    );
+    final play = find.byIcon(Icons.play_arrow_rounded);
+    final pause = find.byIcon(Icons.pause_rounded);
+    final y = tester.getCenter(play).dy;
+    player.states.add(PlayerState(true, ProcessingState.ready));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(play).dy, lessThan(y));
+    expect(tester.getCenter(pause).dy, greaterThan(y));
+    player.states.add(PlayerState(true, ProcessingState.loading));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(play, findsNothing);
+    expect(pause, findsNothing);
+    player.states.add(PlayerState(true, ProcessingState.completed));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.getCenter(play).dy, y);
+  });
+
+  testWidgets('迷你播放器左右滑动时新旧歌曲同向移动', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final music = _SwipeMusic();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: music,
+            builder: (_, _) => MusicMiniPlayer(music: music),
+          ),
+        ),
+      ),
+    );
+    for (final (from, to, dx) in [('甲', '乙', -120.0), ('乙', '甲', 120.0)]) {
+      final start = tester.getTopLeft(find.text(from)).dx;
+      await tester.drag(find.text(from), Offset(dx, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(
+        (tester.getTopLeft(find.text(from)).dx - start) * dx,
+        greaterThan(0),
+      );
+      expect((tester.getTopLeft(find.text(to)).dx - start) * dx, lessThan(0));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text(from), findsNothing);
+      expect(tester.getTopLeft(find.text(to)).dx, start);
+    }
+  });
+
   testWidgets('桌面播放页在播放器重建后暂停时显示操作按钮', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final oldPlayer = _Player(
@@ -100,11 +184,26 @@ void main() {
     expect(playerWindowControlsVisible.value, isTrue);
 
     newPlayer.states.add(PlayerState(true, ProcessingState.ready));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 4));
     expect(playerWindowControlsVisible.value, isFalse);
     newPlayer.states.add(PlayerState(false, ProcessingState.ready));
     await tester.pump();
     expect(playerWindowControlsVisible.value, isTrue);
+
+    final button = find.byKey(const ValueKey('player_playback_button'));
+    final y = tester.getCenter(button).dy;
+    await tester.pump(const Duration(milliseconds: 100));
+    Finder inside(Finder finder) =>
+        find.descendant(of: button, matching: finder);
+    expect(
+      tester.getCenter(inside(find.byIcon(Icons.pause_rounded))).dy,
+      lessThan(y),
+    );
+    expect(
+      tester.getCenter(inside(find.byIcon(Icons.play_arrow_rounded))).dy,
+      greaterThan(y),
+    );
 
     for (final state in [
       ProcessingState.idle,
@@ -118,6 +217,10 @@ void main() {
       newPlayer.states.add(PlayerState(true, state));
       await tester.pump();
       expect(playerWindowControlsVisible.value, isTrue);
+      if (state == ProcessingState.loading) {
+        expect(inside(find.byType(CircularProgressIndicator)), findsOneWidget);
+        expect(tester.widget<IconButton>(button).onPressed, isNull);
+      }
       await tester.pump(const Duration(seconds: 4));
       expect(playerWindowControlsVisible.value, isTrue);
     }
@@ -188,6 +291,8 @@ void main() {
           ),
         ),
       );
+      expect(find.byTooltip('上一首'), findsOneWidget);
+      expect(find.byTooltip('下一首'), findsOneWidget);
       await tester.tap(find.text('歌名'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('wide_player_content')), findsOneWidget);

@@ -526,37 +526,6 @@ class _VolumeButton extends StatelessWidget {
   );
 }
 
-class _TrackSwipeDetector extends StatefulWidget {
-  const _TrackSwipeDetector({required this.music, required this.child});
-
-  final MusicController music;
-  final Widget child;
-
-  @override
-  State<_TrackSwipeDetector> createState() => _TrackSwipeDetectorState();
-}
-
-class _TrackSwipeDetectorState extends State<_TrackSwipeDetector> {
-  double _distance = 0;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onHorizontalDragStart: (_) => _distance = 0,
-    onHorizontalDragUpdate: (details) => _distance += details.primaryDelta ?? 0,
-    onHorizontalDragEnd: (details) {
-      final velocity = details.primaryVelocity ?? 0;
-      if (_distance.abs() < 50 && velocity.abs() < 300) return;
-      final direction = _distance.abs() >= 50 ? _distance : velocity;
-      if (direction < 0) {
-        widget.music.nextTrack();
-      } else {
-        widget.music.previousTrack();
-      }
-    },
-    child: widget.child,
-  );
-}
-
 class _SleepTimerCountdown extends StatelessWidget {
   const _SleepTimerCountdown({required this.end});
 
@@ -607,7 +576,7 @@ class _MiniPlayerCard extends StatelessWidget {
   );
 }
 
-class MusicMiniPlayer extends StatelessWidget {
+class MusicMiniPlayer extends StatefulWidget {
   const MusicMiniPlayer({
     super.key,
     required this.music,
@@ -616,6 +585,112 @@ class MusicMiniPlayer extends StatelessWidget {
 
   final MusicController music;
   final bool wideLayout;
+
+  @override
+  State<MusicMiniPlayer> createState() => _MusicMiniPlayerState();
+}
+
+Widget _slide(Widget child, Animation<double> animation, Offset entry) =>
+    AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final outgoing = animation.status == AnimationStatus.reverse;
+        return FractionalTranslation(
+          translation: entry * ((1 - animation.value) * (outgoing ? -1 : 1)),
+          child: child,
+        );
+      },
+    );
+
+class _PlaybackButton extends StatelessWidget {
+  const _PlaybackButton(this.music, {this.detail = false});
+
+  final MusicController music;
+  final bool detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = music.player;
+    return StreamBuilder<PlayerState>(
+      key: ObjectKey(player),
+      stream: player.playerStateStream,
+      initialData: PlayerState(player.playing, player.processingState),
+      builder: (context, snapshot) {
+        final state = snapshot.data;
+        final loading =
+            music.resolvingSong != null ||
+            (music.playbackError == null &&
+                state?.processingState == ProcessingState.loading);
+        final playing =
+            music.playbackError == null &&
+            state?.playing == true &&
+            state?.processingState != ProcessingState.completed;
+        final colors = Theme.of(context).colorScheme;
+        final icon = loading
+            ? RepaintBoundary(
+                child: SizedBox.square(
+                  dimension: detail ? 38 : 22,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: detail ? 26 : 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: detail ? colors.onSurfaceVariant : null,
+                        semanticsLabel: 'Loading',
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : ClipRect(
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  transitionBuilder: (child, animation) =>
+                      _slide(child, animation, const Offset(0, 1)),
+                  child: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    key: ValueKey(playing),
+                    color: detail ? colors.onPrimary : null,
+                  ),
+                ),
+              );
+        if (detail) {
+          return IconButton.filled(
+            key: const ValueKey('player_playback_button'),
+            iconSize: 38,
+            onPressed: loading ? null : music.togglePlayback,
+            icon: icon,
+          );
+        }
+        if (loading) return icon;
+        return IconButton(
+          tooltip: playing ? '暂停' : '播放',
+          onPressed: music.togglePlayback,
+          icon: icon,
+        );
+      },
+    );
+  }
+}
+
+class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
+  double _distance = 0;
+  double _entry = 1;
+
+  void _skip(bool next) {
+    if (!widget.music.canSkipTracks) return;
+    _entry = next ? 1 : -1;
+    if (next) {
+      widget.music.nextTrack();
+    } else {
+      widget.music.previousTrack();
+    }
+  }
 
   Widget cover(BuildContext context, Song song, double size) => ClipRRect(
     borderRadius: BorderRadius.circular(13),
@@ -633,6 +708,8 @@ class MusicMiniPlayer extends StatelessWidget {
     ),
   );
   Future<void> _openPlayer(BuildContext context) async {
+    final music = widget.music;
+    final wideLayout = widget.wideLayout;
     final previousRoute = _playerSheetRoute;
     if (playerSheetVisible.value && previousRoute == null) return;
     final session = Object();
@@ -717,107 +794,81 @@ class MusicMiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final music = widget.music;
+    final wideLayout = widget.wideLayout;
     final resolvingSong = music.resolvingSong;
-    if (resolvingSong != null) {
-      return InkWell(
-        onTap: () => _openPlayer(context),
-        hoverColor: Colors.transparent,
-        child: _MiniPlayerCard(
-          coverUrl: resolvingSong.cover,
-          children: [
-            ClipOval(child: cover(context, resolvingSong, 46)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    resolvingSong.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    resolvingSong.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const _DesktopLyricsButton(),
-            _FavoriteButton(music: music, mini: true, song: resolvingSong),
-            PlaybackAnimationTarget(
-              key: const ValueKey('mini_playback_animation_target'),
-              music: music,
-              destination: SongFlightDestination.playback,
-              child: const SizedBox(
-                width: 48,
-                height: 48,
-                child: Center(
-                  child: RepaintBoundary(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        semanticsLabel: 'Loading',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            PlaybackAnimationTarget(
-              music: music,
-              child: IconButton(
-                tooltip: '播放列表',
-                onPressed: () => showPlaybackQueue(context, music),
-                icon: const Icon(Icons.queue_music_rounded),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    if (music.current == null) return const SizedBox.shrink();
-    return _TrackSwipeDetector(
-      music: music,
+    final song = resolvingSong ?? music.current;
+    if (song == null) return const SizedBox.shrink();
+    final artwork = ClipOval(child: cover(context, song, 46));
+    return GestureDetector(
+      onHorizontalDragStart: (_) => _distance = 0,
+      onHorizontalDragUpdate: (details) =>
+          _distance += details.primaryDelta ?? 0,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (_distance.abs() < 50 && velocity.abs() < 300) return;
+        final direction = _distance.abs() >= 50 ? _distance : velocity;
+        _skip(direction < 0);
+      },
       child: InkWell(
         onTap: () => _openPlayer(context),
         hoverColor: Colors.transparent,
         child: _MiniPlayerCard(
-          coverUrl: music.current!.cover,
+          coverUrl: song.cover,
           children: [
-            RotatingArtwork(
-              player: music.player,
-              child: ClipOval(child: cover(context, music.current!, 46)),
-            ),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    music.current!.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+              child: ClipRect(
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  transitionBuilder: (child, animation) =>
+                      _slide(child, animation, Offset(_entry, 0)),
+                  child: Row(
+                    key: ValueKey((song.source, song.sourceId, song.id)),
+                    children: [
+                      if (resolvingSong != null)
+                        artwork
+                      else
+                        RotatingArtwork(player: music.player, child: artwork),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              song.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    music.current!.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
+                ),
               ),
             ),
             const _DesktopLyricsButton(),
-            _FavoriteButton(music: music, mini: true),
+            _FavoriteButton(music: music, mini: true, song: resolvingSong),
+            if (wideLayout)
+              IconButton(
+                tooltip: '上一首',
+                onPressed: music.canSkipTracks ? () => _skip(false) : null,
+                icon: const Icon(Icons.skip_previous_rounded),
+              ),
             PlaybackAnimationTarget(
               key: const ValueKey('mini_playback_animation_target'),
               music: music,
@@ -825,29 +876,15 @@ class MusicMiniPlayer extends StatelessWidget {
               child: SizedBox(
                 width: 48,
                 height: 48,
-                child: Center(
-                  child: StreamBuilder<PlayerState>(
-                    stream: music.player.playerStateStream,
-                    builder: (_, snapshot) {
-                      final playing =
-                          music.playbackError == null &&
-                          snapshot.data?.playing == true &&
-                          snapshot.data?.processingState !=
-                              ProcessingState.completed;
-                      return IconButton(
-                        tooltip: playing ? '暂停' : '播放',
-                        onPressed: music.togglePlayback,
-                        icon: Icon(
-                          playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                child: Center(child: _PlaybackButton(music)),
               ),
             ),
+            if (wideLayout)
+              IconButton(
+                tooltip: '下一首',
+                onPressed: music.canSkipTracks ? () => _skip(true) : null,
+                icon: const Icon(Icons.skip_next_rounded),
+              ),
             PlaybackAnimationTarget(
               music: music,
               child: IconButton(
