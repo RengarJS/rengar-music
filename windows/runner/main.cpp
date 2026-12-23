@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <cstring>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -21,6 +22,34 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+
+  // Keep the handle for the lifetime of the process, including window startup.
+  HANDLE instance_marker = CreateMutexW(nullptr, FALSE, L"Local\\RengarMusic.Source");
+  const bool running = instance_marker && GetLastError() == ERROR_ALREADY_EXISTS;
+  if (command_line_arguments.size() == 1) {
+    auto& path = command_line_arguments.front();
+    if (path.size() > 3 && _stricmp(path.c_str() + path.size() - 3, ".js") == 0) {
+      if (running) {
+        HWND target = nullptr;
+        for (int i = 0; i < 100 && !target; ++i) {
+          target = FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"RengarMusic");
+          if (!target) Sleep(50);
+        }
+        if (target) {
+          DWORD pid = 0;
+          GetWindowThreadProcessId(target, &pid);
+          AllowSetForegroundWindow(pid);
+          COPYDATASTRUCT data{kSourceFileMessage, static_cast<DWORD>(path.size()), path.data()};
+          DWORD_PTR accepted = 0;
+          SendMessageTimeoutW(target, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data),
+                              SMTO_ABORTIFHUNG, 5000, &accepted);
+          return accepted ? EXIT_SUCCESS : EXIT_FAILURE;
+        }
+      }
+      QueueSourceFile(path);
+      command_line_arguments.clear();
+    }
+  }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

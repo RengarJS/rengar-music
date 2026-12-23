@@ -373,6 +373,20 @@ class QueueSongTile extends StatelessWidget {
               ),
             );
           }
+        case _SongAction.addToQueue:
+          final queued = music.queue.any((item) => sameSong(item, song));
+          if (!queued) {
+            music.addToQueue(
+              song,
+              playlist: playlist,
+              localPlaylistId: localPlaylistId,
+            );
+          }
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(queued ? '歌曲已在播放列表中' : '已添加到播放列表')),
+            );
+          }
         case _SongAction.favorite:
           final existed = music.isFavorite(song);
           await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
@@ -402,6 +416,11 @@ class QueueSongTile extends StatelessWidget {
         label: '下一首播放',
         icon: Icons.playlist_play_rounded,
         onSelected: () => _runAction(context, _SongAction.playNext),
+      ),
+      SongItemAction(
+        label: '添加到播放列表',
+        icon: Icons.queue_music_rounded,
+        onSelected: () => _runAction(context, _SongAction.addToQueue),
       ),
       if (localPlaylistId != LocalPlaylist.favoritesId)
         SongItemAction(
@@ -450,7 +469,7 @@ class QueueSongTile extends StatelessWidget {
   );
 }
 
-enum _SongAction { play, playNext, favorite, remove }
+enum _SongAction { play, playNext, addToQueue, favorite, remove }
 
 class _QueueSheet extends StatefulWidget {
   const _QueueSheet({

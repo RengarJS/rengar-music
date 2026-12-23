@@ -66,6 +66,10 @@ flutter test integration_test/main.dart -d DEVICE_ID
 
 ## 第三方音源
 
+在文件管理器中选中可信的 `.js` 音源文件，选择用 Rengar Music 打开，即可进入与应用内「从本地导入」相同的确认流程。Android 也支持分享 JavaScript 文件。Windows 需要运行安装包来注册「打开方式」，安装不会修改默认的 JS 文件打开程序。
+
+如果文件管理器未显示 Rengar Music（例如把脚本识别为普通文本），可在应用内选择「导入音源 → 从本地导入」。
+
 [插件开发协议 v1](docs/PLUGIN_API.md) · [JavaScript 插件示例](examples/plugin.js)
 
 ## 构建

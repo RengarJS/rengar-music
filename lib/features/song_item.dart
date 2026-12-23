@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/context_menu.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
@@ -69,14 +70,9 @@ class MusicSongItem extends ConsumerStatefulWidget {
   Future<void> _showContextMenu(BuildContext context, Offset position) async {
     final availableActions = actionsBuilder?.call(context) ?? actions;
     if (availableActions.isEmpty) return;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final anchor = overlay.globalToLocal(position);
-    final selected = await showMenu<SongItemAction>(
+    final selected = await showContextMenu<SongItemAction>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(anchor, anchor),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: position,
       items: [
         for (final action in availableActions)
           PopupMenuItem(

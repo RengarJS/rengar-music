@@ -511,11 +511,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                               else
                                 for (final (index, item)
                                     in music.searchSections.indexed) ...[
-                                  _heading(
-                                    item.category.name,
-                                    onTap: () => selectTab(index + 1),
+                                  _section(
+                                    item,
+                                    wideLayout,
+                                    onOpen: () => selectTab(index + 1),
                                   ),
-                                  _section(item, wideLayout, preview: true),
                                   const SizedBox(height: 24),
                                 ],
                             ],
@@ -663,9 +663,29 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   Widget _section(
     SearchSection section,
     bool wideLayout, {
-    bool preview = false,
+    VoidCallback? onOpen,
   }) {
     final category = section.category;
+    final preview = onOpen != null;
+    Widget withHeading(Widget content, {List<Song>? songs}) {
+      if (!preview && songs == null) return content;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Row(
+              children: [
+                Expanded(child: _heading(category.name, onTap: onOpen)),
+                if (songs != null) _playAll(songs),
+              ],
+            ),
+          ),
+          content,
+        ],
+      );
+    }
+
     if (category.fromSongs) {
       section = music.searchSections.firstWhere(
         (s) => s.category.type == 'song',
@@ -678,16 +698,18 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         horizontal: preview,
         wideLayout: wideLayout,
       );
-      if (!section.failed) return skeleton;
-      return Stack(
-        alignment: Alignment.center,
-        children: [
-          Opacity(opacity: 0, child: skeleton),
-          TextButton(
-            onPressed: () => music.loadSearchPage(section),
-            child: const Text('加载失败，重试'),
-          ),
-        ],
+      if (!section.failed) return withHeading(skeleton);
+      return withHeading(
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Opacity(opacity: 0, child: skeleton),
+            TextButton(
+              onPressed: () => music.loadSearchPage(section),
+              child: const Text('加载失败，重试'),
+            ),
+          ],
+        ),
       );
     }
     final artist = category.kind == 'artist';
@@ -698,46 +720,49 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         ? section.pages.first
         : all;
     final items = (preview ? results.take(6) : results).toList();
-    if (items.isEmpty) return _smallEmpty('暂无${category.name}结果');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (category.kind == 'song')
-          _songList(
-            items
-                .map(
-                  (item) => Song.fromPlugin(item, sourceId: section.sourceId),
-                )
-                .toList(),
-            wideLayout: wideLayout,
-          )
-        else if (category.kind == 'playlist')
-          _playlistResults(section, items, preview)
-        else if (artist || category.kind == 'album')
-          _cards(items, preview, artist, section, category.fromSongs)
-        else
-          for (final item in items)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: _artwork(
-                item['cover'] as String?,
-                52,
-                icon: Icons.library_music_rounded,
+    if (items.isEmpty) return withHeading(_smallEmpty('暂无${category.name}结果'));
+    if (category.kind == 'song') {
+      final songs = [
+        for (final item in items)
+          Song.fromPlugin(item, sourceId: section.sourceId),
+      ];
+      return withHeading(
+        _songList(songs, wideLayout: wideLayout),
+        songs: songs,
+      );
+    }
+    return withHeading(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (category.kind == 'playlist')
+            _playlistResults(section, items, preview)
+          else if (artist || category.kind == 'album')
+            _cards(items, preview, artist, section, category.fromSongs)
+          else
+            for (final item in items)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _artwork(
+                  item['cover'] as String?,
+                  52,
+                  icon: Icons.library_music_rounded,
+                ),
+                title: Text(
+                  item['title'] as String,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: item['subtitle'] == null
+                    ? null
+                    : Text(
+                        item['subtitle'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
-              title: Text(
-                item['title'] as String,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: item['subtitle'] == null
-                  ? null
-                  : Text(
-                      item['subtitle'] as String,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-            ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -865,7 +890,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             ),
             Positioned(
               left: left,
-              right: 0,
+              right: 120 * t,
               top: (1 - t) * (target.bottom + 8) + t * 12,
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -878,6 +903,25 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                     style: TextStyle(
                       fontSize: 16 - 2 * t,
                       fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: 0,
+              child: IgnorePointer(
+                ignoring: t < 1,
+                child: Opacity(
+                  opacity: t,
+                  child: SizedBox(
+                    width: 112,
+                    height: 48,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: _playAll(group.songs),
                     ),
                   ),
                 ),
@@ -1005,8 +1049,17 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     return preview ? _playlists(lists, section) : _playlistGrid(lists, section);
   }
 
-  Widget _heading(String title, {VoidCallback? onTap}) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+  Widget _playAll(List<Song> songs) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+    ),
+    onPressed: () => music.play(songs.first, songs: songs),
+    icon: const Icon(Icons.play_arrow_rounded),
+    label: const Text('播放全部'),
+  );
+
+  Widget _heading(String title, {VoidCallback? onTap}) => Align(
+    alignment: Alignment.centerLeft,
     child: InkWell(
       onTap: onTap,
       child: Row(

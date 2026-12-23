@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:rengar_music/core/source_files.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/context_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/duo_mode.dart';
@@ -82,6 +85,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   bool searchMounted = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   bool importingSource = false;
+  late final _sourceFiles = SourceFiles(
+    busy: () => importingSource,
+    onFile: (bytes) => importSource(fileBytes: bytes),
+    onError: message,
+  );
   final search = TextEditingController();
   final _recommendationCategoryMenu = MenuController();
   final _recommendationChartMenu = MenuController();
@@ -114,6 +122,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     try {
       await widget.startupInitialization?.call();
       if (!mounted) return;
+      await _sourceFiles.start();
+      if (!mounted) return;
       final source = music.selectedSource;
       if (source != null) await updateSource(source, automatic: true);
     } catch (_) {
@@ -144,6 +154,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   @override
   void dispose() {
     _desktopLyricsSettingsRequests?.cancel();
+    _sourceFiles.dispose();
     search.dispose();
     super.dispose();
   }
@@ -202,11 +213,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (url != null && mounted) await importSource(url: url);
   }
 
-  Future<void> importSource({String? url}) async {
+  Future<void> importSource({String? url, List<int>? fileBytes}) async {
     if (importingSource) return;
     importingSource = true;
     try {
       final result = await music.importSource(
+        fileBytes: fileBytes,
         url: url,
         confirm: (manifest, existing) => confirmSource(
           manifest,
@@ -223,6 +235,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       message(url == null ? '导入失败，请选择有效的音源文件' : '导入失败，请检查音源地址后重试');
     } finally {
       importingSource = false;
+      _sourceFiles.resume();
     }
   }
 
@@ -276,6 +289,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         notifications.clearProgress();
       }
       importingSource = false;
+      _sourceFiles.resume();
     }
   }
 
@@ -285,13 +299,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     bool haptic = true,
   }) async {
     if (haptic) HapticFeedback.mediumImpact();
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<String>(
+    final action = await showContextMenu<String>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(position, position),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: position,
       items: const [
         PopupMenuItem(
           value: 'update',

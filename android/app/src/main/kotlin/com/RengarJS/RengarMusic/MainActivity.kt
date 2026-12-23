@@ -26,8 +26,61 @@ class MainActivity : AudioServiceActivity() {
     private var directoryResult: MethodChannel.Result? = null
     private val folder = "${Environment.DIRECTORY_DOWNLOADS}/RengarMusic/"
 
+    private val sourceFiles = linkedSetOf<Uri>()
+    private lateinit var sourceChannel: MethodChannel
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveSource(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun receiveSource(request: Intent) {
+        val uri = when (request.action) {
+            Intent.ACTION_VIEW -> request.data
+            Intent.ACTION_SEND -> request.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            else -> null
+        } ?: return
+        if (uri.scheme != "content" || request.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        setIntent(Intent(this, MainActivity::class.java))
+        if (sourceFiles.add(uri)) sourceChannel.invokeMethod("available", null)
+    }
+
+    private fun takeSource(result: MethodChannel.Result) {
+        val uri = sourceFiles.firstOrNull() ?: return result.success(null)
+        sourceFiles.remove(uri)
+        executor.execute {
+            try {
+                val column = android.provider.OpenableColumns.DISPLAY_NAME
+                val name = contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: uri.lastPathSegment
+                require(name?.endsWith(".js", ignoreCase = true) == true)
+                val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    val limit = 4 * 1024 * 1024 + 1
+                    while (output.size() < limit) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size()))
+                        if (count <= 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                result.success(bytes)
+            } catch (error: Exception) {
+                result.error("read_failed", error.message, null)
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        sourceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/source_files")
+        sourceChannel.setMethodCallHandler { call, result ->
+            if (call.method == "take") takeSource(result) else result.notImplemented()
+        }
+        receiveSource(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/device_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getInfo") {

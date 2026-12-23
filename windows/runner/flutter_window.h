@@ -8,6 +8,9 @@
 
 #include "win32_window.h"
 
+constexpr ULONG_PTR kSourceFileMessage = 0x524D4A53;
+void QueueSourceFile(const std::string& path);
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:

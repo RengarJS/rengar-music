@@ -3,6 +3,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let sourceScenes = SourceSceneHandler()
   private var playbackTasks: [Int: UIBackgroundTaskIdentifier] = [:]
   private var nextPlaybackTask = 0
 
@@ -14,6 +15,8 @@ import UIKit
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    engineBridge.pluginRegistry.registrar(forPlugin: "RengarSourceFiles")?.addSceneDelegate(sourceScenes)
+    SourceFiles.shared.attach(engineBridge.applicationRegistrar.messenger())
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let playbackTaskChannel = FlutterMethodChannel(
       name: "rengar_music/playback_task",
@@ -149,5 +152,23 @@ import UIKit
       top = presented
     }
     return top
+  }
+}
+
+private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate {
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+             options connectionOptions: UIScene.ConnectionOptions?) -> Bool {
+    receive(connectionOptions?.urlContexts ?? [])
+  }
+
+  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) -> Bool {
+    receive(contexts)
+  }
+
+  private func receive(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    let urls = contexts.map(\.url).filter { $0.isFileURL && $0.pathExtension.lowercased() == "js" }
+    guard !urls.isEmpty else { return false }
+    SourceFiles.shared.receive(urls)
+    return true
   }
 }

@@ -3,6 +3,11 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  func application(_ application: NSApplication, open urls: [URL]) {
+    SourceFiles.shared.receive(urls)
+    (application.windows.first { $0 is MainFlutterWindow } as? MainFlutterWindow)?.showMainWindow()
+  }
+
   private var quitTimer: Timer?
   private var quitKey: CGKeyCode = 0
   private var deadline: TimeInterval = 0

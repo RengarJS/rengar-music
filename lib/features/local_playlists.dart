@@ -4,6 +4,7 @@ import 'package:rengar_music/core/app_errors.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/context_menu.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/playlist_picker.dart' as playlist_picker;
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -80,14 +81,9 @@ class LocalPlaylists extends StatelessWidget {
     if (index < 0) return;
     final isFirst = index == 0;
     final isLast = index == music.localPlaylists.length - 1;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final anchor = overlay.globalToLocal(globalPosition);
-    final action = await showMenu<_PlaylistAction>(
+    final action = await showContextMenu<_PlaylistAction>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(anchor, anchor),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: globalPosition,
       items: [
         PopupMenuItem(
           value: _PlaylistAction.first,

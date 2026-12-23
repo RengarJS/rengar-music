@@ -37,6 +37,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    SourceFiles.shared.attach(flutterViewController.engine.binaryMessenger)
     setupStatusItem(messenger: flutterViewController.engine.binaryMessenger)
     setupDesktopClose(messenger: flutterViewController.engine.binaryMessenger)
     setupPlayerWindowControls(messenger: flutterViewController.engine.binaryMessenger)

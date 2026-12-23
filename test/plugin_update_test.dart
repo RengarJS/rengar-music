@@ -112,6 +112,35 @@ export default {
       final localId = originalSource.id;
       final pluginFile = File('${directory.path}/plugins/$localId.js');
       final original = await pluginFile.readAsString();
+      final bytes = utf8.encode(original);
+      expect(
+        await music.importSource(
+          fileBytes: bytes,
+          confirm: (_, _) async => fail('同版本不应弹窗'),
+        ),
+        SourceImportResult.sameVersion,
+      );
+      expect(
+        await music.importSource(
+          fileBytes: utf8.encode(original.replaceFirst('1.0.0', '2.0.0')),
+          confirm: (incoming, existing) async {
+            expect(existing?.id, localId);
+            expect(incoming.version, '2.0.0');
+            return false;
+          },
+        ),
+        SourceImportResult.cancelled,
+      );
+      expect(await pluginFile.readAsString(), original);
+      for (final invalid in [<int>[], Uint8List(maxSourceBytes + 1)]) {
+        await expectLater(
+          music.importSource(
+            fileBytes: invalid,
+            confirm: (_, _) async => fail('无效文件'),
+          ),
+          throwsFormatException,
+        );
+      }
       var confirmations = 0;
       Future<SourceUpdateResult> check({bool accept = true}) =>
           music.updateSource(

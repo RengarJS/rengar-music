@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
@@ -22,6 +23,21 @@ class _SearchMusic extends MusicController {
   _SearchMusic() : super(player: _Player());
 
   void refreshResults() => notifyListeners();
+
+  List<String> played = [];
+
+  @override
+  Future<void> play(
+    Song song, {
+    List<Song>? songs,
+    PlaylistEntry? playlist,
+    String? cursor,
+    String? localPlaylistId,
+    Map<(String, String, String?), DownloadTask>? localDownloads,
+  }) async {
+    expect(song, same(songs!.first));
+    played = songs.map((track) => track.title).toList();
+  }
 
   @override
   Future<void> loadSearchPage(SearchSection section) async {
@@ -150,6 +166,16 @@ void main() {
       ),
     );
     final indicator = find.byKey(const ValueKey('search_tab_indicator'));
+    Future<void> checkPlayAll(List<String> titles) async {
+      music.played = [];
+      await tester.tap(find.text('播放全部'));
+      expect(music.played, titles);
+    }
+
+    await checkPlayAll(['歌曲1', '歌曲2']);
+    await tester.tap(find.byKey(const ValueKey('search_tab_1')));
+    await tester.pumpAndSettle();
+    await checkPlayAll(['歌曲1', '歌曲2']);
     final artist = find.byKey(const ValueKey('search_tab_2'));
     await tester.tap(artist);
     await tester.pumpAndSettle();
@@ -165,6 +191,7 @@ void main() {
     expect(middleSize, lessThan(initialSize));
     await tester.pumpAndSettle();
     expect(tester.getSize(avatar).width, lessThan(middleSize));
+    await checkPlayAll(['歌曲1', '歌曲2']);
     expect(find.text('歌曲1'), findsOneWidget);
     expect(find.text('歌曲2'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
@@ -207,6 +234,7 @@ void main() {
     expect(find.text('歌曲2'), findsOneWidget);
     expect(find.text('歌曲1'), findsNothing);
     final album = find.byIcon(Icons.album_rounded);
+    await checkPlayAll(['歌曲2']);
     final smallAlbum = tester.getSize(album).width;
     await tester.tap(find.byTooltip('返回专辑列表'));
     await tester.pump();
@@ -380,9 +408,7 @@ void main() {
       expect(find.text('专辑A'), findsNothing);
     });
 
-    testWidgets('$device 切换到其他页面再返回搜索页保留数据、激活分类、滚动位置和分组详情', (
-      tester,
-    ) async {
+    testWidgets('$device 切换到其他页面再返回搜索页保留数据、激活分类、滚动位置和分组详情', (tester) async {
       SharedPreferences.setMockInitialValues({});
       const provider = PluginProvider(
         id: 'tone',

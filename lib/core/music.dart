@@ -1695,7 +1695,10 @@ class MusicController extends ChangeNotifier {
     if (size != null && size > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
-    final bytes = await file.readAsBytes();
+    return _inspectSource(await file.readAsBytes());
+  }
+
+  Future<(List<int>, PluginManifest)> _inspectSource(List<int> bytes) async {
     if (bytes.isEmpty || bytes.length > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
@@ -1719,6 +1722,7 @@ class MusicController extends ChangeNotifier {
       );
 
   Future<SourceImportResult> importSource({
+    List<int>? fileBytes,
     String? url,
     required Future<bool> Function(
       PluginManifest manifest,
@@ -1726,7 +1730,9 @@ class MusicController extends ChangeNotifier {
     )
     confirm,
   }) async {
-    final picked = url == null
+    final picked = fileBytes != null
+        ? await _inspectSource(fileBytes)
+        : url == null
         ? await _pickSourceFile()
         : await () async {
             final bytes = await downloadSource(url);

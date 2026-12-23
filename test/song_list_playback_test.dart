@@ -67,6 +67,44 @@ class _Music extends MusicController {
 }
 
 void main() {
+  testWidgets('添加到播放列表不切歌，重复添加时提示已存在', (tester) async {
+    final music = _Music();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            AppDeviceInfo(
+              type: DeviceType.mobile,
+              operatingSystem: 'test',
+              operatingSystemVersion: '',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: QueueSongTile(
+              music: music,
+              song: song,
+              child: const Text('歌曲'),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final message in ['已添加到播放列表', '歌曲已在播放列表中']) {
+      await tester.longPress(find.text('歌曲'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加到播放列表'));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(music.queue, [song]);
+      expect(music.playedIndices, isEmpty);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('歌曲列表连续点击只播放一次，间隔后可再次播放', (tester) async {
     final music = _Music();
     addTearDown(music.dispose);

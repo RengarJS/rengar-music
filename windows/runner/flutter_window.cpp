@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <deque>
 #include <string>
 #include <algorithm>
 #include <cmath>
@@ -43,6 +44,8 @@ std::unique_ptr<flutter::MethodChannel<Value>> lyrics_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> window_chrome_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> update_channel;
 std::unique_ptr<flutter::MethodChannel<Value>> tray_channel;
+std::unique_ptr<flutter::MethodChannel<Value>> source_channel;
+std::deque<std::string> source_files;
 std::unique_ptr<flutter::MethodChannel<Value>> desktop_close_channel;
 bool quit_requested = false;
 bool tray_icon_available = false;
@@ -605,6 +608,13 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 
 FlutterWindow::~FlutterWindow() {}
 
+void QueueSourceFile(const std::string& path) {
+  if (std::find(source_files.begin(), source_files.end(), path) == source_files.end()) {
+    source_files.push_back(path);
+    if (source_channel) source_channel->InvokeMethod("available", nullptr);
+  }
+}
+
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
@@ -622,6 +632,20 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  source_channel = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "rengar_music/source_files",
+      &flutter::StandardMethodCodec::GetInstance());
+  source_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "take") {
+      result->NotImplemented();
+    } else if (source_files.empty()) {
+      result->Success();
+    } else {
+      result->Success(Value(source_files.front()));
+      source_files.pop_front();
+    }
+  });
+
   desktop_close_channel = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "rengar_music/desktop_close",
       &flutter::StandardMethodCodec::GetInstance());
@@ -895,6 +919,7 @@ void FlutterWindow::OnDestroy() {
   lyrics_channel.reset();
   window_chrome_channel.reset();
   update_channel.reset();
+  source_channel.reset();
   tray_channel.reset();
   desktop_close_channel.reset();
   if (gdiplus_token) { Gdiplus::GdiplusShutdown(gdiplus_token); gdiplus_token = 0; }
@@ -909,6 +934,18 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_COPYDATA) {
+    const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+    if (!data || data->dwData != kSourceFileMessage || !data->lpData ||
+        data->cbData <= 3 || data->cbData > 131072) return FALSE;
+    std::string path(static_cast<const char*>(data->lpData), data->cbData);
+    if (path.find('\0') != std::string::npos ||
+        _stricmp(path.c_str() + path.size() - 3, ".js") != 0) return FALSE;
+    QueueSourceFile(path);
+    ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(hwnd);
+    return TRUE;
+  }
   if (message == WM_CLOSE && !quit_requested && desktop_close_channel) {
     desktop_close_channel->InvokeMethod("requestClose", nullptr);
     return 0;
