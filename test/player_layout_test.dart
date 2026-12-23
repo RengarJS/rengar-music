@@ -85,6 +85,7 @@ class _SwipeMusic extends _Music {
   @override
   Future<void> playQueueIndex(int index, {Duration? position}) async {
     queueIndex = index;
+    current = queue[index];
     notifyListeners();
   }
 
@@ -115,7 +116,7 @@ double _miniOpacity(WidgetTester tester) => tester
 
 void main() {
   for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
-    testWidgets('Duo $type 横滑只浏览，点居中封面播放，关闭恢复原页', (tester) async {
+    testWidgets('Duo $type 横滑只浏览，单击封面或侧边播放，关闭恢复原页', (tester) async {
       SharedPreferences.setMockInitialValues({});
       DuoMode.enabled.value = true;
       addTearDown(() => DuoMode.enabled.value = false);
@@ -182,7 +183,8 @@ void main() {
           .first;
       double opacity() => tester.widget<AnimatedOpacity>(fade).opacity;
       final bar = find.text('甲 · 歌手');
-      final topY = tester.getCenter(button).dy;
+      final duoClosePosition = tester.getCenter(button);
+      final topY = duoClosePosition.dy;
       final bottomY = tester.getCenter(bar).dy;
       player.states.add(PlayerState(true, ProcessingState.ready));
       await tester.pump();
@@ -252,12 +254,31 @@ void main() {
       await tester.tap(flow);
       await tester.pumpAndSettle();
       expect(music.queueIndex, 2);
+      await tester.tap(playing);
+      expect(music.current, _SwipeMusic.first);
+      await tester.pumpAndSettle();
+      player.states.add(PlayerState(true, ProcessingState.ready));
+      await tester.pump(const Duration(seconds: 4));
+      expect(opacity(), 0);
+      await tester.tap(
+        find.descendant(of: spine, matching: find.byType(GestureDetector)),
+      );
+      expect(music.current, _SwipeMusic.second);
+      player.states.add(PlayerState(false, ProcessingState.ready));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(cover).dx,
+        closeTo(tester.getCenter(flow).dx, .01),
+      );
+      await tester.tap(playing);
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('关闭播放页'));
       await tester.pumpAndSettle();
       await DuoMode.save(false);
       await tester.tap(find.text('甲'));
       await tester.pumpAndSettle();
       expect(flow, findsNothing);
+      expect(tester.getCenter(button), duoClosePosition);
       expect(find.byKey(const ValueKey('player_page')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

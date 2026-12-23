@@ -1129,7 +1129,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           valueListenable: DuoMode.enabled,
           builder: (context, enabled, _) => Card(
             child: SwitchListTile(
-              title: const Text('iPhone Duo 模式'),
+              secondary: const Icon(Icons.view_carousel_outlined),
+              title: const Text('iphone duo播放页'),
               value: enabled,
               onChanged: (value) async {
                 try {
@@ -1137,7 +1138,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 } catch (_) {
                   if (context.mounted) {
                     GlobalNotifications.of(context)
-                        .showMessage('保存 iPhone Duo 模式失败，请重试');
+                        .showMessage('保存 iphone duo播放页失败，请重试');
                   }
                 }
               },
@@ -1153,10 +1154,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             listenable: audioMixing,
             builder: (context, _) => Card(
               child: SwitchListTile(
+                secondary: const Icon(Icons.library_music_outlined),
                 title: const Text('与其他应用同时播放'),
-                subtitle: ref.read(deviceInfoProvider).operatingSystem == 'ios'
-                    ? const Text('开启后，灵动岛和锁屏可能无法显示播放控制')
-                    : null,
                 value: audioMixing.enabled,
                 onChanged: (value) async {
                   try {

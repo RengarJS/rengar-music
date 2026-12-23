@@ -60,58 +60,63 @@ class _DuoPlayer extends StatelessWidget {
               return Column(
                 children: [
                   Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned(
-                          left: discCenter - disc / 2,
-                          top: h * .25 - disc / 2,
-                          child: _DuoDisc(
-                            key: ObjectKey(music.player),
-                            music: music,
-                            size: disc,
+                    child: AbsorbPointer(
+                      absorbing: !controlsVisible,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Positioned(
+                            left: discCenter - disc / 2,
+                            top: h * .25 - disc / 2,
+                            child: _DuoDisc(
+                              key: ObjectKey(music.player),
+                              music: music,
+                              size: disc,
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          left: math.max(w * .46, discCenter + disc * .58),
-                          right: w * .04,
-                          top: 0,
-                          bottom: 0,
-                          child: music.lyricsLoading
-                              ? const Center(child: CircularProgressIndicator())
-                              : music.lyrics.isEmpty
-                              ? const Center(
-                                  child: Text(
-                                    '暂无歌词',
-                                    style: TextStyle(color: Colors.white70),
+                          Positioned(
+                            left: math.max(w * .46, discCenter + disc * .58),
+                            right: w * .04,
+                            top: 0,
+                            bottom: 0,
+                            child: music.lyricsLoading
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : music.lyrics.isEmpty
+                                ? const Center(
+                                    child: Text(
+                                      '暂无歌词',
+                                      style: TextStyle(color: Colors.white70),
+                                    ),
+                                  )
+                                : LyricsView(
+                                    key: ObjectKey(music.lyrics),
+                                    player: music.player,
+                                    lines: music.lyrics,
+                                    offset: music.lyricsOffset,
+                                    fontSize: font,
+                                    duo: true,
                                   ),
-                                )
-                              : LyricsView(
-                                  key: ObjectKey(music.lyrics),
-                                  player: music.player,
-                                  lines: music.lyrics,
-                                  offset: music.lyricsOffset,
-                                  fontSize: font,
-                                  duo: true,
+                          ),
+                          Positioned(
+                            top: 8,
+                            left: 30,
+                            child: _animatedControls(
+                              visible: controlsVisible,
+                              direction: -1,
+                              child: IconButton(
+                                tooltip: '关闭播放页',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: Colors.white70,
                                 ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          child: _animatedControls(
-                            visible: controlsVisible,
-                            direction: -1,
-                            child: IconButton(
-                              tooltip: '关闭播放页',
-                              onPressed: () => Navigator.of(context).pop(),
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: Colors.white70,
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(
@@ -512,13 +517,15 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     final shade = math.sin(angle);
     final current = sameSong(music.current!, song);
     void tap() {
+      if (!current) {
+        music.playQueueIndex(index);
+        return;
+      }
       if (d > .05) {
         settle(index);
-      } else if (current) {
-        music.togglePlayback();
-      } else {
-        music.playQueueIndex(index);
+        if (music.player.playing) return;
       }
+      music.togglePlayback();
     }
 
     final thickness = size * .08;
@@ -569,7 +576,9 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                 button: true,
                 label: '${song.title} · ${song.artist}',
                 child: GestureDetector(
-                  onTap: tap,
+                  onTap: current && d <= .05 && !widget.controlsVisible
+                      ? null
+                      : tap,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [

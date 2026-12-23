@@ -68,12 +68,22 @@ void main() {
     return music;
   }
 
+  void checkDuoSetting(WidgetTester tester) {
+    final label = find.text('iphone duo播放页');
+    expect(
+      find.widgetWithIcon(SwitchListTile, Icons.view_carousel_outlined),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(label).dx, tester.getTopLeft(find.text('主题色')).dx);
+  }
+
   testWidgets('手机设置逐页进入并返回一级列表', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    checkDuoSetting(tester);
     await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
     expect(find.text('导入音源'), findsOneWidget);
@@ -105,6 +115,7 @@ void main() {
     await pumpHome(tester, DeviceType.pad);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    checkDuoSetting(tester);
     expect(find.text('主题色'), findsOneWidget);
     await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
@@ -122,6 +133,7 @@ void main() {
     // 进入 设置 -> 音源与音质，使发现页位于路由栈下方
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    checkDuoSetting(tester);
     await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
 

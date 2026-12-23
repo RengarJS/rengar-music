@@ -859,7 +859,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       onPointerSignal: (_) => _resetControlsTimer(),
       behavior: HitTestBehavior.opaque,
       child: AbsorbPointer(
-        absorbing: !controlsVisible,
+        absorbing: !widget.duo && !controlsVisible,
         child: widget.duo
             ? _DuoPlayer(music: music, controlsVisible: controlsVisible)
             : _standardPlayer(),

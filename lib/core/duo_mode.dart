@@ -13,7 +13,7 @@ class DuoMode {
   static Future<void> save(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     if (!await prefs.setString(key, value ? 'enabled' : 'disabled')) {
-      throw StateError('保存 iPhone Duo 模式失败');
+      throw StateError('保存 iphone duo播放页失败');
     }
     enabled.value = value;
   }
