@@ -22,7 +22,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   Offset? dragStart;
   bool startedAtTop = false;
   int? lyricsPointer;
-  bool lyricsExpanded = false;
+  final mobilePages = PageController();
   final lyricsSize = ValueNotifier<int>(LyricsSizePreference.defaultSize);
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
@@ -142,12 +142,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         ),
       ),
     );
-  }
-
-  void setLyricsExpanded(bool expanded) {
-    if (lyricsExpanded == expanded) return;
-    setState(() => lyricsExpanded = expanded);
-    if (scrollController.hasClients) scrollController.jumpTo(0);
   }
 
   MusicController get music => widget.music;
@@ -411,6 +405,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
     if (!controlsVisible) _setWindowButtonsVisible(true);
+    mobilePages.dispose();
     scrollController.dispose();
     super.dispose();
   }
@@ -428,7 +423,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       onPressed: () => showSongDownload(context, music, music.current!),
       icon: const Icon(Icons.download_rounded),
     ),
-    if (!isDesktop || !widget.wideLayout) _VolumeButton(player: music.player),
+    if (!isDesktop || !widget.wideLayout)
+      _VolumeButton(player: music.player, vertical: !widget.wideLayout),
     IconButton(
       tooltip: '添加到歌单',
       onPressed: () => choosePlaylistForSong(context, music, music.current!),
@@ -443,73 +439,73 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     ),
   ];
 
-  List<Widget> _transport({Widget? progress}) => [
-    PlaybackModeMenu(music: music, iconOnly: true, iconSize: 30),
+  Widget _playbackMode() =>
+      PlaybackModeMenu(music: music, iconOnly: true, iconSize: 30);
+
+  List<Widget> _transport() => [
+    _playbackMode(),
+    ..._trackButtons(),
+    _queueButton(),
+  ];
+
+  List<Widget> _trackButtons() => [
     IconButton(
       tooltip: '上一首',
-      iconSize: 30,
+      iconSize: isDesktop ? 36 : 30,
+      padding: isDesktop ? const EdgeInsets.all(5) : null,
       onPressed: music.canSkipTracks ? music.previousTrack : null,
       icon: const Icon(Icons.skip_previous_rounded),
     ),
     _PlaybackButton(music, detail: true),
     IconButton(
       tooltip: '下一首',
-      iconSize: 30,
+      iconSize: isDesktop ? 36 : 30,
+      padding: isDesktop ? const EdgeInsets.all(5) : null,
       onPressed: music.canSkipTracks ? music.nextTrack : null,
       icon: const Icon(Icons.skip_next_rounded),
     ),
-    if (progress != null)
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: progress,
-        ),
-      ),
-    if (isDesktop && widget.wideLayout)
-      _VolumeButton(player: music.player, vertical: true),
-    IconButton(
-      tooltip: '播放列表',
-      iconSize: 30,
-      icon: const Icon(Icons.queue_music_rounded),
-      onPressed: () =>
-          showPlaybackQueue(context, music, initialIndex: music.queueIndex),
-    ),
   ];
+
+  Widget _queueButton() => IconButton(
+    tooltip: '播放列表',
+    iconSize: 30,
+    icon: const Icon(Icons.queue_music_rounded),
+    onPressed: () =>
+        showPlaybackQueue(context, music, initialIndex: music.queueIndex),
+  );
 
   Widget _desktopBar() => _animatedControls(
     direction: 1,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 640;
-                final buttons = [
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      child: _PlaybackProgress(
+        key: ObjectKey(music.current),
+        music: music,
+        desktopControls: Row(
+          spacing: 6,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   _FavoriteButton(music: music),
-                  ..._transport(progress: compact ? null : _progress()),
-                ];
-                if (!compact) return Row(children: buttons);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _progress(),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: buttons,
-                    ),
-                  ],
-                );
-              },
+                  _playbackMode(),
+                  _queueButton(),
+                  _VolumeButton(player: music.player, vertical: true),
+                ],
+              ),
             ),
-          ),
+            ..._trackButtons(),
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: _actions(),
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -587,13 +583,14 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                       ),
                     ),
                   ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 52),
-                    child: Wrap(children: _actions()),
+                if (!isDesktop)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 52),
+                      child: Wrap(children: _actions()),
+                    ),
                   ),
-                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: IconButton(
@@ -662,31 +659,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                   SizedBox(width: gap),
                   SizedBox(
                     width: lyricsWidth,
-                    child: Listener(
-                      onPointerDown: (event) => lyricsPointer = event.pointer,
-                      child: SizedBox(
-                        key: const ValueKey('player_lyrics_area'),
-                        height: lyricsHeight,
-                        child: music.lyricsLoading
-                            ? const Center(child: CircularProgressIndicator())
-                            : music.lyrics.isNotEmpty
-                            ? ValueListenableBuilder<int>(
-                                valueListenable: lyricsSize,
-                                builder: (context, size, _) => LyricsView(
-                                  key: ObjectKey(music.lyrics),
-                                  player: music.player,
-                                  lines: music.lyrics,
-                                  offset: music.lyricsOffset,
-                                  fontSize: size.toDouble(),
-                                ),
-                              )
-                            : music.lyricsError == null ||
-                                  music.lyricsError == '暂无歌词' ||
-                                  music.lyricsError == '该音源暂不支持歌词'
-                            ? Center(child: Text(music.lyricsError ?? '暂无歌词'))
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
+                    height: lyricsHeight,
+                    child: _fullLyrics(),
                   ),
                 ],
               ),
@@ -696,6 +670,209 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       ),
     );
   }
+
+  Widget _lyrics({bool preview = false}) {
+    if (music.lyricsLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (music.lyrics.isEmpty) {
+      final error = music.lyricsError;
+      if (error != null && error != '暂无歌词' && error != '该音源暂不支持歌词') {
+        return const SizedBox.shrink();
+      }
+      return Center(child: Text(error ?? '暂无歌词'));
+    }
+    final size = lyricsSize.value.toDouble();
+    if (preview) {
+      return LyricsPreview(
+        player: music.player,
+        lines: music.lyrics,
+        offset: music.lyricsOffset,
+        fontSize: size,
+      );
+    }
+    return LyricsView(
+      key: ObjectKey(music.lyrics),
+      player: music.player,
+      lines: music.lyrics,
+      offset: music.lyricsOffset,
+      fontSize: size,
+    );
+  }
+
+  Widget _fullLyrics() => Listener(
+    key: const ValueKey('player_lyrics_area'),
+    onPointerDown: (event) => lyricsPointer = event.pointer,
+    child: _lyrics(),
+  );
+
+  Widget _mobileSongInfo() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: double.infinity,
+        child: Text(
+          music.current!.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodyLarge!
+              .copyWith(fontSize: 25, fontWeight: FontWeight.w800),
+        ),
+      ),
+      Text(music.current!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ],
+  );
+
+  Widget _mobilePlayer() => Column(
+    children: [
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxCoverSize = (constraints.maxWidth - 60).clamp(
+              100.0,
+              330.0,
+            );
+            final coverSize = (constraints.maxHeight - 248).clamp(
+              100.0,
+              maxCoverSize,
+            );
+            final lyricsHeight =
+                82.0 * lyricsSize.value / LyricsSizePreference.defaultSize;
+            return SingleChildScrollView(
+              controller: scrollController,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 8).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _animatedControls(
+                        direction: -1,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Semantics(
+                              label: '下滑关闭播放页',
+                              child: Container(
+                                key: const ValueKey('player_drag_indicator'),
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                tooltip: '关闭播放页',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: coverSize + 120),
+                        child: Column(
+                          children: [
+                            const SizedBox(height: 16),
+                            SizedBox.square(
+                              key: const ValueKey('player_cover'),
+                              dimension: coverSize,
+                              child: RecordArtwork(
+                                key: const ValueKey('record_artwork'),
+                                player: music.player,
+                                sourceId: music.current!.source,
+                                artwork: widget.cover(
+                                  context,
+                                  music.current!,
+                                  coverSize,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 25),
+                            _mobileSongInfo(),
+                          ],
+                        ),
+                      ),
+                      Listener(
+                        onPointerDown: (event) => lyricsPointer = event.pointer,
+                        child: SizedBox(
+                          key: const ValueKey('player_lyrics_area'),
+                          height: lyricsHeight,
+                          width: double.infinity,
+                          child: Semantics(
+                            button: true,
+                            label: '查看完整歌词',
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => mobilePages.animateToPage(
+                                1,
+                                duration: const Duration(milliseconds: 320),
+                                curve: Curves.easeInOutCubic,
+                              ),
+                              child: _lyrics(preview: true),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _progress(),
+                _animatedControls(
+                  direction: 1,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [..._actions()],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [..._transport()],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => MouseRegion(
@@ -731,409 +908,34 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           },
           onPointerSignal: (_) => _resetControlsTimer(),
           child: SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (widget.wideLayout) {
-                        return buildWideContent(constraints);
-                      }
-                      final maxCoverSize = (constraints.maxWidth - 60).clamp(
-                        100.0,
-                        330.0,
-                      );
-                      final coverSize = (constraints.maxHeight - 248).clamp(
-                        100.0,
-                        maxCoverSize,
-                      );
-                      final lyricsHeight = lyricsExpanded
-                          ? (constraints.maxHeight - 148).clamp(
-                              100.0,
-                              double.infinity,
-                            )
-                          : 82.0 *
-                                lyricsSize.value /
-                                LyricsSizePreference.defaultSize;
-                      final headerWidth = constraints.maxWidth - 60;
-                      return SingleChildScrollView(
-                        controller: scrollController,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: (constraints.maxHeight - 8).clamp(
-                                0.0,
-                                double.infinity,
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _animatedControls(
-                                  direction: -1,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      Semantics(
-                                        label: '下滑关闭播放页',
-                                        child: Container(
-                                          key: const ValueKey(
-                                            'player_drag_indicator',
-                                          ),
-                                          width: 36,
-                                          height: 4,
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: IconButton(
-                                          tooltip: '关闭播放页',
-                                          onPressed: () =>
-                                              Navigator.of(context).pop(),
-                                          icon: const Icon(
-                                            Icons.keyboard_arrow_down_rounded,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeInOutCubic,
-                                  height: lyricsExpanded ? 72 : coverSize + 120,
-                                  child: Stack(
-                                    clipBehavior: Clip.hardEdge,
-                                    children: [
-                                      AnimatedPositioned(
-                                        key: const ValueKey('player_cover'),
-                                        duration: const Duration(
-                                          milliseconds: 320,
-                                        ),
-                                        curve: Curves.easeInOutCubic,
-                                        top: lyricsExpanded ? 4 : 16,
-                                        left: lyricsExpanded
-                                            ? 0
-                                            : (headerWidth - coverSize) / 2,
-                                        width: lyricsExpanded ? 56 : coverSize,
-                                        height: lyricsExpanded ? 56 : coverSize,
-                                        child: GestureDetector(
-                                          onTap: lyricsExpanded
-                                              ? () => setLyricsExpanded(false)
-                                              : null,
-                                          child: AnimatedSwitcher(
-                                            duration: const Duration(
-                                              milliseconds: 250,
-                                            ),
-                                            child: lyricsExpanded
-                                                ? LayoutBuilder(
-                                                    key: const ValueKey(
-                                                      'compact_cover',
-                                                    ),
-                                                    builder: (context, box) =>
-                                                        widget.cover(
-                                                          context,
-                                                          music.current!,
-                                                          box.maxWidth,
-                                                        ),
-                                                  )
-                                                : RecordArtwork(
-                                                    key: const ValueKey(
-                                                      'record_artwork',
-                                                    ),
-                                                    player: music.player,
-                                                    sourceId:
-                                                        music.current!.source,
-                                                    artwork: widget.cover(
-                                                      context,
-                                                      music.current!,
-                                                      coverSize,
-                                                    ),
-                                                  ),
-                                          ),
-                                        ),
-                                      ),
-                                      AnimatedPositioned(
-                                        duration: const Duration(
-                                          milliseconds: 320,
-                                        ),
-                                        curve: Curves.easeInOutCubic,
-                                        top: lyricsExpanded
-                                            ? 4
-                                            : coverSize + 41,
-                                        left: lyricsExpanded ? 68 : 0,
-                                        right: 0,
-                                        child: GestureDetector(
-                                          onTap: lyricsExpanded
-                                              ? () => setLyricsExpanded(false)
-                                              : null,
-                                          child: lyricsExpanded
-                                              ? SizedBox(
-                                                  height: 56,
-                                                  child: Row(
-                                                    children: [
-                                                      Expanded(
-                                                        child: Column(
-                                                          mainAxisAlignment:
-                                                              MainAxisAlignment
-                                                                  .center,
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: [
-                                                            Text(
-                                                              music
-                                                                  .current!
-                                                                  .title,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style:
-                                                                  Theme.of(
-                                                                        context,
-                                                                      )
-                                                                      .textTheme
-                                                                      .bodyLarge!
-                                                                      .copyWith(
-                                                                        fontSize:
-                                                                            16,
-                                                                        fontWeight:
-                                                                            FontWeight.w800,
-                                                                      ),
-                                                            ),
-                                                            Text(
-                                                              music
-                                                                  .current!
-                                                                  .artist,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      _animatedControls(
-                                                        direction: 1,
-                                                        child: IconButton(
-                                                          tooltip: '收起歌词',
-                                                          onPressed: () =>
-                                                              setLyricsExpanded(
-                                                                false,
-                                                              ),
-                                                          icon: const Icon(
-                                                            Icons
-                                                                .close_fullscreen_rounded,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                )
-                                              : Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: AnimatedDefaultTextStyle(
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      320,
-                                                                ),
-                                                            style:
-                                                                Theme.of(
-                                                                      context,
-                                                                    )
-                                                                    .textTheme
-                                                                    .bodyLarge!
-                                                                    .copyWith(
-                                                                      fontSize:
-                                                                          lyricsExpanded
-                                                                          ? 16
-                                                                          : 25,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w800,
-                                                                    ),
-                                                            child: Text(
-                                                              music
-                                                                  .current!
-                                                                  .title,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              textAlign:
-                                                                  TextAlign
-                                                                      .start,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        _animatedControls(
-                                                          direction: 1,
-                                                          child: IconButton(
-                                                            tooltip: '展开歌词',
-                                                            onPressed: () =>
-                                                                setLyricsExpanded(
-                                                                  true,
-                                                                ),
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .open_in_full_rounded,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    Text(
-                                                      music.current!.artist,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ],
-                                                ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Listener(
-                                  onPointerDown: (event) =>
-                                      lyricsPointer = event.pointer,
-                                  child: AnimatedContainer(
-                                    key: const ValueKey('player_lyrics_area'),
-                                    duration: const Duration(milliseconds: 320),
-                                    curve: Curves.easeInOutCubic,
-                                    height: lyricsHeight,
-                                    child: music.lyricsLoading
-                                        ? const Center(
-                                            child: CircularProgressIndicator(),
-                                          )
-                                        : music.lyrics.isNotEmpty
-                                        ? lyricsExpanded
-                                              ? ValueListenableBuilder<int>(
-                                                  valueListenable: lyricsSize,
-                                                  builder: (context, size, _) =>
-                                                      LyricsView(
-                                                        key: ObjectKey(
-                                                          music.lyrics,
-                                                        ),
-                                                        player: music.player,
-                                                        lines: music.lyrics,
-                                                        offset:
-                                                            music.lyricsOffset,
-                                                        fontSize: size
-                                                            .toDouble(),
-                                                      ),
-                                                )
-                                              : Semantics(
-                                                  button: true,
-                                                  label: '展开歌词',
-                                                  child: GestureDetector(
-                                                    key: const ValueKey(
-                                                      'expand_lyrics',
-                                                    ),
-                                                    behavior:
-                                                        HitTestBehavior.opaque,
-                                                    onTap: () =>
-                                                        setLyricsExpanded(true),
-                                                    child: SizedBox(
-                                                      width: double.infinity,
-                                                      child: ValueListenableBuilder<int>(
-                                                        valueListenable:
-                                                            lyricsSize,
-                                                        builder:
-                                                            (
-                                                              context,
-                                                              size,
-                                                              _,
-                                                            ) => LyricsPreview(
-                                                              player:
-                                                                  music.player,
-                                                              lines:
-                                                                  music.lyrics,
-                                                              offset: music
-                                                                  .lyricsOffset,
-                                                              fontSize: size
-                                                                  .toDouble(),
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                )
-                                        : music.lyricsError == null ||
-                                              music.lyricsError == '暂无歌词' ||
-                                              music.lyricsError == '该音源暂不支持歌词'
-                                        ? Center(
-                                            child: Text(
-                                              music.lyricsError ?? '暂无歌词',
-                                            ),
-                                          )
-                                        : const SizedBox.shrink(),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+            child: widget.wideLayout
+                ? Column(
+                    children: [
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              buildWideContent(constraints),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                if (!widget.wideLayout)
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
+                      ),
+                      if (isDesktop) _desktopBar(),
+                    ],
+                  )
+                : PageView(
+                    controller: mobilePages,
+                    children: [
+                      _mobilePlayer(),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            _progress(),
-                            _animatedControls(
-                              direction: 1,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(height: 16),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [..._actions()],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [..._transport()],
-                                  ),
-                                ],
-                              ),
-                            ),
+                            _mobileSongInfo(),
+                            const SizedBox(height: 16),
+                            Expanded(child: _fullLyrics()),
                           ],
                         ),
                       ),
-                    ),
-                  )
-                else if (isDesktop)
-                  _desktopBar(),
-              ],
-            ),
+                    ],
+                  ),
           ),
         ),
         if (isDesktop && !controlsVisible)

@@ -43,10 +43,14 @@ class _PlaybackProgress extends StatefulWidget {
     super.key,
     required this.music,
     this.qualityVisible = true,
+    this.mini = false,
+    this.desktopControls,
   });
 
   final MusicController music;
   final bool qualityVisible;
+  final bool mini;
+  final Widget? desktopControls;
   AudioPlayer get player => music.player;
 
   @override
@@ -56,6 +60,69 @@ class _PlaybackProgress extends StatefulWidget {
 class _PlaybackProgressState extends State<_PlaybackProgress> {
   double? dragPosition;
   int seekGeneration = 0;
+  bool _hovered = false;
+
+  Future<void> _seek(double value) async {
+    final generation = seekGeneration;
+    try {
+      await widget.player.seek(Duration(milliseconds: value.round()));
+    } finally {
+      if (mounted && generation == seekGeneration) {
+        setState(() => dragPosition = null);
+      }
+    }
+  }
+
+  Widget _miniProgress(double position, double total) {
+    final active = _hovered || dragPosition != null;
+    final fraction = total == 0 ? 0.0 : position / total;
+    return MouseRegion(
+      cursor: total > 0 ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          double at(Offset point) =>
+              (point.dx / constraints.maxWidth).clamp(0.0, 1.0) * total;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: total == 0
+                ? null
+                : (event) => _seek(at(event.localPosition)),
+            onHorizontalDragStart: total == 0
+                ? null
+                : (event) {
+                    seekGeneration++;
+                    setState(() => dragPosition = at(event.localPosition));
+                  },
+            onHorizontalDragUpdate: total == 0
+                ? null
+                : (event) =>
+                      setState(() => dragPosition = at(event.localPosition)),
+            onHorizontalDragEnd: total == 0
+                ? null
+                : (_) => _seek(dragPosition!),
+            onHorizontalDragCancel: () {
+              setState(() => dragPosition = null);
+            },
+            child: Align(
+              alignment: Alignment.center,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: active ? 9 : 4,
+                child: LinearProgressIndicator(
+                  key: const ValueKey('mini_progress'),
+                  borderRadius: BorderRadius.circular(5),
+                  value: fraction,
+                  semanticsLabel: '播放进度',
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<Duration?>(
@@ -80,6 +147,9 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                         (positionSnapshot.data ?? Duration.zero).inMilliseconds
                             .toDouble())
                     .clamp(0.0, durationMs);
+            if (widget.mini) {
+              return _miniProgress(positionMs, durationMs);
+            }
             final bufferedMs = (bufferedSnapshot.data ?? Duration.zero)
                 .inMilliseconds
                 .toDouble()
@@ -89,126 +159,118 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                 .clamp(0.0, durationMs);
             final increasedPositionMs = (positionMs + accessibilityStepMs)
                 .clamp(0.0, durationMs);
-            return Column(
+            final slider = Semantics(
+              container: Platform.isWindows,
+              slider: Platform.isWindows,
+              label: Platform.isWindows ? '播放进度' : null,
+              value: Platform.isWindows
+                  ? _formatPlaybackTime(
+                      Duration(milliseconds: positionMs.round()),
+                    )
+                  : null,
+              decreasedValue: Platform.isWindows
+                  ? _formatPlaybackTime(
+                      Duration(milliseconds: decreasedPositionMs.round()),
+                    )
+                  : null,
+              increasedValue: Platform.isWindows
+                  ? _formatPlaybackTime(
+                      Duration(milliseconds: increasedPositionMs.round()),
+                    )
+                  : null,
+              onDecrease: Platform.isWindows && durationMs > 0 && positionMs > 0
+                  ? () => unawaited(
+                      widget.player.seek(
+                        Duration(milliseconds: decreasedPositionMs.round()),
+                      ),
+                    )
+                  : null,
+              onIncrease:
+                  Platform.isWindows &&
+                      durationMs > 0 &&
+                      positionMs < durationMs
+                  ? () => unawaited(
+                      widget.player.seek(
+                        Duration(milliseconds: increasedPositionMs.round()),
+                      ),
+                    )
+                  : null,
+              child: ExcludeSemantics(
+                excluding: !Platform.isWindows,
+                child: SliderTheme(
+                  data: SliderTheme.of(context)
+                      .copyWith(showValueIndicator: ShowValueIndicator.onDrag),
+                  child: Overlay.wrap(
+                    alwaysSizeToContent: true,
+                    clipBehavior: Clip.none,
+                    child: Slider(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      value: positionMs,
+                      label: _formatPlaybackTime(
+                        Duration(milliseconds: positionMs.round()),
+                      ),
+                      secondaryTrackValue: bufferedMs,
+                      max: durationMs > 0 ? durationMs : 1,
+                      onChangeStart: durationMs > 0
+                          ? (_) => seekGeneration++
+                          : null,
+                      onChanged: durationMs > 0
+                          ? (value) => setState(() => dragPosition = value)
+                          : null,
+                      onChangeEnd: durationMs > 0 ? _seek : null,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            final labels = Stack(
+              alignment: Alignment.center,
               children: [
-                Semantics(
-                  container: Platform.isWindows,
-                  slider: Platform.isWindows,
-                  label: Platform.isWindows ? '播放进度' : null,
-                  value: Platform.isWindows
-                      ? _formatPlaybackTime(
-                          Duration(milliseconds: positionMs.round()),
-                        )
-                      : null,
-                  decreasedValue: Platform.isWindows
-                      ? _formatPlaybackTime(
-                          Duration(milliseconds: decreasedPositionMs.round()),
-                        )
-                      : null,
-                  increasedValue: Platform.isWindows
-                      ? _formatPlaybackTime(
-                          Duration(milliseconds: increasedPositionMs.round()),
-                        )
-                      : null,
-                  onDecrease:
-                      Platform.isWindows && durationMs > 0 && positionMs > 0
-                      ? () => unawaited(
-                          widget.player.seek(
-                            Duration(milliseconds: decreasedPositionMs.round()),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatPlaybackTime(
+                        Duration(milliseconds: positionMs.round()),
+                      ),
+                    ),
+                    Text(_formatPlaybackTime(duration)),
+                  ],
+                ),
+                if (widget.music.currentSongQuality != null)
+                  ClipRect(
+                    child: IgnorePointer(
+                      ignoring: !widget.qualityVisible,
+                      child: ExcludeSemantics(
+                        excluding: !widget.qualityVisible,
+                        child: AnimatedSlide(
+                          offset: widget.qualityVisible
+                              ? Offset.zero
+                              : const Offset(0, 1),
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOutCubic,
+                          child: AnimatedOpacity(
+                            opacity: widget.qualityVisible ? 1 : 0,
+                            duration: const Duration(milliseconds: 300),
+                            child: _SongQualitySelector(music: widget.music),
                           ),
-                        )
-                      : null,
-                  onIncrease:
-                      Platform.isWindows &&
-                          durationMs > 0 &&
-                          positionMs < durationMs
-                      ? () => unawaited(
-                          widget.player.seek(
-                            Duration(milliseconds: increasedPositionMs.round()),
-                          ),
-                        )
-                      : null,
-                  child: ExcludeSemantics(
-                    excluding: !Platform.isWindows,
-                    child: SliderTheme(
-                      data: SliderTheme.of(
-                        context,
-                      ).copyWith(showValueIndicator: ShowValueIndicator.onDrag),
-                      child: Overlay.wrap(
-                        alwaysSizeToContent: true,
-                        clipBehavior: Clip.none,
-                        child: Slider(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          value: positionMs,
-                          label: _formatPlaybackTime(
-                            Duration(milliseconds: positionMs.round()),
-                          ),
-                          secondaryTrackValue: bufferedMs,
-                          max: durationMs > 0 ? durationMs : 1,
-                          onChangeStart: durationMs > 0
-                              ? (_) => seekGeneration++
-                              : null,
-                          onChanged: durationMs > 0
-                              ? (value) => setState(() => dragPosition = value)
-                              : null,
-                          onChangeEnd: durationMs > 0
-                              ? (value) async {
-                                  final generation = seekGeneration;
-                                  try {
-                                    await widget.player.seek(
-                                      Duration(milliseconds: value.round()),
-                                    );
-                                  } finally {
-                                    if (mounted &&
-                                        generation == seekGeneration) {
-                                      setState(() => dragPosition = null);
-                                    }
-                                  }
-                                }
-                              : null,
                         ),
                       ),
                     ),
                   ),
-                ),
-                Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _formatPlaybackTime(
-                            Duration(milliseconds: positionMs.round()),
-                          ),
-                        ),
-                        Text(_formatPlaybackTime(duration)),
-                      ],
-                    ),
-                    if (widget.music.currentSongQuality != null)
-                      ClipRect(
-                        child: IgnorePointer(
-                          ignoring: !widget.qualityVisible,
-                          child: ExcludeSemantics(
-                            excluding: !widget.qualityVisible,
-                            child: AnimatedSlide(
-                              offset: widget.qualityVisible
-                                  ? Offset.zero
-                                  : const Offset(0, 1),
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeInOutCubic,
-                              child: AnimatedOpacity(
-                                opacity: widget.qualityVisible ? 1 : 0,
-                                duration: const Duration(milliseconds: 300),
-                                child: _SongQualitySelector(
-                                  music: widget.music,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+              ],
+            );
+            if (widget.desktopControls == null) {
+              return Column(children: [slider, labels]);
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                labels,
+                SizedBox(height: 32, child: slider),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  child: widget.desktopControls,
                 ),
               ],
             );
@@ -569,27 +631,51 @@ class _SleepTimerCountdown extends StatelessWidget {
 }
 
 class _MiniPlayerCard extends StatelessWidget {
-  const _MiniPlayerCard({required this.coverUrl, required this.children});
+  const _MiniPlayerCard({
+    required this.progress,
+    required this.progressHeight,
+    required this.coverUrl,
+    required this.children,
+  });
 
+  final Widget progress;
+  final double progressHeight;
   final String? coverUrl;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(18),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-      child: PlayerBackground(
-        coverUrl: coverUrl,
-        opacity: .78,
-        adaptSystemUi: false,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(children: children),
+  Widget build(BuildContext context) {
+    final card = ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: PlayerBackground(
+          coverUrl: coverUrl,
+          opacity: .78,
+          adaptSystemUi: false,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: children),
+          ),
         ),
       ),
-    ),
-  );
+    );
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: progressHeight / 2),
+          child: card,
+        ),
+        Positioned(
+          top: 0,
+          left: 18,
+          right: 18,
+          height: progressHeight,
+          child: progress,
+        ),
+      ],
+    );
+  }
 }
 
 class MusicMiniPlayer extends StatefulWidget {
@@ -695,6 +781,13 @@ class _PlaybackButton extends StatelessWidget {
 }
 
 class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
+  bool get _isDesktop =>
+      widget.wideLayout &&
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(deviceInfoProvider).isPc;
+
   double _distance = 0;
   double _entry = 1;
 
@@ -737,68 +830,80 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
     final viewPadding = MediaQueryData.fromView(View.of(context)).padding;
     playerSheetVisible.value = true;
     try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        enableDrag: false,
-        useSafeArea: false,
-        constraints: const BoxConstraints(maxWidth: double.infinity),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(),
-        builder: (sheetContext) {
-          _playerSheetRoute = ModalRoute.of(sheetContext);
-          return Material(
-            key: const ValueKey('player_page'),
-            color: Theme.of(sheetContext).colorScheme.surface,
-            child: MediaQuery(
-              data: MediaQuery.of(sheetContext).copyWith(
-                padding: viewPadding.copyWith(
-                  top: Platform.isMacOS
-                      ? 28
-                      : Platform.isWindows
-                      ? 32
-                      : viewPadding.top,
-                ),
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                height: MediaQuery.sizeOf(sheetContext).height,
-                child: ListenableBuilder(
-                  listenable: music,
-                  builder: (context, _) => music.current == null
-                      ? SafeArea(
-                          child: Column(
-                            children: [
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconButton(
-                                  tooltip: '关闭播放器',
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                  ),
-                                ),
-                              ),
-                              const Expanded(
-                                child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
-                              ),
-                            ],
-                          ),
-                        )
-                      : PlayerBackground(
-                          coverUrl: music.current!.cover,
-                          child: _PlayerSheet(
-                            music: music,
-                            cover: cover,
-                            wideLayout: wideLayout,
-                          ),
-                        ),
-                ),
+      Widget buildPlayer(BuildContext sheetContext) {
+        _playerSheetRoute = ModalRoute.of(sheetContext);
+        return Material(
+          key: const ValueKey('player_page'),
+          color: Theme.of(sheetContext).colorScheme.surface,
+          child: MediaQuery(
+            data: MediaQuery.of(sheetContext).copyWith(
+              padding: viewPadding.copyWith(
+                top: Platform.isMacOS
+                    ? 28
+                    : Platform.isWindows
+                    ? 32
+                    : viewPadding.top,
               ),
             ),
-          );
-        },
-      );
+            child: SizedBox(
+              width: double.infinity,
+              height: MediaQuery.sizeOf(sheetContext).height,
+              child: ListenableBuilder(
+                listenable: music,
+                builder: (context, _) => music.current == null
+                    ? SafeArea(
+                        child: Column(
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                tooltip: '关闭播放器',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                ),
+                              ),
+                            ),
+                            const Expanded(
+                              child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                            ),
+                          ],
+                        ),
+                      )
+                    : PlayerBackground(
+                        coverUrl: music.current!.cover,
+                        child: _PlayerSheet(
+                          music: music,
+                          cover: cover,
+                          wideLayout: wideLayout,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      if (_isDesktop) {
+        await Navigator.of(context).push<void>(
+          PageRouteBuilder<void>(
+            pageBuilder: (context, _, _) => buildPlayer(context),
+            transitionsBuilder: (_, animation, _, child) =>
+                FadeTransition(opacity: animation, child: child),
+          ),
+        );
+      } else {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          enableDrag: false,
+          useSafeArea: false,
+          constraints: const BoxConstraints(maxWidth: double.infinity),
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          shape: const RoundedRectangleBorder(),
+          builder: buildPlayer,
+        );
+      }
     } finally {
       if (identical(_playerSheetSession, session)) {
         _playerSheetRoute = null;
@@ -830,6 +935,12 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
         onTap: () => _openPlayer(context),
         hoverColor: Colors.transparent,
         child: _MiniPlayerCard(
+          progressHeight: _isDesktop ? 10 : 24,
+          progress: _PlaybackProgress(
+            key: ValueKey((music.player, song.source, song.sourceId, song.id)),
+            music: music,
+            mini: true,
+          ),
           coverUrl: song.cover,
           children: [
             Expanded(

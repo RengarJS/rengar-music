@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:amlv/amlv.dart' show LyricLine;
@@ -24,7 +25,13 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Stream<Duration?> get durationStream => const Stream.empty();
   @override
-  Duration? get duration => null;
+  Duration? duration;
+  Duration? sought;
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    sought = position;
+  }
+
   @override
   Stream<Duration> get positionStream => const Stream.empty();
   @override
@@ -89,6 +96,58 @@ class _SwipeMusic extends _Music {
 }
 
 void main() {
+  testWidgets('PC 迷你进度条悬停展开，拖动预览并跳转', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final music = _SwipeMusic();
+    addTearDown(music.dispose);
+    music.testPlayer.duration = const Duration(minutes: 4);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.pc,
+              operatingSystem: 'test',
+              operatingSystemVersion: '',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: MusicMiniPlayer(music: music, wideLayout: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    final bar = find.byKey(const ValueKey('mini_progress'));
+    final rect = tester.getRect(bar);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(rect.center);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bar).height, greaterThan(rect.height));
+    final times = find.textContaining(RegExp(r'\d+:\d{2}'));
+    expect(times, findsNothing);
+    await mouse.down(rect.center);
+    await mouse.moveTo(rect.center.translate(rect.width / 4, 0));
+    await tester.pump();
+    expect(times, findsNothing);
+    expect(
+      tester.widget<LinearProgressIndicator>(bar).value,
+      closeTo(.75, .001),
+    );
+    expect(music.testPlayer.sought, isNull);
+    await mouse.up();
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(music.testPlayer.sought, const Duration(minutes: 3));
+    expect(music.resolvingSong, isNull);
+    expect(tester.getRect(bar), rect);
+    expect(find.text('04:00'), findsNothing);
+  });
+
   testWidgets('播放暂停向上切换，加载中断动画，完成后恢复播放键', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final player = _Player();
@@ -273,13 +332,20 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final music = MusicController(player: _Player())
+      final player = _Player()..duration = const Duration(minutes: 4);
+      final music = MusicController(player: player)
         ..current = const Song(
           id: '1',
           title: '歌名',
           artist: '歌手',
           source: 'test',
         );
+      if (!wide) {
+        music.lyrics = [
+          LyricLine(time: Duration.zero, content: '第一行'),
+          LyricLine(time: const Duration(seconds: 4), content: '第二行'),
+        ];
+      }
       addTearDown(music.dispose);
       await tester.pumpWidget(
         ProviderScope(
@@ -294,15 +360,45 @@ void main() {
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: MusicMiniPlayer(music: music, wideLayout: wide),
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: MusicMiniPlayer(music: music, wideLayout: wide),
+                ),
+              ),
             ),
           ),
         ),
       );
       if (wide) expect(find.byTooltip('上一首'), findsOneWidget);
       if (wide) expect(find.byTooltip('下一首'), findsOneWidget);
+      final bar = tester.getRect(find.byKey(const ValueKey('mini_progress')));
+      final miniY = type == DeviceType.pc ? bar.center.dy : null;
+      if (type != DeviceType.pc) {
+        final touch = await tester.startGesture(bar.center.translate(0, -9));
+        await touch.moveTo(bar.center.translate(bar.width / 4, 0));
+        await touch.up();
+        await tester.pumpAndSettle();
+        expect(player.sought, const Duration(minutes: 3));
+        expect(find.byTooltip('关闭播放页'), findsNothing);
+      }
       await tester.tap(find.text('歌名'));
+      if (miniY != null) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(
+          tester.getCenter(find.byType(Slider)).dy,
+          closeTo(miniY - 16, 1),
+        );
+      }
       await tester.pumpAndSettle();
+      if (miniY != null) {
+        expect(
+          tester.getCenter(find.byType(Slider)).dy,
+          closeTo(miniY - 16, 1),
+        );
+      }
       expect(
         find.byKey(const ValueKey('wide_player_content')),
         wide ? findsOneWidget : findsNothing,
@@ -315,9 +411,37 @@ void main() {
         final popup = tester.getRect(
           find.byKey(const ValueKey('volume_popup')),
         );
-        expect(popup.width, greaterThan(popup.height));
+        expect(
+          popup.width,
+          wide ? greaterThan(popup.height) : lessThan(popup.height),
+        );
         expect(popup.overlaps(rect), isFalse);
-        if (!wide) return;
+        if (!wide) {
+          await tester.tapAt(const Offset(10, 10));
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('展开歌词'), findsNothing);
+          await tester.tapAt(tester.getCenter(find.byType(LyricsPreview)));
+          await tester.pumpAndSettle();
+          expect(find.byType(LyricsView), findsOneWidget);
+          expect(find.text('歌名').hitTestable(), findsOneWidget);
+          expect(find.text('歌手').hitTestable(), findsOneWidget);
+          expect(find.byTooltip('关闭播放页'), findsNothing);
+          expect(find.byKey(const ValueKey('player_cover')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('player_playback_button')),
+            findsNothing,
+          );
+          await tester.drag(find.byType(LyricsView), const Offset(310, 0));
+          await tester.pumpAndSettle();
+          expect(find.byType(LyricsPreview), findsOneWidget);
+          await tester.drag(
+            find.byKey(const ValueKey('player_cover')),
+            const Offset(-310, 0),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(LyricsView), findsOneWidget);
+          return;
+        }
       }
       final cover = tester.getRect(find.byKey(const ValueKey('player_cover')));
       final lyrics = tester.getRect(
@@ -333,6 +457,24 @@ void main() {
         expect(play.dy, lessThan(480));
       } else {
         expect(play.dy, greaterThan(lyrics.bottom));
+        expect(play.dx, closeTo(320, 1));
+        final previous = tester.getCenter(find.byTooltip('上一首'));
+        final next = tester.getCenter(find.byTooltip('下一首'));
+        expect(previous.dx, lessThan(play.dx));
+        expect(play.dx - previous.dx, closeTo(next.dx - play.dx, 1));
+        expect(previous.dy, play.dy);
+        expect(next.dy, play.dy);
+        final more = tester.getCenter(find.byTooltip('更多'));
+        expect(more.dy, play.dy);
+        expect(more.dx, greaterThan(next.dx));
+        expect(
+          tester
+              .getBottomLeft(
+                find.byKey(const ValueKey('player_playback_button')),
+              )
+              .dy,
+          lessThanOrEqualTo(464),
+        );
         await tester.tap(find.byTooltip('调节音量'));
         await tester.pumpAndSettle();
         final popup = tester.getRect(
@@ -343,6 +485,21 @@ void main() {
         await tester.dragFrom(popup.center, const Offset(0, 40));
         await tester.pump();
         expect(music.player.volume, lessThan(.5));
+        await tester.tapAt(const Offset(10, 10));
+        tester.view.physicalSize = const Size(1200, 800);
+        await tester.pumpAndSettle();
+        final widePlay = tester.getCenter(
+          find.byKey(const ValueKey('player_playback_button')),
+        );
+        expect(widePlay.dx, closeTo(600, 1));
+        expect(
+          tester.getCenter(find.byTooltip('更多')).dx - widePlay.dx,
+          closeTo(more.dx - play.dx, 1),
+        );
+        expect(
+          widePlay.dx - tester.getCenter(find.byTooltip('调节音量')).dx,
+          lessThan(150),
+        );
       }
       expect(tester.takeException(), isNull);
     });
