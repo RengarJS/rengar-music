@@ -19,12 +19,20 @@ Widget _duoCover(Song song, double size) {
 }
 
 class _DuoPlayer extends StatelessWidget {
-  const _DuoPlayer({required this.music});
+  const _DuoPlayer({required this.music, required this.controlsVisible});
+  final bool controlsVisible;
   final MusicController music;
 
   @override
   Widget build(BuildContext context) {
     final song = music.current!;
+    final index = music.queueIndex;
+    final playingIndex =
+        index >= 0 &&
+            index < music.queue.length &&
+            sameSong(music.queue[index], song)
+        ? index
+        : music.queue.indexWhere((item) => sameSong(item, song));
     return Theme(
       data: ThemeData.dark(useMaterial3: true),
       child: DecoratedBox(
@@ -90,12 +98,16 @@ class _DuoPlayer extends StatelessWidget {
                         Positioned(
                           top: 0,
                           left: 0,
-                          child: IconButton(
-                            tooltip: '关闭播放页',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white70,
+                          child: _animatedControls(
+                            visible: controlsVisible,
+                            direction: -1,
+                            child: IconButton(
+                              tooltip: '关闭播放页',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: Colors.white70,
+                              ),
                             ),
                           ),
                         ),
@@ -107,35 +119,33 @@ class _DuoPlayer extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _DuoFlow(
-                            key: ValueKey(music.queueIndex),
+                            controlsVisible: controlsVisible,
+                            playingIndex: playingIndex,
                             music: music,
                           ),
                         ),
-                        SizedBox(
-                          width: math.min(w, (w * .64).clamp(340.0, 560.0)),
-                          child: DecoratedBox(
-                            decoration: const ShapeDecoration(
-                              color: Color(0xb3465879),
-                              shape: StadiumBorder(),
-                            ),
-                            child: IconButtonTheme(
-                              data: IconButtonThemeData(
-                                style: IconButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  iconSize: 21,
-                                  visualDensity: VisualDensity.compact,
-                                ),
+                        _animatedControls(
+                          visible: controlsVisible,
+                          direction: 1,
+                          child: SizedBox(
+                            width: math.min(w, (w * .64).clamp(340.0, 560.0)),
+                            child: DecoratedBox(
+                              decoration: const ShapeDecoration(
+                                color: Color(0xb3465879),
+                                shape: StadiumBorder(),
                               ),
-                              child: Row(
-                                children: [
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () => showPlaybackQueue(
-                                        context,
-                                        music,
-                                        initialIndex: music.queueIndex,
-                                      ),
+                              child: IconButtonTheme(
+                                data: IconButtonThemeData(
+                                  style: IconButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    iconSize: 21,
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(width: 16),
+                                    Expanded(
                                       child: Text(
                                         '${song.title} · ${song.artist}',
                                         maxLines: 1,
@@ -146,27 +156,27 @@ class _DuoPlayer extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  _FavoriteButton(music: music),
-                                  IconButton(
-                                    tooltip: '上一首',
-                                    onPressed: music.canSkipTracks
-                                        ? music.previousTrack
-                                        : null,
-                                    icon: const Icon(
-                                      Icons.skip_previous_rounded,
+                                    _FavoriteButton(music: music),
+                                    IconButton(
+                                      tooltip: '上一首',
+                                      onPressed: music.canSkipTracks
+                                          ? music.previousTrack
+                                          : null,
+                                      icon: const Icon(
+                                        Icons.skip_previous_rounded,
+                                      ),
                                     ),
-                                  ),
-                                  _PlaybackButton(music),
-                                  IconButton(
-                                    tooltip: '下一首',
-                                    onPressed: music.canSkipTracks
-                                        ? music.nextTrack
-                                        : null,
-                                    icon: const Icon(Icons.skip_next_rounded),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
+                                    _PlaybackButton(music),
+                                    IconButton(
+                                      tooltip: '下一首',
+                                      onPressed: music.canSkipTracks
+                                          ? music.nextTrack
+                                          : null,
+                                      icon: const Icon(Icons.skip_next_rounded),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -302,29 +312,70 @@ class _DuoRing extends CustomPainter {
 }
 
 class _DuoFlow extends StatefulWidget {
-  const _DuoFlow({super.key, required this.music});
+  const _DuoFlow({
+    required this.playingIndex,
+    required this.music,
+    required this.controlsVisible,
+  });
+  final bool controlsVisible;
+  final int playingIndex;
   final MusicController music;
   @override
   State<_DuoFlow> createState() => _DuoFlowState();
 }
 
-class _DuoFlowState extends State<_DuoFlow>
-    with SingleTickerProviderStateMixin {
+class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
+  late final fold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 170),
+    reverseDuration: const Duration(milliseconds: 340),
+  );
   MusicController get music => widget.music;
   late final page = AnimationController.unbounded(
     vsync: this,
-    value: math.max(0, music.queueIndex).toDouble(),
+    value: widget.playingIndex.toDouble(),
   );
+
+  // A song playing outside the queue occupies -1 without shifting queue indices.
+  int get first => math.min(0, widget.playingIndex);
+  int get last => music.queue.length - 1;
+
+  @override
+  void initState() {
+    super.initState();
+    final target = widget.playingIndex;
+    if (target > 0) {
+      page.value = math.max(0, target - 3).toDouble();
+      fold.value = 1;
+      const duration = Duration(milliseconds: 620);
+      page.animateTo(
+        target.toDouble(),
+        duration: duration,
+        curve: Curves.easeInOutCubic,
+      );
+      fold.animateBack(0, duration: duration);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_DuoFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playingIndex != oldWidget.playingIndex) {
+      settle(widget.playingIndex);
+    }
+  }
 
   @override
   void dispose() {
+    fold.dispose();
     page.dispose();
     super.dispose();
   }
 
   void settle(int index) {
+    fold.reverse();
     page.animateTo(
-      index.clamp(0, math.max(0, music.queue.length - 1)).toDouble(),
+      index.clamp(first, last).toDouble(),
       duration: const Duration(milliseconds: 310),
       curve: Curves.easeOutCubic,
     );
@@ -333,7 +384,7 @@ class _DuoFlowState extends State<_DuoFlow>
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final songs = music.queue.isEmpty ? [music.current!] : music.queue;
+      Song songAt(int index) => index < 0 ? music.current! : music.queue[index];
       final size = math.min(box.maxWidth * .275, box.maxHeight * .61);
       final step = size * .36;
       if (size <= 0) return const SizedBox.shrink();
@@ -350,12 +401,20 @@ class _DuoFlowState extends State<_DuoFlow>
         child: GestureDetector(
           key: const ValueKey('duo_flow'),
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => page.stop(),
-          onHorizontalDragUpdate: (event) =>
-              page.value = (page.value - event.delta.dx / step).clamp(
-                0.0,
-                songs.length - 1.0,
-              ),
+          onHorizontalDragStart: (_) {
+            page.stop();
+            fold.stop();
+          },
+          onHorizontalDragUpdate: (event) {
+            final next = (page.value - event.delta.dx / step).clamp(
+              first.toDouble(),
+              last.toDouble(),
+            );
+            if (next != page.value && !fold.isAnimating && !fold.isCompleted) {
+              fold.forward();
+            }
+            page.value = next;
+          },
           onHorizontalDragEnd: (event) => settle(
             (page.value -
                     (event.velocity.pixelsPerSecond.dx * .06 / step).clamp(
@@ -366,11 +425,14 @@ class _DuoFlowState extends State<_DuoFlow>
           ),
           onHorizontalDragCancel: () => settle(page.value.round()),
           child: AnimatedBuilder(
-            animation: page,
+            animation: Listenable.merge([page, fold]),
             builder: (context, _) {
-              final center = page.value.clamp(0.0, songs.length - 1.0);
+              final center = page.value.clamp(
+                first.toDouble(),
+                last.toDouble(),
+              );
               final selected = center.round();
-              final song = songs[selected];
+              final song = songAt(selected);
               final count = (box.maxWidth / (2 * step)).ceil() + 1;
               final current = sameSong(music.current!, song);
               final caption = box.maxHeight * .16;
@@ -381,10 +443,10 @@ class _DuoFlowState extends State<_DuoFlow>
                   for (int n = count; n >= 0; n--)
                     for (final index
                         in (n == 0 ? [selected] : [selected - n, selected + n]))
-                      if (index >= 0 && index < songs.length)
+                      if (index >= first && index <= last)
                         _card(
                           index,
-                          songs[index],
+                          songAt(index),
                           index - center,
                           size,
                           box.maxHeight * .45,
@@ -395,7 +457,9 @@ class _DuoFlowState extends State<_DuoFlow>
                       width: box.maxWidth * .85,
                       height: caption,
                       child: Opacity(
-                        opacity: 1 - (center - selected).abs() * 2,
+                        opacity:
+                            (1 - fold.value) *
+                            (1 - (center - selected).abs() * 2),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Column(
@@ -432,10 +496,20 @@ class _DuoFlowState extends State<_DuoFlow>
 
   Widget _card(int index, Song song, double delta, double size, double y) {
     final d = delta.abs();
-    // At the midpoint both covers turn edge-on before opening into the side stacks.
-    final angle = d < .5 ? d * 2.93 : 1.465 - .43 * ((d - .5) * 2).clamp(0, 1);
-    final opening = math.cos(d * math.pi).abs();
-    final x = .36 * d + (d > .5 ? .5 * opening : 0);
+    // Hold cases upright during a sweep, then open the selected cover as it settles.
+    final side = delta < 0 ? -1.0 : 1.0;
+    final closed = Curves.easeInOut.transform(fold.value);
+    final spread = (1 - closed) * math.cos(d * math.pi).abs();
+    final fan = (d / 2).clamp(0.0, 1.0);
+    final tilt = math.pi / 2 - .56 * fan;
+    final angle = d < .5
+        ? tilt * (1 - spread)
+        : tilt - (.56 * (1 - fan)) * spread;
+    final x =
+        .36 * d +
+        (d > .5 ? .5 * spread : 0) -
+        closed * .075 * math.sin(math.pi * d.clamp(0, 1));
+    final shade = math.sin(angle);
     final current = sameSong(music.current!, song);
     void tap() {
       if (d > .05) {
@@ -447,50 +521,178 @@ class _DuoFlowState extends State<_DuoFlow>
       }
     }
 
+    final thickness = size * .08;
+    final focus = d < .5 ? spread : 0.0;
+    final yaw = side * angle - .24 * focus;
+    final face = Matrix4.identity()
+      ..setEntry(3, 2, .38 / size)
+      ..translateByDouble(0, 0, size * .08 * shade, 1)
+      ..rotateY(yaw)
+      ..rotateX(-.21 * focus)
+      ..rotateZ(-.024 * focus);
     return Positioned(
       key: ValueKey(index),
       top: y - size / 2,
       child: Transform.translate(
-        offset: Offset(delta.sign * x * size, 0),
-        child: Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, .26 / size)
-            ..rotateY(delta.sign * angle),
-          child: Semantics(
-            button: true,
-            label: '${song.title} · ${song.artist}',
-            child: GestureDetector(
-              onTap: tap,
-              child: Stack(
-                children: [
-                  _duoCover(song, size),
-                  if (d < .5)
-                    Positioned(
-                      left: size * .07,
-                      bottom: size * .07,
-                      child: Opacity(
-                        opacity: 1 - d * 2,
-                        child: StreamBuilder<PlayerState>(
-                          stream: music.player.playerStateStream,
-                          builder: (_, state) => Icon(
-                            current &&
-                                    (state.data?.playing ??
-                                        music.player.playing)
-                                ? Icons.pause_circle_filled
-                                : Icons.play_circle_fill,
-                            color: Colors.white,
-                            size: size * .18,
+        offset: Offset(side * x * size, 0),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Below this angle the front cover occludes the spine.
+            if (side * yaw > .24)
+              Positioned(
+                left: (size - thickness) / 2,
+                top: 0,
+                width: thickness,
+                height: size,
+                child: Transform(
+                  key: ValueKey('duo_spine_$index'),
+                  alignment: Alignment.center,
+                  transform: face.clone()
+                    ..translateByDouble(side * size / 2, 0, 0, 1)
+                    ..rotateY(-side * math.pi / 2)
+                    ..translateByDouble(side * thickness / 2, 0, 0, 1),
+                  child: GestureDetector(
+                    onTap: tap,
+                    excludeFromSemantics: true,
+                    child: ExcludeSemantics(
+                      child: _DuoSpine(song: song, size: size),
+                    ),
+                  ),
+                ),
+              ),
+            Transform(
+              key: ValueKey('duo_cover_$index'),
+              alignment: Alignment.center,
+              transform: face,
+              child: Semantics(
+                button: true,
+                label: '${song.title} · ${song.artist}',
+                child: GestureDetector(
+                  onTap: tap,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: .12 + shade * .18,
+                              ),
+                              blurRadius: size * .055,
+                              offset: Offset(
+                                side * shade * size * .04,
+                                size * .025,
+                              ),
+                            ),
+                          ],
+                        ),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment(-side, 0),
+                              end: Alignment(side, 0),
+                              colors: [
+                                Colors.black.withValues(alpha: .36 * shade),
+                                Colors.black.withValues(alpha: .08 * shade),
+                                Colors.white.withValues(alpha: .16 * shade),
+                              ],
+                              stops: const [0, .36, 1],
+                            ),
                           ),
+                          child: _duoCover(song, size),
                         ),
                       ),
-                    ),
-                ],
+                      if (d < .5)
+                        Positioned(
+                          left: size * .07,
+                          bottom: size * .07,
+                          child: Opacity(
+                            opacity: spread,
+                            child: _animatedControls(
+                              visible: widget.controlsVisible,
+                              direction: 0,
+                              child: StreamBuilder<PlayerState>(
+                                stream: music.player.playerStateStream,
+                                builder: (_, state) => Icon(
+                                  current &&
+                                          (state.data?.playing ??
+                                              music.player.playing)
+                                      ? Icons.pause_circle_filled
+                                      : Icons.play_circle_fill,
+                                  color: Colors.white,
+                                  size: size * .18,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DuoSpine extends StatelessWidget {
+  const _DuoSpine({required this.song, required this.size});
+  final Song song;
+  final double size;
+
+  Widget _label(String value, {required bool title}) {
+    final text = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final vertical = text.runes.any((r) => r >= 0x2e80);
+    final limit = title ? 7 : 5;
+    final letters = text.characters;
+    final content = vertical
+        ? (letters.length > limit ? [...letters.take(limit - 1), '︙'] : letters)
+              .join('\n')
+        : letters.length > limit * 2
+        ? '${letters.take(limit * 2 - 1)}…'
+        : text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: RotatedBox(
+        quarterTurns: vertical ? 0 : 1,
+        child: Text(
+          content,
+          textAlign: TextAlign.center,
+          softWrap: false,
+          style: TextStyle(
+            fontSize: size * (title ? .065 : .056),
+            height: 1.06,
+            fontWeight: title ? FontWeight.w700 : FontWeight.w500,
+            color: title ? Colors.white : Colors.white70,
           ),
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0xff292f39),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        vertical: size * .05,
+        horizontal: size * .006,
+      ),
+      child: Column(
+        children: [
+          Expanded(flex: 5, child: _label(song.title, title: true)),
+          if (song.artist.trim().isNotEmpty) ...[
+            SizedBox(height: size * .05),
+            Expanded(flex: 3, child: _label(song.artist, title: false)),
+          ],
+        ],
+      ),
+    ),
+  );
 }

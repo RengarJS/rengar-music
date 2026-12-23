@@ -121,8 +121,12 @@ void main() {
       addTearDown(() => DuoMode.enabled.value = false);
       final music = _SwipeMusic()
         ..lyrics = [LyricLine(time: Duration.zero, content: '测试歌词')]
-        ..queue = [_SwipeMusic.first, _SwipeMusic.second]
-        ..queueIndex = 0;
+        ..queue = [
+          const Song(id: '0', title: '前一首', artist: '歌手', source: 'test'),
+          _SwipeMusic.first,
+          _SwipeMusic.second,
+        ]
+        ..queueIndex = 1;
       addTearDown(music.dispose);
       final wide = type != DeviceType.mobile;
       tester.view.devicePixelRatio = 1;
@@ -151,20 +155,103 @@ void main() {
         ),
       );
       await tester.tap(find.text('甲'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       final flow = find.byKey(const ValueKey('duo_flow'));
-      expect(flow, findsOneWidget);
+      final playing = find.byKey(const ValueKey('duo_cover_1'));
+      expect(
+        tester.getCenter(playing).dx,
+        greaterThan(tester.getCenter(flow).dx),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(playing).dx,
+        closeTo(tester.getCenter(flow).dx, .01),
+      );
+      await tester.tap(find.text('甲 · 歌手'));
+      await tester.pumpAndSettle();
+      expect(find.text('播放列表 (3)'), findsNothing);
       expect(
         tester.getSize(find.byType(LyricsView)).width,
         greaterThan(tester.view.physicalSize.width * .4),
       );
-      await tester.drag(flow, const Offset(-130, 0));
+      final player = music.testPlayer;
+      final button = find.byTooltip('关闭播放页');
+      final fade = find
+          .ancestor(of: button, matching: find.byType(AnimatedOpacity))
+          .first;
+      double opacity() => tester.widget<AnimatedOpacity>(fade).opacity;
+      final bar = find.text('甲 · 歌手');
+      final topY = tester.getCenter(button).dy;
+      final bottomY = tester.getCenter(bar).dy;
+      player.states.add(PlayerState(true, ProcessingState.ready));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2999));
+      expect(opacity(), 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(opacity(), 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      final halfway = tester.getCenter(button).dy;
+      expect(halfway, lessThan(topY));
+      expect(tester.getCenter(bar).dy, greaterThan(bottomY));
+      await tester.pump(const Duration(milliseconds: 150));
+      final hiddenY = tester.getCenter(button).dy;
+      expect(hiddenY, lessThan(halfway));
+      final touch = await tester.startGesture(tester.getCenter(playing));
+      await tester.pump();
+      expect(opacity(), 1);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.getCenter(button).dy, inExclusiveRange(hiddenY, topY));
+      await tester.pump(const Duration(seconds: 4));
+      expect(tester.getCenter(button).dy, closeTo(topY, .01));
+      expect(opacity(), 1);
+      await touch.up();
+      await tester.pump(const Duration(seconds: 3));
+      expect(opacity(), 0);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(flow));
+      await tester.pump();
+      expect(opacity(), 1);
+      await mouse.removePointer();
+      await tester.pump(const Duration(seconds: 3));
+      expect(opacity(), 0);
+      player.states.add(PlayerState(true, ProcessingState.buffering));
+      await tester.pump();
+      expect(opacity(), 1);
+      player.states.add(PlayerState(false, ProcessingState.ready));
       await tester.pumpAndSettle();
+      final spine = find.byKey(const ValueKey('duo_spine_2'));
+      final edge = tester.getSize(spine);
+      expect(edge.width / edge.height, closeTo(.08, .001));
+      expect(
+        find.descendant(of: spine, matching: find.text('乙')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: spine, matching: find.text('歌\n手')),
+        findsOneWidget,
+      );
+      final gesture = await tester.startGesture(tester.getCenter(flow));
+      await gesture.moveBy(const Offset(-30, 0));
+      await gesture.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final cover = find.byKey(const ValueKey('duo_cover_2'));
+      double facing() => tester.widget<Transform>(cover).transform.entry(0, 0);
+      expect(facing().abs(), lessThan(.25));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final face = tester.widget<Transform>(cover).transform;
+      expect(facing(), inInclusiveRange(.95, .99));
+      expect(face.entry(3, 0), greaterThan(0));
+      expect(face.entry(3, 1), lessThan(0));
+      expect(spine, findsNothing);
       expect(find.text('乙'), findsOneWidget);
       expect(music.current, _SwipeMusic.first);
       await tester.tap(flow);
       await tester.pumpAndSettle();
-      expect(music.queueIndex, 1);
+      expect(music.queueIndex, 2);
       await tester.tap(find.byTooltip('关闭播放页'));
       await tester.pumpAndSettle();
       await DuoMode.save(false);

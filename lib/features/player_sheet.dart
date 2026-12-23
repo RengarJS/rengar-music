@@ -7,10 +7,12 @@ class _PlayerSheet extends ConsumerStatefulWidget {
     required this.music,
     required this.cover,
     this.wideLayout = false,
+    this.duo = false,
   });
 
   final MusicController music;
   final bool wideLayout;
+  final bool duo;
   final Widget Function(BuildContext, Song, double) cover;
 
   @override
@@ -27,6 +29,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
   late final bool isMacOS;
+  bool get autoHide => isDesktop || widget.duo;
   bool controlsVisible = true;
   bool pointerDown = false;
   late bool playing;
@@ -46,7 +49,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     playing =
         music.player.playing &&
         music.player.processingState == ProcessingState.ready;
-    if (isDesktop) {
+    if (autoHide) {
       if (device.operatingSystem == 'windows') {
         playerWindowPointerActivity.addListener(_resetControlsTimer);
       }
@@ -97,6 +100,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 
   void _setWindowButtonsVisible(bool visible) {
+    if (!isDesktop) return;
     playerWindowControlsVisible.value = visible;
     if (!isMacOS) return;
     unawaited(
@@ -107,7 +111,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 
   void _resetControlsTimer() {
-    if (!isDesktop) return;
+    if (!autoHide) return;
     controlsTimer?.cancel();
     if (!controlsVisible && mounted) {
       setState(() => controlsVisible = true);
@@ -120,28 +124,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         _setWindowButtonsVisible(false);
       }
     });
-  }
-
-  Widget _animatedControls({required Widget child, required double direction}) {
-    final visible = !isDesktop || controlsVisible;
-    return ClipRect(
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: ExcludeSemantics(
-          excluding: !visible,
-          child: AnimatedSlide(
-            offset: visible ? Offset.zero : Offset(0, direction),
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOutCubic,
-            child: AnimatedOpacity(
-              opacity: visible ? 1 : 0,
-              duration: const Duration(milliseconds: 300),
-              child: child,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   MusicController get music => widget.music;
@@ -399,7 +381,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     lyricsSize.removeListener(_onLyricsSizeChanged);
     lyricsSize.dispose();
     controlsTimer?.cancel();
-    if (isDesktop) music.removeListener(_bindPlayer);
+    if (autoHide) music.removeListener(_bindPlayer);
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
     if (!controlsVisible) _setWindowButtonsVisible(true);
@@ -473,6 +455,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   );
 
   Widget _desktopBar() => _animatedControls(
+    visible: controlsVisible,
     direction: 1,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
@@ -564,6 +547,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       child: Column(
         children: [
           _animatedControls(
+            visible: controlsVisible,
             direction: -1,
             child: Stack(
               alignment: Alignment.center,
@@ -739,6 +723,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       _animatedControls(
+                        visible: controlsVisible,
                         direction: -1,
                         child: Align(
                           alignment: Alignment.centerLeft,
@@ -813,6 +798,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               children: [
                 _progress(),
                 _animatedControls(
+                  visible: controlsVisible,
                   direction: 1,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -841,80 +827,99 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   @override
   Widget build(BuildContext context) => MouseRegion(
     onHover: (_) => _resetControlsTimer(),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        Listener(
-          onPointerDown: (event) {
-            pointerDown = true;
-            _resetControlsTimer();
-            dragStart = event.position;
-            startedAtTop =
-                event.pointer != lyricsPointer &&
-                (!scrollController.hasClients || scrollController.offset <= 0);
-            lyricsPointer = null;
-          },
-          onPointerUp: (event) {
-            pointerDown = false;
-            _resetControlsTimer();
-            final start = dragStart;
-            dragStart = null;
-            if (start == null || !startedAtTop) return;
-            final delta = event.position - start;
-            if (delta.dy > 90 && delta.dy > delta.dx.abs() * 1.5) {
-              Navigator.of(context).pop();
-            }
-          },
-          onPointerCancel: (_) {
-            pointerDown = false;
-            dragStart = null;
-            _resetControlsTimer();
-          },
-          onPointerSignal: (_) => _resetControlsTimer(),
-          child: SafeArea(
-            child: widget.wideLayout
-                ? Column(
-                    children: [
-                      Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) =>
-                              buildWideContent(constraints),
-                        ),
-                      ),
-                      if (isDesktop) _desktopBar(),
-                    ],
-                  )
-                : PageView(
-                    controller: mobilePages,
-                    children: [
-                      _mobilePlayer(),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
-                        child: Column(
-                          children: [
-                            _mobileSongInfo(),
-                            const SizedBox(height: 16),
-                            Expanded(child: _fullLyrics()),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+    cursor: controlsVisible ? MouseCursor.defer : SystemMouseCursors.none,
+    child: Listener(
+      onPointerDown: (event) {
+        pointerDown = true;
+        final waking = !controlsVisible;
+        _resetControlsTimer();
+        if (widget.duo || waking) return;
+        dragStart = event.position;
+        startedAtTop =
+            event.pointer != lyricsPointer &&
+            (!scrollController.hasClients || scrollController.offset <= 0);
+        lyricsPointer = null;
+      },
+      onPointerUp: (event) {
+        pointerDown = false;
+        _resetControlsTimer();
+        final start = dragStart;
+        dragStart = null;
+        if (start == null || !startedAtTop) return;
+        final delta = event.position - start;
+        if (delta.dy > 90 && delta.dy > delta.dx.abs() * 1.5) {
+          Navigator.of(context).pop();
+        }
+      },
+      onPointerCancel: (_) {
+        pointerDown = false;
+        dragStart = null;
+        _resetControlsTimer();
+      },
+      onPointerSignal: (_) => _resetControlsTimer(),
+      behavior: HitTestBehavior.opaque,
+      child: AbsorbPointer(
+        absorbing: !controlsVisible,
+        child: widget.duo
+            ? _DuoPlayer(music: music, controlsVisible: controlsVisible)
+            : _standardPlayer(),
+      ),
+    ),
+  );
+
+  Widget _standardPlayer() => SafeArea(
+    child: widget.wideLayout
+        ? Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      buildWideContent(constraints),
+                ),
+              ),
+              if (isDesktop) _desktopBar(),
+            ],
+          )
+        : PageView(
+            controller: mobilePages,
+            children: [
+              _mobilePlayer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
+                child: Column(
+                  children: [
+                    _mobileSongInfo(),
+                    const SizedBox(height: 16),
+                    Expanded(child: _fullLyrics()),
+                  ],
+                ),
+              ),
+            ],
+          ),
+  );
+}
+
+Widget _animatedControls({
+  required bool visible,
+  required Widget child,
+  required double direction,
+}) {
+  return ClipRect(
+    child: IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: AnimatedSlide(
+          offset: visible ? Offset.zero : Offset(0, direction),
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOutCubic,
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: const Duration(milliseconds: 300),
+            child: child,
           ),
         ),
-        if (isDesktop && !controlsVisible)
-          Positioned.fill(
-            child: MouseRegion(
-              cursor: SystemMouseCursors.none,
-              onHover: (_) => _resetControlsTimer(),
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) => _resetControlsTimer(),
-                onPointerSignal: (_) => _resetControlsTimer(),
-              ),
-            ),
-          ),
-      ],
+      ),
     ),
   );
 }

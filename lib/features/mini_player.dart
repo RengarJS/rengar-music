@@ -885,7 +885,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                         ),
                       )
                     : DuoMode.enabled.value
-                    ? _DuoPlayer(music: music)
+                    ? _PlayerSheet(music: music, cover: cover, duo: true)
                     : PlayerBackground(
                         coverUrl: music.current!.cover,
                         child: _PlayerSheet(
