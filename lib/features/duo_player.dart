@@ -68,10 +68,12 @@ class _DuoPlayer extends StatelessWidget {
                           Positioned(
                             left: discCenter - disc / 2,
                             top: h * .25 - disc / 2,
-                            child: _DuoDisc(
-                              key: ObjectKey(music.player),
-                              music: music,
-                              size: disc,
+                            child: RepaintBoundary(
+                              child: _DuoDisc(
+                                key: ObjectKey(music.player),
+                                music: music,
+                                size: disc,
+                              ),
                             ),
                           ),
                           Positioned(
@@ -123,10 +125,12 @@ class _DuoPlayer extends StatelessWidget {
                     child: Column(
                       children: [
                         Expanded(
-                          child: _DuoFlow(
-                            controlsVisible: controlsVisible,
-                            playingIndex: playingIndex,
-                            music: music,
+                          child: RepaintBoundary(
+                            child: _DuoFlow(
+                              controlsVisible: controlsVisible,
+                              playingIndex: playingIndex,
+                              music: music,
+                            ),
                           ),
                         ),
                         _animatedControls(
@@ -393,6 +397,9 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
       final size = math.min(box.maxWidth * .275, box.maxHeight * .61);
       final step = size * .36;
       if (size <= 0) return const SizedBox.shrink();
+      // Outside the two central steps the angle and lighting stay fixed.
+      // Keep only visible cases, and invalidate on layout or player updates.
+      final cases = <(int, bool), Widget>{};
       return Listener(
         onPointerSignal: (event) {
           if (event is PointerScrollEvent) {
@@ -439,6 +446,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
               final selected = center.round();
               final song = songAt(selected);
               final count = (box.maxWidth / (2 * step)).ceil() + 1;
+              cases.removeWhere((key, _) => (key.$1 - selected).abs() > count);
               final current = sameSong(music.current!, song);
               final caption = box.maxHeight * .16;
               return Stack(
@@ -450,6 +458,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                         in (n == 0 ? [selected] : [selected - n, selected + n]))
                       if (index >= first && index <= last)
                         _card(
+                          cases,
                           index,
                           songAt(index),
                           index - center,
@@ -499,21 +508,49 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     },
   );
 
-  Widget _card(int index, Song song, double delta, double size, double y) {
+  Widget _card(
+    Map<(int, bool), Widget> cases,
+    int index,
+    Song song,
+    double delta,
+    double size,
+    double y,
+  ) {
     final d = delta.abs();
     // Hold cases upright during a sweep, then open the selected cover as it settles.
     final side = delta < 0 ? -1.0 : 1.0;
     final closed = Curves.easeInOut.transform(fold.value);
     final spread = (1 - closed) * math.cos(d * math.pi).abs();
+    final x =
+        .36 * d +
+        (d > .5 ? .5 * spread : 0) -
+        closed * .075 * math.sin(math.pi * d.clamp(0, 1));
+    Widget buildCase() => _buildCase(index, song, size, side, d, spread);
+    return Positioned(
+      key: ValueKey(index),
+      top: y - size / 2,
+      child: Transform.translate(
+        offset: Offset(side * x * size, 0),
+        child: d >= 2
+            ? cases.putIfAbsent((index, delta < 0), buildCase)
+            : buildCase(),
+      ),
+    );
+  }
+
+  Widget _buildCase(
+    int index,
+    Song song,
+    double size,
+    double side,
+    double d,
+    double spread,
+  ) {
     final fan = (d / 2).clamp(0.0, 1.0);
     final tilt = math.pi / 2 - .56 * fan;
     final angle = d < .5
         ? tilt * (1 - spread)
         : tilt - (.56 * (1 - fan)) * spread;
-    final x =
-        .36 * d +
-        (d > .5 ? .5 * spread : 0) -
-        closed * .075 * math.sin(math.pi * d.clamp(0, 1));
     final shade = math.sin(angle);
     final current = sameSong(music.current!, song);
     void tap() {
@@ -537,114 +574,109 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
       ..rotateY(yaw)
       ..rotateX(-.21 * focus)
       ..rotateZ(-.024 * focus);
-    return Positioned(
-      key: ValueKey(index),
-      top: y - size / 2,
-      child: Transform.translate(
-        offset: Offset(side * x * size, 0),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Below this angle the front cover occludes the spine.
-            if (side * yaw > .24)
-              Positioned(
-                left: (size - thickness) / 2,
-                top: 0,
-                width: thickness,
-                height: size,
-                child: Transform(
-                  key: ValueKey('duo_spine_$index'),
-                  alignment: Alignment.center,
-                  transform: face.clone()
-                    ..translateByDouble(side * size / 2, 0, 0, 1)
-                    ..rotateY(-side * math.pi / 2)
-                    ..translateByDouble(side * thickness / 2, 0, 0, 1),
-                  child: GestureDetector(
-                    onTap: tap,
-                    excludeFromSemantics: true,
-                    child: ExcludeSemantics(
-                      child: _DuoSpine(song: song, size: size),
-                    ),
-                  ),
-                ),
-              ),
-            Transform(
-              key: ValueKey('duo_cover_$index'),
-              alignment: Alignment.center,
-              transform: face,
-              child: Semantics(
-                button: true,
-                label: '${song.title} · ${song.artist}',
+    return RepaintBoundary(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Below this angle the front cover occludes the spine.
+          if (side * yaw > .24)
+            Positioned(
+              left: (size - thickness) / 2,
+              top: 0,
+              width: thickness,
+              height: size,
+              child: Transform(
+                key: ValueKey('duo_spine_$index'),
+                alignment: Alignment.center,
+                transform: face.clone()
+                  ..translateByDouble(side * size / 2, 0, 0, 1)
+                  ..rotateY(-side * math.pi / 2)
+                  ..translateByDouble(side * thickness / 2, 0, 0, 1),
                 child: GestureDetector(
-                  onTap: current && d <= .05 && !widget.controlsVisible
-                      ? null
-                      : tap,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: .12 + shade * .18,
-                              ),
-                              blurRadius: size * .055,
-                              offset: Offset(
-                                side * shade * size * .04,
-                                size * .025,
-                              ),
-                            ),
-                          ],
-                        ),
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment(-side, 0),
-                              end: Alignment(side, 0),
-                              colors: [
-                                Colors.black.withValues(alpha: .36 * shade),
-                                Colors.black.withValues(alpha: .08 * shade),
-                                Colors.white.withValues(alpha: .16 * shade),
-                              ],
-                              stops: const [0, .36, 1],
-                            ),
-                          ),
-                          child: _duoCover(song, size),
-                        ),
-                      ),
-                      if (d < .5)
-                        Positioned(
-                          left: size * .07,
-                          bottom: size * .07,
-                          child: Opacity(
-                            opacity: spread,
-                            child: _animatedControls(
-                              visible: widget.controlsVisible,
-                              direction: 0,
-                              child: StreamBuilder<PlayerState>(
-                                stream: music.player.playerStateStream,
-                                builder: (_, state) => Icon(
-                                  current &&
-                                          (state.data?.playing ??
-                                              music.player.playing)
-                                      ? Icons.pause_circle_filled
-                                      : Icons.play_circle_fill,
-                                  color: Colors.white,
-                                  size: size * .18,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                  onTap: tap,
+                  excludeFromSemantics: true,
+                  child: ExcludeSemantics(
+                    child: _DuoSpine(song: song, size: size),
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          Transform(
+            key: ValueKey('duo_cover_$index'),
+            alignment: Alignment.center,
+            transform: face,
+            child: Semantics(
+              button: true,
+              label: '${song.title} · ${song.artist}',
+              child: GestureDetector(
+                onTap: current && d <= .05 && !widget.controlsVisible
+                    ? null
+                    : tap,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: .12 + shade * .18,
+                            ),
+                            blurRadius: size * .055,
+                            offset: Offset(
+                              side * shade * size * .04,
+                              size * .025,
+                            ),
+                          ),
+                        ],
+                      ),
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment(-side, 0),
+                            end: Alignment(side, 0),
+                            colors: [
+                              Colors.black.withValues(alpha: .36 * shade),
+                              Colors.black.withValues(alpha: .08 * shade),
+                              Colors.white.withValues(alpha: .16 * shade),
+                            ],
+                            stops: const [0, .36, 1],
+                          ),
+                        ),
+                        child: _duoCover(song, size),
+                      ),
+                    ),
+                    if (d < .5)
+                      Positioned(
+                        left: size * .07,
+                        bottom: size * .07,
+                        child: Opacity(
+                          opacity: spread,
+                          child: _animatedControls(
+                            visible: widget.controlsVisible,
+                            direction: 0,
+                            child: StreamBuilder<PlayerState>(
+                              stream: music.player.playerStateStream,
+                              builder: (_, state) => Icon(
+                                current &&
+                                        (state.data?.playing ??
+                                            music.player.playing)
+                                    ? Icons.pause_circle_filled
+                                    : Icons.play_circle_fill,
+                                color: Colors.white,
+                                size: size * .18,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -115,6 +115,50 @@ double _miniOpacity(WidgetTester tester) => tester
     .opacity;
 
 void main() {
+  testWidgets('Duo 滑动复用远端封面，切歌后展开新封面', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    DuoMode.enabled.value = true;
+    addTearDown(() => DuoMode.enabled.value = false);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 720);
+    addTearDown(tester.view.reset);
+    final music = _SwipeMusic()
+      ..queue = [
+        _SwipeMusic.first,
+        for (var i = 2; i <= 30; i++)
+          Song(id: '$i', title: '歌曲$i', artist: '歌手', source: 'test'),
+      ]
+      ..queueIndex = 0;
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: MusicMiniPlayer(music: music, wideLayout: true)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('甲'));
+    await tester.pumpAndSettle();
+    final flow = find.byKey(const ValueKey('duo_flow'));
+    final cover = find.byKey(const ValueKey('duo_cover_6'));
+    final gesture = await tester.startGesture(tester.getCenter(flow));
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final initial = tester.widget<Transform>(cover);
+    final x = tester.getCenter(cover).dx;
+    await gesture.moveBy(const Offset(-30, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getCenter(cover).dx, lessThan(x));
+    expect(tester.widget<Transform>(cover), same(initial));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await music.playQueueIndex(6);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(cover).dx, closeTo(tester.getCenter(flow).dx, .01));
+    expect(find.byKey(const ValueKey('duo_spine_6')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
     testWidgets('Duo $type 横滑只浏览，单击封面或侧边播放，关闭恢复原页', (tester) async {
       SharedPreferences.setMockInitialValues({});

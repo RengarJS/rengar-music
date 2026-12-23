@@ -471,6 +471,19 @@ void RenderLyrics() {
   DeleteDC(memory); ReleaseDC(nullptr, screen);
 }
 
+std::optional<LyricsControl> pressed_lyrics_control;
+
+bool InsideLyrics(HWND window, POINT p) {
+  RECT client = {};
+  return GetClientRect(window, &client) && PtInRect(&client, p);
+}
+
+LyricsControl LyricsControlAt(HWND window, POINT p) {
+  RECT client = {};
+  GetClientRect(window, &client);
+  return HitLyricsControl(p.x, p.y, client.right);
+}
+
 LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
     case WM_MOUSEACTIVATE:
@@ -482,69 +495,52 @@ LRESULT CALLBACK LyricsWindowProc(HWND window, UINT message, WPARAM wparam, LPAR
       }
       break;
     case WM_SETCURSOR: {
-      if (lyrics_locked) {
-        SetCursor(LoadCursor(nullptr, IDC_HAND));
+      POINT cursor;
+      if (GetCursorPos(&cursor) && ScreenToClient(window, &cursor)) {
+        const bool button = LyricsControlAt(window, cursor) != LyricsControl::none;
+        SetCursor(LoadCursor(nullptr, lyrics_locked || button ? IDC_HAND : IDC_SIZEALL));
         return TRUE;
-      }
-      if (LOWORD(lparam) == HTCLIENT) {
-        POINT cursor;
-        if (GetCursorPos(&cursor)) {
-          ScreenToClient(window, &cursor);
-          RECT r;
-          GetClientRect(window, &r);
-          const auto control = HitLyricsControl(cursor.x, cursor.y, r.right);
-          if (lyrics_hovering && !lyrics_locked && control != LyricsControl::none) {
-            SetCursor(LoadCursor(nullptr, IDC_HAND));
-            return TRUE;
-          }
-        }
       }
       break;
     }
-    case WM_MOUSEMOVE:
-    case WM_NCMOUSEMOVE: {
-      TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT),
-          static_cast<DWORD>(TME_LEAVE | (message == WM_NCMOUSEMOVE ? TME_NONCLIENT : 0)), window, 0};
-      TrackMouseEvent(&tracking);
-      if (!lyrics_hovering) {
+    case WM_MOUSEMOVE: {
+      if (!lyrics_hovering && InsideLyrics(window, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)})) {
+        TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT), TME_LEAVE, window, 0};
+        TrackMouseEvent(&tracking);
         lyrics_hovering = true;
         RenderLyrics();
       }
-      break;
+      return 0;
     }
     case WM_MOUSELEAVE:
-    case WM_NCMOUSELEAVE: {
-      POINT cursor;
-      RECT window_rect;
-      const bool cursor_inside = GetCursorPos(&cursor) && GetWindowRect(window, &window_rect) &&
-          PtInRect(&window_rect, cursor);
-      if (cursor_inside) {
-        POINT client_cursor = cursor;
-        ScreenToClient(window, &client_cursor);
-        RECT client_rect;
-        GetClientRect(window, &client_rect);
-        const DWORD flags = TME_LEAVE |
-            (PtInRect(&client_rect, client_cursor) ? 0 : TME_NONCLIENT);
-        TRACKMOUSEEVENT tracking = {sizeof(TRACKMOUSEEVENT), flags, window, 0};
-        TrackMouseEvent(&tracking);
-      } else {
-        lyrics_hovering = false;
-        lyrics_unlock_visible = false;
-      }
+      lyrics_hovering = false;
+      lyrics_unlock_visible = false;
       RenderLyrics();
-      break;
+      return 0;
+    case WM_NCHITTEST:
+      // Keep the toolbar and lyrics in one client area, even before hover.
+      return HTCLIENT;
+    case WM_LBUTTONDOWN: {
+      POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      const auto control = LyricsControlAt(window, p);
+      if (!lyrics_locked && control == LyricsControl::none) {
+        ClientToScreen(window, &p);
+        return DefWindowProc(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(p.x, p.y));
+      }
+      pressed_lyrics_control = control;
+      SetCapture(window);
+      return 0;
     }
-    case WM_NCHITTEST: {
-      if (lyrics_locked) return HTCLIENT;
-      POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}; ScreenToClient(window, &p);
-      RECT r; GetClientRect(window, &r);
-      return lyrics_hovering && HitLyricsControl(p.x, p.y, r.right) != LyricsControl::none
-          ? HTCLIENT : HTCAPTION;
-    }
+    case WM_CAPTURECHANGED:
+      pressed_lyrics_control.reset();
+      return 0;
     case WM_LBUTTONUP: {
-      RECT r; GetClientRect(window, &r);
-      const int x = GET_X_LPARAM(lparam), y = GET_Y_LPARAM(lparam);
-      const auto control = HitLyricsControl(x, y, r.right);
+      const auto pressed = pressed_lyrics_control;
+      if (GetCapture() == window) ReleaseCapture();
+      const POINT p = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      if (!pressed || !InsideLyrics(window, p)) return 0;
+      const auto control = LyricsControlAt(window, p);
+      if (*pressed != control) return 0;
       if (lyrics_locked) {
         if (lyrics_unlock_visible && control == LyricsControl::lock) {
           lyrics_locked = false;
