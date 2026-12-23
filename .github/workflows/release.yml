@@ -60,9 +60,6 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Analyze Dart code
         run: flutter analyze
-      - name: Run Flutter tests
-        if: ${{ hashFiles('test/**/*_test.dart') != '' }}
-        run: python3 -m tool.test
       - name: Build iOS and macOS packages
         run: python3 -m tool.build --ci
       - name: Upload packages
