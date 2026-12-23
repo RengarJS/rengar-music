@@ -502,6 +502,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         final music = ref.watch(musicControllerProvider);
         final device = ref.watch(deviceInfoProvider);
         final wideLayout = device.isPad || device.isPc;
+        final body = content();
+        final splitSettings = body is _SplitSettings;
+        final colors = Theme.of(routeContext).colorScheme;
         return MusicPageScaffold(
           music: music,
           showPlayer: showPlayer,
@@ -509,10 +512,21 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           appBar: showAppBar
               ? AppBar(
                   title: Text(title),
+                  backgroundColor: splitSettings ? colors.surface : null,
+                  scrolledUnderElevation: splitSettings ? 0 : null,
+                  shape: splitSettings
+                      ? Border(bottom: BorderSide(color: colors.outlineVariant))
+                      : null,
+                  titleTextStyle: splitSettings
+                      ? Theme.of(routeContext).textTheme.titleLarge?.copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : null,
                   leading: appBarBackButton(routeContext),
                 )
               : null,
-          body: SafeArea(top: !immersiveHeader, child: content()),
+          body: SafeArea(top: !immersiveHeader, child: body),
         );
       },
     );
@@ -539,14 +553,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (_desktopLyricsSettingsOpen) return;
     _desktopLyricsSettingsOpen = true;
     try {
-      await openPage(
-        '桌面歌词设置',
-        () => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
-        ),
-        showPlayer: false,
-      );
+      await openPage('桌面歌词设置', () => lyricsSettings(lyrics), showPlayer: false);
     } finally {
       _desktopLyricsSettingsOpen = false;
     }
@@ -1009,7 +1016,61 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     ],
   );
-  Widget settingsPage() => ListenableBuilder(
+  Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+    child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
+  );
+
+  Widget settingsPage() {
+    final device = ref.read(deviceInfoProvider);
+    final lyrics = DesktopLyricsScope.maybeOf(context);
+    final sections = <_SettingsSection>[
+      if (lyrics != null)
+        ('桌面歌词设置', Icons.lyrics_outlined, () => lyricsSettings(lyrics)),
+      ('音源与音质', Icons.graphic_eq_rounded, sourcePage),
+      ('错误日志', Icons.article_outlined, () => const DiagnosticLogPage()),
+      (
+        '数据管理',
+        Icons.storage_outlined,
+        () => DataManagementPage(
+          music: music,
+          themeController: widget.themeController,
+        ),
+      ),
+      (
+        '音乐缓存管理',
+        Icons.cleaning_services_outlined,
+        () => AudioCachePage(cache: music.audioCache),
+      ),
+      ('关于 RengarMusic', Icons.info_outline_rounded, aboutPage),
+    ];
+    if (device.isPad || device.isPc) {
+      return _SplitSettings([
+        ('通用', Icons.tune_rounded, generalSettings),
+        ...sections,
+      ]);
+    }
+    return generalSettings([
+      for (final (title, icon, page) in sections) ...[
+        const SizedBox(height: 8),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage(
+              page == aboutPage ? '关于' : title,
+              page,
+              showPlayer: false,
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  Widget generalSettings([List<Widget> links = const []]) => ListenableBuilder(
     listenable: widget.themeController,
     builder: (context, _) => ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -1109,82 +1170,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           const SizedBox(height: 8),
           const DesktopCloseSetting(),
         ],
-        if (DesktopLyricsScope.maybeOf(context) case final lyrics?) ...[
-          const SizedBox(height: 8),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(Icons.lyrics_outlined),
-              title: const Text('桌面歌词设置'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => openDesktopLyricsSettings(lyrics),
-            ),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('音源与音质'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('音源与音质', sourcePage, showPlayer: false),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.article_outlined),
-            title: const Text('错误日志'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '错误日志',
-              () => const DiagnosticLogPage(),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: const Text('数据管理'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '数据管理',
-              () => DataManagementPage(
-                music: music,
-                themeController: widget.themeController,
-              ),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('音乐缓存管理'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              '音乐缓存管理',
-              () => AudioCachePage(cache: music.audioCache),
-              showPlayer: false,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.info_outline_rounded),
-            title: const Text('关于 RengarMusic'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage('关于', aboutPage, showPlayer: false),
-          ),
-        ),
+        ...links,
       ],
     ),
   );
@@ -1216,4 +1202,102 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     ),
   );
+}
+
+typedef _SettingsSection = (String, IconData, Widget Function());
+
+class _SplitSettings extends StatefulWidget {
+  const _SplitSettings(this.sections);
+  final List<_SettingsSection> sections;
+
+  @override
+  State<_SplitSettings> createState() => _SplitSettingsState();
+}
+
+class _SplitSettingsState extends State<_SplitSettings> {
+  int selected = 0;
+  var navigator = GlobalKey<NavigatorState>();
+
+  void select(int index) {
+    if (selected == index) {
+      navigator.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    setState(() {
+      selected = index;
+      navigator = GlobalKey<NavigatorState>();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (title, _, page) = widget.sections[selected];
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          SizedBox(
+            width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
+            child: Material(
+              color: colors.surface,
+              child: ListView(
+                primary: false,
+                padding: const EdgeInsets.all(10),
+                children: [
+                  for (final (index, section) in widget.sections.indexed)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      minLeadingWidth: 24,
+                      horizontalTitleGap: 10,
+                      leading: Icon(section.$2, size: 21),
+                      title: Text(section.$1),
+                      selected: selected == index,
+                      selectedColor: colors.onPrimaryContainer,
+                      selectedTileColor: colors.primaryContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      onTap: () => select(index),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: NavigatorPopHandler<Object?>(
+              onPopWithResult: (result) => navigator.currentState?.pop(result),
+              child: Navigator(
+                key: navigator,
+                pages: [
+                  MaterialPage<void>(
+                    child: Scaffold(
+                      appBar: AppBar(
+                        title: Text(title),
+                        centerTitle: false,
+                        titleSpacing: 24,
+                        toolbarHeight: 44,
+                        titleTextStyle: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurfaceVariant,
+                            ),
+                        scrolledUnderElevation: 0,
+                        automaticallyImplyLeading: false,
+                      ),
+                      body: page(),
+                    ),
+                  ),
+                ],
+                onDidRemovePage: (_) {},
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

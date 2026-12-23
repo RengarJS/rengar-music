@@ -30,7 +30,10 @@ Map<String, dynamic> _group(
 ) => {'id': id, 'title': title, 'children': children};
 
 void main() {
-  testWidgets('导入、更新与删除音源时发现页同步刷新', (tester) async {
+  Future<_DynamicDiscoveryMusic> pumpHome(
+    WidgetTester tester,
+    DeviceType type,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final music = _DynamicDiscoveryMusic();
     addTearDown(music.dispose);
@@ -43,9 +46,9 @@ void main() {
       ProviderScope(
         overrides: [
           deviceInfoProvider.overrideWithValue(
-            const AppDeviceInfo(
-              type: DeviceType.pc,
-              operatingSystem: 'macos',
+            AppDeviceInfo(
+              type: type,
+              operatingSystem: type == DeviceType.pc ? 'macos' : 'ios',
               operatingSystemVersion: '15.0',
             ),
           ),
@@ -62,6 +65,41 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    return music;
+  }
+
+  testWidgets('手机设置逐页进入并返回一级列表', (tester) async {
+    await pumpHome(tester, DeviceType.mobile);
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('音源与音质'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入音源'), findsOneWidget);
+    expect(find.text('主题色'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('主题色'), findsOneWidget);
+  });
+
+  testWidgets('平板小窗口保留双栏并切换通用和音源', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpHome(tester, DeviceType.pad);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题色'), findsOneWidget);
+    await tester.tap(find.text('音源与音质'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入音源'), findsOneWidget);
+    await tester.tap(find.text('通用'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题色'), findsOneWidget);
+  });
+
+  testWidgets('导入、更新与删除音源时发现页同步刷新', (tester) async {
+    final music = await pumpHome(tester, DeviceType.pc);
     expect(find.byKey(const ValueKey('discovery_empty_state')), findsOneWidget);
     expect(find.text('音乐，让每一刻更动听'), findsOneWidget);
 
@@ -71,10 +109,24 @@ void main() {
     await tester.tap(find.text('音源与音质'));
     await tester.pumpAndSettle();
 
+    final detail = find.text('导入音源');
+    final menu = find.text('通用').first;
+    expect(tester.getCenter(menu).dx, lessThan(tester.getCenter(detail).dx));
+    final position = tester.getCenter(menu);
+    Navigator.of(tester.element(detail)).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('三级详情')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(menu), position);
+    expect(find.text('三级详情'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(detail, findsOneWidget);
+
     // 1. 首次导入音源（先进入仅支持搜索的旧版本，再更新为支持发现的新版本）
     music.applySource(version: '1.0.0', discoverable: false);
-    await tester.pumpAndSettle();
-    await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -91,8 +143,6 @@ void main() {
     await tester.pumpAndSettle();
 
     music.applySource(version: '2.0.0', discoverable: true);
-    await tester.pumpAndSettle();
-    await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
