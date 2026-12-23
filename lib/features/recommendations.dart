@@ -603,6 +603,32 @@ class _RecommendationsState extends State<Recommendations> {
         final twoColumns =
             widget.wideLayout &&
             constraints.maxWidth - widget.leftPadding - rightInset >= 760;
+        final searchBar =
+            widget.searchBarBuilder?.call(selectProvider) ?? widget.searchBar;
+        if (active == null && widget.wideLayout) {
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: SizedBox(
+                width: 880,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (searchBar != null) ...[
+                      searchBar,
+                      const SizedBox(height: 27),
+                    ],
+                    const _DiscoveryEmptyState(),
+                    const SizedBox(height: 28),
+                    _DiscoveryMoodSection(
+                      singleRow: constraints.maxWidth - 48 >= 760,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return PagedScrollView(
           onRefresh: () async {
             if (available) await loadProvider(providerId!, forceRefresh: true);
@@ -622,13 +648,10 @@ class _RecommendationsState extends State<Recommendations> {
               ),
               sliver: SliverList.list(
                 children: [
-                  if (widget.searchBar != null ||
-                      widget.searchBarBuilder != null)
+                  if (searchBar != null)
                     Padding(
                       padding: const EdgeInsets.only(right: 22),
-                      child:
-                          widget.searchBarBuilder?.call(selectProvider) ??
-                          widget.searchBar!,
+                      child: searchBar,
                     ),
                   const SizedBox(height: 27),
                   if (categoriesLoading) ...[
@@ -1221,11 +1244,35 @@ class _DiscoveryEmptyState extends StatelessWidget {
 }
 
 class _DiscoveryMoodSection extends StatelessWidget {
-  const _DiscoveryMoodSection();
+  const _DiscoveryMoodSection({this.singleRow = false});
+  final bool singleRow;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const cards = [
+      _DiscoveryMoodCard(
+        icon: Icons.nights_stay_outlined,
+        title: '慢一点',
+        detail: '在旋律里放松',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.wb_sunny_outlined,
+        title: '专注此刻',
+        detail: '让思绪找到节奏',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.directions_walk_rounded,
+        title: '自在漫步',
+        detail: '让音乐陪你走走',
+      ),
+      _DiscoveryMoodCard(
+        icon: Icons.headphones_rounded,
+        title: '享受独处',
+        detail: '留一刻给自己',
+      ),
+    ];
+    final columns = singleRow ? 4 : 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1236,51 +1283,19 @@ class _DiscoveryMoodSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.nights_stay_outlined,
-                  title: '慢一点',
-                  detail: '在旋律里放松',
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.wb_sunny_outlined,
-                  title: '专注此刻',
-                  detail: '让思绪找到节奏',
-                ),
-              ),
-            ],
+        for (var i = 0; i < cards.length; i += columns) ...[
+          if (i > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                for (final card in cards.getRange(i, i + columns))
+                  Expanded(child: card),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        const IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.directions_walk_rounded,
-                  title: '自在漫步',
-                  detail: '让音乐陪你走走',
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _DiscoveryMoodCard(
-                  icon: Icons.headphones_rounded,
-                  title: '享受独处',
-                  detail: '留一刻给自己',
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
         const SizedBox(height: 28),
         Center(
           child: Text(

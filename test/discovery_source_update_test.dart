@@ -83,6 +83,22 @@ void main() {
     expect(find.text('主题色'), findsOneWidget);
   });
 
+  testWidgets('电脑空发现页居中限宽，缩窄后场景卡片换行', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await pumpHome(tester, DeviceType.pc);
+    final banner = tester.getRect(
+      find.byKey(const ValueKey('discovery_empty_state')),
+    );
+    expect(banner.width, 880);
+    expect(banner.top, greaterThan(180));
+    double row(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(row('慢一点'), row('享受独处'));
+    await tester.binding.setSurfaceSize(const Size(640, 480));
+    await tester.pumpAndSettle();
+    expect(row('慢一点'), lessThan(row('享受独处')));
+  });
+
   testWidgets('平板小窗口保留双栏并切换通用和音源', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
