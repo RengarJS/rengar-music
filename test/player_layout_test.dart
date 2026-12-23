@@ -95,6 +95,17 @@ class _SwipeMusic extends _Music {
   }
 }
 
+double _miniOpacity(WidgetTester tester) => tester
+    .widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('mini_progress')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    )
+    .opacity;
+
 void main() {
   testWidgets('PC 迷你进度条悬停展开，拖动预览并跳转', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -123,11 +134,13 @@ void main() {
     );
     final bar = find.byKey(const ValueKey('mini_progress'));
     final rect = tester.getRect(bar);
+    expect(_miniOpacity(tester), lessThan(1));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer();
     await mouse.moveTo(rect.center);
     await tester.pumpAndSettle();
     expect(tester.getSize(bar).height, greaterThan(rect.height));
+    expect(_miniOpacity(tester), 1);
     final times = find.textContaining(RegExp(r'\d+:\d{2}'));
     expect(times, findsNothing);
     await mouse.down(rect.center);
@@ -374,12 +387,16 @@ void main() {
       if (wide) expect(find.byTooltip('上一首'), findsOneWidget);
       if (wide) expect(find.byTooltip('下一首'), findsOneWidget);
       final bar = tester.getRect(find.byKey(const ValueKey('mini_progress')));
+      final page = find.byKey(const ValueKey('player_page'));
       final miniY = type == DeviceType.pc ? bar.center.dy : null;
       if (type != DeviceType.pc) {
         final touch = await tester.startGesture(bar.center.translate(0, -9));
+        await tester.pump();
+        expect(_miniOpacity(tester), 1);
         await touch.moveTo(bar.center.translate(bar.width / 4, 0));
         await touch.up();
         await tester.pumpAndSettle();
+        expect(_miniOpacity(tester), lessThan(1));
         expect(player.sought, const Duration(minutes: 3));
         expect(find.byTooltip('关闭播放页'), findsNothing);
       }
@@ -387,13 +404,11 @@ void main() {
       if (miniY != null) {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 150));
-        expect(
-          tester.getCenter(find.byType(Slider)).dy,
-          closeTo(miniY - 16, 1),
-        );
+        expect(tester.getTopLeft(page).dy, inExclusiveRange(0, 480));
       }
       await tester.pumpAndSettle();
       if (miniY != null) {
+        expect(tester.getTopLeft(page).dy, 0);
         expect(
           tester.getCenter(find.byType(Slider)).dy,
           closeTo(miniY - 16, 1),
@@ -500,6 +515,12 @@ void main() {
           widePlay.dx - tester.getCenter(find.byTooltip('调节音量')).dx,
           lessThan(150),
         );
+        await tester.tap(find.byTooltip('关闭播放页'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.getTopLeft(page).dy, inExclusiveRange(0, 800));
+        await tester.pumpAndSettle();
+        expect(page, findsNothing);
       }
       expect(tester.takeException(), isNull);
     });

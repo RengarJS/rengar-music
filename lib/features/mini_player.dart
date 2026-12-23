@@ -61,6 +61,7 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
   double? dragPosition;
   int seekGeneration = 0;
   bool _hovered = false;
+  bool _pressed = false;
 
   Future<void> _seek(double value) async {
     final generation = seekGeneration;
@@ -74,7 +75,7 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
   }
 
   Widget _miniProgress(double position, double total) {
-    final active = _hovered || dragPosition != null;
+    final active = _hovered || _pressed;
     final fraction = total == 0 ? 0.0 : position / total;
     return MouseRegion(
       cursor: total > 0 ? SystemMouseCursors.click : MouseCursor.defer,
@@ -84,37 +85,45 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
         builder: (context, constraints) {
           double at(Offset point) =>
               (point.dx / constraints.maxWidth).clamp(0.0, 1.0) * total;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: total == 0
-                ? null
-                : (event) => _seek(at(event.localPosition)),
-            onHorizontalDragStart: total == 0
-                ? null
-                : (event) {
-                    seekGeneration++;
-                    setState(() => dragPosition = at(event.localPosition));
-                  },
-            onHorizontalDragUpdate: total == 0
-                ? null
-                : (event) =>
-                      setState(() => dragPosition = at(event.localPosition)),
-            onHorizontalDragEnd: total == 0
-                ? null
-                : (_) => _seek(dragPosition!),
-            onHorizontalDragCancel: () {
-              setState(() => dragPosition = null);
-            },
-            child: Align(
-              alignment: Alignment.center,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                height: active ? 9 : 4,
-                child: LinearProgressIndicator(
-                  key: const ValueKey('mini_progress'),
-                  borderRadius: BorderRadius.circular(5),
-                  value: fraction,
-                  semanticsLabel: '播放进度',
+          return Listener(
+            onPointerDown: (_) => setState(() => _pressed = true),
+            onPointerUp: (_) => setState(() => _pressed = false),
+            onPointerCancel: (_) => setState(() => _pressed = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: total == 0
+                  ? null
+                  : (event) => _seek(at(event.localPosition)),
+              onHorizontalDragStart: total == 0
+                  ? null
+                  : (event) {
+                      seekGeneration++;
+                      setState(() => dragPosition = at(event.localPosition));
+                    },
+              onHorizontalDragUpdate: total == 0
+                  ? null
+                  : (event) =>
+                        setState(() => dragPosition = at(event.localPosition)),
+              onHorizontalDragEnd: total == 0
+                  ? null
+                  : (_) => _seek(dragPosition!),
+              onHorizontalDragCancel: () {
+                setState(() => dragPosition = null);
+              },
+              child: Align(
+                alignment: Alignment.center,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  height: active ? 9 : 4,
+                  child: Opacity(
+                    opacity: active ? 1 : .55,
+                    child: LinearProgressIndicator(
+                      key: const ValueKey('mini_progress'),
+                      borderRadius: BorderRadius.circular(5),
+                      value: fraction,
+                      semanticsLabel: '播放进度',
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -888,8 +897,15 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
         await Navigator.of(context).push<void>(
           PageRouteBuilder<void>(
             pageBuilder: (context, _, _) => buildPlayer(context),
-            transitionsBuilder: (_, animation, _, child) =>
-                FadeTransition(opacity: animation, child: child),
+            transitionsBuilder: (_, animation, _, child) => SlideTransition(
+              position: animation.drive(
+                Tween<Offset>(
+                  begin: const Offset(0, 1),
+                  end: Offset.zero,
+                ).chain(CurveTween(curve: Curves.easeOutCubic)),
+              ),
+              child: child,
+            ),
           ),
         );
       } else {
