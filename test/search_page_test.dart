@@ -7,12 +7,24 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/search_page.dart';
-import 'package:rengar_music/features/widgets/pagination.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
   @override
   Future<void> dispose() async {}
+}
+
+class _SearchMusic extends MusicController {
+  _SearchMusic() : super(player: _Player());
+
+  @override
+  Future<void> loadSearchPage(SearchSection section) async {
+    section.pages.add([
+      {'id': 'c', 'title': '专辑C'},
+    ]);
+    section.nextCursor = null;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -88,10 +100,10 @@ void main() {
   });
 
   for (final device in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
-    testWidgets('$device 按搜索分类切换分页控件', (tester) async {
+    testWidgets('$device 搜索滚动到底部自动追加下一页', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = TextEditingController(text: '测试');
-      final music = MusicController(player: _Player())
+      final music = _SearchMusic()
         ..sources = [
           const MusicSource(
             id: 'demo',
@@ -110,6 +122,7 @@ void main() {
             )
             ..pages.add([
               {'id': 'a', 'title': '专辑A'},
+              for (var i = 0; i < 20; i++) {'id': '$i', 'title': '专辑$i'},
             ])
             ..nextCursor = '2',
           SearchSection(
@@ -136,20 +149,28 @@ void main() {
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: MusicSearchPage(music: music, controller: controller),
+              body: ListenableBuilder(
+                listenable: music,
+                builder: (_, _) =>
+                    MusicSearchPage(music: music, controller: controller),
+              ),
             ),
           ),
         ),
       );
-      final more = device == DeviceType.pc
-          ? find.byType(Pagination)
-          : find.text('加载更多');
       await tester.tap(find.widgetWithText(ChoiceChip, '专辑'));
       await tester.pumpAndSettle();
-      expect(more, findsOneWidget);
+      expect(find.text('加载更多'), findsNothing);
+      expect(find.text('专辑C'), findsNothing);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+      await tester.pumpAndSettle();
+      expect(find.text('专辑A'), findsOneWidget);
+      expect(find.text('专辑C'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 1500));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, '精选'));
       await tester.pumpAndSettle();
-      expect(more, findsNothing);
+      expect(find.text('专辑C'), findsNothing);
       expect(find.text('精选B'), findsOneWidget);
       expect(find.text('专辑A'), findsNothing);
     });

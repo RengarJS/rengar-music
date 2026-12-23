@@ -7,7 +7,7 @@ import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
-import 'package:rengar_music/features/widgets/pagination.dart';
+import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -194,7 +194,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onInputChanged);
-    scrollController.addListener(_onScroll);
     music.loadSearchHistory();
   }
 
@@ -209,33 +208,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   }
 
   void _onInputChanged() => setState(() {});
-
-  void _onScroll() {
-    final section = active;
-    if (section == null ||
-        section.failed ||
-        section.nextCursor == null ||
-        ref.read(deviceInfoProvider).isPc ||
-        !scrollController.hasClients ||
-        scrollController.position.extentAfter >= 200) {
-      return;
-    }
-    unawaited(music.loadSearchPage(section));
-  }
-
-  Future<void> _goToPage(SearchSection section, int page) async {
-    if (section.loading || page < 0) return;
-    while (page >= section.pages.length && section.nextCursor != null) {
-      final before = section.pages.length;
-      await music.loadSearchPage(section);
-      if (!mounted || active != section || section.pages.length == before) {
-        return;
-      }
-    }
-    if (page >= section.pages.length) return;
-    setState(() => section.currentPage = page);
-    if (scrollController.hasClients) scrollController.jumpTo(0);
-  }
 
   @override
   void dispose() {
@@ -336,7 +308,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final device = ref.watch(deviceInfoProvider);
-    final isPc = device.isPc;
     final wideLayout = device.isPad || device.isPc;
     final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
     final section = active;
@@ -385,115 +356,105 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                       .chain(CurveTween(curve: Curves.easeOutCubic))
                       .animate(ModalRoute.of(context)!.animation!)
                 : const AlwaysStoppedAnimation(Offset.zero),
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification is OverscrollNotification ||
-                    notification is ScrollUpdateNotification) {
-                  _onScroll();
-                }
-                return false;
-              },
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                key: const PageStorageKey('music-search'),
-                controller: scrollController,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
-                    sliver: SliverList.list(
-                      children: [
-                        if (hasSource && music.searchSections.length > 1) ...[
-                          _tabBar(),
-                          const SizedBox(height: 24),
-                        ],
-                        ClipRect(
-                          child: AnimatedSwitcher(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 260),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            layoutBuilder: (currentChild, previousChildren) =>
-                                Stack(
-                                  alignment: Alignment.topCenter,
-                                  children: [
-                                    for (final child in previousChildren)
-                                      Positioned(
-                                        top: 0,
-                                        left: 0,
-                                        right: 0,
-                                        child: IgnorePointer(
-                                          child: ExcludeSemantics(
-                                            child: HeroMode(
-                                              enabled: false,
-                                              child: child,
-                                            ),
+            child: PagedScrollView(
+              loading: section?.loading ?? false,
+              failed: section?.failed ?? false,
+              onLoadMore: section == null || section.nextCursor == null
+                  ? null
+                  : () => music.loadSearchPage(section),
+              key: const PageStorageKey('music-search'),
+              controller: scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
+                  sliver: SliverList.list(
+                    children: [
+                      if (hasSource && music.searchSections.length > 1) ...[
+                        _tabBar(),
+                        const SizedBox(height: 24),
+                      ],
+                      ClipRect(
+                        child: AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 260),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          layoutBuilder: (currentChild, previousChildren) =>
+                              Stack(
+                                alignment: Alignment.topCenter,
+                                children: [
+                                  for (final child in previousChildren)
+                                    Positioned(
+                                      top: 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: IgnorePointer(
+                                        child: ExcludeSemantics(
+                                          child: HeroMode(
+                                            enabled: false,
+                                            child: child,
                                           ),
                                         ),
                                       ),
-                                    ?currentChild,
-                                  ],
-                                ),
-                            transitionBuilder: (child, animation) {
-                              final incoming =
-                                  child.key ==
-                                  ValueKey('search_content_$selectedTab');
-                              final begin = incoming
-                                  ? _slideDirection
-                                  : -_slideDirection;
-                              return FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: Offset(begin * .15, 0),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
-                                ),
-                              );
-                            },
-                            child: Column(
-                              key: ValueKey('search_content_$selectedTab'),
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (!music.hasSearched &&
-                                    widget.controller.text.trim().isEmpty &&
-                                    music.searchHistory.isNotEmpty)
-                                  _history()
-                                else if (!hasSource || !music.hasSearched)
-                                  _empty(
-                                    Icons.manage_search_rounded,
-                                    '发现喜欢的音乐',
-                                    '输入关键词，探索歌曲与歌单。',
-                                  )
-                                else if (music.error != null)
-                                  _smallEmpty(music.error!)
-                                else if (section != null)
-                                  _section(section, wideLayout, isPc)
-                                else
-                                  for (final (index, item)
-                                      in music.searchSections.indexed) ...[
-                                    _heading(
-                                      item.category.name,
-                                      onTap: () => selectTab(index + 1),
                                     ),
-                                    _section(
-                                      item,
-                                      wideLayout,
-                                      isPc,
-                                      preview: true,
-                                    ),
-                                    const SizedBox(height: 24),
-                                  ],
-                              ],
-                            ),
+                                  ?currentChild,
+                                ],
+                              ),
+                          transitionBuilder: (child, animation) {
+                            final incoming =
+                                child.key ==
+                                ValueKey('search_content_$selectedTab');
+                            final begin = incoming
+                                ? _slideDirection
+                                : -_slideDirection;
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: Offset(begin * .15, 0),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Column(
+                            key: ValueKey('search_content_$selectedTab'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (!music.hasSearched &&
+                                  widget.controller.text.trim().isEmpty &&
+                                  music.searchHistory.isNotEmpty)
+                                _history()
+                              else if (!hasSource || !music.hasSearched)
+                                _empty(
+                                  Icons.manage_search_rounded,
+                                  '发现喜欢的音乐',
+                                  '输入关键词，探索歌曲与歌单。',
+                                )
+                              else if (music.error != null)
+                                _smallEmpty(music.error!)
+                              else if (section != null)
+                                _section(section, wideLayout)
+                              else
+                                for (final (index, item)
+                                    in music.searchSections.indexed) ...[
+                                  _heading(
+                                    item.category.name,
+                                    onTap: () => selectTab(index + 1),
+                                  ),
+                                  _section(item, wideLayout, preview: true),
+                                  const SizedBox(height: 24),
+                                ],
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -562,8 +523,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
 
   Widget _section(
     SearchSection section,
-    bool wideLayout,
-    bool isPc, {
+    bool wideLayout, {
     bool preview = false,
   }) {
     final category = section.category;
@@ -583,11 +543,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     }
     final items = preview
         ? section.pages.first.take(6).toList()
-        : isPc
-        ? section.pages[section.currentPage]
         : section.pages.expand((page) => page).toList();
     if (items.isEmpty) return _smallEmpty('暂无${category.name}结果');
-    final hasNext = section.nextCursor != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -629,25 +586,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
             ),
-        if (!preview && category.paginated && isPc && section.pageCount > 1)
-          Pagination(
-            page: section.currentPage + 1,
-            totalPages: section.pageCount,
-            showPageJump: section.total != null,
-            loading: section.loading,
-            hasNext: section.currentPage + 1 < section.pages.length || hasNext,
-            nextError: section.failed,
-            onPageChanged: (page) => _goToPage(section, page - 1),
-          )
-        else if (!preview && !isPc && hasNext)
-          Center(
-            child: section.loading
-                ? const CircularProgressIndicator()
-                : TextButton(
-                    onPressed: () => music.loadSearchPage(section),
-                    child: Text(section.failed ? '加载失败，重试' : '加载更多'),
-                  ),
-          ),
       ],
     );
   }

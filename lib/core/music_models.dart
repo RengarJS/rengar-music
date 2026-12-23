@@ -205,13 +205,5 @@ class SearchSection {
   final pages = <List<Map<String, dynamic>>>[];
   final cursors = <String>{};
   String? nextCursor;
-  int? total;
   bool loading = false, failed = false;
-  int currentPage = 0;
-  int get pageCount {
-    if (nextCursor == null) return pages.length;
-    final size = pages.first.length;
-    final count = ((total ?? 0) / size).ceil();
-    return count > pages.length ? count : pages.length + 1;
-  }
 }

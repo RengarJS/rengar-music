@@ -218,33 +218,6 @@ class _CategoryChipsSkeleton extends StatelessWidget {
   );
 }
 
-class _PlaylistGridSkeletonCard extends StatelessWidget {
-  const _PlaylistGridSkeletonCard();
-
-  @override
-  Widget build(BuildContext context) => _Skeleton(
-    label: '正在加载更多歌单',
-    child: LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SkeletonBlock(height: constraints.maxWidth, radius: 14),
-          const SizedBox(height: 9),
-          const FractionallySizedBox(
-            widthFactor: .8,
-            child: _SkeletonBlock(height: 13),
-          ),
-          const SizedBox(height: 7),
-          const FractionallySizedBox(
-            widthFactor: .55,
-            child: _SkeletonBlock(height: 12),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _PlaylistSkeleton extends StatelessWidget {
   const _PlaylistSkeleton();
 

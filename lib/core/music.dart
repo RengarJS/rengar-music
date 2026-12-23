@@ -1665,10 +1665,6 @@ class MusicController extends ChangeNotifier {
           (items.isEmpty || next == cursor || section.cursors.contains(next))) {
         throw const FormatException('分页游标无效');
       }
-      final total = page['totalEstimate'];
-      if (total is int && total >= 0 && total <= 1000000000) {
-        section.total = total;
-      }
       if (cursor != null) section.cursors.add(cursor);
       if (items.isNotEmpty || section.pages.isEmpty) section.pages.add(items);
       section.nextCursor = next;

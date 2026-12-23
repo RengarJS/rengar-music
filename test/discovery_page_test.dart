@@ -53,7 +53,7 @@ class _Music extends MusicController {
   final requests = <String>[];
   final ranks = <(String, String?)>[];
   Song? played;
-  bool fail = false;
+  bool fail = false, failNextRank = false;
   @override
   Future<List<Map<String, dynamic>>> discover(String providerId) async {
     requests.add(providerId);
@@ -90,7 +90,7 @@ class _Music extends MusicController {
     String? cursor,
   }) async {
     ranks.add((rank.id, cursor));
-    if (fail) throw Exception('不可用');
+    if (fail || (failNextRank && cursor != null)) throw Exception('不可用');
     return (
       [
         Song(
@@ -194,12 +194,16 @@ void main() {
       matching: find.byType(PlatformIcon),
     );
     expect(tester.widgetList<PlatformIcon>(icons).map((icon) => icon.id), [
-      'tx', 'wy',
+      'tx',
+      'wy',
     ]);
     await tester.tap(find.byTooltip('更多榜单'));
     await tester.pumpAndSettle();
     expect(tester.widgetList<PlatformIcon>(icons).map((icon) => icon.id), [
-      'tx', 'wy', 'tx', 'wy',
+      'tx',
+      'wy',
+      'tx',
+      'wy',
     ]);
   });
   for (final selection in ['aggregate', 'tone', 'platform-tone']) {
@@ -226,21 +230,18 @@ void main() {
         await tester.tap(find.text('摇滚'));
         await tester.pumpAndSettle();
       }
+      music.failPage = true;
       await tester.tap(find.text('查看全部 ›'));
       await tester.pumpAndSettle();
-      expect(music.pages.last, (
+      expect(music.pages[music.pages.length - 2], (
         selection == 'aggregate' ? 'aggregate' : 'tone',
         selection == 'tone' ? 'rock' : 'hot',
         null,
       ));
       expect(find.text('第一页歌单'), findsOneWidget);
-      music.failPage = true;
-      await tester.tap(find.text('加载更多'));
-      await tester.pumpAndSettle();
-      expect(find.text('第一页歌单'), findsOneWidget);
-      expect(find.text('歌单加载失败，点击重试'), findsOneWidget);
+      expect(find.text('加载失败，点击重试'), findsOneWidget);
       music.failPage = false;
-      await tester.tap(find.text('歌单加载失败，点击重试'));
+      await tester.tap(find.text('加载失败，点击重试'));
       await tester.pumpAndSettle();
       expect(find.text('第一页歌单'), findsOneWidget);
       expect(find.text('第二页歌单'), findsOneWidget);
@@ -274,6 +275,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('分类歌单B'), findsOneWidget);
       expect(find.text('热门歌单A'), findsNothing);
+      music.failNextRank = true;
       await tester.tap(find.widgetWithText(ChoiceChip, '热歌榜'));
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
@@ -281,18 +283,17 @@ void main() {
       await tester.tap(find.text('热歌榜第一首'));
       await tester.pumpAndSettle();
       expect(music.played?.title, '热歌榜第一首');
-      music.fail = true;
       await tester.drag(
         find.byType(CustomScrollView).first,
         const Offset(0, -700),
       );
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
-      expect(find.text('榜单加载失败，点击重试'), findsOneWidget);
-      music.fail = false;
-      await tester.ensureVisible(find.text('榜单加载失败，点击重试'));
+      expect(find.text('加载失败，点击重试'), findsOneWidget);
+      music.failNextRank = false;
+      await tester.ensureVisible(find.text('加载失败，点击重试'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('榜单加载失败，点击重试'));
+      await tester.tap(find.text('加载失败，点击重试'));
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第二首'), findsOneWidget);
       expect(music.ranks.last, ('second', 'next'));
