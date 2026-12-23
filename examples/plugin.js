@@ -70,7 +70,8 @@ export default {
     }
     return result
   },
-  playlistList(ctx, { category = 'hot', cursor }) {
+  playlistList(ctx, { category = 'hot', cursor, pageSize }) {
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw new Error('无效分页大小')
     if (!['hot', 'practice'].includes(category)) throw new Error('未知歌单分类')
     if (cursor === undefined) return { items: [playlist], nextCursor: '2' }
     if (cursor !== '2') throw new Error('无效游标')

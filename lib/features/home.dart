@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
@@ -10,10 +11,8 @@ import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/features/downloads_page.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/diagnostic_log_page.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
@@ -504,26 +503,17 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         final wideLayout = device.isPad || device.isPc;
         final body = content();
         final splitSettings = body is _SplitSettings;
-        final colors = Theme.of(routeContext).colorScheme;
         return MusicPageScaffold(
           music: music,
           showPlayer: showPlayer,
           wideLayout: wideLayout,
           appBar: showAppBar
-              ? AppBar(
-                  title: Text(title),
-                  backgroundColor: splitSettings ? colors.surface : null,
-                  scrolledUnderElevation: splitSettings ? 0 : null,
-                  shape: splitSettings
-                      ? Border(bottom: BorderSide(color: colors.outlineVariant))
-                      : null,
-                  titleTextStyle: splitSettings
-                      ? Theme.of(routeContext).textTheme.titleLarge?.copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                        )
-                      : null,
-                  leading: appBarBackButton(routeContext),
+              ? musicAppBar(
+                  routeContext,
+                  title: title,
+                  style: splitSettings
+                      ? MusicAppBarStyle.splitSettings
+                      : MusicAppBarStyle.standard,
                 )
               : null,
           body: SafeArea(top: !immersiveHeader, child: body),
@@ -1274,19 +1264,10 @@ class _SplitSettingsState extends State<_SplitSettings> {
                 pages: [
                   MaterialPage<void>(
                     child: Scaffold(
-                      appBar: AppBar(
-                        title: Text(title),
-                        centerTitle: false,
-                        titleSpacing: 24,
-                        toolbarHeight: 44,
-                        titleTextStyle: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: colors.onSurfaceVariant,
-                            ),
-                        scrolledUnderElevation: 0,
-                        automaticallyImplyLeading: false,
+                      appBar: musicAppBar(
+                        context,
+                        title: title,
+                        style: MusicAppBarStyle.section,
                       ),
                       body: page(),
                     ),

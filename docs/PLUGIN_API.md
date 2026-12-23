@@ -130,6 +130,7 @@ export default {
 | `params.type` | string | 搜索分类标识，仅调用 `search` 时传入 |
 | `params.query` | string | 搜索关键词，仅搜索方法使用 |
 | `params.id` | string | 资源标识，具体含义由方法定义 |
+| `params.pageSize` | number | 搜索、歌单列表、歌单详情和榜单详情必传的每页条数 |
 | `params.cursor` | string | 可选分页游标，首次请求时省略 |
 | `params.quality` | string | 可选音质标识，仅播放解析使用 |
 
@@ -162,13 +163,13 @@ searchTypes: [
 
 各分类独立分页。后续请求保持 `provider`、`type` 和 `query` 不变，仅传入该分类上一页返回的游标，详见[分页规则](#分页规则)。
 
-聚合搜索请求为 `{ type: 'song', query: '测试' }`。插件应搜索所有支持该分类的平台，并将资源合并在同一 `items` 数组中，保留各自真实平台标识。分页游标由插件维护各平台的独立进度，已结束的平台无需再次请求。某个平台失败时应尽可能返回其他平台的有效结果，并保留失败平台的进度供后续分页重试；全部失败时报告调用失败。聚合页面的大小可能随各平台的结果变化，不确定总数时省略 `totalEstimate`。
+聚合搜索请求为 `{ type: 'song', query: '测试', pageSize: 20 }`。插件应搜索所有支持该分类的平台，并将资源合并在同一 `items` 数组中，保留各自真实平台标识。分页游标由插件维护各平台的独立进度，已结束的平台无需再次请求。某个平台失败时应尽可能返回其他平台的有效结果，并保留失败平台的进度供后续分页重试；全部失败时报告调用失败。聚合页面的大小可能随各平台的结果变化，不确定总数时省略 `totalEstimate`。
 
 #### 单曲（支持分页）
 
 ```js
 // 请求
-{ provider: 'tone', type: 'song', query: '440' }
+{ provider: 'tone', type: 'song', query: '440', pageSize: 20 }
 
 // 响应
 {
@@ -185,7 +186,7 @@ searchTypes: [
 
 ```js
 // 请求
-{ provider: 'tone', type: 'playlist', query: '音高' }
+{ provider: 'tone', type: 'playlist', query: '音高', pageSize: 20 }
 
 // 响应
 { items: [{ id: 'demo', title: '音高练习', trackCount: 1 }] }
@@ -197,7 +198,7 @@ searchTypes: [
 
 ```js
 // 请求
-{ provider: 'tone', type: 'practice', query: '440' }
+{ provider: 'tone', type: 'practice', query: '440', pageSize: 20 }
 
 // 响应
 { items: [{ id: 'a4', title: '440 Hz', artists: ['测试音'] }] }
@@ -355,15 +356,15 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 ```js
 // 单平台分类，随后翻页
-{ provider: 'tone', category: 'practice' }
-{ provider: 'tone', category: 'practice', cursor: '2' }
+{ provider: 'tone', category: 'practice', pageSize: 12 }
+{ provider: 'tone', category: 'practice', pageSize: 12, cursor: '2' }
 // 聚合热门，provider 省略
-{ category: 'hot' }
+{ category: 'hot', pageSize: 12 }
 // 响应；没有下一页时省略 nextCursor
 { items: [{ id: 'demo', provider: 'tone', title: '练习歌单' }], nextCursor: '2' }
 ```
 
-资源字段沿用歌单搜索结果，聚合结果必须包含真实 `provider`。所属平台需支持 `playlist.detail`。每页数量由插件决定，12 个仅为建议。客户端按平台与资源 ID 去重，追加显示；失败重试同一游标，不能跳过失败页。游标必须推进，结束时省略 `nextCursor`，允许空页携带后续游标。
+资源字段沿用歌单搜索结果，聚合结果必须包含真实 `provider`。所属平台需支持 `playlist.detail`。客户端按平台与资源 ID 去重，追加显示；失败重试同一游标，不能跳过失败页。游标必须推进，结束时省略 `nextCursor`，允许空页携带后续游标。
 
 聚合游标由插件维护各平台独立进度，并绑定分类：已结束的平台不再请求；部分平台失败时返回成功平台的数据，保留失败平台进度；全部失败时抛出错误供重试。不得用搜索关键词代替分类查询，也不得在客户端对同一份发现预览切片来模拟分页。
 
@@ -373,7 +374,7 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 ```js
 // 请求
-{ provider: 'tone', id: 'demo' }
+{ provider: 'tone', id: 'demo', pageSize: 20 }
 
 // 响应
 {
@@ -390,7 +391,7 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 ```js
 // 请求
-{ provider: 'tone', id: 'top' }
+{ provider: 'tone', id: 'top', pageSize: 20 }
 
 // 响应
 {
@@ -403,18 +404,18 @@ Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 App
 
 ## 分页规则
 
-可选参数 `params.pageSize` 为建议的每页条数。PC 和平板在搜索、歌单详情和榜单详情传 30，歌单列表传 18。手机和未知设备省略该参数。插件可按上游限制调整或忽略此值，客户端始终按 `nextCursor` 续页。
+搜索、歌单详情和榜单详情的 `params.pageSize` 在 PC 和平板为 30，在手机和未知设备为 20。歌单列表分别为 18 和 12。每次请求都必须传入正整数，续页保持不变。上游固定分页时以实际返回为准，客户端始终按 `nextCursor` 续页。
 
 支持分页的方法在首个请求中不接收 `cursor`。存在下一页时，插件返回非空字符串 `nextCursor`。客户端在下一次调用时将其作为 `cursor` 原样传入。末页省略 `nextCursor`，无结果时返回 `{ items: [] }`。搜索结果可通过 `totalEstimate` 提供预计总数。
 
 ```js
 // 第一次请求
-{ provider: 'tone', type: 'song', query: '测试' }
+{ provider: 'tone', type: 'song', query: '测试', pageSize: 20 }
 // 第一页响应
 { items: [{ id: '1', title: '测试一' }], nextCursor: '2', totalEstimate: 2 }
 
 // 第二页请求
-{ provider: 'tone', type: 'song', query: '测试', cursor: '2' }
+{ provider: 'tone', type: 'song', query: '测试', pageSize: 20, cursor: '2' }
 // 末页响应
 { items: [{ id: '2', title: '测试二' }] }
 ```

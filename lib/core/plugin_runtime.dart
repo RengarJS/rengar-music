@@ -43,7 +43,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'search',
-    extra: {if (largePages) 'pageSize': 30},
+    extra: {'pageSize': largePages ? 30 : 20},
     query: query,
     type: type,
     cursor: cursor,
@@ -115,7 +115,7 @@ class PluginRuntime {
     providerId: providerId,
     operation: 'playlist.list',
     cursor: cursor,
-    extra: {'category': category, if (largePages) 'pageSize': 18},
+    extra: {'category': category, 'pageSize': largePages ? 18 : 12},
   );
 
   Future<Map<String, dynamic>> playlistGet({
@@ -127,7 +127,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'playlist.detail',
-    extra: {if (largePages) 'pageSize': 30},
+    extra: {'pageSize': largePages ? 30 : 20},
     id: id,
     cursor: cursor,
   );
@@ -141,7 +141,7 @@ class PluginRuntime {
     script: script,
     providerId: providerId,
     operation: 'rank.detail',
-    extra: {if (largePages) 'pageSize': 30},
+    extra: {'pageSize': largePages ? 30 : 20},
     id: id,
     cursor: cursor,
   );

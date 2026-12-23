@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/recommendations.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 
 class _Player extends Fake implements AudioPlayer {

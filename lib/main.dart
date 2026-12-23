@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
@@ -25,7 +26,6 @@ import 'package:rengar_music/features/windows_title_bar.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 
 const _windowChromeChannel = MethodChannel('rengar_music/window_chrome');
 

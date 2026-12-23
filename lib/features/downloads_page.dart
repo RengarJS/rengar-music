@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:async';
@@ -10,7 +11,6 @@ import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/local_playlists.dart' show sameSong;
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
 import 'package:rengar_music/features/recommendations.dart' show Artwork;
@@ -32,10 +32,7 @@ void openDownloadManagement(
           return MusicPageScaffold(
             music: music,
             wideLayout: wideLayout,
-            appBar: AppBar(
-              title: const Text('下载管理'),
-              leading: appBarBackButton(context),
-            ),
+            appBar: musicAppBar(context, title: '下载管理'),
             body: SafeArea(
               child: WidePageContent(
                 wideLayout: wideLayout,

@@ -12,15 +12,15 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 void main() {
   final example = File('examples/plugin.js').readAsStringSync();
   const runtime = PluginRuntime();
-  test('大屏歌单列表建议每页 18 条，默认不传条数', () async {
+  test('歌单列表大屏传 18 条，手机传 12 条', () async {
     final script = example.replaceFirst(
       "nextCursor: '2'",
-      "nextCursor: String(arguments[1].pageSize ?? 'default')",
+      "nextCursor: String(pageSize)",
     );
     for (final large in [false, true]) {
       final page = await PluginRuntime(largePages: large)
           .playlistList(script: script, providerId: 'tone', category: 'hot');
-      expect(page['nextCursor'], large ? '18' : 'default');
+      expect(page['nextCursor'], large ? '18' : '12');
     }
   });
   test('全部歌单分页支持单平台和聚合、校验分页游标', () async {

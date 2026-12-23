@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:math' as math;
@@ -8,8 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
-import 'package:rengar_music/features/collapsing_title_app_bar.dart';
-import 'package:rengar_music/features/app_bar_back_button.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
@@ -1738,10 +1737,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         music: widget.music,
         wideLayout: widget.wideLayout,
         messengerKey: _messengerKey,
-        appBar: AppBar(
-          title: Text(widget.isRank ? '榜单详情' : '歌单详情'),
-          leading: appBarBackButton(context),
-        ),
+        appBar: musicAppBar(context, title: widget.isRank ? '榜单详情' : '歌单详情'),
         body: SafeArea(
           child: WidePageContent(
             wideLayout: widget.wideLayout,
