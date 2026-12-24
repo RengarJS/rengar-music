@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <filesystem>
 #include <optional>
 #include <deque>
 #include <string>
@@ -846,8 +847,20 @@ bool FlutterWindow::OnCreate() {
         result->Error("invalid_file", "安装包不存在");
         return;
       }
+      std::wstring directory(32768, L'\0');
+      const DWORD length = GetModuleFileNameW(nullptr, directory.data(),
+                                              static_cast<DWORD>(directory.size()));
+      if (!length || length >= directory.size()) {
+        result->Error("invalid_directory", "无法确定当前安装目录");
+        return;
+      }
+      directory.resize(length);
+      directory = std::filesystem::path(directory).parent_path().wstring();
+      const std::wstring options =
+          L"/SP- /VERYSILENT /NORESTART /NOCLOSEAPPLICATIONS /NORESTARTAPPLICATIONS "
+          L"/RENGARUPDATE=1 /DIR=\"" + directory + L"\"";
       const auto launched = reinterpret_cast<INT_PTR>(
-          ShellExecuteW(main_window, L"open", wide_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+          ShellExecuteW(main_window, L"open", wide_path.c_str(), options.c_str(), nullptr, SW_SHOWNORMAL));
       if (launched <= 32) {
         result->Error("install_failed", "无法启动安装程序");
         return;

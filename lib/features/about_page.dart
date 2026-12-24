@@ -284,7 +284,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       _errorMessage = null;
     });
     try {
-      final result = await widget.service.installUpdate(file);
+      final result = await widget.service.installUpdate(file, asset: _asset!);
       if (!mounted) return;
       if (result.status == InstallActionStatus.permissionRequired) {
         setState(() {
@@ -296,8 +296,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       if (result.shouldExit) {
         widget.onMessage('正在启动安装程序…');
         setState(() {
-          _actionBusy = false;
-          _installHint = '安装程序已启动，应用即将退出以完成覆盖安装。';
+          _installHint = '安装程序已启动，更新完成后将自动重启应用。';
         });
         await Future<void>.delayed(const Duration(milliseconds: 250));
         widget.service.exitApp();
@@ -310,6 +309,8 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
               ? '安装助手正在校验更新，请在弹窗中确认安装并重启。'
               : '已打开 DMG 安装包，请将 RengarMusic 拖入“应用程序”文件夹替换。';
         });
+      } else if (widget.checkResult.platform == UpdatePlatform.android) {
+        setState(() => _installHint = '已提交系统安装。如有提示请确认，更新后若未自动打开，请从桌面启动。');
       } else if (_installMode == UpdateInstallMode.iosSigningTool) {
         setState(() {
           _installHint = '已打开系统选择面板，请选择签名工具完成安装。';
@@ -380,8 +381,9 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     return switch (_installMode) {
       UpdateInstallMode.directInstall
           when widget.checkResult.platform == UpdatePlatform.windows =>
-        '安装程序已就绪，点击“安装更新”将启动安装向导并自动退出当前应用。',
-      UpdateInstallMode.directInstall => '安装包已就绪，点击“安装更新”立即启动系统安装器。',
+        '更新将中断播放并退出应用，安装完成后自动重新打开。',
+      UpdateInstallMode.directInstall =>
+        '更新会中断播放。首次安装需允许此来源，授权后自动继续。系统可能要求确认安装。',
       UpdateInstallMode.iosSigningTool =>
         'IPA 安装包已下载，点击“使用签名工具打开”可自行选择签名工具或应用打开。',
       UpdateInstallMode.macosDiskImage =>
@@ -392,6 +394,9 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
   }
 
   String _primaryButtonLabel() => switch (_installMode) {
+    UpdateInstallMode.directInstall
+        when widget.checkResult.platform == UpdatePlatform.windows =>
+      '安装并重启',
     UpdateInstallMode.directInstall => '安装更新',
     UpdateInstallMode.iosSigningTool => '使用签名工具打开',
     UpdateInstallMode.macosDiskImage => '启动安装助手',
@@ -567,10 +572,20 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
               _installMode == UpdateInstallMode.directInstall ? '稍后' : '关闭',
             ),
           ),
-          if (_installMode == UpdateInstallMode.macosDiskImage)
+          if (widget.checkResult.platform == UpdatePlatform.android)
+            TextButton(
+              onPressed: _actionBusy ? null : _openReleasePage,
+              child: const Text('前往发布页'),
+            ),
+          if (_installMode == UpdateInstallMode.macosDiskImage ||
+              widget.checkResult.platform == UpdatePlatform.windows)
             TextButton(
               onPressed: _actionBusy ? null : _revealDownloadedFile,
-              child: const Text('在访达中显示'),
+              child: Text(
+                widget.checkResult.platform == UpdatePlatform.windows
+                    ? '打开文件位置'
+                    : '在访达中显示',
+              ),
             ),
           FilledButton(
             key: const ValueKey('update_install_button'),
@@ -593,7 +608,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         : '正在连接下载服务器…';
 
     return PopScope(
-      canPop: _phase != _UpdateDialogPhase.downloading,
+      canPop: !_actionBusy && _phase != _UpdateDialogPhase.downloading,
       child: AlertDialog(
         title: Text(_titleText(), textAlign: TextAlign.center),
         content: SizedBox(

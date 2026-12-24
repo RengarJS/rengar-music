@@ -42,3 +42,29 @@ Name: "{autodesktop}\RengarMusic"; Filename: "{app}\RengarMusic.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\RengarMusic.exe"; Description: "启动 RengarMusic"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\RengarMusic.exe"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
+
+[Code]
+function IsAppUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RENGARUPDATE|0}') = '1');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not IsAppUpdate then Exit;
+  if not FileExists(ExpandConstant('{app}\RengarMusic.exe')) then
+  begin
+    Result := '未找到原安装目录，请手动运行安装包。';
+    Exit;
+  end;
+  for I := 1 to 150 do
+  begin
+    if not CheckForMutexes('Local\RengarMusic.Source') then Exit;
+    Sleep(100);
+  end;
+  Result := 'RengarMusic 仍在运行，已取消更新。请退出所有实例后重试。';
+end;

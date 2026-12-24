@@ -400,8 +400,9 @@ class AppUpdateService {
 
     return switch (platform) {
       UpdatePlatform.android =>
-        findFirst((n) => n.endsWith('.apk') && n.contains('android')) ??
-            findFirst((n) => n.endsWith('.apk')),
+        packages
+            .where((a) => a.name == 'RengarMusic-$version-android-arm64.apk')
+            .firstOrNull,
       UpdatePlatform.ios =>
         findFirst((n) => n.endsWith('.ipa') && n.contains('ios')) ??
             findFirst((n) => n.endsWith('.ipa')),
@@ -410,12 +411,11 @@ class AppUpdateService {
             .where((a) => a.name == 'RengarMusic-$version-macos-arm-64.dmg')
             .firstOrNull,
       UpdatePlatform.windows =>
-        findFirst(
-              (n) =>
-                  n.endsWith('.exe') &&
-                  (n.contains('windows') || n.contains('setup')),
-            ) ??
-            findFirst((n) => n.endsWith('.exe')),
+        packages
+            .where(
+              (a) => a.name == 'RengarMusic-$version-windows-x64-setup.exe',
+            )
+            .firstOrNull,
       UpdatePlatform.linux =>
         findFirst((n) => n.endsWith('.appimage')) ??
             findFirst((n) => n.endsWith('.deb')) ??
@@ -554,11 +554,15 @@ class AppUpdateService {
     final target = File('${updatesDir.path}${Platform.pathSeparator}$safeName');
     final part = File('${target.path}.part');
 
-    final expectedSha256 = platform == UpdatePlatform.macos
+    final requireDigest =
+        platform == UpdatePlatform.android ||
+        platform == UpdatePlatform.macos ||
+        platform == UpdatePlatform.windows;
+    final expectedSha256 = requireDigest
         ? asset.sha256Digest
         : await _fetchExpectedSha256(release, asset, cancelToken);
 
-    if (platform == UpdatePlatform.macos && expectedSha256 == null) {
+    if (requireDigest && expectedSha256 == null) {
       throw const AppUpdateException('无法从 GitHub 获取校验信息，请重试或前往发布页');
     }
     if (await target.exists()) {
@@ -692,14 +696,26 @@ class AppUpdateService {
     } catch (_) {}
   }
 
-  Future<InstallActionResult> installUpdate(File file) async {
+  Future<InstallActionResult> installUpdate(
+    File file, {
+    required ReleaseAsset asset,
+  }) async {
     if (!await file.exists()) {
       throw const AppUpdateException('安装包不存在，请重新下载');
+    }
+    if (platform == UpdatePlatform.windows &&
+        (asset.sha256Digest == null ||
+            file.uri.pathSegments.last != asset.name ||
+            await _sha256File(file) != asset.sha256Digest)) {
+      throw const AppUpdateException('安装包校验失败，请重新下载');
     }
     try {
       final data = await _channel.invokeMapMethod<String, dynamic>(
         'installUpdate',
-        {'path': file.path},
+        {
+          'path': file.path,
+          if (platform == UpdatePlatform.android) 'sha256': asset.sha256Digest,
+        },
       );
       final statusName = data?['status'] as String? ?? 'started';
       final status = switch (statusName) {

@@ -1,5 +1,17 @@
 # 本地开发与热重载
 
+## Git 提交检查
+
+在应用仓库根目录执行一次以下命令，启用提交前的 Dart 分析。分析未通过时 Git 会停止提交。首次使用请先运行 `flutter pub get`。
+
+```bash
+git config core.hooksPath .github/hooks
+```
+
+钩子只分析暂存的新增、修改或重命名的 Dart 文件。文件存在未暂存改动时会停止提交，避免分析到错误的版本。GitHub Actions 仍会分析整个项目。
+
+## 启动应用
+
 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并连接真机或启动模拟器后，在项目根目录运行：
 
 ```bash
@@ -68,6 +80,14 @@ python -m tool.build_windows
 ```
 
 脚本使用 `pubspec.yaml` 的当前版本构建并检查 x64 主程序，然后生成 `build/installPackages/RengarMusic-<版本>-windows-x64-setup.exe`。安装包未签名，Windows 可能显示安全提示。
+
+### Windows 应用内更新
+
+本地和 Actions 共用 Inno Setup 脚本。应用内更新只接受当前正式版本对应的 x64 安装包，下载后和启动前均核对 GitHub 返回的 SHA-256。选择“安装并重启”后，安装器等待所有实例退出（最多 15 秒），静默覆盖当前目录并重新打开应用。不会重启 Windows。若更新失败，可从“打开文件位置”手动运行安装包。双击安装包仍显示正常向导。
+
+## Android 应用内更新
+
+本地和云端发布须使用相同签名，递增版本号和构建号。客户端只匹配正式版 ARM64 APK，检查包名、版本、签名，并在写入系统安装会话时再次核对 GitHub SHA-256。首次授权安装来源后会继续安装。Android 12 起请求免二次确认的自更新，系统仍可能要求确认。安装成功后尝试打开应用，系统限制后台启动时请从桌面打开。
 
 ## 发布到 GitHub
 

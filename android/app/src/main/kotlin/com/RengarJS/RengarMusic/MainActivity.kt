@@ -13,7 +13,6 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -23,6 +22,7 @@ import java.util.concurrent.Executors
 class MainActivity : AudioServiceActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var permissionResult: MethodChannel.Result? = null
+    private var pendingUpdate: (() -> Unit)? = null
     private var directoryResult: MethodChannel.Result? = null
     private val folder = "${Environment.DIRECTORY_DOWNLOADS}/RengarMusic/"
 
@@ -135,25 +135,31 @@ class MainActivity : AudioServiceActivity() {
                                 result.error("invalid_file", "无效的安装包文件", null)
                                 return@setMethodCallHandler
                             }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                                val settingsIntent = Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:$packageName")
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(settingsIntent)
-                                result.success(mapOf(
-                                    "status" to "permission_required",
-                                    "message" to "请先允许安装未知应用，返回后再次点击“安装更新”"
-                                ))
-                                return@setMethodCallHandler
+                            val digest = requireNotNull(call.argument<String>("sha256")) { "缺少安装包校验信息" }
+                            check(pendingUpdate == null) { "正在等待安装授权" }
+                            val install = {
+                                if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                                    result.success(mapOf("status" to "permission_required",
+                                        "message" to "未允许此来源安装应用，请点击“安装更新”重试"))
+                                } else {
+                                    executor.execute {
+                                        val outcome = runCatching { applicationContext.installUpdate(file, digest) }
+                                        runOnUiThread {
+                                            outcome.fold(
+                                                { result.success(mapOf("status" to "started")) },
+                                                { result.error("install_failed", it.message ?: "安装更新失败", null) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                                startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")), 9016)
+                                pendingUpdate = install
+                            } else {
+                                install()
                             }
-                            startActivity(installIntent)
-                            result.success(mapOf("status" to "started"))
                         } catch (error: Exception) {
                             result.error("install_failed", error.message ?: "无法启动安装程序", null)
                         }
@@ -320,6 +326,12 @@ class MainActivity : AudioServiceActivity() {
     @Deprecated("Android activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 9016) {
+            val install = pendingUpdate
+            pendingUpdate = null
+            install?.invoke()
+            return
+        }
         if (requestCode != 9015) return
         val result = directoryResult ?: return
         directoryResult = null
