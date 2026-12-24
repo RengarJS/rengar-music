@@ -3333,8 +3333,9 @@ class MusicController extends ChangeNotifier {
       } on PluginException {
         // 文件名中的平台不可用时，继续尝试当前搜索平台。
       }
-      if (_disposed || current != local || selectedSource != source)
+      if (_disposed || current != local || selectedSource != source) {
         return null;
+      }
     }
     return search(provider);
   }
