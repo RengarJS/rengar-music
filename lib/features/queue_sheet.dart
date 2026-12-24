@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:rengar_music/core/file_location.dart';
+import 'package:rengar_music/core/local_audio.dart' show importedFile;
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
@@ -274,6 +278,13 @@ class QueueSongTile extends StatelessWidget {
               SnackBar(content: Text(existed ? '歌曲已在我喜欢的音乐中' : '已添加到我喜欢的音乐')),
             );
           }
+        case _SongAction.reveal:
+          final file = await importedFile(song.id);
+          if (!await file.exists()) {
+            AppErrors.report(Exception('本地歌曲不存在，请重新导入'));
+            return;
+          }
+          await revealFileLocation(file);
         case _SongAction.remove:
           await music.removeSongFromPlaylist(localPlaylistId!, song);
       }
@@ -319,6 +330,14 @@ class QueueSongTile extends StatelessWidget {
             ? null
             : () => showSongDownload(context, music, song),
       ),
+      if (localPlaylistId == LocalPlaylist.localId &&
+          song.isLocalAudio &&
+          (Platform.isMacOS || Platform.isWindows))
+        SongItemAction(
+          label: '打开文件位置',
+          icon: Icons.folder_open_rounded,
+          onSelected: () => _runAction(context, _SongAction.reveal),
+        ),
       if (localPlaylistId != null)
         SongItemAction(
           label: '从歌单移除',
@@ -350,7 +369,7 @@ class QueueSongTile extends StatelessWidget {
   );
 }
 
-enum _SongAction { play, playNext, addToQueue, favorite, remove }
+enum _SongAction { play, playNext, addToQueue, favorite, reveal, remove }
 
 class _QueueSheet extends StatefulWidget {
   const _QueueSheet({required this.music, this.initialIndex});

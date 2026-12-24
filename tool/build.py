@@ -117,6 +117,28 @@ def build_ipa(output):
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(payload), str(output)])
 
 
+def embed_updater(app):
+    helper = app / "Contents/Helpers/RengarUpdater.app"
+    binary = helper / "Contents/MacOS/RengarUpdater"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    with (helper / "Contents/Info.plist").open("wb") as stream:
+        plistlib.dump({
+            "CFBundleExecutable": binary.name,
+            "CFBundleIdentifier": "com.RengarJS.RengarMusic.Updater",
+            "CFBundlePackageType": "APPL",
+            "CFBundleVersion": "1",
+            "LSUIElement": True,
+            "LSMinimumSystemVersion": "12.0",
+        }, stream)
+    run(["xcrun", "--sdk", "macosx", "swiftc", "-parse-as-library", "-O",
+         "-target", "arm64-apple-macos12", "macos/Updater.swift", "-o", str(binary)])
+    run(["codesign", "--force", "--sign", "-", str(helper)])
+    run(["codesign", "--force", "--sign", "-", "--entitlements",
+         "macos/Runner/Release.entitlements", str(app)])
+    run(["codesign", "--verify", "--deep", "--strict", str(app)])
+    verify_macos_entitlements(app)
+
+
 def build_dmg(output):
     # Xcode treats this file as the highest-priority build settings override.
     with tempfile.TemporaryDirectory(prefix="rengar-macos-") as temporary:
@@ -147,6 +169,7 @@ def build_dmg(output):
         staging = temporary / "dmg"
         staging.mkdir()
         shutil.copytree(app, staging / app.name, symlinks=True)
+        embed_updater(staging / app.name)
         (staging / "Applications").symlink_to("/Applications")
         shutil.copy(PROJECT / "tool/打不开点我.command", staging)
         background = staging / ".background"

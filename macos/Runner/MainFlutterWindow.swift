@@ -205,7 +205,20 @@ class MainFlutterWindow: NSWindow {
           return
         }
         let url = URL(fileURLWithPath: path)
-        if NSWorkspace.shared.open(url) {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RengarUpdater.app")
+        if url.pathExtension == "dmg", FileManager.default.fileExists(atPath: helper.path) {
+          let config = NSWorkspace.OpenConfiguration()
+          config.arguments = [String(ProcessInfo.processInfo.processIdentifier), path]
+          NSWorkspace.shared.openApplication(at: helper, configuration: config) { app, error in
+            DispatchQueue.main.async {
+              if app != nil {
+                result(["status": "started"])
+              } else {
+                result(FlutterError(code: "update_failed", message: error?.localizedDescription, details: nil))
+              }
+            }
+          }
+        } else if NSWorkspace.shared.open(url) {
           result(["status": "opened"])
         } else {
           result(FlutterError(code: "open_failed", message: "无法打开安装包", details: nil))

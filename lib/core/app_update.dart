@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:rengar_music/core/file_location.dart';
 import 'package:rengar_music/core/music.dart';
 
 enum UpdatePlatform { android, ios, macos, windows, linux, other }
@@ -57,11 +58,13 @@ class ReleaseAsset {
     required this.name,
     required this.downloadUrl,
     this.size,
+    this.sha256Digest,
   });
 
   final String name;
   final Uri downloadUrl;
   final int? size;
+  final String? sha256Digest;
 
   factory ReleaseAsset.fromJson(Map<String, dynamic> json) {
     final name = (json['name'] as String? ?? '').trim();
@@ -74,6 +77,10 @@ class ReleaseAsset {
     return ReleaseAsset(
       name: name,
       downloadUrl: uri,
+      sha256Digest: RegExp(r'^sha256:([a-fA-F0-9]{64})$')
+          .firstMatch(json['digest'].toString())
+          ?.group(1)
+          ?.toLowerCase(),
       size: size is num && size >= 0 ? size.toInt() : null,
     );
   }
@@ -104,7 +111,7 @@ class AppRelease {
 
   factory AppRelease.fromGitHubJson(Map<String, dynamic> json) {
     final tag = (json['tag_name'] as String? ?? '').trim();
-    if (tag.isEmpty) {
+    if (tag.isEmpty || json['draft'] == true || json['prerelease'] == true) {
       throw const AppUpdateException('无法解析最新版本号');
     }
     final normalized = tag.startsWith('v') || tag.startsWith('V')
@@ -310,7 +317,11 @@ class AppUpdateService {
           : release.version.isNotEmpty &&
                 release.version != current.normalizedVersion;
     }
-    final asset = matchAsset(release.assets, platform);
+    final asset = matchAsset(
+      release.assets,
+      platform,
+      version: release.version,
+    );
     return UpdateCheckResult(
       currentVersion: current,
       latestRelease: release,
@@ -374,8 +385,9 @@ class AppUpdateService {
 
   static ReleaseAsset? matchAsset(
     List<ReleaseAsset> assets,
-    UpdatePlatform platform,
-  ) {
+    UpdatePlatform platform, {
+    required String version,
+  }) {
     final packages = assets
         .where((asset) => asset.name.toLowerCase() != 'sha256sums.txt')
         .toList();
@@ -394,8 +406,9 @@ class AppUpdateService {
         findFirst((n) => n.endsWith('.ipa') && n.contains('ios')) ??
             findFirst((n) => n.endsWith('.ipa')),
       UpdatePlatform.macos =>
-        findFirst((n) => n.endsWith('.dmg') && n.contains('macos')) ??
-            findFirst((n) => n.endsWith('.dmg')),
+        packages
+            .where((a) => a.name == 'RengarMusic-$version-macos-arm-64.dmg')
+            .firstOrNull,
       UpdatePlatform.windows =>
         findFirst(
               (n) =>
@@ -541,12 +554,13 @@ class AppUpdateService {
     final target = File('${updatesDir.path}${Platform.pathSeparator}$safeName');
     final part = File('${target.path}.part');
 
-    final expectedSha256 = await _fetchExpectedSha256(
-      release,
-      asset,
-      cancelToken,
-    );
+    final expectedSha256 = platform == UpdatePlatform.macos
+        ? asset.sha256Digest
+        : await _fetchExpectedSha256(release, asset, cancelToken);
 
+    if (platform == UpdatePlatform.macos && expectedSha256 == null) {
+      throw const AppUpdateException('无法从 GitHub 获取校验信息，请重试或前往发布页');
+    }
     if (await target.exists()) {
       final length = await target.length();
       var valid = false;
@@ -602,7 +616,7 @@ class AppUpdateService {
       final hashInput = sha256.startChunkedConversion(digestSink);
       fileSink = part.openWrite();
 
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 45))) {
         if (cancelToken?.isCancelled == true) {
           throw const UpdateCancelledException();
         }
@@ -717,7 +731,7 @@ class AppUpdateService {
       throw const AppUpdateException('安装包不存在，请重新下载');
     }
     try {
-      await _channel.invokeMethod<void>('revealFile', {'path': file.path});
+      await revealFileLocation(file, channel: _channel);
     } on PlatformException catch (error) {
       throw AppUpdateException(error.message ?? '无法打开文件位置');
     } on MissingPluginException {

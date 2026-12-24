@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/features/downloads_page.dart';
@@ -85,6 +86,7 @@ void main() {
           home: Scaffold(
             body: QueueSongTile(
               music: music,
+              localPlaylistId: LocalPlaylist.localId,
               song: const Song(
                 id: 'local.mp3',
                 title: '歌曲',
@@ -99,6 +101,10 @@ void main() {
     );
     await tester.longPress(find.text('歌曲'));
     await tester.pumpAndSettle();
+    expect(
+      find.text('打开文件位置'),
+      Platform.isMacOS || Platform.isWindows ? findsOneWidget : findsNothing,
+    );
     expect(
       tester.widget<ListTile>(find.widgetWithText(ListTile, '下载')).enabled,
       isFalse,

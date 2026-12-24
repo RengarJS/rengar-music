@@ -306,7 +306,9 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       setState(() => _actionBusy = false);
       if (_installMode == UpdateInstallMode.macosDiskImage) {
         setState(() {
-          _installHint = '已打开 DMG 安装包，请将 RengarMusic 拖入“应用程序”文件夹替换。';
+          _installHint = result.status == InstallActionStatus.started
+              ? '安装助手正在校验更新，请在弹窗中确认安装并重启。'
+              : '已打开 DMG 安装包，请将 RengarMusic 拖入“应用程序”文件夹替换。';
         });
       } else if (_installMode == UpdateInstallMode.iosSigningTool) {
         setState(() {
@@ -383,7 +385,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       UpdateInstallMode.iosSigningTool =>
         'IPA 安装包已下载，点击“使用签名工具打开”可自行选择签名工具或应用打开。',
       UpdateInstallMode.macosDiskImage =>
-        'DMG 安装包已下载，点击“打开安装包”后将 RengarMusic 拖入“应用程序”文件夹替换即可更新。',
+        '安装助手会校验更新，确认后自动退出并重启应用。若无法安装，可在访达中打开 DMG 手动替换。',
       UpdateInstallMode.revealFile => '更新包已下载，请打开文件所在目录手动安装。',
       UpdateInstallMode.openReleasePage => '当前平台暂无自动安装包，请前往 GitHub 发布页下载。',
     };
@@ -392,7 +394,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
   String _primaryButtonLabel() => switch (_installMode) {
     UpdateInstallMode.directInstall => '安装更新',
     UpdateInstallMode.iosSigningTool => '使用签名工具打开',
-    UpdateInstallMode.macosDiskImage => '打开安装包',
+    UpdateInstallMode.macosDiskImage => '启动安装助手',
     UpdateInstallMode.revealFile => '打开文件位置',
     UpdateInstallMode.openReleasePage => '前往发布页',
   };
