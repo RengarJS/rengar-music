@@ -14,6 +14,9 @@ void main(List<String> args) async {
           'native/quickjs/$name.c',
       ],
       includes: ['native/quickjs'],
+      defines: {
+        if (input.config.code.targetOS == OS.linux) '_POSIX_C_SOURCE': '200809L',
+      },
       std: 'c11',
       libraries: [
         if (input.config.code.targetOS == OS.linux ||
