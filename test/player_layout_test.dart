@@ -231,13 +231,16 @@ void main() {
       await tester.tap(find.byTooltip('上一首'));
       await tester.pump();
       expect(music.current, _SwipeMusic.first);
+      final previousRect = tester.getRect(previous);
       await tester.tap(find.byTooltip('下一首'));
       await tester.pump();
       expect(music.resolvingSong, _SwipeMusic.second);
+      expect(tester.getRect(previous), previousRect);
       music.testPlayer.states.add(PlayerState(false, ProcessingState.ready));
       music.resolvingSong = null;
       await music.playQueueIndex(1);
       await tester.pump();
+      expect(tester.getRect(previous), previousRect);
       await tester.tap(find.byTooltip('关闭播放页'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));

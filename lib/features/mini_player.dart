@@ -660,15 +660,17 @@ class _PlaybackButton extends StatelessWidget {
         final colors = Theme.of(context).colorScheme;
         final icon = loading
             ? RepaintBoundary(
-                child: SizedBox.square(
-                  dimension: detail ? 38 : 22,
-                  child: Center(
-                    child: SizedBox.square(
-                      dimension: detail ? 26 : 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: detail ? colors.onSurfaceVariant : null,
-                        semanticsLabel: 'Loading',
+                child: Builder(
+                  builder: (context) => SizedBox.square(
+                    dimension: IconTheme.of(context).size,
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: detail ? 26 : 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: detail ? colors.onSurfaceVariant : null,
+                          semanticsLabel: 'Loading',
+                        ),
                       ),
                     ),
                   ),
@@ -698,10 +700,13 @@ class _PlaybackButton extends StatelessWidget {
             icon: icon,
           );
         }
-        if (loading) return icon;
         return IconButton(
-          tooltip: playing ? '暂停' : '播放',
-          onPressed: music.togglePlayback,
+          tooltip: loading
+              ? null
+              : playing
+              ? '暂停'
+              : '播放',
+          onPressed: loading ? null : music.togglePlayback,
           icon: icon,
         );
       },
