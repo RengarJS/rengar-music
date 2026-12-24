@@ -36,7 +36,10 @@ void main(List<String> args) async {
         'native/apple/wasm-rt-exceptions-impl.c',
       ],
       includes: ['native/apple'],
-      defines: {'WASM_RT_USE_MMAP': '0'},
+      defines: {
+        'WASM_RT_USE_MMAP': '0',
+        if (input.config.code.targetOS == OS.linux) '_GNU_SOURCE': '1',
+      },
       std: 'c11',
       libraries: [
         if (input.config.code.targetOS == OS.linux ||
