@@ -511,11 +511,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final gap = (contentWidth * .08).clamp(0.0, 64.0);
     final leftWidth = ((contentWidth - gap) * .46).clamp(0.0, 440.0);
     final lyricsWidth = contentWidth - gap - leftWidth;
+    final buttonSpacing = ((leftWidth - 252) / 4).clamp(0.0, 24.0);
     final coverSize =
         (constraints.maxHeight -
                 84 -
-                (isDesktop ? 2 * detailsHeight : detailsHeight + 152))
-            .clamp(leftWidth.clamp(0.0, 100.0), leftWidth);
+                (isDesktop ? 2 * detailsHeight : detailsHeight + 216))
+            .clamp(leftWidth.clamp(0.0, isDesktop ? 100.0 : 84.0), leftWidth);
     final lyricsHeight = (constraints.maxHeight - 84).clamp(
       160.0,
       double.infinity,
@@ -545,26 +546,13 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           _animatedControls(
             visible: controlsVisible,
             direction: -1,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                if (!isDesktop)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 52),
-                      child: Wrap(children: _actions()),
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    tooltip: '关闭播放页',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  ),
-                ),
-              ],
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: IconButton(
+                tooltip: '关闭播放页',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
             ),
           ),
           Center(
@@ -604,18 +592,24 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         songDetails(),
                         if (!isDesktop) ...[
                           const SizedBox(height: 12),
-                          Row(
+                          _progress(),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: buttonSpacing,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               _FavoriteButton(music: music),
-                              const SizedBox(width: 8),
-                              Expanded(child: _progress()),
+                              ..._trackButtons(),
+                              _queueButton(),
                             ],
                           ),
                           const SizedBox(height: 8),
                           Wrap(
                             alignment: WrapAlignment.center,
+                            spacing: buttonSpacing,
                             crossAxisAlignment: WrapCrossAlignment.center,
-                            children: _transport(),
+                            children: [_playbackMode(), ..._actions()],
                           ),
                         ],
                       ],

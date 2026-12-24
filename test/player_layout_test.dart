@@ -778,6 +778,24 @@ void main() {
         expect(play.dx, lessThan(lyrics.left));
         expect(play.dy, greaterThan(cover.bottom));
         expect(play.dy, lessThan(480));
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        for (final size in const [Size(834, 1210), Size(1210, 834)]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          final button = find.byKey(const ValueKey('player_playback_button'));
+          final row = tester.getCenter(find.byTooltip('下载')).dy;
+          expect(row, greaterThan(tester.getBottomLeft(button).dy));
+          final like = tester.getCenter(find.byTooltip('喜欢').hitTestable());
+          expect(like.dy, tester.getCenter(button).dy);
+          final previous = find.byTooltip('上一首').hitTestable();
+          expect(like.dx, lessThan(tester.getCenter(previous).dx));
+          for (final label in ['播放方式', '下载', '调节音量', '添加到歌单', '更多']) {
+            final action = find.byTooltip(label).hitTestable();
+            expect(tester.getCenter(action).dy, row);
+            expect(tester.getCenter(action).dx, lessThan(size.width / 2));
+          }
+        }
       } else {
         expect(play.dy, greaterThan(lyrics.bottom));
         expect(play.dx, closeTo(320, 1));
