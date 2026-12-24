@@ -97,7 +97,7 @@ python -m tool.build_windows
    uv run publish
    ```
 
-   选择当前版本、补丁、次版本或主版本。依次为 iOS、macOS、Android、Windows 选择构建位置。按回车或输入 `1` 选择 GitHub 云端，输入 `2` 选择本地。例如，在 Mac 上依次输入 `2`、`2`、回车、回车，即可本地打包 Apple 两端，云端打包 Android 和 Windows。
+   选择递增补丁版本、次版本或主版本。依次为 iOS、macOS、Android、Windows 选择构建位置。按回车或输入 `1` 选择 GitHub 云端，输入 `2` 选择本地。例如，在 Mac 上依次输入 `2`、`2`、回车、回车，即可本地打包 Apple 两端，云端打包 Android 和 Windows。
 
    全云端无需本机安装 GitHub CLI。选择本地时，先安装 GitHub CLI（macOS 可用 `brew install gh`），运行 `gh auth login`，确保有仓库写权限。本地 Apple 构建需要 macOS 和 Xcode，Windows 需要 x64 Windows、Visual Studio C++ 和 Inno Setup 6，Android 需要 SDK 和上面的签名环境变量。
 

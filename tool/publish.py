@@ -214,13 +214,13 @@ def prepare():
     contents, match = build.read_version()
     major, minor, patch, number = map(int, match.group(2, 3, 4, 5))
     print(f"当前版本：{major}.{minor}.{patch}")
-    print("  0. 当前版本  1. 补丁版本  2. 次版本  3. 主版本")
+    print("  1. 补丁版本  2. 次版本  3. 主版本")
+    versions = {"1": (major, minor, patch + 1), "2": (major, minor + 1, 0), "3": (major + 1, 0, 0)}
     while True:
-        choice = input("请选择发布版本 [0-3]：").strip()
-        if choice in ("0", "1", "2", "3"):
+        choice = input("请选择发布版本 [1-3]：").strip()
+        if choice in versions:
             break
-        print("请输入 0 到 3 之间的编号。")
-    versions = {"0": (major, minor, patch), "1": (major, minor, patch + 1), "2": (major, minor + 1, 0), "3": (major + 1, 0, 0)}
+        print("请输入 1 到 3 之间的编号。")
     version = ".".join(map(str, versions[choice]))
     tag = f"v{version}"
     if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
