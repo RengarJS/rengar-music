@@ -19,7 +19,7 @@ class SongItemAction {
 
   final String label;
   final IconData icon;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
 }
 
 /// Presents a song row and delegates its gestures and menu actions to its owner.
@@ -55,6 +55,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
             children: [
               for (final action in availableActions)
                 ListTile(
+                  enabled: action.onSelected != null,
                   leading: Icon(action.icon),
                   title: Text(action.label),
                   onTap: () => Navigator.pop(sheetContext, action),
@@ -64,7 +65,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
         ),
       ),
     );
-    if (context.mounted) selected?.onSelected();
+    if (context.mounted) selected?.onSelected?.call();
   }
 
   Future<void> _showContextMenu(BuildContext context, Offset position) async {
@@ -76,6 +77,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
       items: [
         for (final action in availableActions)
           PopupMenuItem(
+            enabled: action.onSelected != null,
             value: action,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -88,7 +90,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
           ),
       ],
     );
-    if (context.mounted) selected?.onSelected();
+    if (context.mounted) selected?.onSelected?.call();
   }
 
   @override

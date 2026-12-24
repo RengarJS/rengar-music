@@ -174,11 +174,7 @@ Future<void> showPlaybackQueue(
               child: ScaffoldMessenger(
                 child: Scaffold(
                   backgroundColor: Colors.transparent,
-                  body: _QueueSheet(
-                    music: music,
-                    initialIndex: initialIndex,
-                    fullHeight: true,
-                  ),
+                  body: _QueueSheet(music: music, initialIndex: initialIndex),
                 ),
               ),
             ),
@@ -199,9 +195,7 @@ Future<void> showPlaybackQueue(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => SizedBox(
-      height:
-          MediaQuery.sizeOf(context).height * .75 - kMinInteractiveDimension,
+    builder: (context) => SheetBody(
       child: ScaffoldMessenger(
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -318,12 +312,13 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.playlist_add_rounded,
         onSelected: () => choosePlaylistForSong(context, music, song),
       ),
-      if (!song.isLocalAudio)
-        SongItemAction(
-          label: '下载',
-          icon: Icons.download_rounded,
-          onSelected: () => showSongDownload(context, music, song),
-        ),
+      SongItemAction(
+        label: '下载',
+        icon: Icons.download_rounded,
+        onSelected: song.isLocalAudio
+            ? null
+            : () => showSongDownload(context, music, song),
+      ),
       if (localPlaylistId != null)
         SongItemAction(
           label: '从歌单移除',
@@ -358,14 +353,9 @@ class QueueSongTile extends StatelessWidget {
 enum _SongAction { play, playNext, addToQueue, favorite, remove }
 
 class _QueueSheet extends StatefulWidget {
-  const _QueueSheet({
-    required this.music,
-    this.initialIndex,
-    this.fullHeight = false,
-  });
+  const _QueueSheet({required this.music, this.initialIndex});
   final MusicController music;
   final int? initialIndex;
-  final bool fullHeight;
   @override
   State<_QueueSheet> createState() => _QueueSheetState();
 }
@@ -432,94 +422,89 @@ class _QueueSheetState extends State<_QueueSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: widget.fullHeight
-        ? double.infinity
-        : MediaQuery.sizeOf(context).height * .75,
-    child: ListenableBuilder(
-      listenable: widget.music,
-      builder: (context, _) {
-        final music = widget.music;
-        return Column(
-          children: [
-            SheetHeader(
-              title: '播放列表 (${music.queue.length})',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton.icon(
-                    onPressed: music.queue.length < 2 ? null : _shuffleQueue,
-                    icon: const Icon(Icons.shuffle_rounded, size: 18),
-                    label: const Text('随机排序'),
-                  ),
-                  TextButton(
-                    onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
-                    child: const Text('清空'),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.music,
+    builder: (context, _) {
+      final music = widget.music;
+      return Column(
+        children: [
+          SheetHeader(
+            title: '播放列表 (${music.queue.length})',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  onPressed: music.queue.length < 2 ? null : _shuffleQueue,
+                  icon: const Icon(Icons.shuffle_rounded, size: 18),
+                  label: const Text('随机排序'),
+                ),
+                TextButton(
+                  onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
+                  child: const Text('清空'),
+                ),
+              ],
             ),
-            if (music.queueLoadError != null)
-              IconButton(
-                onPressed: music.recoverQueueLoading,
-                icon: const Icon(Icons.refresh),
-                tooltip: '重新加载',
-              ),
-            if (music.queueLoading) const LinearProgressIndicator(),
-            Expanded(
-              child: music.queue.isEmpty
-                  ? const Center(child: Text('播放列表为空'))
-                  : ListView.builder(
-                      controller: scroll,
-                      itemCount: music.queue.length,
-                      itemBuilder: (context, index) {
-                        final song = music.queue[index];
-                        final pending = music.resolvingSong;
-                        final loading =
-                            pending != null && sameSong(pending, song);
-                        final selected = pending == null
-                            ? index == music.queueIndex
-                            : loading;
-                        int currentIndex() => music.queue.indexWhere(
-                          (item) => sameSong(item, song),
-                        );
-                        void playSong() {
-                          final songIndex = currentIndex();
-                          if (songIndex >= 0) music.playQueueIndex(songIndex);
-                        }
+          ),
+          if (music.queueLoadError != null)
+            IconButton(
+              onPressed: music.recoverQueueLoading,
+              icon: const Icon(Icons.refresh),
+              tooltip: '重新加载',
+            ),
+          if (music.queueLoading) const LinearProgressIndicator(),
+          Expanded(
+            child: music.queue.isEmpty
+                ? const Center(child: Text('播放列表为空'))
+                : ListView.builder(
+                    controller: scroll,
+                    itemCount: music.queue.length,
+                    itemBuilder: (context, index) {
+                      final song = music.queue[index];
+                      final pending = music.resolvingSong;
+                      final loading =
+                          pending != null && sameSong(pending, song);
+                      final selected = pending == null
+                          ? index == music.queueIndex
+                          : loading;
+                      int currentIndex() => music.queue.indexWhere(
+                        (item) => sameSong(item, song),
+                      );
+                      void playSong() {
+                        final songIndex = currentIndex();
+                        if (songIndex >= 0) music.playQueueIndex(songIndex);
+                      }
 
-                        void removeSong() {
-                          final songIndex = currentIndex();
-                          if (songIndex >= 0) music.removeQueueIndex(songIndex);
-                        }
+                      void removeSong() {
+                        final songIndex = currentIndex();
+                        if (songIndex >= 0) music.removeQueueIndex(songIndex);
+                      }
 
-                        return MusicSongItem(
-                          tapIdentity: (song.id, song.source, song.sourceId),
-                          onTap: playSong,
-                          child: ListTile(
+                      return MusicSongItem(
+                        tapIdentity: (song.id, song.source, song.sourceId),
+                        onTap: playSong,
+                        child: ListTile(
+                          selected: selected,
+                          leading: _QueueArtwork(
+                            cover: song.cover,
                             selected: selected,
-                            leading: _QueueArtwork(
-                              cover: song.cover,
-                              selected: selected,
-                              loading: loading,
-                              music: music,
-                            ),
-                            minTileHeight: 72,
-                            title: SongDetails(song: song, selected: selected),
-                            trailing: IconButton(
-                              tooltip: '从播放列表移除',
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: removeSong,
-                            ),
+                            loading: loading,
+                            music: music,
                           ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        );
-      },
-    ),
+                          minTileHeight: 72,
+                          title: SongDetails(song: song, selected: selected),
+                          trailing: IconButton(
+                            tooltip: '从播放列表移除',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: removeSong,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      );
+    },
   );
 }
 

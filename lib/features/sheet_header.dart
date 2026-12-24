@@ -1,5 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Consistent height and safe area for bottom sheets opened from the player.
+class SheetBody extends StatelessWidget {
+  const SheetBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .75,
+    child: SafeArea(top: false, child: child),
+  );
+}
+
 /// Shared title row for action sheets opened from the player.
 class SheetHeader extends StatelessWidget {
   const SheetHeader({super.key, required this.title, this.trailing});

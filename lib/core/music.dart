@@ -2834,7 +2834,15 @@ class MusicController extends ChangeNotifier {
     final interruptedLoad = _interruptSourceLoad(
       stop: changedSong && previousSong != null,
     );
-    if (changedSong) unawaited(loadLyrics());
+    if (changedSong && song.isLocalAudio) {
+      // Local metadata is requested once, after the file loads.
+      ++_lyricsGeneration;
+      lyrics = [];
+      lyricsError = null;
+      lyricsLoading = false;
+    } else if (changedSong) {
+      unawaited(loadLyrics());
+    }
     AudioSource? attemptedCachedSource;
     try {
       if (interruptedLoad != null) {
@@ -3254,9 +3262,87 @@ class MusicController extends ChangeNotifier {
     );
   }
 
+  Future<Song?> _matchLocalSong(
+    Song local,
+    MusicSource source,
+    String script,
+  ) async {
+    final providers = [?source.aggregate, ...source.platforms].where(
+      (p) => p.canSearch && p.searchTypes.any((type) => type.kind == 'song'),
+    );
+    final provider =
+        providers.where((p) => p.id == selectedProvider).firstOrNull ??
+        providers.firstOrNull;
+    if (provider == null) return null;
+    final filename = local.title.trim().replaceFirst(
+      RegExp(r'^\d{1,3}[.、]\s+'),
+      '',
+    );
+    final parts = filename.split(RegExp(r'\s*[-–—]\s*'));
+    final qualities = source.qualities.map((q) => q.toLowerCase()).toSet();
+    PluginProvider? preferred;
+    while (parts.length > 2) {
+      final suffix = parts.last.toLowerCase();
+      final platform = source.platforms
+          .where((p) => p.id.toLowerCase() == suffix)
+          .firstOrNull;
+      if (platform == null && !qualities.contains(suffix)) break;
+      if (platform != null && providers.contains(platform)) {
+        preferred = platform;
+      }
+      parts.removeLast();
+    }
+    final query = parts.join(' ').trim();
+    if (query.isEmpty) return null;
+
+    Future<Song?> search(PluginProvider provider) async {
+      final page = await runtime.search(
+        script: script,
+        providerId: provider == source.aggregate ? null : provider.id,
+        query: query,
+        type: provider.searchTypes
+            .firstWhere((type) => type.kind == 'song')
+            .type,
+        silent: true,
+      );
+      String normalize(String text) =>
+          text.toLowerCase().replaceAll(RegExp(r'[\s_、–—-]+'), '');
+      final name = normalize(query);
+      for (final item in _pluginItems(page)) {
+        final candidate = Song.fromPlugin(item, sourceId: source.id);
+        final title = normalize(candidate.title);
+        final artist = normalize(candidate.artist);
+        if (candidate.id.isEmpty ||
+            title.isEmpty ||
+            !source.platforms.any((p) => p.id == candidate.source)) {
+          continue;
+        }
+        if (name == title ||
+            name == '$artist$title' ||
+            name == '$title$artist') {
+          return candidate;
+        }
+      }
+      return null;
+    }
+
+    if (preferred != null && preferred != provider) {
+      try {
+        final match = await search(preferred);
+        if (match != null) return match;
+      } on PluginException {
+        // 文件名中的平台不可用时，继续尝试当前搜索平台。
+      }
+      if (_disposed || current != local || selectedSource != source)
+        return null;
+    }
+    return search(provider);
+  }
+
   Future<void> loadLyrics({bool forceRefresh = false}) async {
     final song = current;
     if (song == null) return;
+    final local = song.isLocalAudio;
     final generation = ++_lyricsGeneration;
     lyrics = [];
     lyricsError = null;
@@ -3277,32 +3363,87 @@ class MusicController extends ChangeNotifier {
         }
         return;
       }
-      final source = sources
-          .where((item) => item.id == song.sourceId)
-          .firstOrNull;
-      if (source == null || song.id.isEmpty || song.source.isEmpty) {
+      var target = song;
+      String? localScript;
+      if (local) {
+        final active = selectedSource;
+        if (active == null) {
+          lyricsError = '暂无歌词';
+          return;
+        }
+        final dir = await getApplicationSupportDirectory();
+        localScript = await File('${dir.path}/plugins/${active.id}.js')
+            .readAsString();
+        if (generation != _lyricsGeneration || _disposed) return;
+        final match = await _matchLocalSong(song, active, localScript);
+        if (generation != _lyricsGeneration || _disposed) return;
+        if (match == null || selectedSource != active) {
+          lyricsError = '暂无歌词';
+          return;
+        }
+        final cover = Uri.tryParse(match.cover ?? '');
+        final validCover =
+            cover != null &&
+            (cover.scheme == 'https' || cover.scheme == 'http') &&
+            cover.host.isNotEmpty &&
+            cover.userInfo.isEmpty;
+        final enriched = song.withCover(
+          validCover ? match.cover : song.cover,
+          match: match,
+        );
+        current = enriched;
+        if (queueIndex >= 0 &&
+            queueIndex < queue.length &&
+            sameSong(queue[queueIndex], enriched)) {
+          queue[queueIndex] = enriched;
+        }
+        if (song.cover != enriched.cover) {
+          _localPlaylists = _localPlaylists.map((list) {
+            if (!list.songs.any((item) => sameSong(item, enriched))) {
+              return list;
+            }
+            return list.copyWith(
+              songs: [
+                for (final item in list.songs)
+                  sameSong(item, enriched)
+                      ? item.withCover(enriched.cover)
+                      : item,
+              ],
+            );
+          }).toList();
+        }
+        notifyListeners();
+        target = match;
+      }
+      final providerId = target.source;
+      final sourceId = target.sourceId;
+      final source = sources.where((item) => item.id == sourceId).firstOrNull;
+      if (source == null || target.id.isEmpty || providerId.isEmpty) {
         lyricsError = '暂无歌词';
         return;
       }
-      final key = jsonEncode([source.id, song.source, song.id]);
+      final key = jsonEncode([source.id, providerId, target.id]);
       final cached = _lyricsCache[key];
       if (!forceRefresh && cached != null) {
         lyrics = cached;
         return;
       }
-      final dir = await getApplicationSupportDirectory();
-      final script = await File('${dir.path}/plugins/${source.id}.js')
-          .readAsString();
-      if (!source.platforms.any((p) => p.id == song.source && p.canGetLyrics)) {
+      final script =
+          localScript ??
+          await File(
+            '${(await getApplicationSupportDirectory()).path}/plugins/${source.id}.js',
+          ).readAsString();
+      if (!source.platforms.any((p) => p.id == providerId && p.canGetLyrics)) {
         if (generation == _lyricsGeneration && !_disposed) {
-          lyricsError = '该音源暂不支持歌词';
+          lyricsError = local ? '暂无歌词' : '该音源暂不支持歌词';
         }
         return;
       }
       final document = await runtime.lyrics(
+        silent: local,
         script: script,
-        providerId: song.source,
-        id: song.id,
+        providerId: providerId,
+        id: target.id,
       );
       if (generation != _lyricsGeneration || _disposed) return;
       if (!sources.any((item) => item.id == source.id)) {
@@ -3318,6 +3459,10 @@ class MusicController extends ChangeNotifier {
       }
     } catch (failure) {
       if (generation == _lyricsGeneration && !_disposed) {
+        if (local) {
+          lyricsError = '暂无歌词';
+          return;
+        }
         lyricsError = failure is PluginException ? '' : '获取歌词失败，请重试';
         AppErrors.report(failure, fallback: '获取歌词失败，请重试');
       }

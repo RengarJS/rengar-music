@@ -914,7 +914,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              song.title,
+                              song.playbackTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -922,7 +922,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                               ),
                             ),
                             Text(
-                              song.artist,
+                              song.playbackArtist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12),

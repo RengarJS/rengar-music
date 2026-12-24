@@ -156,7 +156,7 @@ class _DuoPlayer extends StatelessWidget {
                                     const SizedBox(width: 16),
                                     Expanded(
                                       child: Text(
-                                        '${song.title} · ${song.artist}',
+                                        '${song.playbackTitle} · ${song.playbackArtist}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -465,7 +465,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                           child: Column(
                             children: [
                               Text(
-                                song.title,
+                                song.playbackTitle,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 15,
@@ -474,7 +474,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                song.artist,
+                                song.playbackArtist,
                                 style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 13,
@@ -559,7 +559,12 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     final face = Matrix4.identity()
       ..setEntry(3, 2, .38 / size)
       // Keep the folded spine centered when the visible cover switches sides.
-      ..translateByDouble(-side * thickness * shade / 2, 0, thickness * shade, 1)
+      ..translateByDouble(
+        -side * thickness * shade / 2,
+        0,
+        thickness * shade,
+        1,
+      )
       ..rotateY(yaw)
       ..rotateX(-.21 * focus)
       ..rotateZ(-.024 * focus);
@@ -596,7 +601,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
             transform: face,
             child: Semantics(
               button: true,
-              label: '${song.title} · ${song.artist}',
+              label: '${song.playbackTitle} · ${song.playbackArtist}',
               child: GestureDetector(
                 onTap: current && d <= .05 && !widget.controlsVisible
                     ? null
@@ -716,10 +721,10 @@ class _DuoSpine extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Expanded(flex: 5, child: _label(song.title, title: true)),
-          if (song.artist.trim().isNotEmpty) ...[
+          Expanded(flex: 5, child: _label(song.playbackTitle, title: true)),
+          if (song.playbackArtist.trim().isNotEmpty) ...[
             SizedBox(height: size * .05),
-            Expanded(flex: 3, child: _label(song.artist, title: false)),
+            Expanded(flex: 3, child: _label(song.playbackArtist, title: false)),
           ],
         ],
       ),

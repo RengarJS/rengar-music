@@ -67,6 +67,44 @@ class _Music extends MusicController {
 }
 
 void main() {
+  testWidgets('本地歌曲保留下载菜单并禁用', (tester) async {
+    final music = _Music();
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            AppDeviceInfo(
+              type: DeviceType.mobile,
+              operatingSystem: 'test',
+              operatingSystemVersion: '',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: QueueSongTile(
+              music: music,
+              song: const Song(
+                id: 'local.mp3',
+                title: '歌曲',
+                artist: '本地歌曲',
+                source: 'local',
+              ),
+              child: const Text('歌曲'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('歌曲'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, '下载')).enabled,
+      isFalse,
+    );
+  });
+
   testWidgets('添加到播放列表不切歌，重复添加时提示已存在', (tester) async {
     final music = _Music();
     addTearDown(music.dispose);

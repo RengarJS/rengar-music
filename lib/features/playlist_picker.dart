@@ -139,9 +139,10 @@ Future<void> choosePlaylistForSong(
 ) async {
   final id = await showModalBottomSheet<String>(
     context: context,
-    builder: (sheetContext) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheetContext) => SheetBody(
+      child: Column(
         children: [
           SheetHeader(
             title: '添加到歌单',
@@ -172,27 +173,33 @@ Future<void> choosePlaylistForSong(
               },
             ),
           ),
-          ...music.localPlaylists
-              .where(
-                (playlist) =>
-                    !playlist.isLocal && playlist.remotePlaylist == null,
-              )
-              .map(
-                (playlist) => ListTile(
-                  leading: Icon(
-                    playlist.isFavorites
-                        ? Icons.favorite_rounded
-                        : Icons.queue_music_rounded,
-                  ),
-                  title: Text(playlist.name),
-                  subtitle: Text(
-                    playlist.songs.any((item) => sameSong(item, song))
-                        ? '已添加'
-                        : '${playlist.songs.length} 首歌曲',
-                  ),
-                  onTap: () => Navigator.pop(sheetContext, playlist.id),
-                ),
-              ),
+          Expanded(
+            child: ListView(
+              children: [
+                ...music.localPlaylists
+                    .where(
+                      (playlist) =>
+                          !playlist.isLocal && playlist.remotePlaylist == null,
+                    )
+                    .map(
+                      (playlist) => ListTile(
+                        leading: Icon(
+                          playlist.isFavorites
+                              ? Icons.favorite_rounded
+                              : Icons.queue_music_rounded,
+                        ),
+                        title: Text(playlist.name),
+                        subtitle: Text(
+                          playlist.songs.any((item) => sameSong(item, song))
+                              ? '已添加'
+                              : '${playlist.songs.length} 首歌曲',
+                        ),
+                        onTap: () => Navigator.pop(sheetContext, playlist.id),
+                      ),
+                    ),
+              ],
+            ),
+          ),
         ],
       ),
     ),

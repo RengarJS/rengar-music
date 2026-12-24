@@ -39,7 +39,9 @@ class PluginRuntime {
     required String query,
     String type = 'song',
     String? cursor,
+    bool silent = false,
   }) => _run(
+    silent: silent,
     script: script,
     providerId: providerId,
     operation: 'search',
@@ -71,7 +73,9 @@ class PluginRuntime {
     required String script,
     required String providerId,
     required String id,
+    bool silent = false,
   }) => _run(
+    silent: silent,
     script: script,
     providerId: providerId,
     operation: 'lyrics.get',
@@ -237,6 +241,7 @@ class PluginRuntime {
   }
 
   Future<Map<String, dynamic>> _run({
+    bool silent = false,
     required String script,
     required String? providerId,
     required String operation,
@@ -372,7 +377,7 @@ class PluginRuntime {
           : PluginException(
               error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
             );
-      _errors.add(failure.message);
+      if (!silent) _errors.add(failure.message);
       throw failure;
     } finally {
       finished = true;

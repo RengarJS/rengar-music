@@ -75,10 +75,10 @@ class _FlowPlayer extends StatelessWidget {
                       (line) => line.time <= position,
                     );
                     final title = i < 0
-                        ? song.title
+                        ? song.playbackTitle
                         : lines[i].content.split('\n').first;
                     final next = lines.isEmpty
-                        ? song.artist
+                        ? song.playbackArtist
                         : i + 1 < lines.length
                         ? lines[i + 1].content.split('\n').first
                         : '';
@@ -190,7 +190,7 @@ class _FlowPlayer extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    song.title,
+                                    song.playbackTitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -296,7 +296,7 @@ class _FlowRowState extends State<_FlowRow>
             final song = songs.isEmpty ? music.current! : songs[i];
             final active = sameSong(song, music.current!);
             return Semantics(
-              label: '${song.title} · ${song.artist}',
+              label: '${song.playbackTitle} · ${song.playbackArtist}',
               button: true,
               selected: active,
               child: GestureDetector(
@@ -335,7 +335,7 @@ class _FlowRowState extends State<_FlowRow>
                                     alignment: Alignment.bottomLeft,
                                     padding: EdgeInsets.all(widget.size * .05),
                                     child: Text(
-                                      song.title,
+                                      song.playbackTitle,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

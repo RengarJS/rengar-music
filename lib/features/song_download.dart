@@ -110,61 +110,55 @@ Future<void> showSongDownload(
               );
             }
 
-            return SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(dialogBodyContext).height * .7,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SheetHeader(title: '选择下载音质'),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (qualities.isEmpty)
-                              qualityOption(null)
-                            else
-                              for (final quality in qualities)
-                                qualityOption(quality),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Text('正在读取下载任务…'),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+            return SheetBody(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHeader(title: '选择下载音质'),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('取消'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed:
-                                snapshot.connectionState ==
-                                        ConnectionState.done &&
-                                    !snapshot.hasError &&
-                                    status(selected) == null
-                                ? () => Navigator.pop(dialogContext, true)
-                                : null,
-                            child: const Text('下载'),
-                          ),
+                          if (qualities.isEmpty)
+                            qualityOption(null)
+                          else
+                            for (final quality in qualities)
+                              qualityOption(quality),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  if (snapshot.connectionState != ConnectionState.done)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text('正在读取下载任务…'),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const Text('取消'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed:
+                              snapshot.connectionState ==
+                                      ConnectionState.done &&
+                                  !snapshot.hasError &&
+                                  status(selected) == null
+                              ? () => Navigator.pop(dialogContext, true)
+                              : null,
+                          child: const Text('下载'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           },

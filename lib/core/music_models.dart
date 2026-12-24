@@ -8,6 +8,7 @@ class Song {
     required this.source,
     this.album = '',
     this.cover,
+    this.playbackInfo,
     this.url,
     this.duration,
     this.qualities = const [],
@@ -16,6 +17,9 @@ class Song {
   });
   final String id, title, artist, source, album;
   final String? cover, url;
+  final ({String title, String artist})? playbackInfo;
+  String get playbackTitle => playbackInfo?.title ?? title;
+  String get playbackArtist => playbackInfo?.artist ?? artist;
   final Duration? duration;
   final List<String> qualities;
   final String? sourceId;
@@ -38,7 +42,13 @@ class Song {
     sourcePluginId: pluginId,
   );
 
-  Song withCover(String? localCover) => Song(
+  Song withCover(String? localCover, {Song? match}) => Song(
+    playbackInfo: match == null
+        ? playbackInfo
+        : (
+            title: match.title.trim(),
+            artist: match.artist.trim().isEmpty ? artist : match.artist.trim(),
+          ),
     id: id,
     title: title,
     artist: artist,
