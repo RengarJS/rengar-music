@@ -48,13 +48,13 @@ NSBezierPath(rect: NSRect(origin: .zero, size: canvas)).fill()
 
 drawCenteredText(
   "Install RengarMusic",
-  top: 58,
+  top: 24,
   font: .systemFont(ofSize: 23, weight: .semibold),
   color: color(36, 43, 54)
 )
 drawCenteredText(
   "Drag the app to Applications to install",
-  top: 101,
+  top: 62,
   font: .systemFont(ofSize: 14, weight: .regular),
   color: color(104, 114, 129)
 )
@@ -63,11 +63,11 @@ let arrow = NSBezierPath()
 arrow.lineWidth = 4
 arrow.lineCapStyle = .round
 arrow.lineJoinStyle = .round
-arrow.move(to: NSPoint(x: 299, y: canvas.height - 260))
-arrow.line(to: NSPoint(x: 421, y: canvas.height - 260))
-arrow.move(to: NSPoint(x: 410, y: canvas.height - 248))
-arrow.line(to: NSPoint(x: 423, y: canvas.height - 260))
-arrow.line(to: NSPoint(x: 410, y: canvas.height - 272))
+arrow.move(to: NSPoint(x: 299, y: canvas.height - 180))
+arrow.line(to: NSPoint(x: 421, y: canvas.height - 180))
+arrow.move(to: NSPoint(x: 410, y: canvas.height - 168))
+arrow.line(to: NSPoint(x: 423, y: canvas.height - 180))
+arrow.line(to: NSPoint(x: 410, y: canvas.height - 192))
 color(91, 133, 220).setStroke()
 arrow.stroke()
 

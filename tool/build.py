@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 
 PROJECT = Path(__file__).resolve().parent.parent
 PUBSPEC = PROJECT / "pubspec.yaml"
@@ -179,12 +180,13 @@ def build_dmg(output):
         writable_image = temporary / "RengarMusic-rw.dmg"
         mountpoint = temporary / "mounted"
         mountpoint.mkdir()
-        run(["hdiutil", "create", "-volname", "RengarMusic", "-srcfolder", str(staging),
+        run(["hdiutil", "create", "-volname", f"RengarMusic-{uuid.uuid4().hex[:8]}", "-srcfolder", str(staging),
              "-format", "UDRW", str(writable_image)])
         run(["hdiutil", "attach", "-readwrite", "-noverify", "-noautoopen",
              "-mountpoint", str(mountpoint), str(writable_image)])
         try:
             configure_dmg_finder_window(mountpoint, app.name)
+            run(["diskutil", "rename", str(mountpoint), "RengarMusic"])
         finally:
             run(["hdiutil", "detach", "-quiet", str(mountpoint)])
         run(["hdiutil", "convert", str(writable_image), "-format", "UDZO",
@@ -196,7 +198,9 @@ def configure_dmg_finder_window(volume_root, app_name):
     script = f'''tell application "Finder"
   set dmgFolder to (POSIX file {apple_script_string(str(volume_root))}) as alias
   open dmgFolder
-  set dmgWindow to container window of dmgFolder
+  delay 1
+  set dmgWindow to front Finder window
+  if (POSIX path of (target of dmgWindow as alias)) is not (POSIX path of dmgFolder) then error "Finder 窗口路径不匹配"
   set current view of dmgWindow to icon view
   set toolbar visible of dmgWindow to false
   set statusbar visible of dmgWindow to false
@@ -205,14 +209,18 @@ def configure_dmg_finder_window(volume_root, app_name):
   set arrangement of viewOptions to not arranged
   set icon size of viewOptions to 96
   set background picture of viewOptions to POSIX file {apple_script_string(str(volume_root / ".background" / "background.png"))}
-  set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 260}}
-  set position of item "Applications" of dmgWindow to {{540, 260}}
+  set position of item {apple_script_string(app_name)} of dmgWindow to {{180, 180}}
+  set position of item "Applications" of dmgWindow to {{540, 180}}
+  set position of item "打不开点我.command" of dmgWindow to {{360, 350}}
   update dmgFolder without registering applications
-  delay 1
+  delay 2
   close dmgWindow
+  delay 2
 end tell
 '''
     run(["osascript", "-e", script])
+    if not (volume_root / ".DS_Store").is_file():
+        raise ValueError("Finder 未保存 DMG 布局。")
 
 
 def apple_script_string(value):
