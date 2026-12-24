@@ -2,10 +2,12 @@
 """Prepare a release commit locally and validate it in CI."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,6 +95,113 @@ def review_notes(notes_text):
                 print("请输入 y、e 或 n。")
 
 
+PACKAGES = {
+    "ios": "ios-arm-64.ipa",
+    "macos": "macos-arm-64.dmg",
+    "android": "android-arm64.apk",
+    "windows": "windows-x64-setup.exe",
+}
+
+
+def choose_local():
+    local = []
+    for platform in PACKAGES:
+        while True:
+            choice = input(f"{platform} 构建位置 [1] GitHub 云端（默认） / [2] 本地：").strip()
+            if choice in ("", "1"):
+                break
+            if choice == "2":
+                if platform in ("ios", "macos") and sys.platform != "darwin":
+                    print("本地 Apple 构建需要 macOS。")
+                    continue
+                if platform == "windows" and sys.platform != "win32":
+                    print("本地 Windows 构建需要 Windows x64。")
+                    continue
+                local.append(platform)
+                break
+            print("请输入 1 或 2。")
+    if local:
+        print("确认发版后，本地安装包会上传至 GitHub Release 草稿，推送标签后才会公开发布。")
+        if not shutil.which("gh"):
+            raise ValueError("本地发版需要 GitHub CLI，请安装 gh 并运行 gh auth login。")
+        build.run(["gh", "auth", "status"])
+    return local
+
+
+def package_name(version, platform):
+    return f"RengarMusic-{version}-{PACKAGES[platform]}"
+
+
+def checksum(path):
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError(f"缺少有效安装包：{path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build_local(version, local):
+    build.run(["flutter", "pub", "get", "--enforce-lockfile"])
+    packages = {}
+    for platform in local:
+        args = (["tool.build", "--ci", "--platform", platform] if platform in ("ios", "macos")
+                else [f"tool.build_{platform}"])
+        build.run([sys.executable, "-m", *args])
+        path = PROJECT / "build/installPackages" / package_name(version, platform)
+        packages[platform] = checksum(path)
+    return packages
+
+
+def local_hashes(tag):
+    body = git("for-each-ref", "--format=%(contents)", f"refs/tags/{tag}").stdout
+    result = {}
+    for line in body.splitlines():
+        if line.startswith("Local-package:"):
+            match = re.fullmatch(r"Local-package: (\w+) ([0-9a-f]{64})", line)
+            if not match or match[1] not in PACKAGES or match[1] in result:
+                raise ValueError("本地安装包标签信息无效。")
+            result[match[1]] = match[2]
+    return result
+
+
+def collect_packages(tag, directory):
+    version = validate_release(tag)
+    local = local_hashes(tag)
+    directory.mkdir(exist_ok=True)
+    for platform in PACKAGES:
+        path = directory / package_name(version, platform)
+        if platform in local:
+            build.run(["gh", "release", "download", tag, "--pattern", path.name, "--dir", str(directory)])
+        digest = checksum(path)
+        if platform in local and digest != local[platform]:
+            raise ValueError(f"本地安装包校验失败：{path}")
+
+
+def finish_release(version, local):
+    tag = f"v{version}"
+    message = f"Release {tag}"
+    if local:
+        hashes = build_local(version, local)
+        if git("status", "--porcelain").stdout:
+            raise ValueError("构建后工作区有变动，请检查后重试。")
+        message += "\n\n" + "\n".join(f"Local-package: {key} {value}" for key, value in hashes.items())
+    try:
+        git("tag", "-a", tag, "-m", message)
+    except subprocess.CalledProcessError as error:
+        raise ValueError("发布提交已创建，但创建标签失败，请检查 Git 状态。\n" + error.stderr.strip()) from error
+    if local:
+        files = [str(PROJECT / "build/installPackages" / package_name(version, key)) for key in local]
+        print("若上传失败，请检查 GitHub 草稿，补齐本地安装包后再推送标签。")
+        # The release tag is still local. GitHub resolves the pushed tag when the draft is published.
+        target = subprocess.check_output(["gh", "repo", "view", "--json", "defaultBranchRef",
+                                          "--jq", ".defaultBranchRef.name"], cwd=PROJECT, text=True).strip()
+        build.run(["gh", "release", "create", tag, "--draft", "--target", target, "--title", tag,
+                   "--notes-file", str(NOTES_DIR / f"{tag}.md"), *files])
+    print(f"已创建发布提交和附注标签 {tag}。请运行 git push --follow-tags 触发自动发布。")
+
+
 def prepare():
     if git("status", "--porcelain", "--untracked-files=normal").stdout:
         raise ValueError("工作区有未提交或未跟踪的文件，请先检查并提交或暂存到其他位置，再运行 publish。")
@@ -119,6 +228,7 @@ def prepare():
     notes = PROJECT / NOTES_DIR / f"{tag}.md"
     if notes.exists():
         raise ValueError(f"更新日志 {notes} 已存在，无法覆盖。")
+    local = choose_local()
     notes_text = review_notes(make_notes(version))
     updated = contents[:match.start()] + match.group(1) + f"{version}+{number + 1}" + match.group(6) + contents[match.end():]
     notes.parent.mkdir(parents=True, exist_ok=True)
@@ -129,21 +239,33 @@ def prepare():
         git("commit", "-m", f"chore(release): {tag}")
     except subprocess.CalledProcessError as error:
         raise ValueError("发布提交失败；版本和日志文件已保留，请检查 Git 状态。\n" + error.stderr.strip()) from error
-    try:
-        git("tag", "-a", tag, "-m", f"Release {tag}")
-    except subprocess.CalledProcessError as error:
-        raise ValueError(f"发布提交已创建，但创建标签失败；请检查后执行 git tag -a {tag} -m 'Release {tag}'。\n" + error.stderr.strip()) from error
-    print(f"已创建发布提交和附注标签 {tag}，更新日志：{notes.relative_to(PROJECT)}")
-    print(f"当前分支：{branch}。请运行 git push --follow-tags 推送提交和标签，触发自动发布。")
+    if local:
+        print("若本地构建失败，修复环境后运行 uv run publish --resume " + " ".join(local))
+    finish_release(version, local)
 
 
 def main():
     parser = argparse.ArgumentParser(description="准备 GitHub 发布提交")
-    parser.add_argument("--check-release", metavar="TAG", help="验证发布标签和当前提交并输出版本（供 CI 使用）")
+    commands = parser.add_mutually_exclusive_group()
+    commands.add_argument("--resume", nargs="+", choices=PACKAGES, help="从未打标签的发布提交重试本地构建")
+    commands.add_argument("--collect", metavar="TAG", help="收集和校验四端安装包（CI）")
+    commands.add_argument("--check-release", metavar="TAG", help="验证发布标签和当前提交并输出版本（供 CI 使用）")
     args = parser.parse_args()
     try:
         if args.check_release:
             print(validate_release(args.check_release))
+            if os.environ.get("GITHUB_OUTPUT"):
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                    print("local=" + ",".join(local_hashes(args.check_release)), file=output)
+        elif args.collect:
+            collect_packages(args.collect, PROJECT / "packages")
+        elif args.resume:
+            version = release_version()
+            if (git("status", "--porcelain").stdout or
+                    git("log", "-1", "--format=%s").stdout.strip() != f"chore(release): v{version}" or
+                    git("rev-parse", "-q", "--verify", f"refs/tags/v{version}", check=False).returncode == 0):
+                raise ValueError("重试需要干净的工作区和未打标签的发布提交。")
+            finish_release(version, args.resume)
         else:
             prepare()
         return 0

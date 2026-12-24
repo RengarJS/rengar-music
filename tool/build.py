@@ -199,6 +199,7 @@ def apple_script_string(value):
 def main():
     parser = argparse.ArgumentParser(description="构建未签名 IPA 和 DMG")
     parser.add_argument("--ci", action="store_true", help="使用现有版本非交互式构建")
+    parser.add_argument("--platform", choices=("ios", "macos"), help="仅构建指定的 Apple 平台")
     args = parser.parse_args()
     if sys.platform != "darwin":
         print("IPA 和 DMG 构建需要 macOS 和 Xcode。", file=sys.stderr)
@@ -218,7 +219,12 @@ def main():
         if not args.ci:
             build_number += 1
         output_dir = PROJECT / "build/installPackages"
-        clear_output_dir(output_dir)
+        if args.ci:
+            if output_dir.is_symlink():
+                raise ValueError(f"产物目录不能是符号链接：{output_dir}")
+            output_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            clear_output_dir(output_dir)
         if not args.ci:
             release = f"{version}+{build_number}"
             updated = contents[:match.start()] + match.group(1) + release + match.group(6) + contents[match.end():]
@@ -230,8 +236,11 @@ def main():
         failures = []
         for name, platform, builder, extension in (("iOS", "ios", build_ipa, "ipa"),
                                                     ("macOS", "macos", build_dmg, "dmg")):
+            if args.platform and platform != args.platform:
+                continue
             output = output_dir / f"RengarMusic-{version}-{platform}-arm-64.{extension}"
             try:
+                output.unlink(missing_ok=True)
                 builder(output)
                 if not output.is_file():
                     raise FileNotFoundError(f"未生成产物：{output}")

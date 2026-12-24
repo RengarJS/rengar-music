@@ -19,6 +19,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
+      local: ${{ steps.version.outputs.local }}
+      tag_object: ${{ steps.version.outputs.tag_object }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +35,7 @@ jobs:
             # Checkout can materialize a tag ref as its peeled commit. Fetch
             # the actual annotated tag object before validating its type.
             git fetch --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            echo "tag_object=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
             version="$(python3 -m tool.publish --check-release "$GITHUB_REF_NAME")"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -40,9 +43,20 @@ jobs:
       - name: Run Python tests
         if: ${{ hashFiles('tool/tests/test_*.py') != '' }}
         run: python3 -m unittest discover -s tool/tests
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze Dart code
+        run: flutter analyze
 
   apple:
     name: Build Apple packages
+    if: ${{ !contains(needs.validate.outputs.local, 'ios') || !contains(needs.validate.outputs.local, 'macos') }}
     needs: validate
     runs-on: macos-15
     steps:
@@ -58,10 +72,17 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
-      - name: Analyze Dart code
-        run: flutter analyze
       - name: Build iOS and macOS packages
-        run: python3 -m tool.build --ci
+        env:
+          LOCAL: ${{ needs.validate.outputs.local }}
+        run: |
+          if [[ "$LOCAL" == *ios* ]]; then
+            python3 -m tool.build --ci --platform macos
+          elif [[ "$LOCAL" == *macos* ]]; then
+            python3 -m tool.build --ci --platform ios
+          else
+            python3 -m tool.build --ci
+          fi
       - name: Upload packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -71,6 +92,7 @@ jobs:
 
   windows:
     name: Build Windows x64 package
+    if: ${{ !contains(needs.validate.outputs.local, 'windows') }}
     needs: validate
     runs-on: windows-2022
     steps:
@@ -97,6 +119,7 @@ jobs:
 
   android:
     name: Build Android ARM64 APK
+    if: ${{ !contains(needs.validate.outputs.local, 'android') }}
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -141,7 +164,11 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [validate, apple, windows, android]
-    if: github.event_name == 'push'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.validate.result == 'success' &&
+      needs.apple.result == (contains(needs.validate.outputs.local, 'ios') && contains(needs.validate.outputs.local, 'macos') && 'skipped' || 'success') &&
+      needs.windows.result == (contains(needs.validate.outputs.local, 'windows') && 'skipped' || 'success') &&
+      needs.android.result == (contains(needs.validate.outputs.local, 'android') && 'skipped' || 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -154,16 +181,19 @@ jobs:
         with:
           fetch-depth: 0
       - name: Download packages
+        if: needs.apple.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: apple-packages
           path: packages
       - name: Download Windows installer
+        if: needs.windows.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-package
           path: packages
       - name: Download Android APK
+        if: needs.android.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-package
@@ -173,6 +203,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
           RELEASE_SHA: ${{ needs.validate.outputs.commit }}
+          TAG_OBJECT: ${{ needs.validate.outputs.tag_object }}
         shell: bash
         run: |
           set -euo pipefail
@@ -183,17 +214,22 @@ jobs:
             echo "Tag ${tag} is missing, is not annotated, or points to a different commit." >&2
             exit 1
           fi
-          for file in "RengarMusic-${VERSION}-ios-arm-64.ipa" "RengarMusic-${VERSION}-macos-arm-64.dmg" "RengarMusic-${VERSION}-windows-x64-setup.exe" "RengarMusic-${VERSION}-android-arm64.apk"; do
-            test -f "packages/$file" || { echo "Missing release package: $file" >&2; exit 1; }
-          done
+          git fetch --no-tags origin "+refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-parse "refs/tags/$tag")" = "$TAG_OBJECT"
+          shopt -s nullglob
+          cloud=(packages/*)
+          python3 -m tool.publish --collect "$tag"
           (cd packages && sha256sum ./* > SHA256SUMS.txt)
           if gh release view "$tag" --json isDraft --jq .isDraft > release-state.txt 2>/dev/null; then
             if [[ "$(cat release-state.txt)" != true ]]; then
               echo "Release ${tag} has already been published." >&2
               exit 1
             fi
-            gh release upload "$tag" packages/* --clobber
+            gh release upload "$tag" "${cloud[@]}" packages/SHA256SUMS.txt --clobber
           else
             gh release create "$tag" packages/* --verify-tag --title "$tag" --notes-file "$notes" --draft
           fi
+          gh release view "$tag" --json assets --jq '.assets[] | select(.state == "uploaded") | [.name, .size] | @tsv' | sort > uploaded.txt
+          (cd packages && stat --printf='%n\t%s\n' *) | sort > expected.txt
+          diff -u expected.txt uploaded.txt
           gh release edit "$tag" --draft=false
