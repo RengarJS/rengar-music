@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 
@@ -55,7 +56,7 @@ class MusicSearchBar extends StatelessWidget {
               ),
             )
           else
-            PopupMenuButton<String>(
+            BubbleMenuButton<String>(
               tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
               enabled: providers.isNotEmpty,
               initialValue: selected?.id,

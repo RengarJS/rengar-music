@@ -1,0 +1,238 @@
+import "dart:ui" show SemanticsRole;
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+class BubbleClipper extends CustomClipper<Path> {
+  const BubbleClipper(this.anchor);
+  final Offset Function(Size) anchor;
+  static const tip = 8.0;
+
+  @override
+  Path getClip(Size size) {
+    final point = anchor(size);
+    final above = point.dy > size.height / 2;
+    final body = Rect.fromLTWH(
+      0,
+      above ? 0 : tip,
+      size.width,
+      math.max(0, size.height - tip),
+    );
+    final inset = math.min(18.0, size.width / 2);
+    final x = point.dx.clamp(inset, size.width - inset);
+    final y = above ? body.bottom : body.top;
+    return Path.combine(
+      PathOperation.union,
+      Path()
+        ..addRRect(RRect.fromRectAndRadius(body, const Radius.circular(12))),
+      Path()
+        ..moveTo(x - 9, y)
+        ..lineTo(point.dx.clamp(0, size.width), above ? size.height : 0)
+        ..lineTo(x + 9, y)
+        ..close(),
+    );
+  }
+
+  @override
+  bool shouldReclip(BubbleClipper oldClipper) => oldClipper.anchor != anchor;
+}
+
+Future<T?> showBubbleMenu<T>({
+  required BuildContext context,
+  required List<PopupMenuEntry<T>> items,
+  Offset? globalPosition,
+  T? initialValue,
+  double width = 160,
+  Key? menuKey,
+}) async {
+  if (items.isEmpty) return null;
+  final navigator = Navigator.of(context);
+  final overlay = navigator.overlay!.context.findRenderObject() as RenderBox;
+  final box = context.findRenderObject() as RenderBox;
+  final anchor = globalPosition == null
+      ? box.localToGlobal(Offset.zero, ancestor: overlay) & box.size
+      : overlay.globalToLocal(globalPosition) & Size.zero;
+  final theme = Theme.of(context);
+  final route = RawDialogRoute<T>(
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (ctx, animation, _) => LayoutBuilder(
+      builder: (ctx, constraints) {
+        final safe = MediaQuery.viewPaddingOf(ctx);
+        final screen = constraints.biggest;
+        final bottom = math.max(
+          safe.bottom,
+          MediaQuery.viewInsetsOf(ctx).bottom,
+        );
+        final above = anchor.top - safe.top - 12;
+        final below = screen.height - bottom - anchor.bottom - 12;
+        final up = above > below;
+        final height = math.max(above, below);
+        final w = math.min(width, screen.width - safe.horizontal - 16);
+        if (w <= 0 || height <= BubbleClipper.tip) {
+          return const SizedBox.shrink();
+        }
+        final x = anchor.center.dx;
+        final right = screen.width - safe.right - 8 - w;
+        final left =
+            (globalPosition == null
+                    ? x - w / 2
+                    : x <= right
+                    ? x
+                    : x - w)
+                .clamp(safe.left + 8, right);
+        final progress = animation.drive(
+          CurveTween(curve: Curves.easeOutCubic),
+        );
+        return Theme(
+          data: theme,
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                width: w,
+                top: up ? null : anchor.bottom + 4,
+                bottom: up ? screen.height - anchor.top + 4 : null,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height),
+                  child: FadeTransition(
+                    opacity: progress,
+                    child: ScaleTransition(
+                      scale: Tween(begin: .88, end: 1.0).animate(progress),
+                      alignment: Alignment((x - left) * 2 / w - 1, up ? 1 : -1),
+                      child: PhysicalShape(
+                        key: menuKey,
+                        color:
+                            theme.popupMenuTheme.color ??
+                            theme.colorScheme.surfaceContainer,
+                        elevation: 5,
+                        clipBehavior: Clip.antiAlias,
+                        clipper: BubbleClipper(
+                          (size) => Offset(x - left, up ? size.height : 0),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: up ? 4 : 12,
+                            bottom: up ? 12 : 4,
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Semantics(
+                              role: SemanticsRole.menu,
+                              scopesRoute: true,
+                              namesRoute: true,
+                              explicitChildNodes: true,
+                              label: MaterialLocalizations.of(ctx)
+                                  .popupMenuLabel,
+                              child: SingleChildScrollView(
+                                primary: false,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final item in items)
+                                      if (initialValue != null &&
+                                          item.represents(initialValue))
+                                        Semantics(
+                                          selected: true,
+                                          child: Ink(
+                                            color: theme.colorScheme.primary
+                                                .withValues(alpha: .12),
+                                            child: item,
+                                          ),
+                                        )
+                                      else
+                                        item,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  final result = await navigator.push(route);
+  // The quality selector can disappear as soon as playback changes.
+  await route.completed;
+  return result;
+}
+
+class BubbleMenuButton<T> extends StatelessWidget {
+  const BubbleMenuButton({
+    super.key,
+    required this.child,
+    required this.itemBuilder,
+    required this.onSelected,
+    this.tooltip,
+    this.enabled = true,
+    this.initialValue,
+  });
+  final Widget child;
+  final String? tooltip;
+  final bool enabled;
+  final T? initialValue;
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: !enabled
+          ? null
+          : () async {
+              final value = await showBubbleMenu<T>(
+                context: context,
+                items: itemBuilder(context),
+                initialValue: initialValue,
+              );
+              if (context.mounted && value != null) onSelected(value);
+            },
+      child: child,
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+  }
+}
+
+class BubbleDropdown<T> extends StatelessWidget {
+  const BubbleDropdown({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T> onChanged;
+  @override
+  Widget build(BuildContext context) => BubbleMenuButton<T>(
+    initialValue: value,
+    onSelected: onChanged,
+    itemBuilder: (_) => [
+      for (final item in items)
+        PopupMenuItem(value: item.value, child: item.child),
+    ],
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          items.firstWhere((item) => item.value == value).child,
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
+    ),
+  );
+}

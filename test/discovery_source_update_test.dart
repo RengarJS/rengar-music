@@ -69,9 +69,9 @@ void main() {
   }
 
   void checkDuoSetting(WidgetTester tester) {
-    final label = find.text('iphone duo播放页');
+    final label = find.text('播放页样式');
     expect(
-      find.widgetWithIcon(SwitchListTile, Icons.view_carousel_outlined),
+      find.widgetWithIcon(ListTile, Icons.view_carousel_outlined),
       findsOneWidget,
     );
     expect(tester.getTopLeft(label).dx, tester.getTopLeft(find.text('主题色')).dx);

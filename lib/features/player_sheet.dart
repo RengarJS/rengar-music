@@ -7,12 +7,12 @@ class _PlayerSheet extends ConsumerStatefulWidget {
     required this.music,
     required this.cover,
     this.wideLayout = false,
-    this.duo = false,
+    this.style = PlayerStyle.classic,
   });
 
   final MusicController music;
   final bool wideLayout;
-  final bool duo;
+  final PlayerStyle style;
   final Widget Function(BuildContext, Song, double) cover;
 
   @override
@@ -29,7 +29,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
   late final bool isMacOS;
-  bool get autoHide => isDesktop || widget.duo;
+  bool get autoHide => isDesktop || widget.style != PlayerStyle.classic;
   bool controlsVisible = true;
   bool pointerDown = false;
   late bool playing;
@@ -165,28 +165,24 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         speeds.add(current);
                         speeds.sort();
                       }
-                      return DropdownButtonHideUnderline(
-                        child: DropdownButton<double>(
-                          value: current,
-                          isDense: true,
-                          items: [
-                            for (final speed in speeds)
-                              DropdownMenuItem(
-                                value: speed,
-                                child: Text('${speed}x'),
-                              ),
-                          ],
-                          onChanged: (speed) async {
-                            if (speed == null) return;
-                            try {
-                              await music.player.setSpeed(speed);
-                            } catch (_) {
-                              if (sheetContext.mounted) {
-                                AppErrors.report(Exception('设置倍速失败，请重试'));
-                              }
+                      return BubbleDropdown<double>(
+                        value: current,
+                        items: [
+                          for (final speed in speeds)
+                            DropdownMenuItem(
+                              value: speed,
+                              child: Text('${speed}x'),
+                            ),
+                        ],
+                        onChanged: (speed) async {
+                          try {
+                            await music.player.setSpeed(speed);
+                          } catch (_) {
+                            if (sheetContext.mounted) {
+                              AppErrors.report(Exception('设置倍速失败，请重试'));
                             }
-                          },
-                        ),
+                          }
+                        },
                       );
                     },
                   ),
@@ -833,7 +829,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         pointerDown = true;
         final waking = !controlsVisible;
         _resetControlsTimer();
-        if (widget.duo || waking) return;
+        if (widget.style != PlayerStyle.classic || waking) return;
         dragStart = event.position;
         startedAtTop =
             event.pointer != lyricsPointer &&
@@ -859,10 +855,18 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       onPointerSignal: (_) => _resetControlsTimer(),
       behavior: HitTestBehavior.opaque,
       child: AbsorbPointer(
-        absorbing: !widget.duo && !controlsVisible,
-        child: widget.duo
-            ? _DuoPlayer(music: music, controlsVisible: controlsVisible)
-            : _standardPlayer(),
+        absorbing: widget.style == PlayerStyle.classic && !controlsVisible,
+        child: switch (widget.style) {
+          PlayerStyle.flow => _FlowPlayer(
+            music: music,
+            controlsVisible: controlsVisible,
+          ),
+          PlayerStyle.duo => _DuoPlayer(
+            music: music,
+            controlsVisible: controlsVisible,
+          ),
+          PlayerStyle.classic => _standardPlayer(),
+        },
       ),
     ),
   );

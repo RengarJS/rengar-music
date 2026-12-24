@@ -117,8 +117,8 @@ double _miniOpacity(WidgetTester tester) => tester
 void main() {
   testWidgets('Duo 滑动复用远端封面，切歌后展开新封面', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    DuoMode.enabled.value = true;
-    addTearDown(() => DuoMode.enabled.value = false);
+    DuoMode.style.value = PlayerStyle.duo;
+    addTearDown(() => DuoMode.style.value = PlayerStyle.classic);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 720);
     addTearDown(tester.view.reset);
@@ -172,10 +172,82 @@ void main() {
   });
 
   for (final type in [DeviceType.mobile, DeviceType.pad, DeviceType.pc]) {
+    testWidgets('流动 $type 展示歌词和三排可切歌的封面', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      DuoMode.style.value = PlayerStyle.flow;
+      addTearDown(() => DuoMode.style.value = PlayerStyle.classic);
+      final music = _SwipeMusic()
+        ..lyrics = [LyricLine(time: Duration.zero, content: '测试歌词')]
+        ..queue = [_SwipeMusic.first, _SwipeMusic.second]
+        ..queueIndex = 0;
+      addTearDown(music.dispose);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = switch (type) {
+        DeviceType.mobile => const Size(375, 812),
+        DeviceType.pad => const Size(760, 960),
+        _ => const Size(1280, 720),
+      };
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: MusicMiniPlayer(
+                music: music,
+                wideLayout: type != DeviceType.mobile,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('甲'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('测试歌词'), findsOneWidget);
+      expect(find.byType(ListView), findsNWidgets(3));
+      final close = find.byTooltip('关闭播放页');
+      final previous = find.byTooltip('上一首');
+      music.testPlayer.states.add(PlayerState(true, ProcessingState.ready));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(close.hitTestable(), findsNothing);
+      expect(previous.hitTestable(), findsNothing);
+      await tester.tapAt(const Offset(120, 110));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(close.hitTestable(), findsOneWidget);
+      expect(previous.hitTestable(), findsOneWidget);
+      final row = find.byType(ListView).last;
+      final controller = tester.widget<ListView>(row).controller!;
+      final before = controller.offset;
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.offset, greaterThan(before));
+      await tester.drag(row, const Offset(-90, 0));
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller.offset, greaterThan(before + 40));
+      await tester.tap(find.bySemanticsLabel('乙 · 歌手').hitTestable().first);
+      await tester.pump();
+      expect(music.current, _SwipeMusic.second);
+      await tester.tap(find.byTooltip('上一首'));
+      await tester.pump();
+      expect(music.current, _SwipeMusic.first);
+      await tester.tap(find.byTooltip('下一首'));
+      await tester.pump();
+      expect(music.resolvingSong, _SwipeMusic.second);
+      music.testPlayer.states.add(PlayerState(false, ProcessingState.ready));
+      music.resolvingSong = null;
+      await music.playQueueIndex(1);
+      await tester.pump();
+      await tester.tap(find.byTooltip('关闭播放页'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_page')), findsNothing);
+    });
     testWidgets('Duo $type 横滑只浏览，单击封面或侧边播放，关闭恢复原页', (tester) async {
       SharedPreferences.setMockInitialValues({});
-      DuoMode.enabled.value = true;
-      addTearDown(() => DuoMode.enabled.value = false);
+      DuoMode.style.value = PlayerStyle.duo;
+      addTearDown(() => DuoMode.style.value = PlayerStyle.classic);
       final music = _SwipeMusic()
         ..lyrics = [LyricLine(time: Duration.zero, content: '测试歌词')]
         ..queue = [
@@ -330,7 +402,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('关闭播放页'));
       await tester.pumpAndSettle();
-      await DuoMode.save(false);
+      await DuoMode.save(PlayerStyle.classic);
       await tester.tap(find.text('甲'));
       await tester.pumpAndSettle();
       expect(flow, findsNothing);

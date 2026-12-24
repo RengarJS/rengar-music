@@ -42,6 +42,8 @@ uv run dev
 uv run dev -d ios
 ```
 
+在 macOS 上运行 `uv run dev -d ipad` 可自动启动 iPad 模拟器并运行应用。优先复用已启动的 iPad，其次选择最新的可用 iOS 版本，同版本优先选择 11 英寸 iPad Pro。
+
 脚本监听 `lib/` 下的 Dart 文件并自动热重载。在运行脚本的终端输入 `r`、`R` 或 `q` 并回车，可分别执行热重载、热重启或退出。请避免为同一应用同时启动多个调试会话。详细说明见[本地开发与热重载](docs/DEVELOPMENT.md)。
 
 ## 测试

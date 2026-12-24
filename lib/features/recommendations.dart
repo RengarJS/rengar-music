@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
@@ -95,19 +96,31 @@ Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
 }
 
 class _FrostedDiscoveryMenu extends StatelessWidget {
-  const _FrostedDiscoveryMenu({required this.width, required this.child});
+  const _FrostedDiscoveryMenu({
+    required this.button,
+    required this.width,
+    required this.child,
+  });
 
+  final GlobalKey button;
   final double width;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(4),
+  Widget build(BuildContext context) => ClipPath(
+    clipper: BubbleClipper((size) {
+      final target = button.currentContext?.findRenderObject() as RenderBox?;
+      final menu = context.findRenderObject() as RenderBox;
+      if (target == null) return Offset(size.width - 24, 0);
+      return menu.globalToLocal(
+        target.localToGlobal(target.size.center(Offset.zero)),
+      );
+    }),
     child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
       child: Container(
         width: width,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
         color:
             (Theme.of(context).popupMenuTheme.color ??
                     Theme.of(context).colorScheme.surfaceContainerHigh)
@@ -163,7 +176,9 @@ class _RecommendationsState extends State<Recommendations> {
   String? error, chartError;
   int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
 
+  final _categoryButton = GlobalKey();
   final _categoryMenu = MenuController();
+  final _chartButton = GlobalKey();
   final _chartMenu = MenuController();
   MenuController get categoryMenu => widget.categoryMenu ?? _categoryMenu;
   MenuController get chartMenu => widget.chartMenu ?? _chartMenu;
@@ -697,6 +712,7 @@ class _RecommendationsState extends State<Recommendations> {
                           ),
                           menuChildren: [
                             _FrostedDiscoveryMenu(
+                              button: _categoryButton,
                               width: constraints.maxWidth,
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(
@@ -772,6 +788,7 @@ class _RecommendationsState extends State<Recommendations> {
                                 ),
                               ),
                               IconButton(
+                                key: _categoryButton,
                                 tooltip: categoriesExpanded ? '收起分类' : '更多分类',
                                 onPressed: () => categoriesExpanded
                                     ? controller.close()
@@ -957,6 +974,7 @@ class _RecommendationsState extends State<Recommendations> {
                               ),
                               menuChildren: [
                                 _FrostedDiscoveryMenu(
+                                  button: _chartButton,
                                   width: constraints.maxWidth,
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
@@ -1026,6 +1044,7 @@ class _RecommendationsState extends State<Recommendations> {
                                     ),
                                   ),
                                   IconButton(
+                                    key: _chartButton,
                                     tooltip: chartsExpanded ? '收起榜单' : '更多榜单',
                                     onPressed: () => chartsExpanded
                                         ? controller.close()

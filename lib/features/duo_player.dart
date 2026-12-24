@@ -165,24 +165,7 @@ class _DuoPlayer extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    _FavoriteButton(music: music),
-                                    IconButton(
-                                      tooltip: '上一首',
-                                      onPressed: music.canSkipTracks
-                                          ? music.previousTrack
-                                          : null,
-                                      icon: const Icon(
-                                        Icons.skip_previous_rounded,
-                                      ),
-                                    ),
-                                    _PlaybackButton(music),
-                                    IconButton(
-                                      tooltip: '下一首',
-                                      onPressed: music.canSkipTracks
-                                          ? music.nextTrack
-                                          : null,
-                                      icon: const Icon(Icons.skip_next_rounded),
-                                    ),
+                                    ..._playerButtons(music),
                                     const SizedBox(width: 6),
                                   ],
                                 ),

@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,117 +85,21 @@ class PlaybackModeMenu extends StatelessWidget {
     if (count != null) music.setPlaybackCount(count);
   }
 
-  Future<void> _showMenuAbove(BuildContext context) async {
-    final button = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final buttonRect =
-        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
+  Future<void> _showModeMenu(BuildContext context) async {
     const modes = [
       PlaybackMode.shuffle,
       PlaybackMode.sequential,
       PlaybackMode.repeatOne,
       PlaybackMode.repeatCount,
     ];
-    final availableHeight =
-        (buttonRect.top - MediaQuery.paddingOf(context).top - 12).clamp(
-          0.0,
-          overlay.size.height,
-        );
-    final height = (modes.length * kMinInteractiveDimension).toDouble().clamp(
-      0.0,
-      availableHeight,
-    );
-    if (height <= 0) return;
-    final width = 160.0.clamp(0.0, overlay.size.width - 16);
-    final left = (buttonRect.center.dx - width / 2).clamp(
-      8.0,
-      overlay.size.width - width - 8,
-    );
-    final menuTheme = Theme.of(context);
-    final selected = await showGeneralDialog<PlaybackMode>(
+    final selected = await showBubbleMenu<PlaybackMode>(
       context: context,
-      useRootNavigator: false,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        final progress = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        return Theme(
-          data: menuTheme,
-          child: Stack(
-            children: [
-              Positioned(
-                left: left,
-                top: buttonRect.top - height - 4,
-                width: width,
-                height: height,
-                child: FadeTransition(
-                  opacity: progress,
-                  child: AnimatedBuilder(
-                    animation: progress,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, 12 * (1 - progress.value)),
-                      child: child,
-                    ),
-                    child: Material(
-                      key: const ValueKey('playback_mode_menu'),
-                      color:
-                          menuTheme.popupMenuTheme.color ??
-                          menuTheme.colorScheme.surfaceContainer,
-                      elevation: 3,
-                      surfaceTintColor: Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      clipBehavior: Clip.antiAlias,
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final mode in modes)
-                              Semantics(
-                                selected: mode == music.playbackMode,
-                                child: InkWell(
-                                  onTap: () =>
-                                      Navigator.of(dialogContext).pop(mode),
-                                  child: SizedBox(
-                                    height: kMinInteractiveDimension,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(_modeLabel(mode)),
-                                          ),
-                                          if (mode == music.playbackMode)
-                                            const Icon(
-                                              Icons.check_rounded,
-                                              size: 18,
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      menuKey: const ValueKey('playback_mode_menu'),
+      initialValue: music.playbackMode,
+      items: [
+        for (final mode in modes)
+          PopupMenuItem(value: mode, child: Text(_modeLabel(mode))),
+      ],
     );
     if (!context.mounted || selected == null) return;
     if (selected == PlaybackMode.repeatCount) {
@@ -211,47 +116,27 @@ class PlaybackModeMenu extends StatelessWidget {
             tooltip: '播放方式',
             iconSize: iconSize,
             icon: Icon(_modeIcon(music.playbackMode)),
-            onPressed: () => _showMenuAbove(buttonContext),
+            onPressed: () => _showModeMenu(buttonContext),
           ),
         )
-      : PopupMenuButton<PlaybackMode>(
-          tooltip: '播放模式',
-          iconSize: iconSize,
-          initialValue: music.playbackMode,
-          onSelected: (mode) {
-            if (mode == PlaybackMode.repeatCount) {
-              _setCount(context);
-            } else {
-              music.setPlaybackMode(mode);
-            }
-          },
-          itemBuilder: (_) =>
-              [
-                    PlaybackMode.shuffle,
-                    PlaybackMode.sequential,
-                    PlaybackMode.repeatOne,
-                    PlaybackMode.repeatCount,
-                  ]
-                  .map(
-                    (mode) => PopupMenuItem(
-                      value: mode,
-                      child: Text(_modeLabel(mode)),
-                    ),
-                  )
-                  .toList(),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(_modeIcon(music.playbackMode)),
-                const SizedBox(width: 8),
-                Text(
-                  music.playbackMode == PlaybackMode.repeatCount
-                      ? '播放 ${music.playbackCount} 次'
-                      : _modeLabel(music.playbackMode),
-                ),
-              ],
+      : Tooltip(
+          message: '播放模式',
+          child: InkWell(
+            onTap: () => _showModeMenu(context),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_modeIcon(music.playbackMode)),
+                  const SizedBox(width: 8),
+                  Text(
+                    music.playbackMode == PlaybackMode.repeatCount
+                        ? '播放 ${music.playbackCount} 次'
+                        : _modeLabel(music.playbackMode),
+                  ),
+                ],
+              ),
             ),
           ),
         );

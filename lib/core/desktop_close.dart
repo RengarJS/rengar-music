@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -134,18 +135,16 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
     child: ListTile(
       leading: const Icon(Icons.close_rounded),
       title: const Text('关闭窗口时'),
-      trailing: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: action,
-          items: const [
-            DropdownMenuItem(value: 'ask', child: Text('每次询问')),
-            DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
-            DropdownMenuItem(value: 'quit', child: Text('退出应用')),
-          ],
-          onChanged: (value) {
-            if (value != null) _select(value);
-          },
-        ),
+      trailing: BubbleDropdown<String>(
+        value: action,
+        items: const [
+          DropdownMenuItem(value: 'ask', child: Text('每次询问')),
+          DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
+          DropdownMenuItem(value: 'quit', child: Text('退出应用')),
+        ],
+        onChanged: (value) {
+          _select(value);
+        },
       ),
     ),
   );

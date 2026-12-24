@@ -10,21 +10,22 @@ void main() {
   test('Duo 模式默认关闭，持久化并随备份恢复，兼容旧版', () async {
     SharedPreferences.setMockInitialValues({});
     await DuoMode.load();
-    expect(DuoMode.enabled.value, false);
-    await DuoMode.save(true);
-    DuoMode.enabled.value = false;
+    expect(DuoMode.style.value, PlayerStyle.classic);
+    await DuoMode.save(PlayerStyle.duo);
+    DuoMode.style.value = PlayerStyle.classic;
     await DuoMode.load();
-    expect(DuoMode.enabled.value, true);
+    expect(DuoMode.style.value, PlayerStyle.duo);
+    await DuoMode.save(PlayerStyle.flow);
     final backup = DataBackup(MusicStorage());
     final exported = await backup.export();
-    await DuoMode.save(false);
+    await DuoMode.save(PlayerStyle.classic);
     await backup.restore(backup.parse(exported));
-    expect(DuoMode.enabled.value, true);
+    expect(DuoMode.style.value, PlayerStyle.flow);
     final raw = jsonDecode(exported) as Map;
     raw['data'][DuoMode.key] = 'bad';
     expect(() => backup.parse(jsonEncode(raw)), throwsFormatException);
     raw['data'].remove(DuoMode.key);
     await backup.restore(backup.parse(jsonEncode(raw)));
-    expect(DuoMode.enabled.value, false);
+    expect(DuoMode.style.value, PlayerStyle.classic);
   });
 }

@@ -1,20 +1,34 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum PlayerStyle {
+  classic('经典', 'disabled'),
+  duo('3D', 'enabled'),
+  flow('流动', 'flow');
+
+  const PlayerStyle(this.label, this.code);
+  final String label;
+  final String code;
+
+  static PlayerStyle decode(String? code) =>
+      values.firstWhere((item) => item.code == code, orElse: () => classic);
+}
+
 class DuoMode {
   static const key = 'iphone_duo_mode';
-  static final enabled = ValueNotifier(false);
+  static final style = ValueNotifier(PlayerStyle.classic);
 
   static Future<void> load() async {
-    enabled.value =
-        (await SharedPreferences.getInstance()).getString(key) == 'enabled';
+    style.value = PlayerStyle.decode(
+      (await SharedPreferences.getInstance()).getString(key),
+    );
   }
 
-  static Future<void> save(bool value) async {
+  static Future<void> save(PlayerStyle value) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!await prefs.setString(key, value ? 'enabled' : 'disabled')) {
-      throw StateError('保存 iphone duo播放页失败');
+    if (!await prefs.setString(key, value.code)) {
+      throw StateError('保存播放页样式失败');
     }
-    enabled.value = value;
+    style.value = value;
   }
 }

@@ -80,6 +80,36 @@ def select_device(platform=None):
     return device["id"]
 
 
+def start_ipad():
+    try:
+        output = subprocess.check_output(
+            ["xcrun", "simctl", "list", "devices", "available", "--json"], text=True
+        )
+        candidates = []
+        for runtime, devices in json.loads(output)["devices"].items():
+            if ".iOS-" not in runtime:
+                continue
+            version = tuple(map(int, runtime.split(".iOS-")[-1].split("-")))
+            for device in devices:
+                model = device.get("deviceTypeIdentifier", device["name"])
+                if model.split(".")[-1].startswith("iPad"):
+                    priority = (device["state"] == "Booted", version, "iPad-Pro-11-inch" in model)
+                    candidates.append((priority, device))
+        if not candidates:
+            print("未找到可用的 iPad 模拟器，请先在 Xcode 中添加。", file=sys.stderr)
+            return None
+
+        _, device = max(candidates, key=lambda item: item[0])
+        udid = device["udid"]
+        print(f"使用模拟器：{device['name']}（{udid}）", flush=True)
+        subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=True)
+        subprocess.run(["open", "-a", "Simulator"], check=True)
+        return udid
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"无法启动 iPad 模拟器，请检查 macOS 上的 Xcode 环境。{error}", file=sys.stderr)
+        return None
+
+
 def snapshot():
     files = {}
     for directory, _, names in os.walk(SOURCE):
@@ -158,10 +188,12 @@ def forward_input(session, quit_requested):
 
 def main():
     parser = argparse.ArgumentParser(description="Run Flutter with automatic hot reload")
-    parser.add_argument("-d", "--device", help="Flutter device ID or ios platform")
+    parser.add_argument("-d", "--device", help="Flutter device ID, ios or ipad")
     args = parser.parse_args()
     if args.device and args.device.lower() == "ios":
         device = select_device("ios")
+    elif args.device and args.device.lower() == "ipad":
+        device = start_ipad()
     else:
         device = args.device or select_device()
     if not device:

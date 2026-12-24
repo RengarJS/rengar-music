@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/bubble_menu.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
@@ -5,7 +7,7 @@ import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, PointerDeviceKind;
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +31,7 @@ import 'package:rengar_music/features/sheet_header.dart';
 
 part 'player_sheet.dart';
 part 'duo_player.dart';
+part 'flow_player.dart';
 
 final playerSheetVisible = ValueNotifier<bool>(false);
 final playerWindowControlsVisible = ValueNotifier<bool>(true);
@@ -306,125 +309,22 @@ class _SongQualitySelector extends StatelessWidget {
     if (song == null || qualities.length < 2) {
       return;
     }
-    final button = context.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final buttonRect =
-        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
-    final availableHeight =
-        (buttonRect.top - MediaQuery.paddingOf(context).top - 12).clamp(
-          0.0,
-          overlay.size.height,
-        );
-    final menuHeight = (qualities.length * kMinInteractiveDimension)
-        .toDouble()
-        .clamp(0.0, availableHeight);
-    if (menuHeight <= 0) return;
-    final menuWidth = 160.0.clamp(0.0, overlay.size.width - 16);
-    final menuLeft = (buttonRect.center.dx - menuWidth / 2).clamp(
-      8.0,
-      overlay.size.width - menuWidth - 8,
-    );
-    final playerTheme = Theme.of(context);
-    final route = RawDialogRoute<String>(
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        final progress = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        return Theme(
-          data: playerTheme,
-          child: Stack(
-            children: [
-              Positioned(
-                left: menuLeft,
-                top: buttonRect.top - menuHeight - 4,
-                width: menuWidth,
-                height: menuHeight,
-                child: FadeTransition(
-                  opacity: progress,
-                  child: AnimatedBuilder(
-                    animation: progress,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, 12 * (1 - progress.value)),
-                      child: child,
-                    ),
-                    child: Material(
-                      key: const ValueKey('song_quality_menu'),
-                      color:
-                          playerTheme.popupMenuTheme.color ??
-                          playerTheme.colorScheme.surfaceContainer,
-                      elevation: 3,
-                      surfaceTintColor: Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      clipBehavior: Clip.antiAlias,
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.zero,
-                        child: ListenableBuilder(
-                          listenable: music,
-                          builder: (context, _) => Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final quality in qualities)
-                                Semantics(
-                                  selected: quality == music.currentSongQuality,
-                                  child: InkWell(
-                                    onTap: () =>
-                                        Navigator.of(dialogContext)
-                                            .pop(quality),
-                                    child: SizedBox(
-                                      height: kMinInteractiveDimension,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                music.qualityName(
-                                                  song,
-                                                  quality,
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            if (quality ==
-                                                music.currentSongQuality) ...[
-                                              const SizedBox(width: 8),
-                                              const Icon(
-                                                Icons.check_rounded,
-                                                size: 18,
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    final selected = await showBubbleMenu<String>(
+      context: context,
+      menuKey: const ValueKey('song_quality_menu'),
+      initialValue: music.currentSongQuality,
+      items: [
+        for (final quality in qualities)
+          PopupMenuItem(
+            value: quality,
+            child: Text(
+              music.qualityName(song, quality),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        );
-      },
+      ],
     );
-    final selected = await Navigator.of(context).push(route);
-    // The selector may disappear while the new quality loads. Wait until its
-    // menu has left the overlay before rebuilding the player underneath it.
-    await route.completed;
     if (!context.mounted ||
         selected == null ||
         music.current == null ||
@@ -470,6 +370,21 @@ class _SongQualitySelector extends StatelessWidget {
     );
   }
 }
+
+List<Widget> _playerButtons(MusicController music) => [
+  _FavoriteButton(music: music),
+  IconButton(
+    tooltip: '上一首',
+    onPressed: music.canSkipTracks ? music.previousTrack : null,
+    icon: const Icon(Icons.skip_previous_rounded),
+  ),
+  _PlaybackButton(music),
+  IconButton(
+    tooltip: '下一首',
+    onPressed: music.canSkipTracks ? music.nextTrack : null,
+    icon: const Icon(Icons.skip_next_rounded),
+  ),
+];
 
 class _FavoriteButton extends StatelessWidget {
   const _FavoriteButton({required this.music, this.mini = false, this.song});
@@ -863,7 +778,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
               width: double.infinity,
               height: MediaQuery.sizeOf(sheetContext).height,
               child: ListenableBuilder(
-                listenable: Listenable.merge([music, DuoMode.enabled]),
+                listenable: Listenable.merge([music, DuoMode.style]),
                 builder: (context, _) => music.current == null
                     ? SafeArea(
                         child: Column(
@@ -884,8 +799,12 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                           ],
                         ),
                       )
-                    : DuoMode.enabled.value
-                    ? _PlayerSheet(music: music, cover: cover, duo: true)
+                    : DuoMode.style.value != PlayerStyle.classic
+                    ? _PlayerSheet(
+                        music: music,
+                        cover: cover,
+                        style: DuoMode.style.value,
+                      )
                     : PlayerBackground(
                         coverUrl: music.current!.cover,
                         child: _PlayerSheet(

@@ -20,6 +20,24 @@ class DeviceSelectionTest(unittest.TestCase):
         with patch.object(dev.subprocess, "run", return_value=result), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             return dev.select_device(platform)
 
+    def test_ipad_prefers_booted_then_latest_runtime(self):
+        older = {"name": "iPad mini", "udid": "old", "state": "Shutdown"}
+        devices = {
+            "runtime.iOS-16-4": [older],
+            "runtime.iOS-26-3": [
+                {"name": "iPhone", "state": "Booted"},
+                {"name": "iPad Air", "udid": "air", "state": "Shutdown"},
+                {"name": "Studio", "deviceTypeIdentifier": "type.iPad-Pro-11-inch-M5",
+                 "udid": "pro", "state": "Shutdown"},
+            ],
+        }
+        for state, expected in [("Shutdown", "pro"), ("Booted", "old")]:
+            older["state"] = state
+            with patch.object(subprocess, "check_output", return_value=json.dumps({"devices": devices})), \
+                    patch.object(subprocess, "run") as run:
+                self.assertEqual(dev.start_ipad(), expected)
+                run.assert_any_call(["xcrun", "simctl", "bootstatus", expected, "-b"], check=True)
+
     def test_ios_selects_simulator_among_other_platforms(self):
         self.assertEqual(self.select(self.devices, "ios"), "simulator-id")
 

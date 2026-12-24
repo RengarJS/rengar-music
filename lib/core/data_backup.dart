@@ -130,11 +130,12 @@ class DataBackup {
           !LyricsSizePreference.valid(lyricsSize as String)) {
         throw const FormatException();
       }
-      for (final key in [AudioMixingController.preferenceKey, DuoMode.key]) {
-        final value = data[key];
-        if (value != null && !['enabled', 'disabled'].contains(value)) {
-          throw const FormatException();
-        }
+      final mixing = data[AudioMixingController.preferenceKey];
+      final style = data[DuoMode.key];
+      if ((mixing != null && !['enabled', 'disabled'].contains(mixing)) ||
+          (style != null &&
+              !PlayerStyle.values.any((item) => item.code == style))) {
+        throw const FormatException();
       }
       final cacheLimit = data[AudioCache.preferenceKey];
       if (cacheLimit != null && !AudioCache.validLimit(cacheLimit as String)) {
@@ -156,7 +157,7 @@ class DataBackup {
     await LyricsSizePreference.waitForPendingWrites();
     await storage.restoreBackupValues(data);
     if (data.containsKey(DuoMode.key)) {
-      DuoMode.enabled.value = data[DuoMode.key] == 'enabled';
+      DuoMode.style.value = PlayerStyle.decode(data[DuoMode.key] as String?);
     }
     if (data.containsKey(DesktopCloseController.preferenceKey)) {
       DesktopCloseController.preferenceChanges.value++;

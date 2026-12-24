@@ -1,10 +1,11 @@
+import 'package:rengar_music/core/bubble_menu.dart';
+
 import 'dart:async';
 
 import 'package:rengar_music/core/source_files.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rengar_music/features/context_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/duo_mode.dart';
@@ -295,12 +296,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Future<void> showSourceMenu(
     MusicSource source,
-    Offset position, {
+    Offset? position, {
+    BuildContext? buttonContext,
     bool haptic = true,
   }) async {
     if (haptic) HapticFeedback.mediumImpact();
-    final action = await showContextMenu<String>(
-      context: context,
+    final action = await showBubbleMenu<String>(
+      context: buttonContext ?? context,
+      width: 224,
       globalPosition: position,
       items: const [
         PopupMenuItem(
@@ -901,18 +904,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 tooltip: '音源操作',
                                 visualDensity: VisualDensity.compact,
                                 icon: const Icon(Icons.more_horiz_rounded),
-                                onPressed: () {
-                                  final box =
-                                      buttonContext.findRenderObject()
-                                          as RenderBox;
-                                  showSourceMenu(
-                                    source,
-                                    box.localToGlobal(
-                                      Offset(0, box.size.height),
-                                    ),
-                                    haptic: false,
-                                  );
-                                },
+                                onPressed: () => showSourceMenu(
+                                  source,
+                                  null,
+                                  buttonContext: buttonContext,
+                                  haptic: false,
+                                ),
                               ),
                             ),
                         ],
@@ -980,7 +977,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     trailing: music.qualityForPlatform(source, provider) != null
-                        ? PopupMenuButton<String>(
+                        ? BubbleMenuButton<String>(
                             tooltip: '选择${provider.name}音质',
                             initialValue: music.qualityForPlatform(
                               source,
@@ -1100,22 +1097,19 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           child: ListTile(
             leading: const Icon(Icons.brightness_6_outlined),
             title: const Text('外观'),
-            trailing: DropdownButtonHideUnderline(
-              child: DropdownButton<ThemeMode>(
-                key: const ValueKey('theme_mode_dropdown'),
-                dropdownColor: Theme.of(context).popupMenuTheme.color,
-                value: widget.themeController.mode,
-                items: [
-                  for (final option in _themeModeOptions)
-                    DropdownMenuItem(
-                      value: option.mode,
-                      child: _themeModeLabel(option.icon, option.label),
-                    ),
-                ],
-                onChanged: (mode) {
-                  if (mode != null) widget.themeController.selectMode(mode);
-                },
-              ),
+            trailing: BubbleDropdown<ThemeMode>(
+              key: const ValueKey('theme_mode_dropdown'),
+              value: widget.themeController.mode,
+              items: [
+                for (final option in _themeModeOptions)
+                  DropdownMenuItem(
+                    value: option.mode,
+                    child: _themeModeLabel(option.icon, option.label),
+                  ),
+              ],
+              onChanged: (mode) {
+                widget.themeController.selectMode(mode);
+              },
             ),
           ),
         ),
@@ -1124,54 +1118,55 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           child: ListTile(
             leading: const Icon(Icons.palette_outlined),
             title: const Text('主题色'),
-            trailing: DropdownButtonHideUnderline(
-              child: DropdownButton<AppThemeColor>(
-                key: const ValueKey('theme_color_dropdown'),
-                dropdownColor: Theme.of(context).popupMenuTheme.color,
-                value: widget.themeController.color,
-                items: AppThemeColor.values
-                    .map(
-                      (color) => DropdownMenuItem(
-                        value: color,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircleAvatar(
-                              radius: 7,
-                              backgroundColor: color.seed,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(color.label),
-                          ],
-                        ),
+            trailing: BubbleDropdown<AppThemeColor>(
+              key: const ValueKey('theme_color_dropdown'),
+              value: widget.themeController.color,
+              items: AppThemeColor.values
+                  .map(
+                    (color) => DropdownMenuItem(
+                      value: color,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(radius: 7, backgroundColor: color.seed),
+                          const SizedBox(width: 8),
+                          Text(color.label),
+                        ],
                       ),
-                    )
-                    .toList(),
-                onChanged: (color) {
-                  if (color != null) widget.themeController.select(color);
-                },
-              ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (color) {
+                widget.themeController.select(color);
+              },
             ),
           ),
         ),
         const SizedBox(height: 8),
         ValueListenableBuilder(
-          valueListenable: DuoMode.enabled,
-          builder: (context, enabled, _) => Card(
-            child: SwitchListTile(
-              secondary: const Icon(Icons.view_carousel_outlined),
-              title: const Text('iphone duo播放页'),
-              value: enabled,
-              onChanged: (value) async {
-                try {
-                  await DuoMode.save(value);
-                } catch (_) {
-                  if (context.mounted) {
-                    GlobalNotifications.of(context)
-                        .showMessage('保存 iphone duo播放页失败，请重试');
+          valueListenable: DuoMode.style,
+          builder: (context, style, _) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.view_carousel_outlined),
+              title: const Text('播放页样式'),
+              trailing: BubbleDropdown<PlayerStyle>(
+                value: style,
+                items: [
+                  for (final option in PlayerStyle.values)
+                    DropdownMenuItem(value: option, child: Text(option.label)),
+                ],
+                onChanged: (value) async {
+                  if (value == style) return;
+                  try {
+                    await DuoMode.save(value);
+                  } catch (_) {
+                    if (context.mounted) {
+                      GlobalNotifications.of(context)
+                          .showMessage('保存播放页样式失败，请重试');
+                    }
                   }
-                }
-              },
+                },
+              ),
             ),
           ),
         ),
