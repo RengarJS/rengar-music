@@ -352,7 +352,7 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    final target = widget.playingIndex;
+    final target = openIndex;
     if (target > 0) {
       page.value = math.max(0, target - 3).toDouble();
       fold.value = 1;
@@ -381,10 +381,13 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  late int openIndex = widget.playingIndex;
+
   void settle(int index) {
+    openIndex = index.clamp(first, last);
     fold.reverse();
     page.animateTo(
-      index.clamp(first, last).toDouble(),
+      openIndex.toDouble(),
       duration: const Duration(milliseconds: 310),
       curve: Curves.easeOutCubic,
     );
@@ -520,7 +523,9 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     // Hold cases upright during a sweep, then open the selected cover as it settles.
     final side = delta < 0 ? -1.0 : 1.0;
     final closed = Curves.easeInOut.transform(fold.value);
-    final spread = (1 - closed) * math.cos(d * math.pi).abs();
+    final spread = d < .5 && index != openIndex
+        ? 0.0
+        : (1 - closed) * math.cos(d * math.pi).abs();
     final x =
         .36 * d +
         (d > .5 ? .5 * spread : 0) -
@@ -570,7 +575,8 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
     final yaw = side * angle - .24 * focus;
     final face = Matrix4.identity()
       ..setEntry(3, 2, .38 / size)
-      ..translateByDouble(0, 0, size * .08 * shade, 1)
+      // Keep the folded spine centered when the visible cover switches sides.
+      ..translateByDouble(-side * thickness * shade / 2, 0, thickness * shade, 1)
       ..rotateY(yaw)
       ..rotateX(-.21 * focus)
       ..rotateZ(-.024 * focus);

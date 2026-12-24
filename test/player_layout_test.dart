@@ -150,6 +150,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(tester.getCenter(cover).dx, lessThan(x));
     expect(tester.widget<Transform>(cover), same(initial));
+    await gesture.moveBy(const Offset(300, 0));
+    await tester.pumpAndSettle();
+    final step = tester.getSize(cover).width * .36;
+    final spine = find.byKey(const ValueKey('duo_spine_1'));
+    await gesture.moveBy(Offset(1 - step, 0));
+    await tester.pump();
+    for (final dx in [-2.0, 2.0]) {
+      final before = tester.getCenter(spine).dx;
+      await gesture.moveBy(Offset(dx, 0));
+      await tester.pump();
+      expect((tester.getCenter(spine).dx - before).abs(), lessThan(3));
+    }
     await gesture.up();
     await tester.pumpAndSettle();
     await music.playQueueIndex(6);
