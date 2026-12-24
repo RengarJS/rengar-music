@@ -3,7 +3,7 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
-  func application(_ application: NSApplication, open urls: [URL]) {
+  override func application(_ application: NSApplication, open urls: [URL]) {
     SourceFiles.shared.receive(urls)
     (application.windows.first { $0 is MainFlutterWindow } as? MainFlutterWindow)?.showMainWindow()
   }
