@@ -15,6 +15,10 @@ class LocalPlaylist {
     this.removedSongKeys = const [],
   });
 
+  static const localId = 'local_audio';
+  static const local = LocalPlaylist(id: localId, name: '本地歌曲');
+  bool get isLocal => id == localId;
+
   static const favoritesId = 'favorites';
   static const favorites = LocalPlaylist(id: favoritesId, name: '我喜欢的音乐');
 
@@ -118,7 +122,15 @@ List<LocalPlaylist> decodeLocalLibrary(String value) {
   var foundFavorites = false;
   final result = <LocalPlaylist>[];
   for (final playlist in playlists) {
-    if (!playlist.isFavorites) {
+    if (playlist.isLocal) {
+      if (!result.any((item) => item.isLocal)) {
+        result.add(
+          LocalPlaylist.local.copyWith(
+            songs: playlist.songs.where((song) => song.isLocalAudio).toList(),
+          ),
+        );
+      }
+    } else if (!playlist.isFavorites) {
       result.add(playlist);
     } else if (!foundFavorites) {
       foundFavorites = true;
@@ -126,6 +138,9 @@ List<LocalPlaylist> decodeLocalLibrary(String value) {
     }
   }
   if (!foundFavorites) result.insert(0, LocalPlaylist.favorites);
+  if (!result.any((item) => item.isLocal)) {
+    result.insert(1, LocalPlaylist.local);
+  }
   return result;
 }
 

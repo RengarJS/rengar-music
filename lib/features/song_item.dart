@@ -184,7 +184,9 @@ class SongDetails extends StatelessWidget {
                 ),
               ),
             ),
-            if (showPlatform && song.source.isNotEmpty) ...[
+            if (showPlatform &&
+                !song.isLocalAudio &&
+                song.source.isNotEmpty) ...[
               const SizedBox(width: 8),
               SongPlatformBadge(id: song.source),
             ],
@@ -227,7 +229,10 @@ class SongPlatformBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = PlatformIcon.names[id];
     if (name != null) {
-      return Semantics(label: name, child: PlatformIcon(id: id, size: 16));
+      return Semantics(
+        label: name,
+        child: PlatformIcon(id: id, size: 16),
+      );
     }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 72),

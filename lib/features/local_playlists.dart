@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/local_audio.dart';
+import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
@@ -133,7 +135,7 @@ class LocalPlaylists extends StatelessWidget {
             ],
           ),
         ),
-        if (!playlist.isFavorites) ...[
+        if (!playlist.isFavorites && !playlist.isLocal) ...[
           const PopupMenuItem(
             value: _PlaylistAction.edit,
             child: Row(
@@ -229,7 +231,9 @@ class LocalPlaylists extends StatelessWidget {
                           child: ListTile(
                             leading: CircleAvatar(
                               child: Icon(
-                                playlist.isFavorites
+                                playlist.isLocal
+                                    ? Icons.folder_rounded
+                                    : playlist.isFavorites
                                     ? Icons.favorite_rounded
                                     : Icons.queue_music_rounded,
                               ),
@@ -297,6 +301,29 @@ class LocalPlaylistDetail extends StatefulWidget {
 class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
   final _scrollController = AutoScrollController(suggestedRowHeight: 72);
   bool _focusScheduled = false;
+  bool _importing = false;
+
+  Future<void> _import(bool folder) async {
+    final music = widget.music;
+    setState(() => _importing = true);
+    try {
+      final result = await pickLocalAudio(folder);
+      if (result.songs.isEmpty && result.failed == 0) return;
+      final count = await music.addLocalAudio(result.songs);
+      if (!mounted) return;
+      final duplicates = result.songs.length - count;
+      final message = [
+        '已导入 $count 首',
+        if (duplicates > 0) '重复 $duplicates 首',
+        if (result.failed > 0) '读取失败 ${result.failed} 项，请检查权限和剩余空间',
+      ].join('，');
+      GlobalNotifications.maybeOf(context)?.showMessage(message, bottom: true);
+    } catch (_) {
+      if (mounted) AppErrors.report(Exception('导入失败，请检查文件权限和剩余空间'));
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -381,6 +408,32 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                   sliver: SliverList.list(
                     children: [
+                      if (playlist?.isLocal == true) ...[
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _importing
+                                  ? null
+                                  : () => _import(false),
+                              icon: const Icon(Icons.audio_file_outlined),
+                              label: const Text('选择歌曲'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _importing
+                                  ? null
+                                  : () => _import(true),
+                              icon: const Icon(Icons.folder_open_rounded),
+                              label: const Text('选择文件夹'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('歌曲会复制到应用内，占用本机空间。导入文件夹时包含子文件夹。'),
+                        if (_importing) const LinearProgressIndicator(),
+                        const SizedBox(height: 16),
+                      ],
                       Row(
                         children: [
                           Expanded(
@@ -406,11 +459,13 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                         ],
                       ),
                       if (songs.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 48),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48),
                           child: Center(
                             child: Text(
-                              '还没有歌曲，去搜索并添加喜欢的音乐吧。',
+                              playlist?.isLocal == true
+                                  ? '请选择歌曲或文件夹导入本地音乐'
+                                  : '还没有歌曲，去搜索并添加喜欢的音乐吧。',
                               textAlign: TextAlign.center,
                             ),
                           ),

@@ -20,6 +20,7 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
+import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:rengar_music/core/source_download.dart';
@@ -300,7 +301,10 @@ class MusicController extends ChangeNotifier {
   MusicSource? get selectedSource =>
       sources.where((source) => source.id == _selectedSourceId).firstOrNull ??
       sources.firstOrNull;
-  List<LocalPlaylist> _localPlaylists = [LocalPlaylist.favorites];
+  List<LocalPlaylist> _localPlaylists = [
+    LocalPlaylist.favorites,
+    LocalPlaylist.local,
+  ];
   List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
   Future<void>? _libraryLoading;
   bool _libraryReadable = true;
@@ -358,7 +362,7 @@ class MusicController extends ChangeNotifier {
 
   /// Refreshes the portable data after a backup has been restored.
   Future<void> reloadBackupData() async {
-    _localPlaylists = [LocalPlaylist.favorites];
+    _localPlaylists = [LocalPlaylist.favorites, LocalPlaylist.local];
     _libraryLoading = null;
     _libraryReadable = true;
     _recentPlays = [];
@@ -609,7 +613,7 @@ class MusicController extends ChangeNotifier {
     await _ensureLocalLibraryWritable();
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
-    if (id == LocalPlaylist.favoritesId) return;
+    if (id == LocalPlaylist.favoritesId || id == LocalPlaylist.localId) return;
     _localPlaylists = _localPlaylists
         .map((item) => item.id == id ? item.copyWith(name: trimmed) : item)
         .toList();
@@ -619,7 +623,7 @@ class MusicController extends ChangeNotifier {
 
   Future<void> deleteLocalPlaylist(String id) async {
     await _ensureLocalLibraryWritable();
-    if (id == LocalPlaylist.favoritesId) return;
+    if (id == LocalPlaylist.favoritesId || id == LocalPlaylist.localId) return;
     _localPlaylists = _localPlaylists.where((item) => item.id != id).toList();
     notifyListeners();
     await _saveLocalLibrary();
@@ -654,7 +658,30 @@ class MusicController extends ChangeNotifier {
     return song.withSourcePluginId(pluginId);
   }
 
+  Future<int> addLocalAudio(List<Song> songs) async {
+    await _ensureLocalLibraryWritable();
+    final index = _localPlaylists.indexWhere((item) => item.isLocal);
+    final playlist = _localPlaylists[index];
+    final ids = playlist.songs.map((song) => song.id).toSet();
+    final added = songs
+        .where((song) => song.isLocalAudio && ids.add(song.id))
+        .toList();
+    if (added.isEmpty) return 0;
+    final updated = playlist.copyWith(songs: [...playlist.songs, ...added]);
+    _localPlaylists[index] = updated;
+    try {
+      await _saveLocalLibrary();
+    } catch (_) {
+      final current = _localPlaylists.indexOf(updated);
+      if (current >= 0) _localPlaylists[current] = playlist;
+      rethrow;
+    }
+    if (!_disposed) notifyListeners();
+    return added.length;
+  }
+
   Future<void> addSongToPlaylist(String id, Song song) async {
+    if (id == LocalPlaylist.localId) throw const FormatException('请从本地歌曲页面导入');
     await _ensureLocalLibraryWritable();
     if (_localPlaylists.any(
       (item) => item.id == id && item.remotePlaylist != null,
@@ -990,6 +1017,7 @@ class MusicController extends ChangeNotifier {
     final original = _platformFallbackOriginal;
     if (original == null ||
         original.artist.trim().isEmpty ||
+        song.isLocalAudio ||
         song.url != null ||
         _localDownloads.containsKey(_songKey(song))) {
       return false;
@@ -2819,7 +2847,13 @@ class MusicController extends ChangeNotifier {
       PluginStreamServer? streamServer;
       final localTask = _localDownloads[_songKey(song)];
       File? localFile;
-      if (localTask != null) {
+      if (song.isLocalAudio) {
+        localFile = await importedFile(song.id);
+        if (!await localFile.exists()) {
+          throw const FormatException('本地歌曲不存在，请重新导入');
+        }
+        if (generation != _playGeneration || _disposed) return;
+      } else if (localTask != null) {
         localFile = await downloads.fileFor(localTask);
         if (generation != _playGeneration || _disposed) return;
         if (localFile == null) {

@@ -22,6 +22,8 @@ class Song {
   // Stable plugin identity makes it possible to rebind an imported library.
   final String? sourcePluginId;
 
+  bool get isLocalAudio => source == 'local' && sourceId == null;
+
   Song withSourcePluginId(String? pluginId) => Song(
     id: id,
     title: title,

@@ -318,11 +318,12 @@ class QueueSongTile extends StatelessWidget {
         icon: Icons.playlist_add_rounded,
         onSelected: () => choosePlaylistForSong(context, music, song),
       ),
-      SongItemAction(
-        label: '下载',
-        icon: Icons.download_rounded,
-        onSelected: () => showSongDownload(context, music, song),
-      ),
+      if (!song.isLocalAudio)
+        SongItemAction(
+          label: '下载',
+          icon: Icons.download_rounded,
+          onSelected: () => showSongDownload(context, music, song),
+        ),
       if (localPlaylistId != null)
         SongItemAction(
           label: '从歌单移除',

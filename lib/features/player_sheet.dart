@@ -394,11 +394,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
 
   List<Widget> _actions() => [
     if (!widget.wideLayout) _FavoriteButton(music: music),
-    IconButton(
-      tooltip: '下载',
-      onPressed: () => showSongDownload(context, music, music.current!),
-      icon: const Icon(Icons.download_rounded),
-    ),
+    if (music.current?.isLocalAudio != true)
+      IconButton(
+        tooltip: '下载',
+        onPressed: () => showSongDownload(context, music, music.current!),
+        icon: const Icon(Icons.download_rounded),
+      ),
     if (!isDesktop || !widget.wideLayout)
       _VolumeButton(player: music.player, vertical: !widget.wideLayout),
     IconButton(

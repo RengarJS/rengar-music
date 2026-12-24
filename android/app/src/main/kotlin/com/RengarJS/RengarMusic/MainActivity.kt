@@ -175,6 +175,28 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/local_audio")
+            .setMethodCallHandler { call, result ->
+                executor.execute {
+                    try {
+                        val value = when (call.method) {
+                            "list" -> listAudioDocuments(Uri.parse(call.arguments as String))
+                            "copy" -> {
+                                val args = call.arguments as List<*>
+                                val uri = Uri.parse(args[0] as String)
+                                requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                                    File(args[1] as String).outputStream().use { input.copyTo(it) }
+                                }
+                                null
+                            }
+                            else -> error("Unknown method")
+                        }
+                        runOnUiThread { result.success(value) }
+                    } catch (error: Exception) {
+                        runOnUiThread { result.error("local_audio", error.message, null) }
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/download_storage")
             .setMethodCallHandler { call, result ->
                 if (call.method == "chooseDirectory") {
@@ -268,6 +290,31 @@ class MainActivity : AudioServiceActivity() {
                     }
                 }
             }
+    }
+
+    private fun listAudioDocuments(tree: Uri): Map<String, String> {
+        val pending = mutableListOf(DocumentsContract.getTreeDocumentId(tree))
+        val visited = mutableSetOf<String>()
+        val files = linkedMapOf<String, String>()
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        while (pending.isNotEmpty()) {
+            val parent = pending.removeAt(pending.lastIndex)
+            if (!visited.add(parent)) continue
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
+            requireNotNull(contentResolver.query(children, columns, null, null, null)).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0) ?: continue
+                    if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        pending.add(id)
+                    } else {
+                        val name = cursor.getString(1) ?: continue
+                        files[DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()] = name
+                    }
+                }
+            }
+        }
+        return files
     }
 
     @Deprecated("Android activity result callback")

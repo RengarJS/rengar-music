@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+import 'package:rengar_music/core/local_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/audio_cache.dart';
@@ -15,6 +17,7 @@ class _NoCache extends AudioCache {
 
 class _Player extends Fake implements AudioPlayer {
   final stops = <Completer<void>>[];
+  AudioSource? loaded;
   int loads = 0;
   int plays = 0;
   bool failStop = false;
@@ -39,6 +42,7 @@ class _Player extends Fake implements AudioPlayer {
     int? initialIndex,
     Duration? initialPosition,
   }) async {
+    loaded = audioSource;
     loads++;
     if (hangLoad) return pendingLoad.future;
     if (failFirstLoad && loads == 1) throw Exception('Source failed');
@@ -71,6 +75,32 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('本地歌曲直接加载应用内文件，不需要音源', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final player = _Player()
+      ..failFirstLoad = false
+      ..failStop = true;
+    final music = MusicController(player: player, audioCache: _NoCache());
+    addTearDown(music.dispose);
+    final song = Song(
+      id: "${'a' * 64}.mp3",
+      title: '测试',
+      artist: '本地歌曲',
+      source: 'local',
+    );
+    final file = await importedFile(song.id);
+    await file.create(recursive: true);
+    await music.play(song, songs: [song]);
+    expect((player.loaded as UriAudioSource).uri, file.uri);
+    expect(player.plays, 1);
+  });
 
   test('停止操作卡住时，失败后仍可播放其他歌曲', () async {
     final player = _Player();

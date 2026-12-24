@@ -173,7 +173,10 @@ Future<void> choosePlaylistForSong(
             ),
           ),
           ...music.localPlaylists
-              .where((playlist) => playlist.remotePlaylist == null)
+              .where(
+                (playlist) =>
+                    !playlist.isLocal && playlist.remotePlaylist == null,
+              )
               .map(
                 (playlist) => ListTile(
                   leading: Icon(

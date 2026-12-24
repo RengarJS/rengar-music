@@ -3,6 +3,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let audioFolder = AudioFolderPicker()
   private let sourceScenes = SourceSceneHandler()
   private var playbackTasks: [Int: UIBackgroundTaskIdentifier] = [:]
   private var nextPlaybackTask = 0
@@ -18,6 +19,16 @@ import UIKit
     engineBridge.pluginRegistry.registrar(forPlugin: "RengarSourceFiles")?.addSceneDelegate(sourceScenes)
     SourceFiles.shared.attach(engineBridge.applicationRegistrar.messenger())
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let localAudio = FlutterMethodChannel(name: "rengar_music/local_audio",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    localAudio.setMethodCallHandler { [weak self] call, result in
+      guard let picker = self?.audioFolder else { result(nil); return }
+      switch call.method {
+      case "openFolder": picker.open(result)
+      case "closeFolder": picker.close(); result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
     let playbackTaskChannel = FlutterMethodChannel(
       name: "rengar_music/playback_task",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -170,5 +181,44 @@ private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate 
     guard !urls.isEmpty else { return false }
     SourceFiles.shared.receive(urls)
     return true
+  }
+}
+
+private final class AudioFolderPicker: NSObject, UIDocumentPickerDelegate {
+  private var pending: FlutterResult?
+  private var folder: URL?
+
+  func open(_ result: @escaping FlutterResult) {
+    guard pending == nil, folder == nil,
+      var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else {
+      result(FlutterError(code: "busy", message: "无法选择文件夹", details: nil))
+      return
+    }
+    while let next = presenter.presentedViewController { presenter = next }
+    pending = result
+    let picker = UIDocumentPickerViewController(documentTypes: ["public.folder"], in: .open)
+    picker.delegate = self
+    presenter.present(picker, animated: true)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    pending?(nil)
+    pending = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    defer { pending = nil }
+    guard let url = urls.first, url.startAccessingSecurityScopedResource() else {
+      pending?(FlutterError(code: "access", message: "无法访问文件夹", details: nil))
+      return
+    }
+    folder = url
+    pending?(url.path)
+  }
+
+  func close() {
+    folder?.stopAccessingSecurityScopedResource()
+    folder = nil
   }
 }

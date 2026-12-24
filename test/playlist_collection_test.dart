@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:rengar_music/core/local_audio.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,6 +63,60 @@ PlaylistEntry _playlist() => PlaylistEntry.fromPlugin({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('旧歌单补齐本地歌曲，导入去重且重启后保留', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    AudioInput input(String name, int byte) => (
+      name: name,
+      copy: (file) async {
+        await file.writeAsBytes([byte]);
+      },
+    );
+    final result = await importAudio(
+      Stream.fromIterable([
+        input('歌曲.MP3', 1),
+        input('副本.mp3', 1),
+        input('歌曲.MP3', 2),
+        input('封面.jpg', 3),
+        (
+          name: '错误.wav',
+          copy: (File file) async => throw const FileSystemException(),
+        ),
+      ]),
+      dir,
+    );
+    expect(result.failed, 1);
+    expect(await dir.list().length, 2);
+    final music = _Music();
+    addTearDown(music.dispose);
+    await music.storage.saveLibrary(
+      encodeLocalLibrary([LocalPlaylist.favorites]),
+    );
+    expect(await music.addLocalAudio(result.songs), 2);
+    expect(await music.addLocalAudio(result.songs), 0);
+    await music.deleteLocalPlaylist(LocalPlaylist.localId);
+    await music.renameLocalPlaylist(LocalPlaylist.localId, '改名');
+    await music.reloadBackupData();
+    final playlist = music.localPlaylists.singleWhere((item) => item.isLocal);
+    expect(playlist.name, '本地歌曲');
+    expect(playlist.songs.map((song) => song.title), ['歌曲', '歌曲']);
+    await expectLater(importedFile('../secret.mp3'), throwsFormatException);
+  });
+
+  testWidgets('本地歌曲详情提供文件多选和目录导入', (tester) async {
+    final music = _Music();
+    addTearDown(music.dispose);
+    await tester.pumpApp(
+      MaterialApp(
+        home: Scaffold(body: LocalPlaylists(music: music)),
+      ),
+    );
+    await tester.tap(find.text('本地歌曲'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择歌曲'), findsOneWidget);
+    expect(find.text('选择文件夹'), findsOneWidget);
+  });
 
   test('收藏保存歌单信息，可重命名并随备份恢复，但不能编辑歌曲', () async {
     final music = _Music()
@@ -268,7 +326,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.chevron_right_rounded), findsNWidgets(3));
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNWidgets(4));
     expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
     await tester.tapAt(
       tester.getCenter(find.text('远程歌单')),
