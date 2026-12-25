@@ -1,6 +1,85 @@
 # Rengar Music JavaScript 插件 API 参考（v1）
 
-本文档定义 Rengar Music 音源插件的导出格式、能力声明、方法参数和返回值。
+## 选择开发方式
+
+先确定用户安装你的插件后，能否独立完成你承诺的功能。两种方式都使用 v1 协议，按平台声明能力，不需要在 `manifest` 里增加模式字段。
+
+| 开发方式 | 你需要实现什么 | 用户需要安装什么 |
+|---|---|---|
+| [独立插件](#方式一独立插件) | 自行实现从查找歌曲到播放的完整流程，以及你提供的其他功能 | 只需导入并选用你的音源 |
+| [部分能力插件](#方式二部分能力插件) | 自行实现播放解析，按需实现搜索、发现、歌词等功能 | 导入并选用你的音源，另行安装并启用能补齐所需功能的兼容插件 |
+
+下面两个例子都使用虚构平台 `tone` 和歌曲 `a4`。音频 URL 是占位地址，测试播放前请换成可访问的音频直链。完整的字段和调用约定见[插件结构](#插件结构)、[能力与方法](#能力与方法)和[方法参考](#方法参考)。
+
+### 方式一：独立插件
+
+以“搜索歌曲并播放”为例，插件自己实现 `search` 和 `resolve`。搜索返回的歌曲 ID 和音质 ID 必须能直接交给自己的 `resolve`。用户只安装这一个文件就能完成整个流程。
+
+```js
+export default {
+  manifest: {
+    apiVersion: 1,
+    id: 'example.tone.standalone',
+    name: '声音实验室',
+    version: '1.0.0',
+    providers: [{
+      id: 'tone',
+      name: '测试音',
+      qualities: [{ id: 'wav', name: 'WAV' }],
+      capabilities: ['search', 'music.resolve']
+    }]
+  },
+
+  search(ctx, { query }) {
+    const song = { id: 'a4', title: '440 Hz', artists: ['测试音'], qualities: ['wav'] }
+    return { items: song.title.includes(query) ? [song] : [] }
+  },
+
+  async resolve(ctx, { id }) {
+    if (id !== 'a4') return { error: { code: 'NOT_FOUND' } }
+    return { url: 'https://example.org/tone.wav' }
+  }
+}
+```
+
+如果还提供歌词、发现、歌单和榜单，请一并实现对应方法。[完整示例](../examples/plugin.js) 演示了七种能力和聚合入口。直链播放无需实现 `transformAudio`。
+
+### 方式二：部分能力插件
+
+如果你只有播放接口，可以只声明 `music.resolve`。用户需要另外安装兼容插件来查找歌曲。也可以自行实现单曲搜索和播放，交给兼容插件补充歌单搜索、发现和歌词。只声明真正实现的能力，省略缺失项。把 `search` 声明为空结果会占用对应分类，客户端不会再从兼容插件查询该分类。
+
+以下示例假设兼容插件能返回平台 `tone` 的歌曲 `a4`，歌曲音质为 `['wav']`。播放接口使用的音质 ID 是 `pcm`，因此在 `sourceId` 中声明对应的 `wav`。
+
+```js
+export default {
+  manifest: {
+    apiVersion: 1,
+    id: 'example.tone.playback',
+    name: '测试音播放',
+    version: '1.0.0',
+    providers: [{
+      id: 'tone',
+      name: '测试音',
+      capabilities: ['music.resolve'],
+      qualities: [{ id: 'pcm', name: '无损 WAV', sourceId: 'wav' }]
+    }]
+  },
+
+  resolve(ctx, { provider, id, quality }) {
+    if (provider !== 'tone' || id !== 'a4') return { error: { code: 'NOT_FOUND' } }
+    if (quality && quality !== 'pcm') return { error: { code: 'UNSUPPORTED' } }
+    return { url: 'https://example.org/tone.wav' }
+  }
+}
+```
+
+用户选择「无损 WAV」后，客户端调用上述插件的 `resolve`，传入 `{ provider: 'tone', id: 'a4', quality: 'pcm' }`。这个例子依赖支持 `tone` 的兼容插件。实际接入时，请使用双方约定的真实平台和歌曲标识。
+
+**安装与发布**
+
+1. 作者在发布说明中列出支持的平台 ID、自行提供的能力、依赖的兼容插件及其安装地址。明确说明缺少或停用兼容插件后哪些功能不可用。
+2. 用户从本地文件或远程 URL 导入音源并选用，再在设置中单独安装并启用兼容插件。两者独立管理、分别更新。客户端不会自动下载依赖，也不会把两个普通音源的能力合并。
+3. 仅安装兼容插件时，可以使用它提供的搜索和浏览功能。播放仍需选用支持对应平台的音源。若播放依赖音频分块处理，提供 `resolve` 的音源还需自行实现 `transformAudio`。
 
 ## 插件结构
 
@@ -17,7 +96,17 @@
 | `manifest.providers` | object[] | 是 | 非空平台列表 |
 | `manifest.aggregate` | object | 否 | 聚合搜索及发现的能力声明 |
 
-插件的 `id`、`name`、`version` 均须为非空字符串。每个平台必须提供标识 `id`、显示名称 `name` 和非空能力列表 `capabilities`。可选字段 `qualities` 为音质对象数组，每项包含非空的 `id`（传给 `resolve` 的唯一音质标识）和 `name`（展示名称）；按音质从低到高排列。普通音源自身返回的歌曲 `qualities` 为该平台声明的音质 ID 数组。官方数据插件不声明播放音质，可以在歌曲中返回平台已知的音质 ID 数组。App 只展示插件提供的名称，不提供名称兜底。旧版字符串音质声明不再接受；已安装的旧插件可通过在线更新或重新导入升级。平台标识在同一插件内必须唯一。
+插件的 `id`、`name`、`version` 均须为非空字符串。每个平台必须提供唯一的 `id`、显示名称 `name` 和非空能力列表 `capabilities`。
+
+平台可声明 `qualities` 音质对象数组，按音质从低到高排列。客户端沿用此顺序和显示名称。旧版字符串数组不能用于平台声明。
+
+| 音质字段 | 类型 | 必填 | 用途 |
+|---|---|---|---|
+| `id` | string | 是 | 平台内唯一的非空音质 ID，调用 `resolve` 时作为 `quality` 传入 |
+| `name` | string | 是 | 非空显示名称，如「无损」 |
+| `sourceId` | string | 否 | 匹配兼容插件歌曲音质的非空 ID，省略时使用 `id`，见[跨插件音质映射](#跨插件音质映射) |
+
+歌曲条目的 `qualities` 使用字符串 ID 数组，例如 `['128k', 'flac']`。音源自己返回的歌曲应使用本平台声明的音质 ID。
 
 插件标识和平台标识均以英文字母或数字开头，仅允许英文字母、数字、点、下划线和短横线，长度为 1 至 128 个字符。
 
@@ -30,22 +119,28 @@ aggregate: {
 }
 ```
 
-`capabilities` 必须为非空数组，只允许 `search`、`discover` 和 `playlist.list`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，声明聚合搜索时，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。客户端只为声明聚合能力的插件显示“聚合”平台入口，旧插件仍按原平台调用。
+`capabilities` 必须为非空数组，只允许 `search`、`discover` 和 `playlist.list`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，声明聚合搜索时，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。独立使用时，只有声明聚合能力的插件才显示“聚合”入口。组合使用时，客户端还会检查双方的平台覆盖范围。
 
-## 官方数据插件与音源混用
+## 兼容插件如何补充能力
 
-用户可在「设置 → 官方数据插件」手动安装、检查更新、停用或卸载。官方数据插件独立存储，不进入播放音源列表。仅安装它时可以浏览和搜索，播放需要另行导入音源。
+本文中的「兼容插件」指客户端能在设置中单独识别、安装和启用的数据插件。v1 没有用于指定依赖插件的字段，不能仅靠相同的平台 ID 把另一个普通音源设为兼容插件。
 
-- 普通音源按平台和搜索分类 `type` 优先。缺失的分类由官方插件补充，`fromSongs` 分类从实际单曲结果分组。发现按整个平台选择来源。空结果、请求失败均不切换搜索或发现来源。
-- 续页沿用原插件的游标，歌单列表、歌单详情和榜单详情跟随资源来源。官方歌曲的音质与当前播放插件按 ID 取交集，显示名称和顺序由播放插件决定。跨插件必须使用相同的真实 `provider` 和歌曲 `id`，App 不按名称猜测或转换 ID。
-- 普通音源缺少歌词能力、返回空歌词或获取失败时，尝试官方插件同平台的 `lyrics.get`。停用后不再兜底。
-- 有普通音源时只展示其平台。聚合请求无法限定上游平台，仅在普通音源覆盖官方插件全部平台时补充官方聚合能力。
+客户端按当前选中的音源和已启用的兼容插件决定每次调用的来源。发布前，先核对双方的真实平台 ID 和歌曲 ID。同名平台或歌曲不会自动匹配。如果播放还需要其他编号，请约定[歌曲的补充资源标识](#歌曲的补充资源标识)。
 
-官方数据插件可从本地 JS 文件或远程 URL 导入。保留 ID 为 `rengar.official.data`，只允许 `search`、`discover`、`playlist.list`、`playlist.detail`、`rank.detail` 和 `lyrics.get`。版本使用可比较的数字版本号。导入时需确认插件来源。检查更新使用已安装插件声明的 `updateUrl`，校验 ID、能力及版本后由用户确认。未声明更新地址时仍可手动导入替换。更新保留启用或停用状态。
+| 功能 | 客户端如何选择插件 |
+|---|---|
+| 平台与聚合 | 选用音源后只展示该音源覆盖的平台。仅当它覆盖兼容插件的全部平台时，才可补充兼容插件的聚合能力 |
+| 搜索 | 按平台和分类 `type` 优先使用当前音源，仅补充缺失分类。`fromSongs` 分类由实际单曲结果分组生成 |
+| 发现 | 按整个平台选择来源。当前音源声明了 `discover` 时，使用它返回的完整页面 |
+| 分页、歌单和榜单 | 续页沿用原插件及其游标。歌单列表、歌单详情和榜单详情跟随资源来源，提供入口的插件应同时实现对应方法 |
+| 歌词 | 当前音源未声明 `lyrics.get`、返回空歌词或请求失败时，尝试兼容插件同平台的歌词方法 |
+| 播放、切换音质和下载 | 从兼容插件取得的歌曲交由当前音源解析，使用真实的 `provider`、原始歌曲 `id` 和选定的播放音质 ID |
+
+搜索和发现不会因结果为空或请求失败而更换插件。停用兼容插件后，当前音源自行实现的功能仍可使用。
 
 ### 跨插件音质映射
 
-播放插件可为每个音质声明可选的非空字符串 `sourceId`，对应官方歌曲的音质 ID，省略时使用自身 `id`。例如：
+客户端按播放插件的声明顺序逐项匹配，用 `sourceId`（省略时用 `id`）查找兼容插件返回的歌曲音质。匹配只影响可选项，显示用 `name`，解析用 `id`。例如播放插件声明：
 
 ```js
 qualities: [
@@ -54,9 +149,15 @@ qualities: [
 ]
 ```
 
-官方歌曲返回 `qualities: ['flac', 'hires']` 时，只展示「无损」，播放和下载都向 `resolve` 传入 `quality: 'sq'`。常用标识包括 `128k`、`320k`、`flac`、`flac24bit`、`hires`、`atmos`、`atmos_plus`、`master`，按平台实际返回为准。
+| 歌曲来源 | 歌曲的 `qualities` | 可选音质及传给 `resolve` 的值 |
+|---|---|---|
+| 兼容插件 | `['flac', '128k', 'hires']` | 标准（`128k`）、无损（`sq`），沿用播放插件顺序 |
+| 兼容插件 | `['flac']` | 仅无损（`sq`） |
+| 兼容插件 | 缺失或 `[]` | 标准（`128k`）、无损（`sq`），保留全部选项 |
+| 兼容插件 | `['hires']` | 无交集，提示没有匹配的音质，不调用该音源的默认解析 |
+| 当前音源自己返回 | `['sq']` | 仅无损（`sq`），直接匹配 `id` |
 
-官方歌曲未提供音质或返回空数组时，保留播放插件全部音质。双方都提供了音质但没有交集时，不调用该音源的默认解析。未声明音质的播放插件仍按默认方式解析。普通音源自己返回的歌曲直接按自身 `id` 匹配，不使用此映射。
+没有声明平台音质的播放插件仍按默认方式解析。常见歌曲音质标识包括 `128k`、`320k`、`flac`、`flac24bit`、`hires`、`atmos`、`atmos_plus` 和 `master`，以双方约定为准。音质标识只用于筛选选项，实际能否播放仍取决于解析结果。
 
 ## 在线导入与在线更新
 
@@ -92,7 +193,7 @@ manifest: {
 - 用户确认后，客户端替换插件文件、保留本地音源标识并刷新能力和音源状态。网络异常、校验失败或用户取消时保留当前已安装的插件。
 - 更新后的插件可继续声明自己的 `updateUrl`。之后的更新检查以新版本中的地址为准。
 
-Rengar Server 提供的在线导入与更新地址格式为 `https://example.org/plugin/download?baseUrl=https%3A%2F%2Fexample.org%2Fplugin`。其中 `baseUrl` 是公开可访问的插件 API 基础地址，服务端生成的插件会将同一个下载地址写入 `manifest.updateUrl`。
+若音源依赖兼容插件，请分别提供两个文件的导入地址。每个文件的 `updateUrl` 只用于更新自身。
 
 ## 能力与方法
 
@@ -111,39 +212,8 @@ Rengar Server 提供的在线导入与更新地址格式为 `https://example.org
 
 客户端根据以下条件展示功能入口。
 
-- 首页平台选择器展示声明 `search` 或 `discover` 的平台。搜索仅使用声明 `search` 的平台。
+- 首页平台选择器展示可用能力中包含 `search` 或 `discover` 的平台。搜索仅使用支持 `search` 的平台。使用部分能力插件时，按[兼容插件如何补充能力](#兼容插件如何补充能力)判断可用能力。
 - 发现页仅使用声明 `discover` 的平台，具体展示规则见[发现页布局约定](#发现页布局约定)。歌单和榜单节点的所属平台须分别声明 `playlist.detail` 和 `rank.detail`。
-
-## 插件示例
-
-以下示例声明歌曲搜索和播放解析能力。音频地址为占位地址，实际播放需要有效的音频直链。[示例插件](../examples/plugin.js) 实现了表中除 `transformAudio` 外的七个方法，也演示了聚合调用。
-
-```js
-export default {
-  manifest: {
-    apiVersion: 1,
-    id: 'example.tone',
-    name: '声音实验室',
-    version: '1.0.0',
-    providers: [{
-      id: 'tone',
-      name: '测试音',
-      qualities: [{ id: 'wav', name: 'WAV' }],
-      capabilities: ['search', 'music.resolve']
-    }]
-  },
-
-  search(ctx, { query }) {
-    const song = { id: 'a4', title: '440 Hz', artists: ['测试音'] }
-    return { items: song.title.includes(query) ? [song] : [] }
-  },
-
-  async resolve(ctx, { id }) {
-    if (id !== 'a4') return { error: { code: 'NOT_FOUND' } }
-    return { url: 'https://example.org/tone.wav' }
-  }
-}
-```
 
 ## 方法参考
 
@@ -248,7 +318,7 @@ searchTypes: [
   identifiers: { songId: '00123', songMid: 'mid001', mediaMid: 'media002' } }
 ```
 
-App 保存这些标识，并在播放、切换音质、下载和获取歌词时传给实际调用的插件，包括跨插件兜底。仅放入公开的资源标识，不要包含凭据。未提供或对象为空时省略该参数。插件可用 `params.identifiers?.songMid ?? params.id` 兼容旧歌曲，App 不推算缺失的标识。
+App 保存这些标识，并在播放、切换音质、下载和获取歌词时传给实际调用的插件，包括跨插件调用。仅放入公开的资源标识，不要包含凭据。未提供或对象为空时省略该参数。插件可用 `params.identifiers?.songMid ?? params.id` 兼容旧歌曲，App 不推算缺失的标识。
 
 ### `resolve(ctx, params)` · 解析播放地址
 
