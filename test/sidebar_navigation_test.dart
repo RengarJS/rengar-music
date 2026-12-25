@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 
@@ -40,13 +40,13 @@ void main() {
     expect(indicator().width, 56);
     expect(
       indicator().center,
-      tester.getCenter(find.byIcon(TablerIcons.userFilled)),
+      tester.getCenter(find.byIcon(SolarIconsBold.userRounded)),
     );
     await show(1, 0);
     await tester.pumpAndSettle();
     expect(
       indicator().center,
-      tester.getCenter(find.byIcon(TablerIcons.playlistFilled)),
+      tester.getCenter(find.byIcon(SolarIconsBold.playlistMinimalistic2)),
     );
   });
 }

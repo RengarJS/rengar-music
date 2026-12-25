@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -327,8 +327,8 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(TablerIcons.chevronRight), findsNWidgets(4));
-    expect(find.byIcon(TablerIcons.dotsVertical), findsNothing);
+    expect(find.byIcon(SolarIconsOutline.altArrowRight), findsNWidgets(4));
+    expect(find.byIcon(SolarIconsOutline.menuDots), findsNothing);
     await tester.tapAt(
       tester.getCenter(find.text('远程歌单')),
       buttons: kSecondaryMouseButton,
@@ -385,7 +385,7 @@ void main() {
     expect(find.text('已收藏到我的歌单'), findsOneWidget);
     expect(find.text('查看'), findsNothing);
     expect(find.text('已收藏'), findsOneWidget);
-    final icon = tester.widget<Icon>(find.byIcon(TablerIcons.heartFilled));
+    final icon = tester.widget<Icon>(find.byIcon(SolarIconsBold.heart));
     expect(icon.color, Colors.red.shade600);
   });
 

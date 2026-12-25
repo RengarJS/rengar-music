@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:rengar_music/core/settings_icon.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 
@@ -151,7 +152,10 @@ class _AudioCachePageState extends State<AudioCachePage> {
       const SizedBox(height: 8),
       Card(
         child: ListTile(
-          leading: const Icon(TablerIcons.eraser),
+          leading: const SettingsIconBadge(
+            icon: SolarIconsBold.broom,
+            color: Color(0xffe0565b),
+          ),
           title: const Text('清空音乐缓存'),
           subtitle: loading
               ? null
@@ -160,7 +164,10 @@ class _AudioCachePageState extends State<AudioCachePage> {
                       ? '无法读取缓存大小'
                       : '已占用 ${(used! / AudioCache.bytesPerMegabyte).toStringAsFixed(1)} MB',
                 ),
-          trailing: const Icon(TablerIcons.trash),
+          trailing: const Icon(
+            SolarIconsOutline.trashBinMinimalistic,
+            size: 22,
+          ),
           onTap: busy ? null : clear,
         ),
       ),

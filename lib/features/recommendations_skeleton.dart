@@ -148,7 +148,7 @@ class _SectionHeaderSkeleton extends StatelessWidget {
                 if (showSongCount)
                   IconButton.filledTonal(
                     onPressed: () {},
-                    icon: const Icon(TablerIcons.playerPlayFilled),
+                    icon: const Icon(SolarIconsBold.play, size: 20),
                   ),
               ],
             ),
@@ -202,7 +202,7 @@ class _CategoryChipsSkeleton extends StatelessWidget {
           ),
           IconButton(
             onPressed: () {},
-            icon: const Icon(TablerIcons.chevronDown),
+            icon: const Icon(SolarIconsOutline.altArrowDown, size: 20),
           ),
         ],
       ),
@@ -281,7 +281,7 @@ class _ChartChipsSkeleton extends StatelessWidget {
           ),
           IconButton(
             onPressed: () {},
-            icon: const Icon(TablerIcons.chevronDown),
+            icon: const Icon(SolarIconsOutline.altArrowDown, size: 20),
           ),
         ],
       ),

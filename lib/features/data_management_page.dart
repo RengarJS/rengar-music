@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:rengar_music/core/settings_icon.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/audio_cache.dart';
@@ -152,18 +153,24 @@ class _DataManagementPageState extends State<DataManagementPage> {
         child: Column(
           children: [
             ListTile(
-              leading: const Icon(TablerIcons.fileExport),
+              leading: const SettingsIconBadge(
+                icon: SolarIconsBold.export,
+                color: Color(0xff1683e8),
+              ),
               title: const Text('导出数据'),
               subtitle: const Text('将备份保存为 JSON 文件'),
-              trailing: const Icon(TablerIcons.chevronRight),
+              trailing: const Icon(SolarIconsOutline.altArrowRight, size: 20),
               onTap: busy ? null : exportData,
             ),
             const Divider(height: 1, indent: 72, endIndent: 16),
             ListTile(
-              leading: const Icon(TablerIcons.fileImport),
+              leading: const SettingsIconBadge(
+                icon: SolarIconsBold.import,
+                color: Color(0xff35a072),
+              ),
               title: const Text('导入数据'),
               subtitle: const Text('从备份文件恢复'),
-              trailing: const Icon(TablerIcons.chevronRight),
+              trailing: const Icon(SolarIconsOutline.altArrowRight, size: 20),
               onTap: busy ? null : importData,
             ),
           ],

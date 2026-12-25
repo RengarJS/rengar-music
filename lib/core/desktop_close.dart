@@ -2,7 +2,8 @@ import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:rengar_music/core/settings_icon.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 /// Handles native window close requests without affecting explicit tray quits.
 class DesktopCloseController {
@@ -132,21 +133,36 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: const Icon(TablerIcons.x),
-      title: const Text('关闭窗口时'),
-      trailing: BubbleDropdown<String>(
-        value: action,
-        items: const [
-          DropdownMenuItem(value: 'ask', child: Text('每次询问')),
-          DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
-          DropdownMenuItem(value: 'quit', child: Text('退出应用')),
-        ],
-        onChanged: (value) {
-          _select(value);
-        },
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardColor = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainerLowest;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: cardColor,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ListTile(
+        leading: const SettingsIconBadge(
+          icon: SolarIconsBold.logout_2,
+          color: Color(0xffe05a52),
+        ),
+        title: const Text('关闭窗口时'),
+        trailing: BubbleDropdown<String>(
+          value: action,
+          items: const [
+            DropdownMenuItem(value: 'ask', child: Text('每次询问')),
+            DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
+            DropdownMenuItem(value: 'quit', child: Text('退出应用')),
+          ],
+          onChanged: (value) {
+            _select(value);
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

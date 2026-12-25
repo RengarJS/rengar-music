@@ -6,7 +6,7 @@ import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/device_info.dart';
@@ -27,11 +27,11 @@ String _modeLabel(PlaybackMode mode) => switch (mode) {
 };
 
 IconData _modeIcon(PlaybackMode mode) => switch (mode) {
-  PlaybackMode.sequential => TablerIcons.repeat,
-  PlaybackMode.repeatAll => TablerIcons.repeat,
-  PlaybackMode.repeatOne => TablerIcons.repeatOnce,
-  PlaybackMode.shuffle => TablerIcons.arrowsShuffle,
-  PlaybackMode.repeatCount => TablerIcons.repeatOnce,
+  PlaybackMode.sequential => SolarIconsOutline.repeat,
+  PlaybackMode.repeatAll => SolarIconsOutline.repeat,
+  PlaybackMode.repeatOne => SolarIconsOutline.repeatOne,
+  PlaybackMode.shuffle => SolarIconsOutline.shuffle,
+  PlaybackMode.repeatCount => SolarIconsOutline.repeatOne,
 };
 
 class PlaybackModeMenu extends StatelessWidget {
@@ -133,7 +133,7 @@ class PlaybackModeMenu extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(_modeIcon(music.playbackMode)),
+                  Icon(_modeIcon(music.playbackMode), size: 20),
                   const SizedBox(width: 8),
                   Text(
                     music.playbackMode == PlaybackMode.repeatCount
@@ -301,34 +301,34 @@ class QueueSongTile extends StatelessWidget {
       if (music.canPlaySong(song)) ...[
         SongItemAction(
           label: '播放',
-          icon: TablerIcons.playerPlayFilled,
+          icon: SolarIconsBold.play,
           onSelected: () => _runAction(context, _SongAction.play),
         ),
         SongItemAction(
           label: '下一首播放',
-          icon: TablerIcons.playerSkipForward,
+          icon: SolarIconsOutline.skipNext,
           onSelected: () => _runAction(context, _SongAction.playNext),
         ),
       ],
       SongItemAction(
         label: '添加到播放列表',
-        icon: TablerIcons.playlist,
+        icon: SolarIconsOutline.playlistMinimalistic2,
         onSelected: () => _runAction(context, _SongAction.addToQueue),
       ),
       if (localPlaylistId != LocalPlaylist.favoritesId)
         SongItemAction(
           label: '添加到我喜欢',
-          icon: TablerIcons.heart,
+          icon: SolarIconsOutline.heart,
           onSelected: () => _runAction(context, _SongAction.favorite),
         ),
       SongItemAction(
         label: '添加到歌单',
-        icon: TablerIcons.playlistAdd,
+        icon: SolarIconsOutline.addSquare,
         onSelected: () => choosePlaylistForSong(context, music, song),
       ),
       SongItemAction(
         label: '下载',
-        icon: TablerIcons.download,
+        icon: SolarIconsOutline.downloadMinimalistic,
         onSelected: !music.canDownloadSong(song)
             ? null
             : () => showSongDownload(context, music, song),
@@ -338,13 +338,13 @@ class QueueSongTile extends StatelessWidget {
           (Platform.isMacOS || Platform.isWindows))
         SongItemAction(
           label: '打开文件位置',
-          icon: TablerIcons.folderOpen,
+          icon: SolarIconsOutline.folderOpen,
           onSelected: () => _runAction(context, _SongAction.reveal),
         ),
       if (localPlaylistId != null)
         SongItemAction(
           label: '从歌单移除',
-          icon: TablerIcons.circleMinus,
+          icon: SolarIconsOutline.minusCircle,
           onSelected: () => _runAction(context, _SongAction.remove),
         ),
     ];
@@ -356,7 +356,11 @@ class QueueSongTile extends StatelessWidget {
     actionsBuilder: _actions,
     onTap: () {
       if (song.sourceId != null && !music.canPlaySong(song)) {
-        AppErrors.report(const FormatException('当前音源无法播放这首歌曲'));
+        AppErrors.report(
+          FormatException(
+            music.enabledSources.isEmpty ? '播放插件未配置' : '当前音源无法播放这首歌曲',
+          ),
+        );
         return;
       }
       animateSongToPlayer(
@@ -461,7 +465,7 @@ class _QueueSheetState extends State<_QueueSheet> {
               children: [
                 TextButton.icon(
                   onPressed: music.queue.length < 2 ? null : _shuffleQueue,
-                  icon: const Icon(TablerIcons.arrowsShuffle, size: 18),
+                  icon: const Icon(SolarIconsOutline.shuffle, size: 19),
                   label: const Text('随机排序'),
                 ),
                 TextButton(
@@ -474,7 +478,7 @@ class _QueueSheetState extends State<_QueueSheet> {
           if (music.queueLoadError != null)
             IconButton(
               onPressed: music.recoverQueueLoading,
-              icon: const Icon(TablerIcons.refresh),
+              icon: const Icon(SolarIconsOutline.refresh, size: 22),
               tooltip: '重新加载',
             ),
           if (music.queueLoading) const LinearProgressIndicator(),
@@ -520,7 +524,10 @@ class _QueueSheetState extends State<_QueueSheet> {
                           title: SongDetails(song: song, selected: selected),
                           trailing: IconButton(
                             tooltip: '从播放列表移除',
-                            icon: const Icon(TablerIcons.x),
+                            icon: const Icon(
+                              SolarIconsOutline.closeCircle,
+                              size: 20,
+                            ),
                             onPressed: removeSong,
                           ),
                         ),
@@ -550,7 +557,7 @@ class _QueueArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const fallback = Center(child: Icon(TablerIcons.music));
+    const fallback = Center(child: Icon(SolarIconsOutline.musicNote2, size: 22));
     return SizedBox(
       width: 48,
       height: 48,

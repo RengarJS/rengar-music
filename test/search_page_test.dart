@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -190,7 +190,7 @@ void main() {
     expect(tester.getCenter(indicator), tester.getCenter(artist));
     expect(find.text('甲'), findsOneWidget);
     expect(find.text('乙'), findsOneWidget);
-    final avatar = find.byIcon(TablerIcons.user);
+    final avatar = find.byIcon(SolarIconsOutline.userRounded);
     final initialSize = tester.getSize(avatar.first).width;
     await tester.tap(find.text('甲'));
     await tester.pump();
@@ -241,7 +241,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('歌曲2'), findsOneWidget);
     expect(find.text('歌曲1'), findsNothing);
-    final album = find.byIcon(TablerIcons.disc);
+    final album = find.byIcon(SolarIconsOutline.vinyl);
     await checkPlayAll(['歌曲2']);
     final smallAlbum = tester.getSize(album).width;
     await tester.tap(find.byTooltip('返回专辑列表'));

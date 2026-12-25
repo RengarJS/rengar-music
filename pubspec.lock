@@ -769,6 +769,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  solar_icons:
+    dependency: "direct main"
+    description:
+      name: solar_icons
+      sha256: "3af180f6a31e5647845734be53f0ceacedd8ee643bbdf0437c901a1738fc062c"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.2.0"
   source_span:
     dependency: transitive
     description:
@@ -873,14 +881,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.6.1+1"
-  tabler_icons_plus:
-    dependency: "direct main"
-    description:
-      name: tabler_icons_plus
-      sha256: "644ec4816be2f7de16a704637c646737bac2a6a5521f2e193ed23b42c5149375"
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "3.62.0"
   term_glyph:
     dependency: transitive
     description:

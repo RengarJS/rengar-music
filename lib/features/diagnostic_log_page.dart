@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:rengar_music/core/settings_icon.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 
@@ -88,16 +89,12 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                             children: [
                               Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: colors.primaryContainer,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(
-                                      TablerIcons.fileAlert,
-                                      color: colors.onPrimaryContainer,
-                                    ),
+                                  const SettingsIconBadge(
+                                    icon: SolarIconsBold.dangerCircle,
+                                    color: Color(0xffe58530),
+                                    size: 42,
+                                    iconSize: 22,
+                                    radius: 12,
                                   ),
                                   const SizedBox(width: 14),
                                   Expanded(
@@ -138,14 +135,20 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                     onPressed: loading || clearing
                                         ? null
                                         : refresh,
-                                    icon: const Icon(TablerIcons.refresh),
+                                    icon: const Icon(
+                                      SolarIconsOutline.refresh,
+                                      size: 19,
+                                    ),
                                     label: const Text('刷新'),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: hasLog && !clearing
                                         ? clear
                                         : null,
-                                    icon: const Icon(TablerIcons.trash),
+                                    icon: const Icon(
+                                      SolarIconsOutline.trashBinMinimalistic,
+                                      size: 19,
+                                    ),
                                     label: const Text('清空日志'),
                                   ),
                                 ],
@@ -173,13 +176,13 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                 )
                               else if (snapshot.hasError)
                                 _LogStatus(
-                                  icon: TablerIcons.alertCircle,
+                                  icon: SolarIconsOutline.dangerCircle,
                                   title: '读取日志失败',
                                   detail: '请点击刷新重试',
                                 )
                               else if (log.isEmpty)
                                 _LogStatus(
-                                  icon: TablerIcons.circleCheck,
+                                  icon: SolarIconsOutline.checkCircle,
                                   title: '暂无日志',
                                   detail: '应用或播放出现错误时会记录在这里',
                                 )
@@ -220,7 +223,7 @@ class _LogStatus extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            Icon(icon, size: 36, color: theme.colorScheme.primary),
+            Icon(icon, size: 38, color: theme.colorScheme.primary),
             const SizedBox(height: 12),
             Text(title, style: theme.textTheme.titleSmall),
             const SizedBox(height: 6),
@@ -319,7 +322,10 @@ class _LogEntries extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: IconButton(
                   tooltip: '复制此条日志',
-                  icon: const Icon(TablerIcons.copy),
+                  icon: const Icon(
+                    SolarIconsOutline.documentsMinimalistic,
+                    size: 20,
+                  ),
                   onPressed: () async {
                     await Clipboard.setData(
                       ClipboardData(text: entries[i].raw),

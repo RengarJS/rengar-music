@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 class SourceImportChoiceDialog extends StatelessWidget {
   const SourceImportChoiceDialog({super.key});
@@ -15,13 +15,13 @@ class SourceImportChoiceDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _ImportOption(
-            icon: TablerIcons.folderOpen,
+            icon: SolarIconsOutline.folderOpen,
             label: '从本地导入',
             onTap: () => Navigator.pop(context, false),
           ),
           const SizedBox(height: 12),
           _ImportOption(
-            icon: TablerIcons.link,
+            icon: SolarIconsOutline.linkRound,
             label: '从远程导入',
             onTap: () => Navigator.pop(context, true),
           ),
@@ -68,12 +68,16 @@ class _ImportOption extends StatelessWidget {
                   color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: colors.onPrimaryContainer),
+                child: Icon(icon, size: 22, color: colors.onPrimaryContainer),
               ),
               const SizedBox(width: 16),
               Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
               const SizedBox(width: 8),
-              Icon(TablerIcons.chevronRight, color: colors.onSurfaceVariant),
+              Icon(
+                SolarIconsOutline.altArrowRight,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -111,7 +115,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
         decoration: InputDecoration(
           labelText: '插件 URL',
           hintText: 'https://example.org/plugin.js',
-          prefixIcon: const Icon(TablerIcons.link),
+          prefixIcon: const Icon(SolarIconsOutline.linkRound, size: 20),
           border: const OutlineInputBorder(),
         ),
         onChanged: (value) => _url = value,

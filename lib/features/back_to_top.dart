@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 /// Adds a return-to-top action for the primary vertical scrollable in a page.
 class BackToTop extends StatefulWidget {
@@ -124,7 +124,7 @@ class _BackToTopState extends State<BackToTop> {
                               ],
                             ),
                             child: Icon(
-                              TablerIcons.arrowUp,
+                              SolarIconsOutline.arrowUp,
                               size: 20,
                               color: colorScheme.onPrimaryContainer,
                             ),

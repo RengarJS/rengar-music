@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 enum AppThemeColor {
   lavender('薰衣草', Color(0xff7563b8)),
@@ -55,8 +55,10 @@ ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
     fontFamily: '.AppleSystem',
     navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface),
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const Icon(TablerIcons.arrowLeft),
-      closeButtonIconBuilder: (_) => const Icon(TablerIcons.x),
+      backButtonIconBuilder: (_) =>
+          const Icon(SolarIconsOutline.arrowLeft, size: 22),
+      closeButtonIconBuilder: (_) =>
+          const Icon(SolarIconsOutline.closeCircle, size: 22),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: overlayColor,

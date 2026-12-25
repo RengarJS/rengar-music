@@ -56,7 +56,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
               for (final action in availableActions)
                 ListTile(
                   enabled: action.onSelected != null,
-                  leading: Icon(action.icon),
+                  leading: Icon(action.icon, size: 20),
                   title: Text(action.label),
                   onTap: () => Navigator.pop(sheetContext, action),
                 ),
@@ -82,7 +82,7 @@ class MusicSongItem extends ConsumerStatefulWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(action.icon),
+                Icon(action.icon, size: 20),
                 const SizedBox(width: 16),
                 Text(action.label),
               ],

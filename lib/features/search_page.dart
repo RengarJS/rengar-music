@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -499,7 +499,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                 _history()
                               else if (!hasSource || !music.hasSearched)
                                 _empty(
-                                  TablerIcons.listSearch,
+                                  SolarIconsOutline.magnifier,
                                   '发现喜欢的音乐',
                                   '输入关键词，探索歌曲与歌单。',
                                 )
@@ -746,7 +746,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                 leading: _artwork(
                   item['cover'] as String?,
                   52,
-                  icon: TablerIcons.music,
+                  icon: SolarIconsOutline.musicNote2,
                 ),
                 title: Text(
                   item['title'] as String,
@@ -856,7 +856,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               top: 0,
               child: IconButton(
                 tooltip: group.artist ? '返回歌手列表' : '返回专辑列表',
-                icon: const Icon(TablerIcons.arrowLeft),
+                icon: const Icon(SolarIconsOutline.arrowLeft, size: 22),
                 onPressed: () {
                   if (_returnCard != null) return;
                   final box =
@@ -885,7 +885,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                 group.cover,
                 avatar.width,
                 circle: group.artist,
-                icon: group.artist ? TablerIcons.user : TablerIcons.disc,
+                icon: group.artist
+                    ? SolarIconsOutline.userRounded
+                    : SolarIconsOutline.vinyl,
               ),
             ),
             Positioned(
@@ -958,7 +960,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                   item['cover'] as String?,
                   artist && !preview ? width * .82 : width,
                   circle: artist,
-                  icon: artist ? TablerIcons.user : TablerIcons.disc,
+                  icon: artist
+                      ? SolarIconsOutline.userRounded
+                      : SolarIconsOutline.vinyl,
                 ),
               ),
             ),
@@ -1056,7 +1060,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
           onPressed: () => music.play(songs.first, songs: songs),
-          icon: const Icon(TablerIcons.playerPlayFilled),
+          icon: const Icon(SolarIconsBold.play, size: 18),
           label: const Text('播放全部'),
         );
 
@@ -1074,7 +1078,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
           ),
-          if (onTap != null) const Icon(TablerIcons.chevronRight),
+          if (onTap != null)
+            const Icon(SolarIconsOutline.altArrowRight, size: 20),
         ],
       ),
     ),
@@ -1148,7 +1153,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       width: width,
       playlist: playlist,
       heroTag: heroTag,
-      cover: _artwork(playlist.artwork, width, icon: TablerIcons.playlist),
+      cover: _artwork(
+        playlist.artwork,
+        width,
+        icon: SolarIconsOutline.playlistMinimalistic2,
+      ),
       coverBadge: playlist.provider == section.providerId
           ? null
           : SongPlatformBadge(id: playlist.provider),
@@ -1196,7 +1205,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     String? url,
     double size, {
     bool circle = false,
-    IconData icon = TablerIcons.music,
+    IconData icon = SolarIconsOutline.musicNote2,
   }) => ClipRRect(
     borderRadius: BorderRadius.circular(circle ? size / 2 : 12),
     child: Container(
@@ -1230,7 +1239,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       children: [
         Icon(
           icon,
-          size: 42,
+          size: 44,
           color: Theme.of(context).colorScheme.primary.withValues(alpha: .8),
         ),
         const SizedBox(height: 16),

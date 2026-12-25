@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 const _windowChrome = MethodChannel('rengar_music/window_chrome');
 
@@ -98,14 +98,22 @@ class _WindowsTitleBarState extends State<WindowsTitleBar> {
                 onDoubleTap: () => _invoke('toggleMaximize'),
               ),
             ),
-            _button(context, '最小化', TablerIcons.minus, 'minimize'),
+            _button(context, '最小化', SolarIconsOutline.minusSquare, 'minimize'),
             _button(
               context,
               '最大化或还原',
-              maximized ? TablerIcons.squares : TablerIcons.square,
+              maximized
+                  ? SolarIconsOutline.minimizeSquareMinimalistic
+                  : SolarIconsOutline.maximizeSquareMinimalistic,
               'toggleMaximize',
             ),
-            _button(context, '关闭窗口', TablerIcons.x, 'close', close: true),
+            _button(
+              context,
+              '关闭窗口',
+              SolarIconsOutline.closeSquare,
+              'close',
+              close: true,
+            ),
           ],
         ),
       ),
@@ -128,7 +136,7 @@ class _WindowsTitleBarState extends State<WindowsTitleBar> {
         hoverColor: close
             ? Colors.red
             : Theme.of(context).colorScheme.onSurface.withValues(alpha: .1),
-        child: SizedBox(width: 46, height: 32, child: Icon(icon, size: 16)),
+        child: SizedBox(width: 46, height: 32, child: Icon(icon, size: 17)),
       ),
     ),
   );

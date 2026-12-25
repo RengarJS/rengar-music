@@ -1,6 +1,6 @@
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 
 class MusicSearchBar extends StatelessWidget {
@@ -76,8 +76,8 @@ class MusicSearchBar extends StatelessWidget {
                   children: [
                     PlatformIcon(id: selected?.id),
                     Icon(
-                      TablerIcons.chevronDown,
-                      size: 17,
+                      SolarIconsOutline.altArrowDown,
+                      size: 18,
                       color: scheme.onSurfaceVariant,
                     ),
                   ],
@@ -112,7 +112,8 @@ class MusicSearchBar extends StatelessWidget {
                               ),
                             ),
                             Icon(
-                              TablerIcons.search,
+                              SolarIconsOutline.magnifier,
+                              size: 21,
                               color: onTap == null
                                   ? scheme.onSurfaceVariant
                                   : scheme.primary,
@@ -160,7 +161,7 @@ class MusicSearchBar extends StatelessWidget {
                                           focusNode?.requestFocus();
                                         },
                                         icon: Icon(
-                                          TablerIcons.circleXFilled,
+                                          SolarIconsBold.closeCircle,
                                           color: scheme.onSurfaceVariant,
                                           size: 20,
                                         ),
@@ -171,7 +172,8 @@ class MusicSearchBar extends StatelessWidget {
                                 onPressed: () =>
                                     onSubmitted?.call(controller!.text),
                                 icon: Icon(
-                                  TablerIcons.search,
+                                  SolarIconsOutline.magnifier,
+                                  size: 21,
                                   color: scheme.primary,
                                 ),
                               ),

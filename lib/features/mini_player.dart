@@ -11,7 +11,7 @@ import 'dart:ui' show ImageFilter, PointerDeviceKind;
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -362,7 +362,7 @@ class _SongQualitySelector extends StatelessWidget {
                   ),
                 ),
                 if (music.currentSongQualities.length > 1)
-                  Icon(TablerIcons.chevronUp, size: 16, color: color),
+                  Icon(SolarIconsOutline.altArrowUp, size: 18, color: color),
               ],
             ),
           ),
@@ -377,13 +377,13 @@ List<Widget> _playerButtons(MusicController music) => [
   IconButton(
     tooltip: '上一首',
     onPressed: music.canSkipTracks ? music.previousTrack : null,
-    icon: const Icon(TablerIcons.playerSkipBackFilled),
+    icon: const Icon(SolarIconsBold.skipPrevious),
   ),
   _PlaybackButton(music),
   IconButton(
     tooltip: '下一首',
     onPressed: music.canSkipTracks ? music.nextTrack : null,
-    icon: const Icon(TablerIcons.playerSkipForwardFilled),
+    icon: const Icon(SolarIconsBold.skipNext),
   ),
 ];
 
@@ -410,7 +410,7 @@ class _FavoriteButton extends StatelessWidget {
           ? (favorite ? '从我喜欢的音乐移除' : '添加到我喜欢的音乐')
           : (favorite ? '取消喜欢' : '喜欢'),
       icon: Icon(
-        favorite ? TablerIcons.heartFilled : TablerIcons.heart,
+        favorite ? SolarIconsBold.heart : SolarIconsOutline.heart,
         color: favorite ? Colors.red : null,
       ),
       onPressed: () async {
@@ -539,8 +539,8 @@ class _VolumeButton extends StatelessWidget {
       iconSize: iconSize,
       icon: Icon(
         (snapshot.data ?? player.volume) <= 0
-            ? TablerIcons.volumeOff
-            : TablerIcons.volume,
+            ? SolarIconsOutline.volumeCross
+            : SolarIconsOutline.volumeLoud,
       ),
       onPressed: () => _showVolumeControl(context),
     ),
@@ -700,9 +700,7 @@ class _PlaybackButton extends StatelessWidget {
                   transitionBuilder: (child, animation) =>
                       _slide(child, animation, const Offset(0, 1)),
                   child: Icon(
-                    playing
-                        ? TablerIcons.playerPauseFilled
-                        : TablerIcons.playerPlayFilled,
+                    playing ? SolarIconsBold.pause : SolarIconsBold.play,
                     key: ValueKey(playing),
                     color: detail ? colors.onPrimary : null,
                   ),
@@ -711,13 +709,14 @@ class _PlaybackButton extends StatelessWidget {
         if (detail) {
           return IconButton.filled(
             key: const ValueKey('player_playback_button'),
-            iconSize: 26,
-            padding: const EdgeInsets.all(13),
+            iconSize: 24,
+            padding: const EdgeInsets.all(14),
             onPressed: loading ? null : music.togglePlayback,
             icon: icon,
           );
         }
         return IconButton(
+          iconSize: 22,
           tooltip: loading
               ? null
               : playing
@@ -759,11 +758,12 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
       height: size,
       color: Theme.of(context).colorScheme.primaryContainer,
       child: song.cover == null
-          ? const Icon(TablerIcons.music)
+          ? const Icon(SolarIconsOutline.musicNote2, size: 22)
           : Image(
               image: artworkImageProvider(song.cover!),
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(TablerIcons.music),
+              errorBuilder: (_, _, _) =>
+                  const Icon(SolarIconsOutline.musicNote2, size: 22),
             ),
     ),
   );
@@ -811,7 +811,8 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                                 tooltip: '关闭播放器',
                                 onPressed: () => Navigator.of(context).pop(),
                                 icon: const Icon(
-                                  TablerIcons.chevronDown,
+                                  SolarIconsOutline.altArrowDown,
+                                  size: 24,
                                 ),
                               ),
                             ),
@@ -952,13 +953,19 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                 ),
               ),
             ),
-            const _DesktopLyricsButton(),
-            _FavoriteButton(music: music, mini: true, song: resolvingSong),
+            const _DesktopLyricsButton(iconSize: 22),
+            _FavoriteButton(
+              music: music,
+              mini: true,
+              song: resolvingSong,
+              iconSize: 22,
+            ),
             if (wideLayout)
               IconButton(
                 tooltip: '上一首',
+                iconSize: 22,
                 onPressed: music.canSkipTracks ? () => _skip(false) : null,
-                icon: const Icon(TablerIcons.playerSkipBackFilled),
+                icon: const Icon(SolarIconsBold.skipPrevious),
               ),
             PlaybackAnimationTarget(
               key: const ValueKey('mini_playback_animation_target'),
@@ -973,14 +980,16 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
             if (wideLayout)
               IconButton(
                 tooltip: '下一首',
+                iconSize: 22,
                 onPressed: music.canSkipTracks ? () => _skip(true) : null,
-                icon: const Icon(TablerIcons.playerSkipForwardFilled),
+                icon: const Icon(SolarIconsBold.skipNext),
               ),
             PlaybackAnimationTarget(
               music: music,
               child: IconButton(
                 tooltip: '播放列表',
-                icon: const Icon(TablerIcons.playlist),
+                iconSize: 22,
+                icon: const Icon(SolarIconsOutline.playlistMinimalistic2),
                 onPressed: () => showPlaybackQueue(context, music),
               ),
             ),
@@ -1124,7 +1133,7 @@ class _PlayerMoreRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Icon(icon),
+            Icon(icon, size: 22),
             const SizedBox(width: 16),
             Expanded(
               child: Text(title, style: Theme.of(context).textTheme.bodyLarge),

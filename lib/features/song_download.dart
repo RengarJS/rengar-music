@@ -1,6 +1,6 @@
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/downloads_page.dart';
@@ -46,8 +46,9 @@ Future<void> showSongDownload(
     showDownloadMessage('下载插件未配置');
     return;
   }
-  if (song.sourceId == officialDataId && music.selectedSource != null) {
-    song = song.withPlaybackSource(music.selectedSource!.id);
+  final resolvedSource = music.playbackSourceFor(song);
+  if (song.sourceId == officialDataId && resolvedSource != null) {
+    song = song.withPlaybackSource(resolvedSource.id);
   }
   final options = music.downloadQualitiesForSong(song);
   if (options.noMatch) {
@@ -114,7 +115,7 @@ Future<void> showSongDownload(
                         child: const Text('查看'),
                       )
                     : isSelected
-                    ? const Icon(TablerIcons.check)
+                    ? const Icon(SolarIconsOutline.unread, size: 20)
                     : null,
                 onTap: task == null
                     ? () => setDialogState(() => selected = quality)

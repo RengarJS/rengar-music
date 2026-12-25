@@ -73,20 +73,124 @@ extension OfficialData on MusicController {
   bool get canSearchCurrentPlatform =>
       searchProviders.any((p) => p.id == selectedProvider);
 
-  bool canPlaySong(Song song) => song.isLocalAudio || canResolveSong(song);
+  bool canPlaySong(Song song) =>
+      song.isLocalAudio || canResolveSong(song) || _canFallbackPlaySong(song);
 
   bool canDownloadSong(Song song) =>
       !song.isLocalAudio &&
       canResolveSong(song) &&
       !downloadQualitiesForSong(song).noMatch;
 
-  MusicSource? _playbackSourceFor(Song song) => song.sourceId == officialDataId
-      ? selectedSource
-      : enabledSources.where((s) => s.id == song.sourceId).firstOrNull;
+  List<MusicSource> _directPlaybackSourcesFor(Song song) {
+    if (song.isLocalAudio || song.source.isEmpty) return const [];
+    final result = <MusicSource>[];
+    final seen = <String>{};
+    void add(MusicSource? source) {
+      if (source == null ||
+          !seen.add(source.id) ||
+          _platform(source, song.source)?.canResolve != true) {
+        return;
+      }
+      result.add(source);
+    }
+
+    if (song.sourceId != null && song.sourceId != officialDataId) {
+      add(enabledSources.where((s) => s.id == song.sourceId).firstOrNull);
+    }
+    if (song.sourcePluginId != null) {
+      add(
+        enabledSources
+            .where(
+              (s) =>
+                  s.pluginId == song.sourcePluginId &&
+                  _platform(s, song.source)?.canResolve == true,
+            )
+            .firstOrNull,
+      );
+    }
+    add(selectedSource);
+    for (final source in enabledSources) {
+      add(source);
+    }
+    return result;
+  }
+
+  MusicSource? _playbackSourceFor(Song song) =>
+      _directPlaybackSourcesFor(song).firstOrNull;
+
+  MusicSource? playbackSourceFor(Song song) => _resolvedPlaybackSourceFor(song);
 
   bool canResolveSong(Song song) =>
-      song.url != null ||
-      _platform(_playbackSourceFor(song), song.source)?.canResolve == true;
+      song.url != null || _playbackSourceFor(song) != null;
+
+  bool _canFallbackPlaySong(Song song) =>
+      !song.isLocalAudio &&
+      song.url == null &&
+      song.title.trim().isNotEmpty &&
+      song.artist.trim().isNotEmpty &&
+      _fallbackSearchCandidates().isNotEmpty;
+
+  List<
+    ({
+      MusicSource source,
+      PluginProvider provider,
+      String searchSourceId,
+      String searchType,
+    })
+  >
+  _fallbackSearchCandidates() {
+    final data = enabledData;
+    final ordered = <MusicSource>[
+      ?selectedSource,
+      for (final source in enabledSources)
+        if (source.id != selectedSource?.id) source,
+    ];
+    final result =
+        <
+          ({
+            MusicSource source,
+            PluginProvider provider,
+            String searchSourceId,
+            String searchType,
+          })
+        >[];
+    for (final source in ordered) {
+      for (final provider in source.platforms) {
+        if (!provider.canResolve) continue;
+        final ownSongType = provider.canSearch
+            ? provider.searchTypes
+                  .where((t) => t.kind == 'song')
+                  .firstOrNull
+                  ?.type
+            : null;
+        if (ownSongType != null) {
+          result.add((
+            source: source,
+            provider: provider,
+            searchSourceId: source.id,
+            searchType: ownSongType,
+          ));
+          continue;
+        }
+        final extra = _platform(data, provider.id);
+        final dataSongType = extra != null && extra.canSearch
+            ? extra.searchTypes
+                  .where((t) => t.kind == 'song')
+                  .firstOrNull
+                  ?.type
+            : null;
+        if (dataSongType != null) {
+          result.add((
+            source: source,
+            provider: provider,
+            searchSourceId: officialDataId,
+            searchType: dataSongType,
+          ));
+        }
+      }
+    }
+    return result;
+  }
 
   MusicSource? discoverySource(String? provider) =>
       _platform(selectedSource, provider)?.canDiscover == true

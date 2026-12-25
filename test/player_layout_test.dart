@@ -6,7 +6,7 @@ import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/duo_mode.dart';
@@ -480,8 +480,8 @@ void main() {
         home: Scaffold(body: MusicMiniPlayer(music: music)),
       ),
     );
-    final play = find.byIcon(TablerIcons.playerPlayFilled);
-    final pause = find.byIcon(TablerIcons.playerPauseFilled);
+    final play = find.byIcon(SolarIconsBold.play);
+    final pause = find.byIcon(SolarIconsBold.pause);
     final y = tester.getCenter(play).dy;
     player.states.add(PlayerState(true, ProcessingState.ready));
     await tester.pump();
@@ -583,11 +583,11 @@ void main() {
     Finder inside(Finder finder) =>
         find.descendant(of: button, matching: finder);
     expect(
-      tester.getCenter(inside(find.byIcon(TablerIcons.playerPauseFilled))).dy,
+      tester.getCenter(inside(find.byIcon(SolarIconsBold.pause))).dy,
       lessThan(y),
     );
     expect(
-      tester.getCenter(inside(find.byIcon(TablerIcons.playerPlayFilled))).dy,
+      tester.getCenter(inside(find.byIcon(SolarIconsBold.play))).dy,
       greaterThan(y),
     );
 
@@ -788,7 +788,10 @@ void main() {
           expect(
             tester
                 .widget<IconButton>(
-                  find.widgetWithIcon(IconButton, TablerIcons.download),
+                  find.widgetWithIcon(
+                    IconButton,
+                    SolarIconsOutline.downloadMinimalistic,
+                  ),
                 )
                 .onPressed,
             isNull,

@@ -4,7 +4,7 @@ Widget _duoCover(Song song, double size) {
   final url = song.cover;
   final fallback = ColoredBox(
     color: const Color(0xff69566a),
-    child: Center(child: Icon(TablerIcons.music, size: size * .38)),
+    child: Center(child: Icon(SolarIconsOutline.musicNote2, size: size * .38)),
   );
   return SizedBox.square(
     dimension: size,
@@ -115,7 +115,8 @@ class _DuoPlayer extends StatelessWidget {
                                 tooltip: '关闭播放页',
                                 onPressed: () => Navigator.of(context).pop(),
                                 icon: const Icon(
-                                  TablerIcons.chevronDown,
+                                  SolarIconsOutline.altArrowDown,
+                                  size: 24,
                                   color: Colors.white70,
                                 ),
                               ),
@@ -660,8 +661,8 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                                 current &&
                                         (state.data?.playing ??
                                             music.player.playing)
-                                    ? TablerIcons.circlePauseFilled
-                                    : TablerIcons.circlePlayFilled,
+                                    ? SolarIconsBold.pauseCircle
+                                    : SolarIconsBold.playCircle,
                                 color: Colors.white,
                                 size: size * .18,
                               ),
