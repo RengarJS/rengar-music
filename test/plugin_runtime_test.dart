@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,53 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 void main() {
   final example = File('examples/plugin.js').readAsStringSync();
   const runtime = PluginRuntime();
+  test('多标识随歌曲保存、切换音源并传递给播放插件，缺省时兼容旧参数', () async {
+    const script = '''
+export default {
+ manifest:{apiVersion:1,id:'test',name:'test',version:'1',
+ providers:[{id:'tx',name:'test',capabilities:['search','music.resolve']}]},
+ search(ctx,p){return {items:[{id:'mid',title:'track',
+ identifiers:{songId:p.query==='bad'?123:'00123',mediaMid:'media'}}]}},
+ resolve(ctx,p){return {url:'https://example.org/'+('identifiers' in p?p.identifiers.songId:p.id)}}
+}
+''';
+    final page = await runtime.search(
+      script: script,
+      providerId: 'tx',
+      query: 'ok',
+    );
+    final song = Song.fromPlugin(
+      page['items'][0],
+      sourceId: 'data',
+    ).withPlaybackSource('music').withSourcePluginId('test').withCover(null);
+    final playlist = LocalPlaylist(id: '1', name: 'test', songs: [song]);
+    final restored = LocalPlaylist.fromJson(
+      jsonDecode(jsonEncode(playlist.toJson())),
+    ).songs.single;
+    expect(restored.identifiers, {'songId': '00123', 'mediaMid': 'media'});
+    expect(restored.id, 'mid');
+    for (final identifiers in [
+      restored.identifiers,
+      const <String, String>{},
+    ]) {
+      final result = await runtime.resolve(
+        script: script,
+        providerId: 'tx',
+        id: restored.id,
+        identifiers: identifiers,
+      );
+      expect(
+        result['url'],
+        identifiers.isEmpty
+            ? 'https://example.org/mid'
+            : 'https://example.org/00123',
+      );
+    }
+    await expectLater(
+      runtime.search(script: script, providerId: 'tx', query: 'bad'),
+      throwsA(isA<PluginException>()),
+    );
+  });
   test('歌单列表大屏传 18 条，手机传 12 条', () async {
     final script = example.replaceFirst(
       "nextCursor: '2'",

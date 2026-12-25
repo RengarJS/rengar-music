@@ -32,6 +32,17 @@ aggregate: {
 
 `capabilities` 必须为非空数组，只允许 `search`、`discover` 和 `playlist.list`，每项能力至少有一个真实平台支持。`searchTypes` 与平台搜索分类的格式和默认值相同，声明聚合搜索时，每个聚合搜索分类的 `type` 和 `kind` 至少有一个支持搜索的真实平台声明。客户端只为声明聚合能力的插件显示“聚合”平台入口，旧插件仍按原平台调用。
 
+## 官方数据插件与音源混用
+
+用户可在「设置 → 官方数据插件」手动安装、检查更新、停用或卸载。官方数据插件独立存储，不进入播放音源列表。仅安装它时可以浏览和搜索，播放需要另行导入音源。
+
+- 普通音源按平台和搜索分类 `type` 优先。缺失的分类由官方插件补充，`fromSongs` 分类从实际单曲结果分组。发现按整个平台选择来源。空结果、请求失败均不切换搜索或发现来源。
+- 续页沿用原插件的游标，歌单列表、歌单详情和榜单详情跟随资源来源。官方数据转换为歌曲时使用当前音源的音质和播放能力。跨插件必须使用相同的真实 `provider` 和歌曲 `id`，App 不按名称猜测或转换 ID。
+- 普通音源缺少歌词能力、返回空歌词或获取失败时，尝试官方插件同平台的 `lyrics.get`。停用后不再兜底。
+- 有普通音源时只展示其平台。聚合请求无法限定上游平台，仅在普通音源覆盖官方插件全部平台时补充官方聚合能力。
+
+官方插件保留 ID 为 `rengar.official.data`，只允许 `search`、`discover`、`playlist.list`、`playlist.detail`、`rank.detail` 和 `lyrics.get`。版本使用可比较的数字版本号。构建时用 `--dart-define=OFFICIAL_DATA_PLUGIN_URL=https://example.org/data.js` 指定可信的完整 JS 地址。安装和更新只请求该固定地址，不跟随重定向，也不采用脚本声明的更新地址。未配置时不能下载安装。
+
 ## 在线导入与在线更新
 
 ### 在线导入
@@ -130,6 +141,7 @@ export default {
 | `params.type` | string | 搜索分类标识，仅调用 `search` 时传入 |
 | `params.query` | string | 搜索关键词，仅搜索方法使用 |
 | `params.id` | string | 资源标识，具体含义由方法定义 |
+| `params.identifiers` | object | 可选，歌曲的补充资源标识，仅传给 `resolve` 和 `lyrics` |
 | `params.pageSize` | number | 搜索、歌单列表、歌单详情和榜单详情必传的每页条数 |
 | `params.cursor` | string | 可选分页游标，首次请求时省略 |
 | `params.category` | string | 歌单分类标识，仅 `playlistList` 使用 |
@@ -212,6 +224,17 @@ searchTypes: [
 { items: [{ id: 'a4', title: '440 Hz', artists: ['测试音'] }] }
 ```
 
+### 歌曲的补充资源标识
+
+搜索、歌单详情和榜单详情返回的歌曲可以附带 `identifiers`。主标识 `id` 仍然必填，继续用于歌曲去重和缓存。各平台自行约定补充字段，键和值都必须是非空字符串，键不能为 `__proto__`。数字编号也请使用字符串，避免丢失精度或前导零。
+
+```js
+{ provider: 'tone', id: 'mid001', title: '示例',
+  identifiers: { songId: '00123', songMid: 'mid001', mediaMid: 'media002' } }
+```
+
+App 保存这些标识，并在播放、切换音质、下载和获取歌词时传给实际调用的插件，包括跨插件兜底。仅放入公开的资源标识，不要包含凭据。未提供或对象为空时省略该参数。插件可用 `params.identifiers?.songMid ?? params.id` 兼容旧歌曲，App 不推算缺失的标识。
+
 ### `resolve(ctx, params)` · 解析播放地址
 
 根据歌曲 `id` 和可选的 `quality` 返回音频直链。播放、切换音质和下载共用此方法。
@@ -236,10 +259,10 @@ searchTypes: [
 
 App 按播放器所需的字节范围请求 `url`。源站须支持正确的 HTTP Range。每批数据独立调用 `transformAudio(ctx, { provider, info, offset, data })`，其中 `offset` 是原文件字节偏移，`data` 是 Base64 字符串。返回 `{ data }`，解码后的结果必须和输入等长。插件根据偏移处理数据，不能依赖前一次调用的 JS 状态。播放、拖动、下载共用此能力。
 
-Apple Music HLS 音频流可返回内置原生流声明，由客户端直连 Apple CDN 拉取并在本地完成解密与解码（无需声明 `audio.transform`，播放、拖动、下载同样共用本地代理路径）：
+对于支持的 HLS 音频流，可使用以下专用声明。播放、拖动和下载共用本地代理，无需声明 `audio.transform`。
 
 ```js
-{ url: 'https://audio-ssl.itunes.apple.com/.../playlist.m3u8', stream: {
+{ url: 'https://example.org/audio/playlist.m3u8', stream: {
   type: 'apple-hls', adamId: '123456', keyUrl: 'https://example.org/plugin/music/key', codec: 'alac'
 } }
 ```
@@ -453,5 +476,4 @@ HTTP 错误状态也会返回响应对象，请检查 `status`。同名响应头
 - 每次方法调用总超时为 15 秒。单平台最多发起 16 次请求，串行执行。聚合最多发起 128 次请求，每批最多并发 16 次。聚合搜索单次请求超时为 10 秒，聚合发现和聚合歌单列表均为 3 秒。
 - QuickJS 内存上限为 48 MiB，栈上限为 512 KiB。模块初始化及每次恢复执行各有约 1 秒的执行时限。
 - 插件文件、JS 每次向客户端输出的 JSON（包括外层包装）及单次文本响应体各限 4 MiB。`responseType: 'base64'` 时，编码前的响应体上限为 3 MiB 减 1 KiB。
-- 平台图标由客户端提供，内置标识为 `tx`、`wy`、`kg`、`kw`、`mg`、`qs`、`am` 及聚合入口 `aggregate`。插件无需声明图标。
 - 插件文件内容对持有者可见。包含私人凭证的文件不应公开分发。

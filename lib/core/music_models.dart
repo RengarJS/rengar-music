@@ -11,6 +11,7 @@ class Song {
     this.playbackInfo,
     this.url,
     this.duration,
+    this.identifiers = const {},
     this.qualities = const [],
     this.sourceId,
     this.sourcePluginId,
@@ -21,12 +22,41 @@ class Song {
   String get playbackTitle => playbackInfo?.title ?? title;
   String get playbackArtist => playbackInfo?.artist ?? artist;
   final Duration? duration;
+  final Map<String, String> identifiers;
   final List<String> qualities;
+
+  static Map<String, String> parseIdentifiers(Object? value) {
+    if (value == null) return const {};
+    if (value is! Map<String, dynamic> ||
+        value.entries.any(
+          (e) =>
+              e.key.trim().isEmpty ||
+              e.key == '__proto__' ||
+              e.value is! String ||
+              (e.value as String).trim().isEmpty,
+        )) {
+      throw const FormatException('歌曲资源标识无效');
+    }
+    return Map<String, String>.unmodifiable(value);
+  }
+
   final String? sourceId;
   // Stable plugin identity makes it possible to rebind an imported library.
   final String? sourcePluginId;
 
   bool get isLocalAudio => source == 'local' && sourceId == null;
+
+  Song withPlaybackSource(String id) => Song(
+    id: this.id,
+    title: title,
+    artist: artist,
+    source: source,
+    album: album,
+    cover: cover,
+    duration: duration,
+    identifiers: identifiers,
+    sourceId: id,
+  );
 
   Song withSourcePluginId(String? pluginId) => Song(
     id: id,
@@ -37,6 +67,7 @@ class Song {
     cover: cover,
     url: url,
     duration: duration,
+    identifiers: identifiers,
     qualities: qualities,
     sourceId: sourceId,
     sourcePluginId: pluginId,
@@ -57,6 +88,7 @@ class Song {
     cover: localCover,
     url: url,
     duration: duration,
+    identifiers: identifiers,
     qualities: qualities,
     sourceId: sourceId,
     sourcePluginId: sourcePluginId,
@@ -73,6 +105,7 @@ class Song {
         json['subtitle'] as String? ??
         '',
     source: json['provider'] as String,
+    identifiers: parseIdentifiers(json['identifiers']),
     sourceId: sourceId,
     album: json['album'] as String? ?? '',
     cover: json['cover'] as String?,

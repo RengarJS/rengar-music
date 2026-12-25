@@ -58,7 +58,7 @@ Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
   List? previews,
 }) async {
   final sourceId = ref['sourceId'] as String;
-  final source = music.sources.where((s) => s.id == sourceId).firstOrNull;
+  final source = music.dataSource(sourceId);
   if (source == null) throw const FormatException('音源已删除');
   final category = ref['id'] as String?;
   final platform =
@@ -135,6 +135,7 @@ class Recommendations extends StatefulWidget {
   const Recommendations({
     super.key,
     required this.music,
+    this.onOfficialData,
     this.categoryMenu,
     this.chartMenu,
     this.searchActive = false,
@@ -144,6 +145,7 @@ class Recommendations extends StatefulWidget {
     this.wideLayout = false,
   });
   final MusicController music;
+  final VoidCallback? onOfficialData;
   final MenuController? categoryMenu;
   final MenuController? chartMenu;
   final bool searchActive;
@@ -228,7 +230,7 @@ class _RecommendationsState extends State<Recommendations> {
 
   void syncSelection({bool force = false}) {
     if (!mounted) return;
-    final active = widget.music.selectedSource;
+    final active = widget.music.discoverySource(widget.music.selectedProvider);
     final selectedId = widget.music.selectedProvider;
     final nextAvailable = widget.music.recommendationProviders.any(
       (p) => p.id == selectedId,
@@ -383,7 +385,7 @@ class _RecommendationsState extends State<Recommendations> {
       return;
     }
     if (id == music.selectedProvider) {
-      if (music.selectedSource != null &&
+      if (music.browsingSource != null &&
           music.recommendationProviders.any((provider) => provider.id == id)) {
         unawaited(loadProvider(id, forceRefresh: true));
       }
@@ -619,7 +621,7 @@ class _RecommendationsState extends State<Recommendations> {
     if (widget.searchActive) return const SizedBox.shrink();
 
     final music = widget.music;
-    final active = music.selectedSource;
+    final active = music.browsingSource;
     final scheme = Theme.of(context).colorScheme;
     final available =
         active != null &&
@@ -648,7 +650,7 @@ class _RecommendationsState extends State<Recommendations> {
                       searchBar,
                       const SizedBox(height: 27),
                     ],
-                    const _DiscoveryEmptyState(),
+                    _DiscoveryEmptyState(widget.onOfficialData),
                     const SizedBox(height: 28),
                     _DiscoveryMoodSection(
                       singleRow: constraints.maxWidth - 48 >= 760,
@@ -810,12 +812,12 @@ class _RecommendationsState extends State<Recommendations> {
                     Padding(
                       padding: const EdgeInsets.only(right: 22),
                       child: active == null
-                          ? const Column(
+                          ? Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _DiscoveryEmptyState(),
-                                SizedBox(height: 28),
-                                _DiscoveryMoodSection(),
+                                _DiscoveryEmptyState(widget.onOfficialData),
+                                const SizedBox(height: 28),
+                                const _DiscoveryMoodSection(),
                               ],
                             )
                           : _status(
@@ -1186,7 +1188,8 @@ class _RecommendationsState extends State<Recommendations> {
 }
 
 class _DiscoveryEmptyState extends StatelessWidget {
-  const _DiscoveryEmptyState();
+  const _DiscoveryEmptyState(this.onOfficialData);
+  final VoidCallback? onOfficialData;
 
   @override
   Widget build(BuildContext context) {
@@ -1271,6 +1274,12 @@ class _DiscoveryEmptyState extends StatelessWidget {
               height: 1.5,
             ),
           ),
+          if (onOfficialData != null)
+            TextButton.icon(
+              onPressed: onOfficialData,
+              icon: const Icon(Icons.extension_outlined),
+              label: const Text('官方数据插件'),
+            ),
         ],
       ),
     );

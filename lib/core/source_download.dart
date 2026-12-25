@@ -5,7 +5,10 @@ import 'plugin_manifest.dart';
 
 const maxSourceBytes = 4 * 1024 * 1024;
 
-Future<List<int>> downloadSource(String url) async {
+Future<List<int>> downloadSource(
+  String url, {
+  bool allowRedirects = true,
+}) async {
   var uri = pluginUrl(url.trim());
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
@@ -18,7 +21,7 @@ Future<List<int>> downloadSource(String url) async {
       response = await request.close().timeout(const Duration(seconds: 12));
       if (!response.isRedirect) break;
       final location = response.headers.value(HttpHeaders.locationHeader);
-      if (redirects >= 5 || location == null) {
+      if (!allowRedirects || redirects >= 5 || location == null) {
         throw const FormatException('音源重定向无效');
       }
       uri = pluginUrl(uri.resolve(location).toString());

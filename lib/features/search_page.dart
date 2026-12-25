@@ -723,8 +723,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     if (items.isEmpty) return withHeading(_smallEmpty('暂无${category.name}结果'));
     if (category.kind == 'song') {
       final songs = [
-        for (final item in items)
-          Song.fromPlugin(item, sourceId: section.sourceId),
+        for (final item in items) music.dataSong(item, section.sourceId),
       ];
       return withHeading(
         _songList(songs, wideLayout: wideLayout),
@@ -984,8 +983,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       );
       if (songs is! List<Map<String, dynamic>>) return content;
       List<Song> tracks() => [
-        for (final song in songs)
-          Song.fromPlugin(song, sourceId: section.sourceId),
+        for (final song in songs) music.dataSong(song, section.sourceId),
       ];
       return Builder(
         builder: (cardContext) => InkWell(

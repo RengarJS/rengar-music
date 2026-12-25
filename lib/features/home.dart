@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/official_data_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:async';
@@ -625,10 +626,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
     searchActive: showingSearch,
+    onOfficialData: () =>
+        openPage('官方数据插件', officialDataPage, showPlayer: false),
     categoryMenu: _recommendationCategoryMenu,
     chartMenu: _recommendationChartMenu,
     searchBarBuilder: (onPlatformSelected) => searchEntry(
-      showAppLogo: music.selectedSource == null,
+      showAppLogo: music.browsingSource == null,
       discovery: true,
       onPlatformSelected: onPlatformSelected,
     ),
@@ -1039,6 +1042,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
   );
 
+  Widget officialDataPage() => OfficialDataPage(music: music);
+
   Widget settingsPage() {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
@@ -1046,6 +1051,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (lyrics != null)
         ('桌面歌词设置', Icons.lyrics_outlined, () => lyricsSettings(lyrics)),
       ('音源与音质', Icons.graphic_eq_rounded, sourcePage),
+      ('官方数据插件', Icons.extension_outlined, officialDataPage),
       ('错误日志', Icons.article_outlined, () => const DiagnosticLogPage()),
       (
         '数据管理',

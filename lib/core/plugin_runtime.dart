@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
+import 'music_models.dart';
 import 'plugin_manifest.dart';
 import 'plugin_engine.dart';
 
@@ -55,6 +56,7 @@ class PluginRuntime {
     required String script,
     required String providerId,
     required String id,
+    Map<String, String> identifiers = const {},
     String? quality,
     PluginCancellationToken? cancellationToken,
   }) async {
@@ -63,6 +65,7 @@ class PluginRuntime {
       providerId: providerId,
       operation: 'music.resolve',
       id: id,
+      extra: {if (identifiers.isNotEmpty) 'identifiers': identifiers},
       quality: quality,
       cancellationToken: cancellationToken,
     );
@@ -73,6 +76,7 @@ class PluginRuntime {
     required String script,
     required String providerId,
     required String id,
+    Map<String, String> identifiers = const {},
     bool silent = false,
   }) => _run(
     silent: silent,
@@ -80,6 +84,7 @@ class PluginRuntime {
     providerId: providerId,
     operation: 'lyrics.get',
     id: id,
+    extra: {if (identifiers.isNotEmpty) 'identifiers': identifiers},
   );
 
   Future<List<int>> transformAudio({
@@ -173,6 +178,7 @@ class PluginRuntime {
       throw const FormatException();
     }
     item['provider'] = owner;
+    Song.parseIdentifiers(item['identifiers']);
     if (item['cover'] != null) pluginUrl(item['cover']);
     for (final key in ['artists', 'qualities']) {
       final values = item[key];

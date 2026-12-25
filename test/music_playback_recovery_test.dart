@@ -51,6 +51,7 @@ class _MetadataRuntime extends PluginRuntime {
     required String script,
     required String providerId,
     required String id,
+    Map<String, String> identifiers = const {},
     bool silent = false,
   }) async {
     expect(silent, isTrue);
