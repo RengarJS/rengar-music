@@ -120,11 +120,14 @@ class _AboutPageState extends State<AboutPage> {
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
       children: [
         Center(
-          child: CircleAvatar(
-            radius: 36,
-            backgroundColor: theme.colorScheme.primaryContainer,
-            foregroundColor: theme.colorScheme.onPrimaryContainer,
-            child: const Icon(Icons.music_note_rounded, size: 36),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.asset(
+              'assets/app_icon.png',
+              width: 72,
+              height: 72,
+              excludeFromSemantics: true,
+            ),
           ),
         ),
         const SizedBox(height: 16),
