@@ -61,8 +61,9 @@ void main() {
 
   Future<_DynamicDiscoveryMusic> pumpHome(
     WidgetTester tester,
-    DeviceType type,
-  ) async {
+    DeviceType type, {
+    Brightness? brightness,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final music = _DynamicDiscoveryMusic();
     addTearDown(music.dispose);
@@ -84,6 +85,9 @@ void main() {
           musicControllerOverrideProvider.overrideWithValue(music),
         ],
         child: MaterialApp(
+          theme: brightness == null
+              ? null
+              : buildAppTheme(AppThemeColor.lavender, brightness),
           builder: (context, child) => GlobalNotifications(
             controller: notifications,
             child: child ?? const SizedBox.shrink(),
@@ -243,10 +247,46 @@ void main() {
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
     expect(find.text('导入插件'), findsOneWidget);
-    await tester.tap(find.text('通用'));
+    await tester.tap(find.text('通用').first);
     await tester.pumpAndSettle();
     expect(find.text('主题色'), findsOneWidget);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('平板设置在 ${brightness.name} 主题下保留双栏与可读选中状态', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpHome(tester, DeviceType.pad, brightness: brightness);
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+
+      final menu = find.widgetWithText(ListTile, '通用');
+      final selected = tester.widget<ListTile>(menu);
+      final scheme = Theme.of(tester.element(menu)).colorScheme;
+      expect(scheme.brightness, brightness);
+      expect(selected.selected, isTrue);
+      expect(selected.selectedColor, scheme.primary);
+      expect(selected.selectedTileColor, scheme.surfaceContainerHighest);
+      final foreground = scheme.primary.computeLuminance();
+      final background = scheme.surfaceContainerHighest.computeLuminance();
+      final contrast = (foreground > background)
+          ? (foreground + .05) / (background + .05)
+          : (background + .05) / (foreground + .05);
+      expect(contrast, greaterThanOrEqualTo(3));
+      expect(
+        tester.getCenter(menu).dx,
+        lessThan(tester.getCenter(find.text('主题色')).dx),
+      );
+
+      await tester.tap(find.text('插件管理'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入插件'), findsOneWidget);
+      await tester.tap(find.text('通用').first);
+      await tester.pumpAndSettle();
+      expect(find.text('主题色'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('导入、更新与删除音源时发现页同步刷新', (tester) async {
     final music = await pumpHome(tester, DeviceType.pc);

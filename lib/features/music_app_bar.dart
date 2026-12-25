@@ -73,6 +73,7 @@ AppBar musicAppBar(
         fontWeight: FontWeight.w600,
         color: colors.onSurfaceVariant,
       ),
+      backgroundColor: colors.surfaceContainerLow,
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
     );
@@ -81,11 +82,8 @@ AppBar musicAppBar(
   return AppBar(
     title: Text(title),
     leading: _appBarBackButton(context),
-    backgroundColor: splitSettings ? colors.surface : null,
+    backgroundColor: splitSettings ? colors.surfaceContainerLow : null,
     scrolledUnderElevation: splitSettings ? 0 : null,
-    shape: splitSettings
-        ? Border(bottom: BorderSide(color: colors.outlineVariant))
-        : null,
     titleTextStyle: splitSettings
         ? theme.textTheme.titleLarge?.copyWith(
             fontSize: 20,

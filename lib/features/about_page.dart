@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/settings_action.dart';
 
 /// Displays the release changelog and lets the user choose whether to download
 /// and install the update with a circular progress dialog.
@@ -165,17 +166,19 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ),
         const SizedBox(height: 16),
-        FilledButton.tonalIcon(
-          key: const ValueKey('check_update_button'),
-          onPressed: _checking ? null : _checkForUpdates,
-          icon: _checking
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.system_update_alt_rounded),
-          label: Text(_checking ? '正在检查更新…' : '检查更新'),
+        SettingsAction(
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('check_update_button'),
+            onPressed: _checking ? null : _checkForUpdates,
+            icon: _checking
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.system_update_alt_rounded),
+            label: Text(_checking ? '正在检查更新…' : '检查更新'),
+          ),
         ),
       ],
     );

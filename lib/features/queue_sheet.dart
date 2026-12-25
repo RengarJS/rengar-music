@@ -355,7 +355,7 @@ class QueueSongTile extends StatelessWidget {
     actionsBuilder: _actions,
     onTap: () {
       if (song.sourceId != null && !music.canPlaySong(song)) {
-        AppErrors.report(const FormatException('播放插件未配置'));
+        AppErrors.report(const FormatException('当前音源无法播放这首歌曲'));
         return;
       }
       animateSongToPlayer(

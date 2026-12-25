@@ -11,6 +11,12 @@ bool _canFindSongs(PluginProvider p) =>
     p.canDiscover ||
     (p.canSearch && p.searchTypes.any((t) => t.kind == 'song'));
 
+bool _canUsePlatform(PluginProvider p, MusicSource? data) {
+  final extra = _platform(data, p.id);
+  return p.canResolve &&
+      (_canFindSongs(p) || (extra != null && _canFindSongs(extra)));
+}
+
 String pluginType(List<PluginProvider> platforms) =>
     platforms.isNotEmpty &&
         platforms.every((p) => p.canResolve && _canFindSongs(p)) &&
@@ -29,12 +35,15 @@ String? _activationError(MusicSource source, MusicSource? data) {
         : '缺少搜索、发现或歌词功能';
   }
   if (source.platforms.isEmpty) return '未声明平台';
+  if (source.platforms.any((p) => _canUsePlatform(p, data))) return null;
   for (final p in source.platforms) {
     if (!p.canResolve) return '${p.name}缺少播放功能';
     if (_canFindSongs(p)) continue;
     final extra = _platform(data, p.id);
     if (extra == null || !_canFindSongs(extra)) {
-      return '${p.name}缺少单曲搜索或发现，请先启用支持该平台的官方数据插件';
+      return data == null
+          ? '${p.name}缺少单曲搜索或发现，请先启用支持该平台的官方数据插件'
+          : '${p.name}缺少单曲搜索或发现，当前官方数据插件不支持该平台';
     }
   }
   return null;
@@ -95,11 +104,18 @@ extension OfficialData on MusicController {
 
   List<PluginProvider> _browsePlatforms(MusicSource active) {
     final data = enabledData;
-    final base = [?active.aggregate, ...active.platforms];
-    if (data == null || active == data) return base;
+    if (active == data) return [?active.aggregate, ...active.platforms];
+    final platforms = active.platforms
+        .where((p) => _canUsePlatform(p, data))
+        .toList();
+    final base = [
+      if (platforms.length == active.platforms.length) ?active.aggregate,
+      ...platforms,
+    ];
+    if (data == null) return base;
     // Aggregate requests omit provider, so they cannot restrict the upstream platforms.
     final aggregateSafe = data.platforms.every(
-      (p) => _platform(active, p.id) != null,
+      (p) => platforms.any((platform) => platform.id == p.id),
     );
     if (aggregateSafe && active.aggregate == null && data.aggregate != null) {
       base.insert(0, data.aggregate!);

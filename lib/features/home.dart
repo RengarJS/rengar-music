@@ -7,6 +7,7 @@ import 'package:rengar_music/core/source_files.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/features/settings_action.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/music.dart';
@@ -918,12 +919,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget sourcePage() => ListView(
     padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
     children: [
-      FilledButton.icon(
-        onPressed: chooseSourceImport,
-        icon: const Icon(Icons.add_rounded),
-        label: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 14),
-          child: Text('导入插件'),
+      SettingsAction(
+        child: FilledButton.icon(
+          onPressed: chooseSourceImport,
+          icon: const Icon(Icons.add_rounded),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text('导入插件'),
+          ),
         ),
       ),
       const SizedBox(height: 24),
@@ -1127,146 +1130,271 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ...sections,
       ]);
     }
-    return generalSettings([
-      for (final (title, icon, page) in sections) ...[
-        const SizedBox(height: 8),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: Icon(icon),
-            title: Text(title),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => openPage(
-              page == aboutPage ? '关于' : title,
-              page,
-              showPlayer: false,
+    return _SettingsContent(
+      title: '设置',
+      icon: Icons.settings_outlined,
+      child: generalSettings([
+        for (final (title, icon, page) in sections) ...[
+          const SizedBox(height: 8),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(icon),
+              title: Text(title),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPage(
+                page == aboutPage ? '关于' : title,
+                () => _SettingsContent(title: title, icon: icon, child: page()),
+                showPlayer: false,
+              ),
             ),
           ),
-        ),
-      ],
-    ]);
+        ],
+      ]),
+    );
   }
 
   Widget generalSettings([List<Widget> links = const []]) => ListenableBuilder(
     listenable: widget.themeController,
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-      children: [
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.brightness_6_outlined),
-            title: const Text('外观'),
-            trailing: BubbleDropdown<ThemeMode>(
-              key: const ValueKey('theme_mode_dropdown'),
-              value: widget.themeController.mode,
-              items: [
-                for (final option in _themeModeOptions)
-                  DropdownMenuItem(
-                    value: option.mode,
-                    child: _themeModeLabel(option.icon, option.label),
-                  ),
-              ],
-              onChanged: (mode) {
-                widget.themeController.selectMode(mode);
-              },
-            ),
-          ),
+    builder: (context, _) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final device = ref.read(deviceInfoProvider);
+      final wide = device.isPad || device.isPc;
+      final cardColor = theme.brightness == Brightness.dark
+          ? colors.surfaceContainerHigh
+          : colors.surfaceContainerLowest;
+
+      Widget icon(IconData data, Color color) => Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
         ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.palette_outlined),
-            title: const Text('主题色'),
-            trailing: BubbleDropdown<AppThemeColor>(
-              key: const ValueKey('theme_color_dropdown'),
-              value: widget.themeController.color,
-              items: AppThemeColor.values
-                  .map(
-                    (color) => DropdownMenuItem(
-                      value: color,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(radius: 7, backgroundColor: color.seed),
-                          const SizedBox(width: 8),
-                          Text(color.label),
-                        ],
+        child: Icon(data, color: Colors.white, size: 21),
+      );
+
+      Widget group(List<Widget> children) => Card(
+        margin: EdgeInsets.zero,
+        color: cardColor,
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Column(
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 64, right: 16),
+                  child: Divider(height: 1, color: colors.outlineVariant),
+                ),
+              child,
+            ],
+          ],
+        ),
+      );
+
+      return LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (wide) ...[
+                      Card(
+                        margin: EdgeInsets.zero,
+                        color: cardColor,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: constraints.maxHeight < 500
+                              ? Row(
+                                  children: [
+                                    icon(
+                                      Icons.tune_rounded,
+                                      const Color(0xff8e8e93),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Text(
+                                        '通用',
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    icon(
+                                      Icons.tune_rounded,
+                                      const Color(0xff8e8e93),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      '通用',
+                                      style: theme.textTheme.titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '管理外观、播放和应用偏好设置。',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                        ),
                       ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (color) {
-                widget.themeController.select(color);
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        ValueListenableBuilder(
-          valueListenable: DuoMode.style,
-          builder: (context, style, _) => Card(
-            child: ListTile(
-              leading: const Icon(Icons.view_carousel_outlined),
-              title: const Text('播放页样式'),
-              trailing: BubbleDropdown<PlayerStyle>(
-                value: style,
-                items: [
-                  for (final option in PlayerStyle.values)
-                    DropdownMenuItem(value: option, child: Text(option.label)),
-                ],
-                onChanged: (value) async {
-                  if (value == style) return;
-                  try {
-                    await DuoMode.save(value);
-                  } catch (_) {
-                    if (context.mounted) {
-                      GlobalNotifications.of(context)
-                          .showMessage('保存播放页样式失败，请重试');
-                    }
-                  }
-                },
+                      const SizedBox(height: 20),
+                    ],
+                    group([
+                      ListTile(
+                        leading: icon(
+                          Icons.brightness_6_outlined,
+                          const Color(0xff5856d6),
+                        ),
+                        title: const Text('外观'),
+                        trailing: BubbleDropdown<ThemeMode>(
+                          key: const ValueKey('theme_mode_dropdown'),
+                          value: widget.themeController.mode,
+                          items: [
+                            for (final option in _themeModeOptions)
+                              DropdownMenuItem(
+                                value: option.mode,
+                                child: _themeModeLabel(
+                                  option.icon,
+                                  option.label,
+                                ),
+                              ),
+                          ],
+                          onChanged: (mode) {
+                            widget.themeController.selectMode(mode);
+                          },
+                        ),
+                      ),
+                      ListTile(
+                        leading: icon(
+                          Icons.palette_outlined,
+                          const Color(0xffff9500),
+                        ),
+                        title: const Text('主题色'),
+                        trailing: BubbleDropdown<AppThemeColor>(
+                          key: const ValueKey('theme_color_dropdown'),
+                          value: widget.themeController.color,
+                          items: AppThemeColor.values
+                              .map(
+                                (color) => DropdownMenuItem(
+                                  value: color,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 7,
+                                        backgroundColor: color.seed,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(color.label),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (color) {
+                            widget.themeController.select(color);
+                          },
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 20),
+                    group([
+                      ValueListenableBuilder(
+                        valueListenable: DuoMode.style,
+                        builder: (context, style, _) => ListTile(
+                          leading: icon(
+                            Icons.view_carousel_outlined,
+                            const Color(0xff007aff),
+                          ),
+                          title: const Text('播放页样式'),
+                          trailing: BubbleDropdown<PlayerStyle>(
+                            value: style,
+                            items: [
+                              for (final option in PlayerStyle.values)
+                                DropdownMenuItem(
+                                  value: option,
+                                  child: Text(option.label),
+                                ),
+                            ],
+                            onChanged: (value) async {
+                              if (value == style) return;
+                              try {
+                                await DuoMode.save(value);
+                              } catch (_) {
+                                if (context.mounted) {
+                                  GlobalNotifications.of(context)
+                                      .showMessage('保存播放页样式失败，请重试');
+                                }
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      if (['ios', 'android'].contains(device.operatingSystem))
+                        ListenableBuilder(
+                          listenable: audioMixing,
+                          builder: (context, _) => SwitchListTile(
+                            secondary: icon(
+                              Icons.library_music_outlined,
+                              const Color(0xffff3b30),
+                            ),
+                            title: const Text('与其他应用同时播放'),
+                            value: audioMixing.enabled,
+                            onChanged: (value) async {
+                              try {
+                                await audioMixing.select(
+                                  value,
+                                  playing: music.player.playing,
+                                );
+                              } catch (_) {
+                                if (context.mounted) {
+                                  GlobalNotifications.of(context)
+                                      .showMessage('设置播放方式失败，请重试');
+                                }
+                              }
+                            },
+                          ),
+                        ),
+                    ]),
+                    if (device.isPc &&
+                        (device.operatingSystem == 'windows' ||
+                            device.operatingSystem == 'macos')) ...[
+                      const SizedBox(height: 16),
+                      const DesktopCloseSetting(),
+                    ],
+                    ...links,
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
-        if ([
-          'ios',
-          'android',
-        ].contains(ref.read(deviceInfoProvider).operatingSystem)) ...[
-          const SizedBox(height: 8),
-          ListenableBuilder(
-            listenable: audioMixing,
-            builder: (context, _) => Card(
-              child: SwitchListTile(
-                secondary: const Icon(Icons.library_music_outlined),
-                title: const Text('与其他应用同时播放'),
-                value: audioMixing.enabled,
-                onChanged: (value) async {
-                  try {
-                    await audioMixing.select(
-                      value,
-                      playing: music.player.playing,
-                    );
-                  } catch (_) {
-                    if (context.mounted) {
-                      GlobalNotifications.of(context)
-                          .showMessage('设置播放方式失败，请重试');
-                    }
-                  }
-                },
-              ),
-            ),
-          ),
-        ],
-        if (ref.read(deviceInfoProvider).isPc &&
-            (ref.read(deviceInfoProvider).operatingSystem == 'windows' ||
-                ref.read(deviceInfoProvider).operatingSystem == 'macos')) ...[
-          const SizedBox(height: 8),
-          const DesktopCloseSetting(),
-        ],
-        ...links,
-      ],
-    ),
+      );
+    },
   );
 
   Widget aboutPage() => const AboutPage();
@@ -1328,60 +1456,178 @@ class _SplitSettingsState extends State<_SplitSettings> {
     final colors = Theme.of(context).colorScheme;
     final (title, _, page) = widget.sections[selected];
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          SizedBox(
-            width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
-            child: Material(
-              color: colors.surface,
-              child: ListView(
-                primary: false,
-                padding: const EdgeInsets.all(10),
-                children: [
-                  for (final (index, section) in widget.sections.indexed)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+      builder: (context, constraints) => ColoredBox(
+        color: colors.surfaceContainerLow,
+        child: Row(
+          children: [
+            Container(
+              width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
+              margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
+              child: Material(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: ListView(
+                  primary: false,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 16,
+                  ),
+                  children: [
+                    for (final (index, section) in widget.sections.indexed)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ),
+                          minLeadingWidth: 32,
+                          horizontalTitleGap: 12,
+                          leading: _SettingsSectionIcon(
+                            icon: section.$2,
+                            title: section.$1,
+                          ),
+                          title: Text(section.$1),
+                          selected: selected == index,
+                          selectedColor: colors.primary,
+                          selectedTileColor: colors.surfaceContainerHighest,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          onTap: () => select(index),
+                        ),
                       ),
-                      minLeadingWidth: 24,
-                      horizontalTitleGap: 10,
-                      leading: Icon(section.$2, size: 21),
-                      title: Text(section.$1),
-                      selected: selected == index,
-                      selectedColor: colors.onPrimaryContainer,
-                      selectedTileColor: colors.primaryContainer,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      onTap: () => select(index),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: NavigatorPopHandler<Object?>(
-              onPopWithResult: (result) => navigator.currentState?.pop(result),
-              child: Navigator(
-                key: navigator,
-                pages: [
-                  MaterialPage<void>(
-                    child: Scaffold(
-                      appBar: musicAppBar(
-                        context,
-                        title: title,
-                        style: MusicAppBarStyle.section,
+            Expanded(
+              child: NavigatorPopHandler<Object?>(
+                onPopWithResult: (result) =>
+                    navigator.currentState?.pop(result),
+                child: Navigator(
+                  key: navigator,
+                  pages: [
+                    MaterialPage<void>(
+                      child: Scaffold(
+                        backgroundColor: colors.surfaceContainerLow,
+                        body: selected == 0
+                            ? page()
+                            : _SettingsContent(
+                                title: title,
+                                icon: widget.sections[selected].$2,
+                                showHeader: true,
+                                child: page(),
+                              ),
                       ),
-                      body: page(),
+                    ),
+                  ],
+                  onDidRemovePage: (_) {},
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSectionIcon extends StatelessWidget {
+  const _SettingsSectionIcon({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (title) {
+      '插件管理' => const Color(0xff1683e8),
+      '桌面歌词设置' => const Color(0xffa14bce),
+      '错误日志' => const Color(0xffe58530),
+      '数据管理' => const Color(0xff3c9c72),
+      '音乐缓存管理' => const Color(0xffde5b61),
+      _ => const Color(0xff85858d),
+    };
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(icon, size: 20, color: Colors.white),
+    );
+  }
+}
+
+class _SettingsContent extends StatelessWidget {
+  const _SettingsContent({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.showHeader = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final bool showHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardColor = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainerLowest;
+    return Theme(
+      data: theme.copyWith(
+        cardTheme: CardThemeData(
+          color: cardColor,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          clipBehavior: Clip.antiAlias,
+        ),
+      ),
+      child: ColoredBox(
+        color: colors.surfaceContainerLow,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              children: [
+                if (showHeader)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            _SettingsSectionIcon(icon: icon, title: title),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ],
-                onDidRemovePage: (_) {},
-              ),
+                Expanded(child: child),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

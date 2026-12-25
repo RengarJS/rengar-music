@@ -147,22 +147,25 @@ class _DataManagementPageState extends State<DataManagementPage> {
       ),
       const SizedBox(height: 8),
       Card(
-        child: ListTile(
-          leading: const Icon(Icons.ios_share_rounded),
-          title: const Text('导出数据'),
-          subtitle: const Text('将备份保存为 JSON 文件'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: busy ? null : exportData,
-        ),
-      ),
-      const SizedBox(height: 8),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.file_download_outlined),
-          title: const Text('导入数据'),
-          subtitle: const Text('从备份文件恢复'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: busy ? null : importData,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.ios_share_rounded),
+              title: const Text('导出数据'),
+              subtitle: const Text('将备份保存为 JSON 文件'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: busy ? null : exportData,
+            ),
+            const Divider(height: 1, indent: 72, endIndent: 16),
+            ListTile(
+              leading: const Icon(Icons.file_download_outlined),
+              title: const Text('导入数据'),
+              subtitle: const Text('从备份文件恢复'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: busy ? null : importData,
+            ),
+          ],
         ),
       ),
       if (busy)

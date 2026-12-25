@@ -2862,7 +2862,7 @@ class MusicController extends ChangeNotifier {
     if (song.sourceId != null &&
         !_localDownloads.containsKey(_songKey(song)) &&
         !canPlaySong(song)) {
-      AppErrors.report(const FormatException('播放插件未配置'));
+      AppErrors.report(const FormatException('当前音源无法播放这首歌曲'));
       return;
     }
     _pendingRemovedIndex = null;
@@ -2993,7 +2993,7 @@ class MusicController extends ChangeNotifier {
           throw const FormatException('播放插件未配置');
         }
         if (!source.platforms.any((p) => p.id == song.source && p.canResolve)) {
-          throw const FormatException('播放插件未配置');
+          throw const FormatException('当前音源无法播放这首歌曲');
         }
         final provider = source.platforms.firstWhere(
           (p) => p.id == song.source && p.canResolve,
