@@ -112,22 +112,66 @@ extension OfficialData on MusicController {
     }
   }
 
-  Future<String> installData(
-    Future<bool> Function(MusicSource) confirmUpdate,
-  ) async {
-    if (officialDataUrl.isEmpty) {
-      throw const FormatException('当前版本尚未配置官方数据插件下载地址');
-    }
-    final current = _officialData;
-    final bytes = await downloadSource(officialDataUrl, allowRedirects: false);
+  Future<SourceImportResult> importData({
+    List<int>? fileBytes,
+    String? url,
+    required Future<bool> Function(MusicSource next, MusicSource? current)
+    confirm,
+  }) async {
+    final bytes =
+        fileBytes ??
+        (url == null ? await _pickSourceFile() : await downloadSource(url));
+    if (bytes == null) return SourceImportResult.cancelled;
     final next = await _checkData(bytes);
-    if (current != null) {
-      if (compareSourceVersions(next.version, current.version)! <= 0) {
-        return '已是最新版本';
-      }
-      if (_disposed || !await confirmUpdate(next)) return '已取消更新';
+    final current = _officialData;
+    if (current != null &&
+        compareSourceVersions(next.version, current.version) == 0) {
+      return SourceImportResult.sameVersion;
     }
+    final saved = await _saveData(
+      bytes,
+      next,
+      current,
+      () => confirm(next, current),
+    );
+    if (!saved) return SourceImportResult.cancelled;
+    return current == null
+        ? SourceImportResult.imported
+        : SourceImportResult.replaced;
+  }
+
+  Future<SourceUpdateResult> updateData({
+    required Future<bool> Function(MusicSource next) confirm,
+  }) async {
+    final current = _officialData;
+    if (current == null) throw const FormatException('请先导入官方数据插件');
+    final script = await (await _dataFile(_dataEnabled)).readAsString();
+    final url = await PluginEngine.inspectUpdateUrl(script);
+    if (url == null) throw const FormatException('该数据插件未提供在线更新');
+    final bytes = await downloadSource(url.toString());
+    final next = await _checkData(bytes);
+    if (_disposed || current != _officialData) {
+      return SourceUpdateResult.cancelled;
+    }
+    if (compareSourceVersions(next.version, current.version)! <= 0) {
+      return SourceUpdateResult.upToDate;
+    }
+    final saved = await _saveData(bytes, next, current, () => confirm(next));
+    return saved ? SourceUpdateResult.updated : SourceUpdateResult.cancelled;
+  }
+
+  Future<bool> _saveData(
+    List<int> bytes,
+    MusicSource next,
+    MusicSource? current,
+    Future<bool> Function() confirm,
+  ) async {
+    final wasEnabled = _dataEnabled;
     final enabled = current == null || _dataEnabled;
+    if (_disposed || !await confirm()) return false;
+    if (_disposed || current != _officialData || wasEnabled != _dataEnabled) {
+      throw const FormatException('插件状态已变化，请重试');
+    }
     final file = await _dataFile(enabled);
     await file.parent.create(recursive: true);
     final temp = File(
@@ -135,9 +179,7 @@ extension OfficialData on MusicController {
     );
     try {
       await temp.writeAsBytes(bytes, flush: true);
-      if (_disposed ||
-          current != _officialData ||
-          (current != null && enabled != _dataEnabled)) {
+      if (_disposed || current != _officialData || wasEnabled != _dataEnabled) {
         throw const FormatException('插件状态已变化，请重试');
       }
       await temp.rename(file.path);
@@ -147,7 +189,7 @@ extension OfficialData on MusicController {
     _officialData = next;
     _dataEnabled = enabled;
     await _dataChanged();
-    return current == null ? '安装成功' : '更新成功';
+    return true;
   }
 
   Future<void> enableData(bool enabled) async {

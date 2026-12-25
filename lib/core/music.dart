@@ -97,9 +97,6 @@ class _RecommendationCacheEntry {
 
 class MusicController extends ChangeNotifier {
   MusicController({
-    this.officialDataUrl = const String.fromEnvironment(
-      'OFFICIAL_DATA_PLUGIN_URL',
-    ),
     AudioPlayer? player,
     PluginRuntime? runtime,
     MusicStorage? storage,
@@ -123,7 +120,6 @@ class MusicController extends ChangeNotifier {
         );
     downloads.addListener(_downloadsChanged);
   }
-  final String officialDataUrl;
   MusicSource? _officialData;
   bool _dataEnabled = false;
   AudioPlayer _player;
@@ -1765,7 +1761,7 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<(List<int>, PluginManifest)?> _pickSourceFile() async {
+  Future<List<int>?> _pickSourceFile() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['js'],
@@ -1775,7 +1771,7 @@ class MusicController extends ChangeNotifier {
     if (size != null && size > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
-    return _inspectSource(await file.readAsBytes());
+    return file.readAsBytes();
   }
 
   Future<(List<int>, PluginManifest)> _inspectSource(List<int> bytes) async {
@@ -1810,16 +1806,11 @@ class MusicController extends ChangeNotifier {
     )
     confirm,
   }) async {
-    final picked = fileBytes != null
-        ? await _inspectSource(fileBytes)
-        : url == null
-        ? await _pickSourceFile()
-        : await () async {
-            final bytes = await downloadSource(url);
-            return (bytes, await PluginEngine.inspect(utf8.decode(bytes)));
-          }();
-    if (picked == null) return SourceImportResult.cancelled;
-    final (bytes, manifest) = picked;
+    final bytes =
+        fileBytes ??
+        (url == null ? await _pickSourceFile() : await downloadSource(url));
+    if (bytes == null) return SourceImportResult.cancelled;
+    final (_, manifest) = await _inspectSource(bytes);
     if (manifest.id == officialDataId) {
       throw const FormatException('请在设置中安装官方数据插件');
     }

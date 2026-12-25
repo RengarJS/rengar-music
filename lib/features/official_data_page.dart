@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/features/source_import_dialogs.dart';
 
 class OfficialDataPage extends StatefulWidget {
   const OfficialDataPage({super.key, required this.music});
@@ -11,12 +12,15 @@ class OfficialDataPage extends StatefulWidget {
 class _OfficialDataPageState extends State<OfficialDataPage> {
   bool busy = false;
   String? message;
-  Future<bool> confirm(String title, String action) async =>
+  Future<bool> confirm(String title, String action, {String? content}) async =>
       mounted &&
       await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
               title: Text(title),
+              content: content == null
+                  ? null
+                  : SingleChildScrollView(child: Text(content)),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -30,6 +34,55 @@ class _OfficialDataPageState extends State<OfficialDataPage> {
             ),
           ) ==
           true;
+
+  Future<bool> confirmPlugin(
+    MusicSource next,
+    MusicSource? current, {
+    bool updating = false,
+  }) => confirm(
+    updating
+        ? '发现数据插件更新'
+        : current == null
+        ? '导入数据插件？'
+        : '替换数据插件？',
+    updating
+        ? '更新'
+        : current == null
+        ? '导入'
+        : '替换',
+    content:
+        '${next.name}（${next.pluginId}）\n'
+        '${current == null ? '版本：${next.version}' : '当前版本：${current.version}\n新版本：${next.version}'}'
+        '\n\n插件会运行 JavaScript 并发起网络请求，请只安装信任的插件。',
+  );
+
+  Future<void> importData() async {
+    final remote = await showDialog<bool>(
+      context: context,
+      builder: (_) => const SourceImportChoiceDialog(name: '数据插件'),
+    );
+    if (!mounted || remote == null) return;
+    String? url;
+    if (remote) {
+      url = await showDialog<String>(
+        context: context,
+        builder: (_) => const RemoteSourceImportDialog(name: '数据插件'),
+      );
+      if (!mounted || url == null) return;
+    }
+    await run(() async {
+      final result = await widget.music.importData(
+        url: url,
+        confirm: confirmPlugin,
+      );
+      return switch (result) {
+        SourceImportResult.imported => '数据插件已导入',
+        SourceImportResult.replaced => '数据插件已替换',
+        SourceImportResult.sameVersion => '该版本数据插件已导入',
+        SourceImportResult.cancelled => null,
+      };
+    });
+  }
 
   Future<void> run(Future<String?> Function() action) async {
     if (busy) return;
@@ -90,20 +143,28 @@ class _OfficialDataPageState extends State<OfficialDataPage> {
               ],
               if (busy) const LinearProgressIndicator(),
               ListTile(
-                leading: Icon(
-                  plugin == null
-                      ? Icons.download_rounded
-                      : Icons.refresh_rounded,
-                ),
-                title: Text(plugin == null ? '下载安装' : '检查更新'),
-                onTap: busy
-                    ? null
-                    : () => run(
-                        () => music.installData(
-                          (next) => confirm('更新至 ${next.version}？', '更新'),
-                        ),
-                      ),
+                leading: const Icon(Icons.file_download_outlined),
+                title: const Text('导入数据插件'),
+                onTap: busy ? null : importData,
               ),
+              if (plugin != null)
+                ListTile(
+                  leading: const Icon(Icons.refresh_rounded),
+                  title: const Text('检查更新'),
+                  onTap: busy
+                      ? null
+                      : () => run(() async {
+                          final result = await music.updateData(
+                            confirm: (next) =>
+                                confirmPlugin(next, plugin, updating: true),
+                          );
+                          return result == SourceUpdateResult.updated
+                              ? '数据插件已更新'
+                              : result == SourceUpdateResult.upToDate
+                              ? '已是最新版本'
+                              : null;
+                        }),
+                ),
               if (plugin != null)
                 ListTile(
                   leading: const Icon(Icons.delete_outline),

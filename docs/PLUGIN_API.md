@@ -41,7 +41,7 @@ aggregate: {
 - 普通音源缺少歌词能力、返回空歌词或获取失败时，尝试官方插件同平台的 `lyrics.get`。停用后不再兜底。
 - 有普通音源时只展示其平台。聚合请求无法限定上游平台，仅在普通音源覆盖官方插件全部平台时补充官方聚合能力。
 
-官方插件保留 ID 为 `rengar.official.data`，只允许 `search`、`discover`、`playlist.list`、`playlist.detail`、`rank.detail` 和 `lyrics.get`。版本使用可比较的数字版本号。构建时用 `--dart-define=OFFICIAL_DATA_PLUGIN_URL=https://example.org/data.js` 指定可信的完整 JS 地址。安装和更新只请求该固定地址，不跟随重定向，也不采用脚本声明的更新地址。未配置时不能下载安装。
+官方数据插件可从本地 JS 文件或远程 URL 导入。保留 ID 为 `rengar.official.data`，只允许 `search`、`discover`、`playlist.list`、`playlist.detail`、`rank.detail` 和 `lyrics.get`。版本使用可比较的数字版本号。导入时需确认插件来源。检查更新使用已安装插件声明的 `updateUrl`，校验 ID、能力及版本后由用户确认。未声明更新地址时仍可手动导入替换。更新保留启用或停用状态。
 
 ## 在线导入与在线更新
 

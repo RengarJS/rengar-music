@@ -27,10 +27,14 @@ void main() {
     addTearDown(() => server.close(force: true));
     var version = '1';
     var invalid = false;
-    server.listen((req) async {
-      req.response.write("""
+    var id = officialDataId;
+    var updatePath = '/plugin';
+    final requests = <String>[];
+    String script() =>
+        """
 export default {
- manifest:{apiVersion:1,id:'rengar.official.data',name:'Data',version:'$version',
+ manifest:{apiVersion:1,id:'$id',name:'Data',version:'$version',
+ updateUrl:'http://127.0.0.1:${server.port}$updatePath',
  providers:[{id:'tone',name:'Tone',capabilities:['search','playlist.detail','discover','lyrics.get'${invalid ? ",'music.resolve'" : ""}],
  searchTypes:[{type:'song'},{type:'playlist'}]}]},
  search(ctx,p){return {items:[{id:'list',title:'official',identifiers:{songId:'0001'}}],nextCursor:p.cursor?undefined:'2'}},
@@ -39,16 +43,30 @@ export default {
  lyrics(ctx,p){return {lines:[{startTimeMs:0,text:p.id==='list'?p.identifiers.songId:'fallback'}]}},
  resolve(){}
 }
-""");
+""";
+    server.listen((req) async {
+      requests.add(req.uri.path);
+      req.response.write(script());
       await req.response.close();
     });
-    final music = MusicController(
-      player: _Player(),
-      officialDataUrl: 'http://127.0.0.1:${server.port}/plugin',
-    );
+    final music = MusicController(player: _Player());
     addTearDown(music.dispose);
     await HttpOverrides.runWithHttpOverrides(() async {
-      await music.installData((_) async => true);
+      expect(
+        await music.importData(
+          fileBytes: utf8.encode(script()),
+          confirm: (_, current) async => current == null,
+        ),
+        SourceImportResult.imported,
+      );
+      expect(requests, isEmpty);
+      expect(
+        await music.importData(
+          url: 'http://127.0.0.1:${server.port}/plugin',
+          confirm: (_, _) async => fail('同版本不应替换'),
+        ),
+        SourceImportResult.sameVersion,
+      );
       expect(music.sources, isEmpty);
       expect(music.selectedSource, isNull);
       expect(music.selectedProvider, 'tone');
@@ -104,17 +122,58 @@ export default {
       version = '2';
       invalid = true;
       await expectLater(
-        music.installData((_) async => true),
+        music.updateData(confirm: (_) async => true),
         throwsFormatException,
       );
       expect(music.officialData!.version, '1');
       invalid = false;
-      await music.installData((_) async => false);
+      id = 'other.data';
+      await expectLater(
+        music.updateData(confirm: (_) async => fail('标识不匹配')),
+        throwsFormatException,
+      );
+      id = officialDataId;
+      version = 'invalid';
+      await expectLater(
+        music.updateData(confirm: (_) async => fail('版本无效')),
+        throwsFormatException,
+      );
+      version = '2';
+      expect(
+        await music.updateData(confirm: (_) async => false),
+        SourceUpdateResult.cancelled,
+      );
       expect(music.officialData!.version, '1');
-      await music.installData((_) async => true);
+      await expectLater(
+        music.updateData(
+          confirm: (_) async {
+            await music.enableData(true);
+            return true;
+          },
+        ),
+        throwsFormatException,
+      );
+      expect(music.officialData!.version, '1');
+      await music.enableData(false);
+      updatePath = '/latest';
+      expect(
+        await music.updateData(confirm: (_) async => true),
+        SourceUpdateResult.updated,
+      );
+      expect(requests.last, '/plugin');
       expect(music.enabledData, isNull);
       await music.enableData(true);
       expect(music.enabledData!.version, '2');
+      version = '3';
+      expect(
+        await music.updateData(confirm: (_) async => true),
+        SourceUpdateResult.updated,
+      );
+      expect(requests.last, '/latest');
+      expect(
+        await music.updateData(confirm: (_) async => fail('无新版本')),
+        SourceUpdateResult.upToDate,
+      );
       await music.removeSource(music.selectedSource!);
       await music.importSource(
         fileBytes: utf8.encode('''
@@ -140,6 +199,42 @@ export default {
       expect(music.searchProviders, isEmpty);
       expect(music.officialData, isNull);
       expect(music.sources.length, 1);
+      expect(
+        await music.importData(
+          url: 'http://127.0.0.1:${server.port}/plugin',
+          confirm: (_, _) async => true,
+        ),
+        SourceImportResult.imported,
+      );
+      version = '2';
+      expect(
+        await music.importData(
+          fileBytes: utf8.encode(script()),
+          confirm: (next, current) async {
+            expect(current!.version, '3');
+            expect(next.version, '2');
+            return true;
+          },
+        ),
+        SourceImportResult.replaced,
+      );
+      version = '4';
+      expect(
+        await music.importData(
+          fileBytes: utf8.encode(
+            script().replaceFirst(
+              "updateUrl:'http://127.0.0.1:${server.port}$updatePath',",
+              '',
+            ),
+          ),
+          confirm: (_, _) async => true,
+        ),
+        SourceImportResult.replaced,
+      );
+      await expectLater(
+        music.updateData(confirm: (_) async => true),
+        throwsFormatException,
+      );
     }, _Http());
   });
 }
