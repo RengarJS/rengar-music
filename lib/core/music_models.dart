@@ -13,6 +13,7 @@ class Song {
     this.duration,
     this.identifiers = const {},
     this.qualities = const [],
+    this.officialQualities = const [],
     this.sourceId,
     this.sourcePluginId,
   });
@@ -23,7 +24,7 @@ class Song {
   String get playbackArtist => playbackInfo?.artist ?? artist;
   final Duration? duration;
   final Map<String, String> identifiers;
-  final List<String> qualities;
+  final List<String> qualities, officialQualities;
 
   static Map<String, String> parseIdentifiers(Object? value) {
     if (value == null) return const {};
@@ -55,6 +56,7 @@ class Song {
     cover: cover,
     duration: duration,
     identifiers: identifiers,
+    officialQualities: officialQualities,
     sourceId: id,
   );
 
@@ -69,6 +71,7 @@ class Song {
     duration: duration,
     identifiers: identifiers,
     qualities: qualities,
+    officialQualities: officialQualities,
     sourceId: sourceId,
     sourcePluginId: pluginId,
   );
@@ -90,6 +93,7 @@ class Song {
     duration: duration,
     identifiers: identifiers,
     qualities: qualities,
+    officialQualities: officialQualities,
     sourceId: sourceId,
     sourcePluginId: sourcePluginId,
   );
@@ -97,6 +101,7 @@ class Song {
   factory Song.fromPlugin(
     Map<String, dynamic> json, {
     required String sourceId,
+    bool official = false,
   }) => Song(
     id: json['id'] as String,
     title: json['title'] as String,
@@ -112,7 +117,12 @@ class Song {
     duration: json['durationMs'] == null
         ? null
         : Duration(milliseconds: json['durationMs'] as int),
-    qualities: List<String>.from(json['qualities'] as List? ?? const []),
+    qualities: official
+        ? const []
+        : List<String>.from(json['qualities'] as List? ?? const []),
+    officialQualities: official
+        ? List<String>.from(json['qualities'] as List? ?? const [])
+        : const [],
   );
 }
 
@@ -156,6 +166,8 @@ class MusicSource {
             'searchTypes': p.searchTypes.map((t) => t.toJson()).toList(),
             'qualities': p.qualities,
             'qualityNames': p.qualityNames,
+            if (p.qualitySourceIds.isNotEmpty)
+              'qualitySourceIds': p.qualitySourceIds,
           },
         )
         .toList(),
@@ -175,6 +187,9 @@ class MusicSource {
                         : const [])
                     .whereType<String>()
                     .toList(),
+            qualitySourceIds: Map<String, String>.from(
+              p['qualitySourceIds'] as Map? ?? const {},
+            ),
             qualityNames:
                 (p['qualityNames'] is Map ? p['qualityNames'] as Map : const {})
                     .map(

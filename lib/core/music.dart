@@ -156,8 +156,13 @@ class MusicController extends ChangeNotifier {
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${source.id}.js')
         .readAsString();
-    if (!source.platforms.any((p) => p.id == song.source && p.canResolve)) {
+    final provider = _platform(source, song.source);
+    if (provider == null || !provider.canResolve) {
       throw const FormatException('该平台不支持下载');
+    }
+    if (_requiresQualityMatch(song, provider) &&
+        !_qualitiesForSong(song, provider).contains(quality)) {
+      throw const FormatException('该音源不支持此歌曲的下载音质');
     }
     final result = await runtime.resolve(
       script: script,
@@ -839,17 +844,11 @@ class MusicController extends ChangeNotifier {
       currentSongQualities.isEmpty ? null : _currentQuality;
 
   /// Download options for any song, without changing the current playback.
-  ({List<String> qualities, String? preferred}) downloadQualitiesForSong(
-    Song song,
-  ) {
-    final playing = current;
-    if (playing != null &&
-        sameSong(playing, song) &&
-        playing.sourceId == song.sourceId &&
-        currentSongQualities.isNotEmpty) {
-      return (qualities: currentSongQualities, preferred: currentSongQuality);
+  ({List<String> qualities, String? preferred, bool noMatch})
+  downloadQualitiesForSong(Song song) {
+    if (song.url != null) {
+      return (qualities: const [], preferred: null, noMatch: false);
     }
-    if (song.url != null) return (qualities: const [], preferred: null);
     final source = sources
         .where((item) => item.id == song.sourceId)
         .firstOrNull;
@@ -857,29 +856,42 @@ class MusicController extends ChangeNotifier {
         .where((item) => item.id == song.source && item.canResolve)
         .firstOrNull;
     if (source == null || provider == null) {
-      return (qualities: const [], preferred: null);
+      return (qualities: const [], preferred: null, noMatch: false);
     }
     final qualities = _qualitiesForSong(song, provider);
+    final playing = current;
+    final preferred =
+        playing != null &&
+            sameSong(playing, song) &&
+            playing.sourceId == song.sourceId
+        ? currentSongQuality
+        : null;
     return (
       qualities: qualities,
+      noMatch: _requiresQualityMatch(song, provider) && qualities.isEmpty,
       preferred: _initialSongQuality(
-        qualityForPlatform(source, provider),
+        preferred ?? qualityForPlatform(source, provider),
         provider,
         qualities,
       ),
     );
   }
 
+  bool _requiresQualityMatch(Song song, PluginProvider provider) =>
+      song.officialQualities.isNotEmpty && provider.qualities.isNotEmpty;
+
   List<String> _qualitiesForSong(Song song, PluginProvider provider) {
-    final songQualities = song.qualities.toSet();
-    final declared = provider.qualities
-        .where(provider.qualityNames.containsKey)
+    final official = song.officialQualities.isNotEmpty;
+    final available = (official ? song.officialQualities : song.qualities)
+        .toSet();
+    return provider.qualities
+        .where((id) {
+          if (!provider.qualityNames.containsKey(id)) return false;
+          final key = official ? provider.qualitySourceIds[id] ?? id : id;
+          return available.isEmpty || available.contains(key);
+        })
         .toSet()
         .toList();
-    final qualities = songQualities.isEmpty
-        ? declared
-        : declared.where(songQualities.contains).toList();
-    return qualities;
   }
 
   int? _qualityRank(String quality) {
@@ -2938,6 +2950,9 @@ class MusicController extends ChangeNotifier {
           (p) => p.id == song.source && p.canResolve,
         );
         _songQualities = _qualitiesForSong(song, provider);
+        if (_requiresQualityMatch(song, provider) && _songQualities.isEmpty) {
+          throw const FormatException('该音源与歌曲没有匹配的音质');
+        }
         final preferred =
             requestedQuality ?? qualityForPlatform(source, provider);
         final quality = _initialSongQuality(
@@ -3371,7 +3386,11 @@ class MusicController extends ChangeNotifier {
           text.toLowerCase().replaceAll(RegExp(r'[\s_、–—-]+'), '');
       final name = normalize(query);
       for (final item in _pluginItems(page)) {
-        final candidate = Song.fromPlugin(item, sourceId: source.id);
+        final candidate = Song.fromPlugin(
+          item,
+          sourceId: source.id,
+          official: origin == officialDataId,
+        );
         final title = normalize(candidate.title);
         final artist = normalize(candidate.artist);
         if (candidate.id.isEmpty ||

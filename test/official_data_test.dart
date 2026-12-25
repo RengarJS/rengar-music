@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/local_playlists.dart';
 
 class _Player extends Fake implements AudioPlayer {
   @override
@@ -179,11 +180,52 @@ export default {
         fileBytes: utf8.encode('''
 export default {
  manifest:{apiVersion:1,id:'pure',name:'Pure',version:'1',
- providers:[{id:'tone',name:'Tone',capabilities:['music.resolve']}]},
- resolve(){}
+ providers:[{id:'tone',name:'Tone',capabilities:['music.resolve'],
+ qualities:[{id:'128k',name:'标准'},{id:'sq',name:'自定义无损',sourceId:'flac'},{id:'hr',name:'高清',sourceId:'hires'}]}]},
+ resolve(ctx,p){return {url:'https://example.org/'+p.quality}}
 }
 '''),
         confirm: (_, _) async => true,
+      );
+      Song track(List<String> ids, String origin) => music.dataSong({
+        'id': 'q',
+        'provider': 'tone',
+        'title': 'test',
+        'qualities': ids,
+      }, origin);
+      final mapped = track(['flac', '128k', 'other'], officialDataId);
+      final options = music.downloadQualitiesForSong(mapped);
+      expect(options.qualities, ['128k', 'sq']);
+      expect(options.preferred, 'sq');
+      expect(music.qualityName(mapped, 'sq'), '自定义无损');
+      final resolved = await music.runtime.resolve(
+        script: await File('${dir.path}/plugins/${mapped.sourceId}.js')
+            .readAsString(),
+        providerId: mapped.source,
+        id: mapped.id,
+        quality: options.preferred,
+      );
+      expect(resolved['url'], 'https://example.org/sq');
+      final saved = LocalPlaylist(id: 'p', name: 'test', songs: [mapped]);
+      final restored = LocalPlaylist.fromJson(saved.toJson()).songs.single;
+      expect(
+        music.downloadQualitiesForSong(restored).qualities,
+        options.qualities,
+      );
+      expect(
+        music.downloadQualitiesForSong(track([], officialDataId)).qualities,
+        ['128k', 'sq', 'hr'],
+      );
+      final mismatch = music.downloadQualitiesForSong(
+        track(['sq'], officialDataId),
+      );
+      expect(mismatch.noMatch, isTrue);
+      expect(mismatch.qualities, isEmpty);
+      expect(
+        music
+            .downloadQualitiesForSong(track(['sq'], music.selectedSource!.id))
+            .qualities,
+        ['sq'],
       );
       await music.search('test');
       expect(

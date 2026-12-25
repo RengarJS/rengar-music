@@ -41,6 +41,11 @@ Future<void> showSongDownload(
     }
   }
 
+  final options = music.downloadQualitiesForSong(song);
+  if (options.noMatch) {
+    showDownloadMessage('该音源与歌曲没有匹配的音质');
+    return;
+  }
   final loading = music.downloads.load().catchError((
     Object error,
     StackTrace stack,
@@ -52,7 +57,6 @@ Future<void> showSongDownload(
   if (notifications?.atBottom == true && notifications?.inProgress == false) {
     notifications?.clear();
   }
-  final options = music.downloadQualitiesForSong(song);
   final qualities = options.qualities;
   String? selected = qualities.contains(options.preferred)
       ? options.preferred

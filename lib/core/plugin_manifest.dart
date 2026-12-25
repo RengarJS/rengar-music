@@ -69,6 +69,7 @@ class PluginManifest {
       final qualities = entry['qualities'] ?? [];
       if (qualities is! List) throw const FormatException('音质列表无效');
       final qualityNames = <String, String>{};
+      final qualitySourceIds = <String, String>{};
       for (final quality in qualities) {
         if (quality is! Map) throw const FormatException('音质声明无效');
         final key = field(quality['id']);
@@ -76,6 +77,9 @@ class PluginManifest {
           throw const FormatException('音质标识重复');
         }
         qualityNames[key] = field(quality['name']);
+        if (quality.containsKey('sourceId')) {
+          qualitySourceIds[key] = field(quality['sourceId']);
+        }
       }
       providers.add(
         PluginProvider(
@@ -84,6 +88,7 @@ class PluginManifest {
           capabilities: actions,
           qualities: qualityNames.keys.toList(),
           qualityNames: qualityNames,
+          qualitySourceIds: qualitySourceIds,
           searchTypes: SearchType.parse(entry['searchTypes']),
         ),
       );
@@ -107,6 +112,7 @@ class PluginProvider {
     required this.capabilities,
     this.qualities = const [],
     this.qualityNames = const {},
+    this.qualitySourceIds = const {},
     this.searchTypes = const [SearchType.song],
   });
   static const methods = {
@@ -164,7 +170,7 @@ class PluginProvider {
 
   final String id, name;
   final List<String> capabilities, qualities;
-  final Map<String, String> qualityNames;
+  final Map<String, String> qualityNames, qualitySourceIds;
   final List<SearchType> searchTypes;
   bool get canSearch => capabilities.contains('search');
   bool get canResolve => capabilities.contains('music.resolve');

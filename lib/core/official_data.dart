@@ -24,7 +24,8 @@ extension OfficialData on MusicController {
   Song dataSong(Map<String, dynamic> item, String sourceId) {
     final playback = sourceId == officialDataId ? selectedSource : null;
     return Song.fromPlugin(
-      playback == null ? item : {...item, 'qualities': []},
+      item,
+      official: sourceId == officialDataId,
       sourceId: playback?.id ?? sourceId,
     );
   }
@@ -64,6 +65,7 @@ extension OfficialData on MusicController {
         searchTypes: types.values.toList(),
         qualities: p.qualities,
         qualityNames: p.qualityNames,
+        qualitySourceIds: p.qualitySourceIds,
       );
     }).toList();
   }

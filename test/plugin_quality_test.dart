@@ -21,7 +21,7 @@ void main() {
   test('插件音质名称随音源保存，不能缺失或重复', () {
     final provider = PluginManifest.fromJson(
       manifest([
-        {'id': 'flac', 'name': '平台无损'},
+        {'id': 'flac', 'name': '平台无损', 'sourceId': 'lossless'},
         {'id': '320k', 'name': '平台高品'},
       ]),
     ).providers.single;
@@ -38,6 +38,20 @@ void main() {
       MusicSource.fromJson(source.toJson()).platforms.single.qualityNames,
       {'flac': '平台无损', '320k': '平台高品'},
     );
+    expect(
+      MusicSource.fromJson(source.toJson()).platforms.single.qualitySourceIds,
+      {'flac': 'lossless'},
+    );
+    for (final invalid in [null, ' ', 12]) {
+      expect(
+        () => PluginManifest.fromJson(
+          manifest([
+            {'id': 'sq', 'name': '无损', 'sourceId': invalid},
+          ]),
+        ),
+        throwsFormatException,
+      );
+    }
     expect(
       () => PluginManifest.fromJson(manifest(['flac'])),
       throwsFormatException,
