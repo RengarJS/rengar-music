@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
@@ -797,8 +798,8 @@ class _RecommendationsState extends State<Recommendations> {
                                     : controller.open(),
                                 icon: Icon(
                                   categoriesExpanded
-                                      ? Icons.keyboard_arrow_up
-                                      : Icons.keyboard_arrow_down,
+                                      ? TablerIcons.chevronUp
+                                      : TablerIcons.chevronDown,
                                 ),
                               ),
                             ],
@@ -822,7 +823,7 @@ class _RecommendationsState extends State<Recommendations> {
                             )
                           : _status(
                               context,
-                              Icons.extension_outlined,
+                              TablerIcons.puzzle,
                               '发现插件未配置',
                               '请切换平台，或启用支持发现的插件。',
                             ),
@@ -888,7 +889,7 @@ class _RecommendationsState extends State<Recommendations> {
                         padding: const EdgeInsets.only(right: 22),
                         child: _status(
                           context,
-                          Icons.album_outlined,
+                          TablerIcons.playlist,
                           '这里暂时没有歌单',
                           '换一个分类或平台试试看。',
                         ),
@@ -1053,8 +1054,8 @@ class _RecommendationsState extends State<Recommendations> {
                                         : controller.open(),
                                     icon: Icon(
                                       chartsExpanded
-                                          ? Icons.keyboard_arrow_up
-                                          : Icons.keyboard_arrow_down,
+                                          ? TablerIcons.chevronUp
+                                          : TablerIcons.chevronDown,
                                     ),
                                   ),
                                 ],
@@ -1080,7 +1081,7 @@ class _RecommendationsState extends State<Recommendations> {
                                     chartSongs.first,
                                     songs: chartSongs,
                                   ),
-                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  icon: const Icon(TablerIcons.playerPlayFilled),
                                 ),
                             ],
                           ),
@@ -1118,7 +1119,7 @@ class _RecommendationsState extends State<Recommendations> {
                           padding: const EdgeInsets.only(right: 22),
                           child: _status(
                             context,
-                            Icons.leaderboard_outlined,
+                            TablerIcons.chartBar,
                             charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
                             charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
                           ),
@@ -1251,7 +1252,7 @@ class _DiscoveryEmptyState extends StatelessWidget {
                     ),
                   ),
                   child: Icon(
-                    Icons.music_note_rounded,
+                    TablerIcons.music,
                     size: 30,
                     color: scheme.primary,
                   ),
@@ -1278,7 +1279,7 @@ class _DiscoveryEmptyState extends StatelessWidget {
           if (onManagePlugins != null)
             TextButton.icon(
               onPressed: onManagePlugins,
-              icon: const Icon(Icons.extension_outlined),
+              icon: const Icon(TablerIcons.puzzle),
               label: const Text('管理插件'),
             ),
         ],
@@ -1296,22 +1297,22 @@ class _DiscoveryMoodSection extends StatelessWidget {
     final theme = Theme.of(context);
     const cards = [
       _DiscoveryMoodCard(
-        icon: Icons.nights_stay_outlined,
+        icon: TablerIcons.moonStars,
         title: '慢一点',
         detail: '在旋律里放松',
       ),
       _DiscoveryMoodCard(
-        icon: Icons.wb_sunny_outlined,
+        icon: TablerIcons.sun,
         title: '专注此刻',
         detail: '让思绪找到节奏',
       ),
       _DiscoveryMoodCard(
-        icon: Icons.directions_walk_rounded,
+        icon: TablerIcons.walk,
         title: '自在漫步',
         detail: '让音乐陪你走走',
       ),
       _DiscoveryMoodCard(
-        icon: Icons.headphones_rounded,
+        icon: TablerIcons.headphones,
         title: '享受独处',
         detail: '留一刻给自己',
       ),
@@ -1460,12 +1461,12 @@ class Artwork extends StatelessWidget {
     child: Container(
       color: Theme.of(context).colorScheme.primaryContainer,
       child: url == null || url!.isEmpty
-          ? const Icon(Icons.music_note_rounded, size: 32)
+          ? const Icon(TablerIcons.music, size: 32)
           : Image(
               image: artworkImageProvider(url!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>
-                  const Icon(Icons.music_note_rounded, size: 32),
+                  const Icon(TablerIcons.music, size: 32),
             ),
     ),
   );
@@ -1761,7 +1762,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                   playlist: widget.isRank ? null : widget.playlist,
                   cursor: widget.isRank ? null : cursor,
                 ),
-          icon: const Icon(Icons.play_arrow_rounded),
+          icon: const Icon(TablerIcons.playerPlayFilled),
           label: const Text('播放全部'),
         ),
         if (!widget.isRank)
@@ -1769,8 +1770,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
             onPressed: collecting || copy != null ? null : collect,
             icon: Icon(
               copy == null
-                  ? Icons.favorite_border_rounded
-                  : Icons.favorite_rounded,
+                  ? TablerIcons.heart
+                  : TablerIcons.heartFilled,
               color: copy == null
                   ? null
                   : Theme.of(context).brightness == Brightness.dark
@@ -1914,7 +1915,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         if (songs.isEmpty)
                           _status(
                             context,
-                            Icons.music_off_outlined,
+                            TablerIcons.musicOff,
                             widget.isRank ? '榜单里暂时没有歌曲' : '歌单里暂时没有歌曲',
                             '试试其他内容吧。',
                           )

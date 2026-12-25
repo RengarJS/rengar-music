@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 
@@ -150,7 +151,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
       const SizedBox(height: 8),
       Card(
         child: ListTile(
-          leading: const Icon(Icons.cleaning_services_outlined),
+          leading: const Icon(TablerIcons.eraser),
           title: const Text('清空音乐缓存'),
           subtitle: loading
               ? null
@@ -159,7 +160,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
                       ? '无法读取缓存大小'
                       : '已占用 ${(used! / AudioCache.bytesPerMegabyte).toStringAsFixed(1)} MB',
                 ),
-          trailing: const Icon(Icons.delete_outline_rounded),
+          trailing: const Icon(TablerIcons.trash),
           onTap: busy ? null : clear,
         ),
       ),

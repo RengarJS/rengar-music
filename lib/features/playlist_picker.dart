@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:rengar_music/core/device_info.dart';
@@ -147,7 +148,7 @@ Future<void> choosePlaylistForSong(
           SheetHeader(
             title: '添加到歌单',
             trailing: TextButton.icon(
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(TablerIcons.plus),
               label: const Text('新建歌单'),
               onPressed: () async {
                 final name = await showPlaylistNameDialog(sheetContext);
@@ -185,8 +186,8 @@ Future<void> choosePlaylistForSong(
                       (playlist) => ListTile(
                         leading: Icon(
                           playlist.isFavorites
-                              ? Icons.favorite_rounded
-                              : Icons.queue_music_rounded,
+                              ? TablerIcons.heartFilled
+                              : TablerIcons.playlist,
                         ),
                         title: Text(playlist.name),
                         subtitle: Text(

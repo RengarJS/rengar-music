@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/settings_action.dart';
@@ -179,7 +180,7 @@ class _AboutPageState extends State<AboutPage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.system_update_alt_rounded),
+                : const Icon(TablerIcons.cloudDownload),
             label: Text(_checking ? '正在检查更新…' : '检查更新'),
           ),
         ),
@@ -431,7 +432,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                 color: scheme.primary,
               ),
             ),
-            Icon(Icons.check_rounded, size: 42, color: scheme.primary),
+            Icon(TablerIcons.check, size: 42, color: scheme.primary),
           ],
         ),
       );
@@ -453,7 +454,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                 color: scheme.errorContainer,
               ),
             ),
-            Icon(Icons.error_outline_rounded, size: 42, color: scheme.error),
+            Icon(TablerIcons.alertCircle, size: 42, color: scheme.error),
           ],
         ),
       );

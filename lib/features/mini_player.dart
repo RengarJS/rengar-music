@@ -11,6 +11,7 @@ import 'dart:ui' show ImageFilter, PointerDeviceKind;
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -361,7 +362,7 @@ class _SongQualitySelector extends StatelessWidget {
                   ),
                 ),
                 if (music.currentSongQualities.length > 1)
-                  Icon(Icons.arrow_drop_up_rounded, size: 18, color: color),
+                  Icon(TablerIcons.chevronUp, size: 16, color: color),
               ],
             ),
           ),
@@ -376,13 +377,13 @@ List<Widget> _playerButtons(MusicController music) => [
   IconButton(
     tooltip: '上一首',
     onPressed: music.canSkipTracks ? music.previousTrack : null,
-    icon: const Icon(Icons.skip_previous_rounded),
+    icon: const Icon(TablerIcons.playerSkipBackFilled),
   ),
   _PlaybackButton(music),
   IconButton(
     tooltip: '下一首',
     onPressed: music.canSkipTracks ? music.nextTrack : null,
-    icon: const Icon(Icons.skip_next_rounded),
+    icon: const Icon(TablerIcons.playerSkipForwardFilled),
   ),
 ];
 
@@ -402,7 +403,7 @@ class _FavoriteButton extends StatelessWidget {
           ? (favorite ? '从我喜欢的音乐移除' : '添加到我喜欢的音乐')
           : (favorite ? '取消喜欢' : '喜欢'),
       icon: Icon(
-        favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        favorite ? TablerIcons.heartFilled : TablerIcons.heart,
         color: favorite ? Colors.red : null,
       ),
       onPressed: () async {
@@ -525,8 +526,8 @@ class _VolumeButton extends StatelessWidget {
       tooltip: '调节音量',
       icon: Icon(
         (snapshot.data ?? player.volume) <= 0
-            ? Icons.volume_off_rounded
-            : Icons.volume_up_rounded,
+            ? TablerIcons.volumeOff
+            : TablerIcons.volume,
       ),
       onPressed: () => _showVolumeControl(context),
     ),
@@ -686,7 +687,9 @@ class _PlaybackButton extends StatelessWidget {
                   transitionBuilder: (child, animation) =>
                       _slide(child, animation, const Offset(0, 1)),
                   child: Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    playing
+                        ? TablerIcons.playerPauseFilled
+                        : TablerIcons.playerPlayFilled,
                     key: ValueKey(playing),
                     color: detail ? colors.onPrimary : null,
                   ),
@@ -742,11 +745,11 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
       height: size,
       color: Theme.of(context).colorScheme.primaryContainer,
       child: song.cover == null
-          ? const Icon(Icons.music_note_rounded)
+          ? const Icon(TablerIcons.music)
           : Image(
               image: artworkImageProvider(song.cover!),
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded),
+              errorBuilder: (_, _, _) => const Icon(TablerIcons.music),
             ),
     ),
   );
@@ -794,7 +797,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                                 tooltip: '关闭播放器',
                                 onPressed: () => Navigator.of(context).pop(),
                                 icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
+                                  TablerIcons.chevronDown,
                                 ),
                               ),
                             ),
@@ -941,7 +944,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
               IconButton(
                 tooltip: '上一首',
                 onPressed: music.canSkipTracks ? () => _skip(false) : null,
-                icon: const Icon(Icons.skip_previous_rounded),
+                icon: const Icon(TablerIcons.playerSkipBackFilled),
               ),
             PlaybackAnimationTarget(
               key: const ValueKey('mini_playback_animation_target'),
@@ -957,13 +960,13 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
               IconButton(
                 tooltip: '下一首',
                 onPressed: music.canSkipTracks ? () => _skip(true) : null,
-                icon: const Icon(Icons.skip_next_rounded),
+                icon: const Icon(TablerIcons.playerSkipForwardFilled),
               ),
             PlaybackAnimationTarget(
               music: music,
               child: IconButton(
                 tooltip: '播放列表',
-                icon: const Icon(Icons.queue_music_rounded),
+                icon: const Icon(TablerIcons.playlist),
                 onPressed: () => showPlaybackQueue(context, music),
               ),
             ),

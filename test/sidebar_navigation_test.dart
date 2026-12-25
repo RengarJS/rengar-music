@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/home.dart';
 
@@ -39,13 +40,13 @@ void main() {
     expect(indicator().width, 56);
     expect(
       indicator().center,
-      tester.getCenter(find.byIcon(Icons.person_rounded)),
+      tester.getCenter(find.byIcon(TablerIcons.userFilled)),
     );
     await show(1, 0);
     await tester.pumpAndSettle();
     expect(
       indicator().center,
-      tester.getCenter(find.byIcon(Icons.library_music_rounded)),
+      tester.getCenter(find.byIcon(TablerIcons.playlistFilled)),
     );
   });
 }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -38,7 +39,7 @@ class PlayRankingPage extends StatelessWidget {
                 if (songs.isNotEmpty)
                   FilledButton.tonalIcon(
                     onPressed: () => music.play(songs.first, songs: songs),
-                    icon: const Icon(Icons.play_arrow_rounded),
+                    icon: const Icon(TablerIcons.playerPlayFilled),
                     label: const Text('播放全部'),
                   ),
               ],
@@ -61,7 +62,7 @@ class PlayRankingPage extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      Icons.bar_chart_rounded,
+                      TablerIcons.chartBar,
                       size: 32,
                       color: scheme.primary,
                     ),

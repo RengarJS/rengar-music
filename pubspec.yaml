@@ -51,6 +51,7 @@ dependencies:
   native_toolchain_c: ^0.19.5
   code_assets: ^2.2.0
   flutter_riverpod: ^3.5.0
+  tabler_icons_plus: ^3.62.0
 
 dev_dependencies:
   flutter_test:

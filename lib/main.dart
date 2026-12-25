@@ -8,6 +8,7 @@ import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
@@ -106,7 +107,7 @@ class _StartupAppState extends State<_StartupApp> {
                 Center(
                   child: IconButton(
                     tooltip: '重新启动',
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(TablerIcons.refresh),
                     onPressed: () => setState(() {
                       initialization = _initialize();
                     }),

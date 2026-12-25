@@ -6,6 +6,7 @@ import 'package:rengar_music/core/app_errors.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/features/context_menu.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/playlist_picker.dart' as playlist_picker;
@@ -93,7 +94,7 @@ class LocalPlaylists extends StatelessWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.vertical_align_top_rounded),
+              Icon(TablerIcons.arrowBarToUp),
               SizedBox(width: 16),
               Text('置顶'),
             ],
@@ -105,7 +106,7 @@ class LocalPlaylists extends StatelessWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.arrow_upward_rounded),
+              Icon(TablerIcons.arrowUp),
               SizedBox(width: 16),
               Text('上移'),
             ],
@@ -117,7 +118,7 @@ class LocalPlaylists extends StatelessWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.arrow_downward_rounded),
+              Icon(TablerIcons.arrowDown),
               SizedBox(width: 16),
               Text('下移'),
             ],
@@ -129,7 +130,7 @@ class LocalPlaylists extends StatelessWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.vertical_align_bottom_rounded),
+              Icon(TablerIcons.arrowBarToDown),
               SizedBox(width: 16),
               Text('移到最后'),
             ],
@@ -141,7 +142,7 @@ class LocalPlaylists extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.edit_outlined),
+                Icon(TablerIcons.edit),
                 SizedBox(width: 16),
                 Text('编辑'),
               ],
@@ -152,7 +153,7 @@ class LocalPlaylists extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.delete_outline_rounded),
+                Icon(TablerIcons.trash),
                 SizedBox(width: 16),
                 Text('删除歌单'),
               ],
@@ -196,7 +197,7 @@ class LocalPlaylists extends StatelessWidget {
           ),
           FilledButton.tonalIcon(
             onPressed: () => editPlaylistName(context, music),
-            icon: const Icon(Icons.add_rounded),
+            icon: const Icon(TablerIcons.plus),
             label: const Text('新建歌单'),
           ),
         ],
@@ -232,10 +233,10 @@ class LocalPlaylists extends StatelessWidget {
                             leading: CircleAvatar(
                               child: Icon(
                                 playlist.isLocal
-                                    ? Icons.folder_rounded
+                                    ? TablerIcons.folderFilled
                                     : playlist.isFavorites
-                                    ? Icons.favorite_rounded
-                                    : Icons.queue_music_rounded,
+                                    ? TablerIcons.heartFilled
+                                    : TablerIcons.playlist,
                               ),
                             ),
                             title: Text(
@@ -250,7 +251,7 @@ class LocalPlaylists extends StatelessWidget {
                                         ? '歌曲数量未知'
                                         : '${playlist.remotePlaylist!.trackCount} 首歌曲',
                                   ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
+                            trailing: const Icon(TablerIcons.chevronRight),
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => playlist.remotePlaylist == null
@@ -417,14 +418,14 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                               onPressed: _importing
                                   ? null
                                   : () => _import(false),
-                              icon: const Icon(Icons.audio_file_outlined),
+                              icon: const Icon(TablerIcons.fileMusic),
                               label: const Text('选择歌曲'),
                             ),
                             OutlinedButton.icon(
                               onPressed: _importing
                                   ? null
                                   : () => _import(true),
-                              icon: const Icon(Icons.folder_open_rounded),
+                              icon: const Icon(TablerIcons.folderOpen),
                               label: const Text('选择文件夹'),
                             ),
                           ],
@@ -453,7 +454,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                                     songs: songs,
                                     localPlaylistId: widget.id,
                                   ),
-                            icon: const Icon(Icons.play_arrow_rounded),
+                            icon: const Icon(TablerIcons.playerPlayFilled),
                             label: const Text('播放全部'),
                           ),
                         ],

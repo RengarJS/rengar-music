@@ -1,5 +1,6 @@
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/downloads.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/downloads_page.dart';
@@ -113,7 +114,7 @@ Future<void> showSongDownload(
                         child: const Text('查看'),
                       )
                     : isSelected
-                    ? const Icon(Icons.check_rounded)
+                    ? const Icon(TablerIcons.check)
                     : null,
                 onTap: task == null
                     ? () => setDialogState(() => selected = quality)

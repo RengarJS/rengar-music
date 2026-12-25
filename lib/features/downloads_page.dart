@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -186,7 +187,7 @@ class _DownloadsViewState extends State<DownloadsView> {
             FutureBuilder<String>(
               future: widget.music.downloads.directoryLabel(),
               builder: (context, snapshot) => ListTile(
-                leading: const Icon(Icons.folder_outlined),
+                leading: const Icon(TablerIcons.folder),
                 title: const Text('下载目录'),
                 subtitle: Text(
                   snapshot.data ?? (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
@@ -285,12 +286,12 @@ class _DownloadTile extends StatelessWidget {
               if (missing || failed)
                 SongItemAction(
                   label: missing ? '重新下载' : '重试下载',
-                  icon: Icons.refresh_rounded,
+                  icon: TablerIcons.refresh,
                   onSelected: onRetry,
                 ),
               SongItemAction(
                 label: '删除下载',
-                icon: Icons.delete_outline_rounded,
+                icon: TablerIcons.trash,
                 onSelected: onRemove,
               ),
             ],
@@ -370,7 +371,7 @@ class _DownloadTile extends StatelessWidget {
                       IconButton(
                         tooltip: '重试下载',
                         onPressed: onRetry,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        icon: const Icon(TablerIcons.refresh, size: 18),
                         constraints: const BoxConstraints(
                           minWidth: 36,
                           minHeight: 36,

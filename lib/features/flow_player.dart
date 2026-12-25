@@ -156,7 +156,7 @@ class _FlowPlayer extends StatelessWidget {
                         tooltip: '关闭播放页',
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(
-                          Icons.keyboard_arrow_down_rounded,
+                          TablerIcons.chevronDown,
                           color: Colors.white,
                           shadows: [Shadow(blurRadius: 6)],
                         ),

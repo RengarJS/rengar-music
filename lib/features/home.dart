@@ -6,6 +6,7 @@ import 'package:rengar_music/core/source_files.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/features/settings_action.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
@@ -54,9 +55,9 @@ const _capabilityNames = {
 };
 
 const _themeModeOptions = [
-  (mode: ThemeMode.system, icon: Icons.brightness_auto_outlined, label: '跟随系统'),
-  (mode: ThemeMode.light, icon: Icons.light_mode_outlined, label: '浅色模式'),
-  (mode: ThemeMode.dark, icon: Icons.dark_mode_outlined, label: '深色模式'),
+  (mode: ThemeMode.system, icon: TablerIcons.brightnessAuto, label: '跟随系统'),
+  (mode: ThemeMode.light, icon: TablerIcons.sun, label: '浅色模式'),
+  (mode: ThemeMode.dark, icon: TablerIcons.moon, label: '深色模式'),
 ];
 
 Widget _themeModeLabel(IconData icon, String label) => Row(
@@ -383,7 +384,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             value: 'quality',
             child: Row(
               children: [
-                Icon(Icons.tune_rounded),
+                Icon(TablerIcons.adjustmentsHorizontal),
                 SizedBox(width: 12),
                 Text('音质管理'),
               ],
@@ -393,7 +394,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           value: 'update',
           child: Row(
             children: [
-              Icon(Icons.system_update_alt_rounded),
+              Icon(TablerIcons.cloudDownload),
               SizedBox(width: 12),
               Text('更新插件'),
             ],
@@ -403,7 +404,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           value: 'delete',
           child: Row(
             children: [
-              Icon(Icons.delete_outline_rounded),
+              Icon(TablerIcons.trash),
               SizedBox(width: 12),
               Text('删除插件'),
             ],
@@ -587,18 +588,18 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           onDestinationSelected: selectTab,
                           destinations: const [
                             NavigationDestination(
-                              icon: Icon(Icons.explore_outlined),
-                              selectedIcon: Icon(Icons.explore_rounded),
+                              icon: Icon(TablerIcons.compass),
+                              selectedIcon: Icon(TablerIcons.compassFilled),
                               label: '发现',
                             ),
                             NavigationDestination(
-                              icon: Icon(Icons.library_music_outlined),
-                              selectedIcon: Icon(Icons.library_music_rounded),
+                              icon: Icon(TablerIcons.playlist),
+                              selectedIcon: Icon(TablerIcons.playlistFilled),
                               label: '歌单',
                             ),
                             NavigationDestination(
-                              icon: Icon(Icons.person_outline_rounded),
-                              selectedIcon: Icon(Icons.person_rounded),
+                              icon: Icon(TablerIcons.user),
+                              selectedIcon: Icon(TablerIcons.userFilled),
                               label: '我的',
                             ),
                           ],
@@ -765,7 +766,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     tooltip: '设置',
                     onPressed: () =>
                         openPage('设置', settingsPage, showPlayer: false),
-                    icon: const Icon(Icons.settings_outlined),
+                    icon: const Icon(TablerIcons.settings),
                     style: IconButton.styleFrom(
                       backgroundColor: Theme.of(context)
                           .colorScheme
@@ -788,10 +789,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
-                          child: Icon(Icons.history_rounded),
+                          child: Icon(TablerIcons.history),
                         ),
                         title: const Text('最近播放'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: const Icon(TablerIcons.chevronRight),
                         onTap: () {
                           music.loadRecentPlays();
                           openPage(
@@ -806,10 +807,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
-                          child: Icon(Icons.leaderboard_rounded),
+                          child: Icon(TablerIcons.chartBar),
                         ),
                         title: const Text('听歌排行'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: const Icon(TablerIcons.chevronRight),
                         onTap: () {
                           music.loadPlayCounts();
                           openPage(
@@ -827,10 +828,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
-                          child: Icon(Icons.download_rounded),
+                          child: Icon(TablerIcons.download),
                         ),
                         title: const Text('下载管理'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: const Icon(TablerIcons.chevronRight),
                         onTap: () {
                           music.downloads.load();
                           openPage('下载管理', () => DownloadsView(music: music));
@@ -893,7 +894,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     onPressed: songs.isEmpty
                         ? null
                         : () => music.play(songs.first, songs: songs),
-                    icon: const Icon(Icons.play_arrow_rounded),
+                    icon: const Icon(TablerIcons.playerPlayFilled),
                     label: const Text('播放全部'),
                   ),
                 ],
@@ -922,7 +923,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       SettingsAction(
         child: FilledButton.icon(
           onPressed: chooseSourceImport,
-          icon: const Icon(Icons.add_rounded),
+          icon: const Icon(TablerIcons.plus),
           label: const Padding(
             padding: EdgeInsets.symmetric(vertical: 14),
             child: Text('导入插件'),
@@ -932,7 +933,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       const SizedBox(height: 24),
 
       if (music.sources.isEmpty && music.officialData == null)
-        empty(Icons.extension_outlined, '还没有插件'),
+        empty(TablerIcons.puzzle, '还没有插件'),
       ...[?music.officialData, ...music.sources].map((source) {
         final data = source == music.officialData;
         final enabled = data
@@ -986,7 +987,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         builder: (buttonContext) => IconButton(
                           tooltip: '插件操作',
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.more_vert_rounded),
+                          icon: const Icon(TablerIcons.dotsVertical),
                           onPressed: () => showSourceMenu(
                             source,
                             null,
@@ -1079,7 +1080,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Icon(Icons.arrow_drop_down_rounded),
+                      const Icon(TablerIcons.chevronDown, size: 18),
                     ],
                   ),
                 ),
@@ -1106,12 +1107,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final lyrics = DesktopLyricsScope.maybeOf(context);
     final sections = <_SettingsSection>[
       if (lyrics != null)
-        ('桌面歌词设置', Icons.lyrics_outlined, () => lyricsSettings(lyrics)),
-      ('插件管理', Icons.extension_outlined, sourcePage),
-      ('错误日志', Icons.article_outlined, () => const DiagnosticLogPage()),
+        ('桌面歌词设置', TablerIcons.subtitles, () => lyricsSettings(lyrics)),
+      ('插件管理', TablerIcons.puzzle, sourcePage),
+      ('错误日志', TablerIcons.fileAlert, () => const DiagnosticLogPage()),
       (
         '数据管理',
-        Icons.storage_outlined,
+        TablerIcons.database,
         () => DataManagementPage(
           music: music,
           themeController: widget.themeController,
@@ -1119,20 +1120,20 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ),
       (
         '音乐缓存管理',
-        Icons.cleaning_services_outlined,
+        TablerIcons.eraser,
         () => AudioCachePage(cache: music.audioCache),
       ),
-      ('关于 RengarMusic', Icons.info_outline_rounded, aboutPage),
+      ('关于 RengarMusic', TablerIcons.infoCircle, aboutPage),
     ];
     if (device.isPad || device.isPc) {
       return _SplitSettings([
-        ('通用', Icons.tune_rounded, generalSettings),
+        ('通用', TablerIcons.adjustmentsHorizontal, generalSettings),
         ...sections,
       ]);
     }
     return _SettingsContent(
       title: '设置',
-      icon: Icons.settings_outlined,
+      icon: TablerIcons.settings,
       child: generalSettings([
         for (final (title, icon, page) in sections) ...[
           const SizedBox(height: 8),
@@ -1141,7 +1142,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             child: ListTile(
               leading: Icon(icon),
               title: Text(title),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const Icon(TablerIcons.chevronRight),
               onTap: () => openPage(
                 page == aboutPage ? '关于' : title,
                 () => _SettingsContent(title: title, icon: icon, child: page()),
@@ -1219,7 +1220,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               ? Row(
                                   children: [
                                     icon(
-                                      Icons.tune_rounded,
+                                      TablerIcons.adjustmentsHorizontal,
                                       const Color(0xff8e8e93),
                                     ),
                                     const SizedBox(width: 14),
@@ -1238,7 +1239,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     icon(
-                                      Icons.tune_rounded,
+                                      TablerIcons.adjustmentsHorizontal,
                                       const Color(0xff8e8e93),
                                     ),
                                     const SizedBox(height: 16),
@@ -1266,7 +1267,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     group([
                       ListTile(
                         leading: icon(
-                          Icons.brightness_6_outlined,
+                          TablerIcons.sunMoon,
                           const Color(0xff5856d6),
                         ),
                         title: const Text('外观'),
@@ -1290,7 +1291,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       ),
                       ListTile(
                         leading: icon(
-                          Icons.palette_outlined,
+                          TablerIcons.palette,
                           const Color(0xffff9500),
                         ),
                         title: const Text('主题色'),
@@ -1327,7 +1328,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         valueListenable: DuoMode.style,
                         builder: (context, style, _) => ListTile(
                           leading: icon(
-                            Icons.view_carousel_outlined,
+                            TablerIcons.carouselHorizontal,
                             const Color(0xff007aff),
                           ),
                           title: const Text('播放页样式'),
@@ -1359,7 +1360,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           listenable: audioMixing,
                           builder: (context, _) => SwitchListTile(
                             secondary: icon(
-                              Icons.library_music_outlined,
+                              TablerIcons.layersIntersect,
                               const Color(0xffff3b30),
                             ),
                             title: const Text('与其他应用同时播放'),

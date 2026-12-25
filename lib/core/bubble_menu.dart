@@ -2,6 +2,7 @@ import "dart:ui" show SemanticsRole;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 class BubbleClipper extends CustomClipper<Path> {
   const BubbleClipper(this.anchor);
@@ -230,7 +231,7 @@ class BubbleDropdown<T> extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           items.firstWhere((item) => item.value == value).child,
-          const Icon(Icons.arrow_drop_down),
+          const Icon(TablerIcons.chevronDown, size: 18),
         ],
       ),
     ),

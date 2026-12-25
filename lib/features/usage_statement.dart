@@ -1,5 +1,6 @@
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/features/startup_screen.dart';
 
@@ -114,7 +115,7 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
           body: Center(
             child: IconButton(
               onPressed: _initialize,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(TablerIcons.refresh),
               tooltip: '重新加载',
             ),
           ),
@@ -128,7 +129,7 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
         body: Center(
           child: IconButton(
             onPressed: _load,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(TablerIcons.refresh),
             tooltip: '重新加载',
           ),
         ),
@@ -152,7 +153,7 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.info_outline_rounded,
+                          TablerIcons.infoCircle,
                           size: 28,
                           color: theme.colorScheme.primary,
                         ),

@@ -1,5 +1,6 @@
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 
 class MusicSearchBar extends StatelessWidget {
@@ -75,7 +76,7 @@ class MusicSearchBar extends StatelessWidget {
                   children: [
                     PlatformIcon(id: selected?.id),
                     Icon(
-                      Icons.keyboard_arrow_down_rounded,
+                      TablerIcons.chevronDown,
                       size: 17,
                       color: scheme.onSurfaceVariant,
                     ),
@@ -111,7 +112,7 @@ class MusicSearchBar extends StatelessWidget {
                               ),
                             ),
                             Icon(
-                              Icons.search_rounded,
+                              TablerIcons.search,
                               color: onTap == null
                                   ? scheme.onSurfaceVariant
                                   : scheme.primary,
@@ -159,7 +160,7 @@ class MusicSearchBar extends StatelessWidget {
                                           focusNode?.requestFocus();
                                         },
                                         icon: Icon(
-                                          Icons.cancel_rounded,
+                                          TablerIcons.circleXFilled,
                                           color: scheme.onSurfaceVariant,
                                           size: 20,
                                         ),
@@ -170,7 +171,7 @@ class MusicSearchBar extends StatelessWidget {
                                 onPressed: () =>
                                     onSubmitted?.call(controller!.text),
                                 icon: Icon(
-                                  Icons.search_rounded,
+                                  TablerIcons.search,
                                   color: scheme.primary,
                                 ),
                               ),

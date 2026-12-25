@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 enum AppThemeColor {
   lavender('薰衣草', Color(0xff7563b8)),
@@ -14,17 +15,35 @@ enum AppThemeColor {
   final Color seed;
 }
 
-/// Builds the application theme, including gently tinted overlay surfaces.
+/// Builds the application theme with neutral surfaces and the selected accent.
 ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
+  final neutral = ColorScheme.fromSeed(
+    seedColor: Colors.grey,
+    brightness: brightness,
+    dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+  );
   final scheme = ColorScheme.fromSeed(
     seedColor: color.seed,
     brightness: brightness,
+    surface: neutral.surface,
+    surfaceDim: neutral.surfaceDim,
+    surfaceBright: neutral.surfaceBright,
+    surfaceContainerLowest: neutral.surfaceContainerLowest,
+    surfaceContainerLow: neutral.surfaceContainerLow,
+    surfaceContainer: neutral.surfaceContainer,
+    surfaceContainerHigh: neutral.surfaceContainerHigh,
+    surfaceContainerHighest: neutral.surfaceContainerHighest,
+    onSurface: neutral.onSurface,
+    onSurfaceVariant: neutral.onSurfaceVariant,
+    outline: neutral.outline,
+    outlineVariant: neutral.outlineVariant,
+    inverseSurface: neutral.inverseSurface,
+    onInverseSurface: neutral.onInverseSurface,
+    surfaceTint: Colors.transparent,
   );
-  final overlayColor = Color.lerp(
-    scheme.surfaceContainerHigh,
-    scheme.primary,
-    brightness == Brightness.dark ? .12 : .10,
-  )!;
+  final overlayColor = brightness == Brightness.dark
+      ? scheme.surfaceContainerHigh
+      : scheme.surfaceContainerLowest;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -35,6 +54,10 @@ ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
     scaffoldBackgroundColor: scheme.surface,
     fontFamily: '.AppleSystem',
     navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface),
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const Icon(TablerIcons.arrowLeft),
+      closeButtonIconBuilder: (_) => const Icon(TablerIcons.x),
+    ),
     dialogTheme: DialogThemeData(
       backgroundColor: overlayColor,
       surfaceTintColor: Colors.transparent,

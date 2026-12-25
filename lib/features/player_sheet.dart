@@ -142,7 +142,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                 child: Column(
                   children: [
                     _PlayerMoreRow(
-                      icon: Icons.speed_rounded,
+                      icon: TablerIcons.gauge,
                       title: '倍速播放',
                       trailing: StreamBuilder<double>(
                         stream: music.player.speedStream,
@@ -188,7 +188,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     ListenableBuilder(
                       listenable: music,
                       builder: (context, _) => _PlayerMoreRow(
-                        icon: Icons.lyrics_outlined,
+                        icon: TablerIcons.subtitlesEdit,
                         title: '歌词时间调整',
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -196,7 +196,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             IconButton(
                               tooltip: '歌词慢 0.1 秒',
                               onPressed: () => music.adjustLyricsOffset(-1),
-                              icon: const Icon(Icons.remove),
+                              icon: const Icon(TablerIcons.minus),
                             ),
                             Text(
                               '${(music.lyricsOffsetTenths / 10).toStringAsFixed(1)} 秒',
@@ -204,7 +204,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             IconButton(
                               tooltip: '歌词快 0.1 秒',
                               onPressed: () => music.adjustLyricsOffset(1),
-                              icon: const Icon(Icons.add),
+                              icon: const Icon(TablerIcons.plus),
                             ),
                           ],
                         ),
@@ -213,7 +213,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     ValueListenableBuilder<int>(
                       valueListenable: lyricsSize,
                       builder: (context, size, _) => _PlayerMoreRow(
-                        icon: Icons.format_size_rounded,
+                        icon: TablerIcons.textSize,
                         title: '歌词大小',
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -223,7 +223,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                               onPressed: size > LyricsSizePreference.minSize
                                   ? () => _changeLyricsSize(size - 2)
                                   : null,
-                              icon: const Icon(Icons.remove),
+                              icon: const Icon(TablerIcons.minus),
                             ),
                             Text('$size'),
                             IconButton(
@@ -231,14 +231,14 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                               onPressed: size < LyricsSizePreference.maxSize
                                   ? () => _changeLyricsSize(size + 2)
                                   : null,
-                              icon: const Icon(Icons.add),
+                              icon: const Icon(TablerIcons.plus),
                             ),
                           ],
                         ),
                       ),
                     ),
                     _PlayerMoreRow(
-                      icon: Icons.sync_rounded,
+                      icon: TablerIcons.refresh,
                       title: '拉取歌词',
                       trailing: const SizedBox.shrink(),
                       onTap: () => Navigator.pop(
@@ -247,7 +247,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                       ),
                     ),
                     _PlayerMoreRow(
-                      icon: Icons.pause_rounded,
+                      icon: TablerIcons.clockPause,
                       title: '定时暂停',
                       trailing: ListenableBuilder(
                         listenable: music,
@@ -406,20 +406,20 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       onPressed: music.current != null && music.canDownloadSong(music.current!)
           ? () => showSongDownload(context, music, music.current!)
           : null,
-      icon: const Icon(Icons.download_rounded),
+      icon: const Icon(TablerIcons.download),
     ),
     if (!isDesktop || !widget.wideLayout)
       _VolumeButton(player: music.player, vertical: !widget.wideLayout),
     IconButton(
       tooltip: '添加到歌单',
       onPressed: () => choosePlaylistForSong(context, music, music.current!),
-      icon: const Icon(Icons.playlist_add_rounded),
+      icon: const Icon(TablerIcons.playlistAdd),
     ),
     if (DesktopLyricsScope.maybeOf(context) != null)
       const _DesktopLyricsButton(),
     IconButton(
       tooltip: '更多',
-      icon: const Icon(Icons.more_vert_rounded),
+      icon: const Icon(TablerIcons.dotsVertical),
       onPressed: showMoreActions,
     ),
   ];
@@ -439,7 +439,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       iconSize: isDesktop ? 36 : 30,
       padding: isDesktop ? const EdgeInsets.all(5) : null,
       onPressed: music.canSkipTracks ? music.previousTrack : null,
-      icon: const Icon(Icons.skip_previous_rounded),
+      icon: const Icon(TablerIcons.playerSkipBackFilled),
     ),
     _PlaybackButton(music, detail: true),
     IconButton(
@@ -447,14 +447,14 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       iconSize: isDesktop ? 36 : 30,
       padding: isDesktop ? const EdgeInsets.all(5) : null,
       onPressed: music.canSkipTracks ? music.nextTrack : null,
-      icon: const Icon(Icons.skip_next_rounded),
+      icon: const Icon(TablerIcons.playerSkipForwardFilled),
     ),
   ];
 
   Widget _queueButton() => IconButton(
     tooltip: '播放列表',
     iconSize: 30,
-    icon: const Icon(Icons.queue_music_rounded),
+    icon: const Icon(TablerIcons.playlist),
     onPressed: () =>
         showPlaybackQueue(context, music, initialIndex: music.queueIndex),
   );
@@ -560,7 +560,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               child: IconButton(
                 tooltip: '关闭播放页',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                icon: const Icon(TablerIcons.chevronDown),
               ),
             ),
           ),
@@ -733,7 +733,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                           child: IconButton(
                             tooltip: '关闭播放页',
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                            icon: const Icon(TablerIcons.chevronDown),
                           ),
                         ),
                       ),

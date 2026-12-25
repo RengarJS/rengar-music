@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
@@ -104,7 +105,7 @@ void main() {
   void checkDuoSetting(WidgetTester tester) {
     final label = find.text('播放页样式');
     expect(
-      find.widgetWithIcon(ListTile, Icons.view_carousel_outlined),
+      find.widgetWithIcon(ListTile, TablerIcons.carouselHorizontal),
       findsOneWidget,
     );
     expect(tester.getTopLeft(label).dx, tester.getTopLeft(find.text('主题色')).dx);

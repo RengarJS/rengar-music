@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/audio_cache.dart';
@@ -151,18 +152,18 @@ class _DataManagementPageState extends State<DataManagementPage> {
         child: Column(
           children: [
             ListTile(
-              leading: const Icon(Icons.ios_share_rounded),
+              leading: const Icon(TablerIcons.fileExport),
               title: const Text('导出数据'),
               subtitle: const Text('将备份保存为 JSON 文件'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const Icon(TablerIcons.chevronRight),
               onTap: busy ? null : exportData,
             ),
             const Divider(height: 1, indent: 72, endIndent: 16),
             ListTile(
-              leading: const Icon(Icons.file_download_outlined),
+              leading: const Icon(TablerIcons.fileImport),
               title: const Text('导入数据'),
               subtitle: const Text('从备份文件恢复'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const Icon(TablerIcons.chevronRight),
               onTap: busy ? null : importData,
             ),
           ],

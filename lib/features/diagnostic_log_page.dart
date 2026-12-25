@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 
@@ -94,7 +95,7 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Icon(
-                                      Icons.article_outlined,
+                                      TablerIcons.fileAlert,
                                       color: colors.onPrimaryContainer,
                                     ),
                                   ),
@@ -137,14 +138,14 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                     onPressed: loading || clearing
                                         ? null
                                         : refresh,
-                                    icon: const Icon(Icons.refresh),
+                                    icon: const Icon(TablerIcons.refresh),
                                     label: const Text('刷新'),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: hasLog && !clearing
                                         ? clear
                                         : null,
-                                    icon: const Icon(Icons.delete_outline),
+                                    icon: const Icon(TablerIcons.trash),
                                     label: const Text('清空日志'),
                                   ),
                                 ],
@@ -172,13 +173,13 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                 )
                               else if (snapshot.hasError)
                                 _LogStatus(
-                                  icon: Icons.error_outline,
+                                  icon: TablerIcons.alertCircle,
                                   title: '读取日志失败',
                                   detail: '请点击刷新重试',
                                 )
                               else if (log.isEmpty)
                                 _LogStatus(
-                                  icon: Icons.check_circle_outline,
+                                  icon: TablerIcons.circleCheck,
                                   title: '暂无日志',
                                   detail: '应用或播放出现错误时会记录在这里',
                                 )
@@ -318,7 +319,7 @@ class _LogEntries extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: IconButton(
                   tooltip: '复制此条日志',
-                  icon: const Icon(Icons.copy_outlined),
+                  icon: const Icon(TablerIcons.copy),
                   onPressed: () async {
                     await Clipboard.setData(
                       ClipboardData(text: entries[i].raw),

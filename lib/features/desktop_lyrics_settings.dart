@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../core/desktop_lyrics.dart';
 
@@ -277,7 +278,7 @@ class DesktopLyricsSettings extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: FilledButton.tonalIcon(
                 onPressed: lyrics.resetToDefaults,
-                icon: const Icon(Icons.restart_alt),
+                icon: const Icon(TablerIcons.restore),
                 label: const Text('恢复默认设置'),
               ),
             ),

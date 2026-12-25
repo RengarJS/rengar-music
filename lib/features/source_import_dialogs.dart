@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 class SourceImportChoiceDialog extends StatelessWidget {
   const SourceImportChoiceDialog({super.key});
@@ -14,13 +15,13 @@ class SourceImportChoiceDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _ImportOption(
-            icon: Icons.folder_open_rounded,
+            icon: TablerIcons.folderOpen,
             label: '从本地导入',
             onTap: () => Navigator.pop(context, false),
           ),
           const SizedBox(height: 12),
           _ImportOption(
-            icon: Icons.link_rounded,
+            icon: TablerIcons.link,
             label: '从远程导入',
             onTap: () => Navigator.pop(context, true),
           ),
@@ -72,7 +73,7 @@ class _ImportOption extends StatelessWidget {
               const SizedBox(width: 16),
               Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
               const SizedBox(width: 8),
-              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+              Icon(TablerIcons.chevronRight, color: colors.onSurfaceVariant),
             ],
           ),
         ),
@@ -110,7 +111,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
         decoration: InputDecoration(
           labelText: '插件 URL',
           hintText: 'https://example.org/plugin.js',
-          prefixIcon: const Icon(Icons.link_rounded),
+          prefixIcon: const Icon(TablerIcons.link),
           border: const OutlineInputBorder(),
         ),
         onChanged: (value) => _url = value,

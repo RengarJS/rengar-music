@@ -33,23 +33,23 @@ class MusicSidebarNavigation extends StatelessWidget {
     const destinations = [
       (
         label: '发现',
-        icon: Icons.explore_outlined,
-        selectedIcon: Icons.explore_rounded,
+        icon: TablerIcons.compass,
+        selectedIcon: TablerIcons.compassFilled,
       ),
       (
         label: '歌单',
-        icon: Icons.library_music_outlined,
-        selectedIcon: Icons.library_music_rounded,
+        icon: TablerIcons.playlist,
+        selectedIcon: TablerIcons.playlistFilled,
       ),
       (
         label: '我的',
-        icon: Icons.person_outline_rounded,
-        selectedIcon: Icons.person_rounded,
+        icon: TablerIcons.user,
+        selectedIcon: TablerIcons.userFilled,
       ),
     ];
     final actions = [
-      (label: '搜索', icon: Icons.search_rounded, onTap: onSearch),
-      (label: '设置', icon: Icons.settings_outlined, onTap: onSettings),
+      (label: '搜索', icon: TablerIcons.search, onTap: onSearch),
+      (label: '设置', icon: TablerIcons.settings, onTap: onSettings),
     ];
 
     return SizedBox(

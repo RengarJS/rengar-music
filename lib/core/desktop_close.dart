@@ -2,6 +2,7 @@ import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 /// Handles native window close requests without affecting explicit tray quits.
 class DesktopCloseController {
@@ -133,7 +134,7 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
   @override
   Widget build(BuildContext context) => Card(
     child: ListTile(
-      leading: const Icon(Icons.close_rounded),
+      leading: const Icon(TablerIcons.x),
       title: const Text('关闭窗口时'),
       trailing: BubbleDropdown<String>(
         value: action,
