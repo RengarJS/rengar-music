@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 class SourceImportChoiceDialog extends StatelessWidget {
-  const SourceImportChoiceDialog({super.key, this.name = '音源'});
-  final String name;
+  const SourceImportChoiceDialog({super.key});
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
-    title: Text('导入$name'),
+    title: Text('导入插件'),
     content: SizedBox(
       width: 400,
       child: Column(
@@ -83,8 +82,7 @@ class _ImportOption extends StatelessWidget {
 }
 
 class RemoteSourceImportDialog extends StatefulWidget {
-  const RemoteSourceImportDialog({super.key, this.name = '音源'});
-  final String name;
+  const RemoteSourceImportDialog({super.key});
 
   @override
   State<RemoteSourceImportDialog> createState() =>
@@ -100,7 +98,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
   Widget build(BuildContext context) => AlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
-    title: Text('从远程导入${widget.name}'),
+    title: Text('从远程导入插件'),
     content: SizedBox(
       width: 400,
       child: TextField(
@@ -110,7 +108,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(
-          labelText: '${widget.name} URL',
+          labelText: '插件 URL',
           hintText: 'https://example.org/plugin.js',
           prefixIcon: const Icon(Icons.link_rounded),
           border: const OutlineInputBorder(),

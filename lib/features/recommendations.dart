@@ -135,7 +135,7 @@ class Recommendations extends StatefulWidget {
   const Recommendations({
     super.key,
     required this.music,
-    this.onOfficialData,
+    this.onManagePlugins,
     this.categoryMenu,
     this.chartMenu,
     this.searchActive = false,
@@ -145,7 +145,7 @@ class Recommendations extends StatefulWidget {
     this.wideLayout = false,
   });
   final MusicController music;
-  final VoidCallback? onOfficialData;
+  final VoidCallback? onManagePlugins;
   final MenuController? categoryMenu;
   final MenuController? chartMenu;
   final bool searchActive;
@@ -650,7 +650,7 @@ class _RecommendationsState extends State<Recommendations> {
                       searchBar,
                       const SizedBox(height: 27),
                     ],
-                    _DiscoveryEmptyState(widget.onOfficialData),
+                    _DiscoveryEmptyState(widget.onManagePlugins),
                     const SizedBox(height: 28),
                     _DiscoveryMoodSection(
                       singleRow: constraints.maxWidth - 48 >= 760,
@@ -815,7 +815,7 @@ class _RecommendationsState extends State<Recommendations> {
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _DiscoveryEmptyState(widget.onOfficialData),
+                                _DiscoveryEmptyState(widget.onManagePlugins),
                                 const SizedBox(height: 28),
                                 const _DiscoveryMoodSection(),
                               ],
@@ -823,8 +823,8 @@ class _RecommendationsState extends State<Recommendations> {
                           : _status(
                               context,
                               Icons.extension_outlined,
-                              '当前平台暂无歌单能力',
-                              '请通过搜索栏切换平台，或导入支持歌单的插件。',
+                              '发现插件未配置',
+                              '请切换平台，或启用支持发现的插件。',
                             ),
                     )
                   else ...[
@@ -1072,7 +1072,8 @@ class _RecommendationsState extends State<Recommendations> {
                           child: Row(
                             children: [
                               Expanded(child: chartHeading(chartTitle!)),
-                              if (chartSongs.isNotEmpty)
+                              if (chartSongs.isNotEmpty &&
+                                  music.canPlaySong(chartSongs.first))
                                 IconButton.filledTonal(
                                   tooltip: '播放榜单',
                                   onPressed: () => music.play(
@@ -1188,8 +1189,8 @@ class _RecommendationsState extends State<Recommendations> {
 }
 
 class _DiscoveryEmptyState extends StatelessWidget {
-  const _DiscoveryEmptyState(this.onOfficialData);
-  final VoidCallback? onOfficialData;
+  const _DiscoveryEmptyState(this.onManagePlugins);
+  final VoidCallback? onManagePlugins;
 
   @override
   Widget build(BuildContext context) {
@@ -1274,11 +1275,11 @@ class _DiscoveryEmptyState extends StatelessWidget {
               height: 1.5,
             ),
           ),
-          if (onOfficialData != null)
+          if (onManagePlugins != null)
             TextButton.icon(
-              onPressed: onOfficialData,
+              onPressed: onManagePlugins,
               icon: const Icon(Icons.extension_outlined),
-              label: const Text('官方数据插件'),
+              label: const Text('管理插件'),
             ),
         ],
       ),
@@ -1752,7 +1753,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       runSpacing: 10,
       children: [
         FilledButton.icon(
-          onPressed: songs.isEmpty
+          onPressed: songs.isEmpty || !widget.music.canPlaySong(songs.first)
               ? null
               : () => widget.music.play(
                   songs.first,

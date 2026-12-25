@@ -41,6 +41,13 @@ Future<void> showSongDownload(
     }
   }
 
+  if (!music.canResolveSong(song)) {
+    showDownloadMessage('下载插件未配置');
+    return;
+  }
+  if (song.sourceId == officialDataId && music.selectedSource != null) {
+    song = song.withPlaybackSource(music.selectedSource!.id);
+  }
   final options = music.downloadQualitiesForSong(song);
   if (options.noMatch) {
     showDownloadMessage('该音源与歌曲没有匹配的音质');

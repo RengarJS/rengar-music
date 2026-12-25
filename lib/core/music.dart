@@ -147,11 +147,9 @@ class MusicController extends ChangeNotifier {
 
   Future<DownloadAddress> _resolveDownload(Song song, String? quality) async {
     if (song.url != null) return DownloadAddress(song.url!);
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     if (source == null || song.id.isEmpty || song.source.isEmpty) {
-      throw const FormatException('找不到歌曲所属的音源');
+      throw const FormatException('下载插件未配置');
     }
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${source.id}.js')
@@ -241,9 +239,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> _resolveDownloadLyrics(Song song) async {
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     if (source == null || song.id.isEmpty || song.source.isEmpty) return null;
     return _songLyrics(song, source);
   }
@@ -286,6 +282,25 @@ class MusicController extends ChangeNotifier {
 
   bool _storageInitialized = false;
   List<MusicSource> sources = [];
+  final _disabledSources = <String>{};
+  Iterable<MusicSource> get enabledSources =>
+      sources.where((s) => !_disabledSources.contains(s.id));
+
+  Future<void> enableSource(MusicSource source, bool enabled) async {
+    if (source == officialData) return enableData(enabled);
+    if (!sources.contains(source)) throw const FormatException('插件已变更，请重试');
+    if (enabled == enabledSources.contains(source)) return;
+    if (enabled) {
+      final error = activationError(source);
+      if (error != null) throw FormatException(error);
+      _disabledSources.remove(source.id);
+    } else {
+      _disabledSources.add(source.id);
+    }
+    _selectedSourceId = enabled ? source.id : selectedSource?.id;
+    await Future.wait([_dataChanged(), _saveSources(), _saveSelectedSource()]);
+  }
+
   static const selectedSourcePreferenceKey = 'selected_source_id';
   String? _selectedSourceId;
   Map<String, Map<String, String>> _platformQualities = {};
@@ -305,9 +320,7 @@ class MusicController extends ChangeNotifier {
   }
 
   String qualityName(Song song, String? quality) {
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     final provider = source?.platforms
         .where((item) => item.id == song.source)
         .firstOrNull;
@@ -339,8 +352,10 @@ class MusicController extends ChangeNotifier {
       .toList();
 
   MusicSource? get selectedSource =>
-      sources.where((source) => source.id == _selectedSourceId).firstOrNull ??
-      sources.firstOrNull;
+      enabledSources
+          .where((source) => source.id == _selectedSourceId)
+          .firstOrNull ??
+      enabledSources.firstOrNull;
   List<LocalPlaylist> _localPlaylists = [
     LocalPlaylist.favorites,
     LocalPlaylist.local,
@@ -849,9 +864,7 @@ class MusicController extends ChangeNotifier {
     if (song.url != null) {
       return (qualities: const [], preferred: null, noMatch: false);
     }
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     final provider = source?.platforms
         .where((item) => item.id == song.source && item.canResolve)
         .firstOrNull;
@@ -942,9 +955,7 @@ class MusicController extends ChangeNotifier {
   void _prepareRestoredSongQualities() {
     final song = current;
     if (song == null || song.url != null || song.sourceId == null) return;
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     if (source == null) return;
     final provider = source.platforms
         .where((item) => item.id == song.source && item.canResolve)
@@ -976,9 +987,7 @@ class MusicController extends ChangeNotifier {
   }
 
   void _setSongPlatformQuality(Song song, String quality, {String? onlyIf}) {
-    final source = sources
-        .where((item) => item.id == song.sourceId)
-        .firstOrNull;
+    final source = _playbackSourceFor(song);
     final provider = source?.platforms
         .where((item) => item.id == song.source && item.canResolve)
         .firstOrNull;
@@ -1071,7 +1080,7 @@ class MusicController extends ChangeNotifier {
     }
     final generation = _playGeneration;
     final candidates = <(MusicSource, PluginProvider)>[
-      for (final source in sources)
+      for (final source in enabledSources)
         for (final provider in source.platforms)
           if (provider.canSearch &&
               provider.canResolve &&
@@ -1339,12 +1348,12 @@ class MusicController extends ChangeNotifier {
     await loadPlayCounts();
     if (_disposed) return;
     try {
-      sources = (await storage.readSources())
-          .map(
-            (value) =>
-                MusicSource.fromJson(jsonDecode(value) as Map<String, dynamic>),
-          )
-          .toList();
+      sources = (await storage.readSources()).map((value) {
+        final json = jsonDecode(value) as Map<String, dynamic>;
+        final source = MusicSource.fromJson(json);
+        if (json['disabled'] == true) _disabledSources.add(source.id);
+        return source;
+      }).toList();
     } catch (_) {
       sources = [];
     }
@@ -1375,6 +1384,10 @@ class MusicController extends ChangeNotifier {
     }
     _selectedSourceId = await storage.readSelectedSource();
     await _restoreData();
+    for (final source in sources) {
+      if (activationError(source) != null) _disabledSources.add(source.id);
+    }
+    _selectedSourceId = selectedSource?.id;
     await _loadProviders();
     if (_disposed) return;
     await _restoreQueue();
@@ -1467,7 +1480,9 @@ class MusicController extends ChangeNotifier {
 
   Future<(MusicSource, String)> _recommendationSource(String providerId) async {
     final source = discoverySource(providerId);
-    if (source == null) throw const FormatException('请先导入 Rengar Music 插件');
+    if (_platform(source, providerId)?.canDiscover != true || source == null) {
+      throw const FormatException('发现插件未配置');
+    }
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${source.id}.js')
         .readAsString();
@@ -1587,7 +1602,13 @@ class MusicController extends ChangeNotifier {
     bool isRank = false,
   }) async {
     final source = dataSource(playlist.sourceId);
-    if (source == null) throw const FormatException('音源已删除');
+    if (source == null ||
+        _platform(source, playlist.provider)?.capabilities.contains(
+              isRank ? 'rank.detail' : 'playlist.detail',
+            ) !=
+            true) {
+      throw FormatException(isRank ? '榜单插件未配置' : '歌单插件未配置');
+    }
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${source.id}.js')
         .readAsString();
@@ -1658,7 +1679,7 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> selectSource(MusicSource source) async {
-    if (!sources.any((item) => item.id == source.id) ||
+    if (!enabledSources.any((item) => item.id == source.id) ||
         selectedSource?.id == source.id) {
       return;
     }
@@ -1693,7 +1714,7 @@ class MusicController extends ChangeNotifier {
         .where((p) => p.id == selectedProvider)
         .firstOrNull;
     if (source == null || provider == null) {
-      error = source == null ? '请先导入 Rengar Music 插件' : '插件未提供搜索能力';
+      error = '搜索插件未配置';
       notifyListeners();
       return;
     }
@@ -1824,7 +1845,7 @@ class MusicController extends ChangeNotifier {
     if (bytes == null) return SourceImportResult.cancelled;
     final (_, manifest) = await _inspectSource(bytes);
     if (manifest.id == officialDataId) {
-      throw const FormatException('请在设置中安装官方数据插件');
+      return _importData(bytes, manifest, confirm);
     }
     final existing = sources
         .where((source) => source.pluginId == manifest.id)
@@ -1863,9 +1884,11 @@ class MusicController extends ChangeNotifier {
     await dir.create(recursive: true);
     await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
     final hadSource = selectedSource != null;
-    sources = [...sources, _sourceFromManifest(id, manifest)];
+    final added = _sourceFromManifest(id, manifest);
+    if (activationError(added) != null) _disabledSources.add(id);
+    sources = [...sources, added];
     Future<void>? loadingProviders;
-    if (!hadSource) {
+    if (!hadSource && selectedSource != null) {
       _selectedSourceId = id;
       _clearSearch();
       clearRecommendationCache();
@@ -1873,7 +1896,7 @@ class MusicController extends ChangeNotifier {
     }
     if (!_disposed) notifyListeners();
     await _saveSources();
-    if (!hadSource) {
+    if (!hadSource && selectedSource != null) {
       await Future.wait([_saveSelectedSource(), ?loadingProviders]);
     }
     if (!_disposed) notifyListeners();
@@ -1884,6 +1907,7 @@ class MusicController extends ChangeNotifier {
     MusicSource source, {
     required Future<bool> Function(PluginManifest manifest) confirm,
   }) async {
+    if (source == _officialData) return updateData(confirm: confirm);
     final installed = sources
         .where(
           (item) => item.id == source.id && item.pluginId == source.pluginId,
@@ -1932,6 +1956,7 @@ class MusicController extends ChangeNotifier {
       '${(await getApplicationSupportDirectory()).path}/plugins',
     );
     await dir.create(recursive: true);
+    final updated = _sourceFromManifest(source.id, manifest);
     final temporary = File(
       '${dir.path}/${source.id}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
@@ -1940,11 +1965,14 @@ class MusicController extends ChangeNotifier {
       if (_disposed || !sources.contains(source)) {
         return false;
       }
+      final error = activationError(updated);
+      if (enabledSources.contains(source) && error != null) {
+        throw FormatException('更新后无法启用：$error。请先禁用该插件');
+      }
       await temporary.rename('${dir.path}/${source.id}.js');
     } finally {
       if (await temporary.exists()) await temporary.delete();
     }
-    final updated = _sourceFromManifest(source.id, manifest);
     sources = [
       for (final item in sources)
         if (item.id == source.id) updated else item,
@@ -1985,6 +2013,7 @@ class MusicController extends ChangeNotifier {
     final file = File('${dir.path}/plugins/${source.id}.js');
     if (await file.exists()) await file.delete();
     sources = sources.where((item) => item.id != source.id).toList();
+    _disabledSources.remove(source.id);
     _platformQualities.remove(source.id);
     _selectedProviders.remove(source.id);
     Future<void>? loadingProviders;
@@ -2009,7 +2038,16 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _saveSources() => _storageInitialized
-      ? storage.saveSources(sources.map((s) => jsonEncode(s.toJson())).toList())
+      ? storage.saveSources(
+          sources
+              .map(
+                (s) => jsonEncode({
+                  ...s.toJson(),
+                  if (_disabledSources.contains(s.id)) 'disabled': true,
+                }),
+              )
+              .toList(),
+        )
       : Future.value();
 
   List<Song> _uniqueSongs(Iterable<Song> songs) {
@@ -2219,8 +2257,10 @@ class MusicController extends ChangeNotifier {
     String? localPlaylistId,
     Map<(String, String, String?), DownloadTask>? localDownloads,
   }) async {
-    if (song.sourceId == officialDataId && selectedSource == null) {
-      AppErrors.report(const FormatException('请先导入播放音源'));
+    if (song.sourceId != null &&
+        localDownloads?[_songKey(song)] == null &&
+        !canResolveSong(song)) {
+      AppErrors.report(const FormatException('播放插件未配置'));
       return;
     }
     _localDownloads = localDownloads ?? const {};
@@ -2818,6 +2858,13 @@ class MusicController extends ChangeNotifier {
 
   Future<void> playQueueIndex(int index, {Duration? position}) async {
     if (index < 0 || index >= queue.length) return;
+    final song = queue[index];
+    if (song.sourceId != null &&
+        !_localDownloads.containsKey(_songKey(song)) &&
+        !canPlaySong(song)) {
+      AppErrors.report(const FormatException('播放插件未配置'));
+      return;
+    }
     _pendingRemovedIndex = null;
     _waitingForNext = false;
     await _playSong(queue[index], index, position: position);
@@ -2832,7 +2879,9 @@ class MusicController extends ChangeNotifier {
     bool preserveQualityAttempts = false,
     bool preservePlatformAttempts = false,
   }) async {
-    if (song.sourceId == officialDataId && selectedSource != null) {
+    if (song.sourceId == officialDataId &&
+        selectedSource != null &&
+        !_localDownloads.containsKey(_songKey(song))) {
       song = song.withPlaybackSource(selectedSource!.id);
       if (index >= 0) queue[index] = song;
     }
@@ -2937,14 +2986,14 @@ class MusicController extends ChangeNotifier {
         _currentQuality = localTask.quality;
       }
       if (localFile == null && address == null) {
-        final source = sources
+        final source = enabledSources
             .where((source) => source.id == song.sourceId)
             .firstOrNull;
         if (source == null || song.id.isEmpty || song.source.isEmpty) {
-          throw const FormatException('找不到这首歌曲所属的音源，请重新搜索');
+          throw const FormatException('播放插件未配置');
         }
         if (!source.platforms.any((p) => p.id == song.source && p.canResolve)) {
-          throw const FormatException('该平台不支持播放');
+          throw const FormatException('播放插件未配置');
         }
         final provider = source.platforms.firstWhere(
           (p) => p.id == song.source && p.canResolve,
@@ -2998,7 +3047,7 @@ class MusicController extends ChangeNotifier {
             cancellationToken: cancellation,
           );
           if (generation != _playGeneration || _disposed) return;
-          if (!sources.any((item) => item.id == source.id)) {
+          if (!enabledSources.any((item) => item.id == source.id)) {
             throw const FormatException('音源已被删除，请重新搜索');
           }
           if (result['ok'] != true) {
@@ -3499,9 +3548,11 @@ class MusicController extends ChangeNotifier {
       }
       final providerId = target.source;
       final sourceId = target.sourceId;
-      final source = sources.where((item) => item.id == sourceId).firstOrNull;
+      final source = enabledSources
+          .where((item) => item.id == sourceId)
+          .firstOrNull;
       if (source == null || target.id.isEmpty || providerId.isEmpty) {
-        lyricsError = '暂无歌词';
+        lyricsError = !local && source == null ? '歌词插件未配置' : '暂无歌词';
         return;
       }
       final key = jsonEncode([source.id, providerId, target.id]);
@@ -3518,10 +3569,10 @@ class MusicController extends ChangeNotifier {
       );
       if (generation != _lyricsGeneration || _disposed) return;
       if (document == null) {
-        lyricsError = local ? '暂无歌词' : '该音源暂不支持歌词';
+        lyricsError = local ? '暂无歌词' : '歌词插件未配置';
         return;
       }
-      if (!sources.any((item) => item.id == source.id)) {
+      if (!enabledSources.any((item) => item.id == source.id)) {
         lyricsError = '音源已删除';
         return;
       }

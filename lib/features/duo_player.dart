@@ -86,10 +86,14 @@ class _DuoPlayer extends StatelessWidget {
                                     child: CircularProgressIndicator(),
                                   )
                                 : music.lyrics.isEmpty
-                                ? const Center(
+                                ? Center(
                                     child: Text(
-                                      '暂无歌词',
-                                      style: TextStyle(color: Colors.white70),
+                                      music.lyricsError == '歌词插件未配置'
+                                          ? '歌词插件未配置'
+                                          : '暂无歌词',
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                      ),
                                     ),
                                   )
                                 : LyricsView(

@@ -7,6 +7,39 @@ PluginProvider? _platform(MusicSource? source, String? id) =>
     ? source?.aggregate
     : source?.platforms.where((p) => p.id == id).firstOrNull;
 
+bool _canFindSongs(PluginProvider p) =>
+    p.canDiscover ||
+    (p.canSearch && p.searchTypes.any((t) => t.kind == 'song'));
+
+String pluginType(List<PluginProvider> platforms) =>
+    platforms.isNotEmpty &&
+        platforms.every((p) => p.canResolve && _canFindSongs(p)) &&
+        platforms.any((p) => p.canSearch) &&
+        platforms.any((p) => p.canDiscover) &&
+        platforms.any((p) => p.canGetLyrics)
+    ? '完整插件'
+    : '功能插件';
+
+String? _activationError(MusicSource source, MusicSource? data) {
+  if (source.pluginId == officialDataId) {
+    return source.platforms.any(
+          (p) => p.canSearch || p.canDiscover || p.canGetLyrics,
+        )
+        ? null
+        : '缺少搜索、发现或歌词功能';
+  }
+  if (source.platforms.isEmpty) return '未声明平台';
+  for (final p in source.platforms) {
+    if (!p.canResolve) return '${p.name}缺少播放功能';
+    if (_canFindSongs(p)) continue;
+    final extra = _platform(data, p.id);
+    if (extra == null || !_canFindSongs(extra)) {
+      return '${p.name}缺少单曲搜索或发现，请先启用支持该平台的官方数据插件';
+    }
+  }
+  return null;
+}
+
 extension OfficialData on MusicController {
   MusicSource? get officialData => _officialData;
   MusicSource? get enabledData => _dataEnabled ? _officialData : null;
@@ -14,7 +47,37 @@ extension OfficialData on MusicController {
 
   MusicSource? dataSource(String id) => id == officialDataId
       ? enabledData
-      : sources.where((s) => s.id == id).firstOrNull;
+      : enabledSources.where((s) => s.id == id).firstOrNull;
+
+  String? activationError(MusicSource source) =>
+      _activationError(source, enabledData);
+
+  void _checkDependencies(MusicSource? data) {
+    for (final source in enabledSources) {
+      if (_activationError(source, data) != null &&
+          activationError(source) == null) {
+        throw FormatException('「${source.name}」依赖此插件，请先禁用「${source.name}」');
+      }
+    }
+  }
+
+  bool get canSearchCurrentPlatform =>
+      searchProviders.any((p) => p.id == selectedProvider);
+
+  bool canPlaySong(Song song) => song.isLocalAudio || canResolveSong(song);
+
+  bool canDownloadSong(Song song) =>
+      !song.isLocalAudio &&
+      canResolveSong(song) &&
+      !downloadQualitiesForSong(song).noMatch;
+
+  MusicSource? _playbackSourceFor(Song song) => song.sourceId == officialDataId
+      ? selectedSource
+      : enabledSources.where((s) => s.id == song.sourceId).firstOrNull;
+
+  bool canResolveSong(Song song) =>
+      song.url != null ||
+      _platform(_playbackSourceFor(song), song.source)?.canResolve == true;
 
   MusicSource? discoverySource(String? provider) =>
       _platform(selectedSource, provider)?.canDiscover == true
@@ -79,6 +142,10 @@ extension OfficialData on MusicController {
 
   Future<MusicSource> _checkData(List<int> bytes) async {
     final (_, manifest) = await _inspectSource(bytes);
+    return _validateData(manifest);
+  }
+
+  MusicSource _validateData(PluginManifest manifest) {
     if (manifest.id != officialDataId ||
         manifest.providers.any(
           (p) => p.capabilities.any(
@@ -107,6 +174,9 @@ extension OfficialData on MusicController {
         if (!await file.exists()) continue;
         _officialData = await _checkData(await file.readAsBytes());
         _dataEnabled = enabled;
+        if (enabled && activationError(_officialData!) != null) {
+          await enableData(false);
+        }
         return;
       }
     } catch (error, stack) {
@@ -114,17 +184,12 @@ extension OfficialData on MusicController {
     }
   }
 
-  Future<SourceImportResult> importData({
-    List<int>? fileBytes,
-    String? url,
-    required Future<bool> Function(MusicSource next, MusicSource? current)
-    confirm,
-  }) async {
-    final bytes =
-        fileBytes ??
-        (url == null ? await _pickSourceFile() : await downloadSource(url));
-    if (bytes == null) return SourceImportResult.cancelled;
-    final next = await _checkData(bytes);
+  Future<SourceImportResult> _importData(
+    List<int> bytes,
+    PluginManifest manifest,
+    Future<bool> Function(PluginManifest, MusicSource?) confirm,
+  ) async {
+    final next = _validateData(manifest);
     final current = _officialData;
     if (current != null &&
         compareSourceVersions(next.version, current.version) == 0) {
@@ -134,7 +199,7 @@ extension OfficialData on MusicController {
       bytes,
       next,
       current,
-      () => confirm(next, current),
+      () => confirm(manifest, current),
     );
     if (!saved) return SourceImportResult.cancelled;
     return current == null
@@ -143,7 +208,7 @@ extension OfficialData on MusicController {
   }
 
   Future<SourceUpdateResult> updateData({
-    required Future<bool> Function(MusicSource next) confirm,
+    required Future<bool> Function(PluginManifest next) confirm,
   }) async {
     final current = _officialData;
     if (current == null) throw const FormatException('请先导入官方数据插件');
@@ -151,14 +216,20 @@ extension OfficialData on MusicController {
     final url = await PluginEngine.inspectUpdateUrl(script);
     if (url == null) throw const FormatException('该数据插件未提供在线更新');
     final bytes = await downloadSource(url.toString());
-    final next = await _checkData(bytes);
+    final (_, manifest) = await _inspectSource(bytes);
+    final next = _validateData(manifest);
     if (_disposed || current != _officialData) {
       return SourceUpdateResult.cancelled;
     }
     if (compareSourceVersions(next.version, current.version)! <= 0) {
       return SourceUpdateResult.upToDate;
     }
-    final saved = await _saveData(bytes, next, current, () => confirm(next));
+    final saved = await _saveData(
+      bytes,
+      next,
+      current,
+      () => confirm(manifest),
+    );
     return saved ? SourceUpdateResult.updated : SourceUpdateResult.cancelled;
   }
 
@@ -169,7 +240,9 @@ extension OfficialData on MusicController {
     Future<bool> Function() confirm,
   ) async {
     final wasEnabled = _dataEnabled;
-    final enabled = current == null || _dataEnabled;
+    final enabled = current == null
+        ? activationError(next) == null
+        : _dataEnabled;
     if (_disposed || !await confirm()) return false;
     if (_disposed || current != _officialData || wasEnabled != _dataEnabled) {
       throw const FormatException('插件状态已变化，请重试');
@@ -184,6 +257,11 @@ extension OfficialData on MusicController {
       if (_disposed || current != _officialData || wasEnabled != _dataEnabled) {
         throw const FormatException('插件状态已变化，请重试');
       }
+      if (enabled) {
+        final error = activationError(next);
+        if (error != null) throw FormatException(error);
+        _checkDependencies(next);
+      }
       await temp.rename(file.path);
     } finally {
       if (await temp.exists()) await temp.delete();
@@ -196,6 +274,9 @@ extension OfficialData on MusicController {
 
   Future<void> enableData(bool enabled) async {
     if (_officialData == null || enabled == _dataEnabled) return;
+    if (!enabled) _checkDependencies(null);
+    final error = activationError(_officialData!);
+    if (enabled && error != null) throw FormatException(error);
     await (await _dataFile(_dataEnabled))
         .rename((await _dataFile(enabled)).path);
     _dataEnabled = enabled;
@@ -204,6 +285,7 @@ extension OfficialData on MusicController {
 
   Future<void> uninstallData() async {
     if (_officialData == null) return;
+    if (_dataEnabled) _checkDependencies(null);
     await (await _dataFile(_dataEnabled)).delete();
     _officialData = null;
     _dataEnabled = false;

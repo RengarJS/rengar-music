@@ -30,6 +30,35 @@ Map<String, dynamic> _group(
 ) => {'id': id, 'title': title, 'children': children};
 
 void main() {
+  test('导入和列表按同一平台的能力区分插件类型', () {
+    PluginProvider platform(List<String> capabilities) =>
+        PluginProvider(id: 'tone', name: 'Tone', capabilities: capabilities);
+    expect(
+      pluginType([
+        platform(['search']),
+      ]),
+      '功能插件',
+    );
+    expect(
+      pluginType([
+        platform(['music.resolve']),
+      ]),
+      '功能插件',
+    );
+    expect(
+      pluginType([
+        platform(['discover', 'music.resolve']),
+      ]),
+      '功能插件',
+    );
+    expect(
+      pluginType([
+        platform(['music.resolve', 'search', 'lyrics.get', 'discover']),
+      ]),
+      '完整插件',
+    );
+  });
+
   Future<_DynamicDiscoveryMusic> pumpHome(
     WidgetTester tester,
     DeviceType type,
@@ -77,6 +106,100 @@ void main() {
     expect(tester.getTopLeft(label).dx, tester.getTopLeft(find.text('主题色')).dx);
   }
 
+  test('多个音源可同时启用，手动开启优先，关闭后回退', () async {
+    final music = _DynamicDiscoveryMusic();
+    addTearDown(music.dispose);
+    MusicSource source(String id) => MusicSource(
+      id: id,
+      pluginId: id,
+      name: id,
+      version: '1',
+      author: '',
+      platforms: const [
+        PluginProvider(
+          id: 'tone',
+          name: 'Tone',
+          capabilities: ['search', 'music.resolve'],
+        ),
+      ],
+    );
+    final a = source('a'), b = source('b');
+    music.sources = [a, b];
+    await music.enableSource(b, false);
+    await music.enableSource(b, true);
+    expect(music.enabledSources, [a, b]);
+    expect(music.selectedSource, b);
+    await music.enableSource(b, false);
+    expect(music.selectedSource, a);
+  });
+
+  testWidgets('只有发现时点击搜索提示未配置', (tester) async {
+    final music = await pumpHome(tester, DeviceType.pc);
+    music.applySource(version: '1', discoverable: true);
+    music.searchProviders = [];
+    music.refreshPlugins();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pump();
+    expect(find.text('搜索插件未配置'), findsWidgets);
+    expect(find.byType(EditableText), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('音质管理只展示可设置的平台', (tester) async {
+    final music = await pumpHome(tester, DeviceType.mobile);
+    music.applySource(version: '1', discoverable: false);
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('插件管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('功能插件'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('搜索（单曲）'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('插件操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('音质管理'), findsNothing);
+    expect(find.text('禁用插件'), findsNothing);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('plugin-switch-demo'));
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(find.text('当前'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(music.selectedSource, isNull);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(find.text('已禁用'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    music.sources.first.platforms.add(
+      const PluginProvider(
+        id: 'audio',
+        name: '播放平台',
+        capabilities: ['music.resolve'],
+        qualities: ['low', 'high'],
+        qualityNames: {'low': '标准', 'high': '高清'},
+      ),
+    );
+    music.refreshPlugins();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('插件操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('音质管理'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放平台'), findsOneWidget);
+    expect(find.text('测试平台'), findsNothing);
+    expect(find.text('高清'), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放平台'), findsNothing);
+  });
+
   testWidgets('手机设置逐页进入并返回一级列表', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
     await tester.tap(find.text('我的'));
@@ -84,9 +207,9 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     checkDuoSetting(tester);
-    await tester.tap(find.text('音源与音质'));
+    await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
-    expect(find.text('导入音源'), findsOneWidget);
+    expect(find.text('导入插件'), findsOneWidget);
     expect(find.text('主题色'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -117,9 +240,9 @@ void main() {
     await tester.pumpAndSettle();
     checkDuoSetting(tester);
     expect(find.text('主题色'), findsOneWidget);
-    await tester.tap(find.text('音源与音质'));
+    await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
-    expect(find.text('导入音源'), findsOneWidget);
+    expect(find.text('导入插件'), findsOneWidget);
     await tester.tap(find.text('通用'));
     await tester.pumpAndSettle();
     expect(find.text('主题色'), findsOneWidget);
@@ -130,14 +253,14 @@ void main() {
     expect(find.byKey(const ValueKey('discovery_empty_state')), findsOneWidget);
     expect(find.text('音乐，让每一刻更动听'), findsOneWidget);
 
-    // 进入 设置 -> 音源与音质，使发现页位于路由栈下方
+    // 进入 设置 -> 插件管理，使发现页位于路由栈下方
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     checkDuoSetting(tester);
-    await tester.tap(find.text('音源与音质'));
+    await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
 
-    final detail = find.text('导入音源');
+    final detail = find.text('导入插件');
     final menu = find.text('通用').first;
     expect(tester.getCenter(menu).dx, lessThan(tester.getCenter(detail).dx));
     final position = tester.getCenter(menu);
@@ -153,7 +276,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(detail, findsOneWidget);
 
-    // 1. 首次导入音源（先进入仅支持搜索的旧版本，再更新为支持发现的新版本）
+    // 1. 首次导入插件（先进入仅支持搜索的旧版本，再更新为支持发现的新版本）
     music.applySource(version: '1.0.0', discoverable: false);
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -161,13 +284,13 @@ void main() {
 
     expect(find.byKey(const ValueKey('discovery_empty_state')), findsNothing);
     expect(find.text('音乐，让每一刻更动听'), findsNothing);
-    expect(find.text('当前平台暂无歌单能力'), findsOneWidget);
+    expect(find.text('发现插件未配置'), findsOneWidget);
     expect(music.discoveryRequests, 0);
 
     // 2. 更新音源，即使 providerId 不变且曾先收到中间通知，发现页也会刷新并拉取发现内容
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('音源与音质'));
+    await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
 
     music.applySource(version: '2.0.0', discoverable: true);
@@ -175,7 +298,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(find.text('当前平台暂无歌单能力'), findsNothing);
+    expect(find.text('发现插件未配置'), findsNothing);
     expect(find.text('发现歌单 v2.0.0'), findsOneWidget);
     expect(find.text('插件歌单区域'), findsOneWidget);
     expect(find.text('热门'), findsNothing);
@@ -203,6 +326,8 @@ void main() {
 
 class _DynamicDiscoveryMusic extends MusicController {
   _DynamicDiscoveryMusic() : super(player: _Player());
+
+  void refreshPlugins() => notifyListeners();
 
   int discoveryRequests = 0;
 

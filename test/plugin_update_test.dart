@@ -52,8 +52,9 @@ export default {
   manifest: {
     apiVersion: 1, id: '$pluginId', name: 'Online test', version: '$version',
     updateUrl: '$baseUrl$updatePath',
-    providers: [{ id: 'tone', name: 'Tone', capabilities: ['search'] }]
+    providers: [{ id: 'tone', name: 'Tone', capabilities: ['search','music.resolve'] }]
   },
+  resolve() {},
   search() { return { items: [{ id: 'song', title: '$version' }] }; }
 }
 ''',
@@ -169,8 +170,8 @@ export default {
 
       await pluginFile.writeAsString(
         original.replaceFirst(
-          "capabilities: ['search']",
-          "capabilities: ['search'], qualities: ['128k']",
+          "capabilities: ['search','music.resolve']",
+          "capabilities: ['search','music.resolve'], qualities: ['128k']",
         ),
       );
       updatePath = '/latest';

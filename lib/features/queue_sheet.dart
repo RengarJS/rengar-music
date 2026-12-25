@@ -297,16 +297,18 @@ class QueueSongTile extends StatelessWidget {
 
   List<SongItemAction> _actions(BuildContext context) {
     return [
-      SongItemAction(
-        label: '播放',
-        icon: Icons.play_arrow_rounded,
-        onSelected: () => _runAction(context, _SongAction.play),
-      ),
-      SongItemAction(
-        label: '下一首播放',
-        icon: Icons.playlist_play_rounded,
-        onSelected: () => _runAction(context, _SongAction.playNext),
-      ),
+      if (music.canPlaySong(song)) ...[
+        SongItemAction(
+          label: '播放',
+          icon: Icons.play_arrow_rounded,
+          onSelected: () => _runAction(context, _SongAction.play),
+        ),
+        SongItemAction(
+          label: '下一首播放',
+          icon: Icons.playlist_play_rounded,
+          onSelected: () => _runAction(context, _SongAction.playNext),
+        ),
+      ],
       SongItemAction(
         label: '添加到播放列表',
         icon: Icons.queue_music_rounded,
@@ -326,7 +328,7 @@ class QueueSongTile extends StatelessWidget {
       SongItemAction(
         label: '下载',
         icon: Icons.download_rounded,
-        onSelected: song.isLocalAudio
+        onSelected: !music.canDownloadSong(song)
             ? null
             : () => showSongDownload(context, music, song),
       ),
@@ -352,6 +354,10 @@ class QueueSongTile extends StatelessWidget {
     tapIdentity: (song.id, song.source, song.sourceId),
     actionsBuilder: _actions,
     onTap: () {
+      if (song.sourceId != null && !music.canPlaySong(song)) {
+        AppErrors.report(const FormatException('播放插件未配置'));
+        return;
+      }
       animateSongToPlayer(
         context,
         music,

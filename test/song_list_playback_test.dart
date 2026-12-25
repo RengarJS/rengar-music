@@ -139,6 +139,10 @@ void main() {
     for (final message in ['已添加到播放列表', '歌曲已在播放列表中']) {
       await tester.longPress(find.text('歌曲'));
       await tester.pumpAndSettle();
+      expect(
+        tester.widget<ListTile>(find.widgetWithText(ListTile, '下载')).enabled,
+        isFalse,
+      );
       await tester.tap(find.text('添加到播放列表'));
       await tester.pumpAndSettle();
       expect(find.text(message), findsOneWidget);

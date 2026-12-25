@@ -295,7 +295,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
-    if (!music.sources.any((source) => source.pluginId.isNotEmpty)) {
+    if (!music.canSearchCurrentPlatform) {
       _showSourceToast();
       return;
     }
@@ -330,7 +330,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                     vertical: 11,
                   ),
                   child: Text(
-                    '请先配置音源',
+                    '搜索插件未配置',
                     style: TextStyle(color: scheme.onInverseSurface),
                   ),
                 ),
@@ -374,7 +374,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     final scheme = Theme.of(context).colorScheme;
     final device = ref.watch(deviceInfoProvider);
     final wideLayout = device.isPad || device.isPc;
-    final hasSource = music.sources.any((source) => source.pluginId.isNotEmpty);
+    final hasSource = (music.browsingSource?.pluginId.isNotEmpty ?? false);
     final detail = music.searchGroup;
     final showGroup =
         detail != null && music.searchSections.contains(detail.section);
@@ -1047,14 +1047,17 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     return preview ? _playlists(lists, section) : _playlistGrid(lists, section);
   }
 
-  Widget _playAll(List<Song> songs) => FilledButton.icon(
-    style: FilledButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-    ),
-    onPressed: () => music.play(songs.first, songs: songs),
-    icon: const Icon(Icons.play_arrow_rounded),
-    label: const Text('播放全部'),
-  );
+  Widget _playAll(List<Song> songs) =>
+      songs.isEmpty || !music.canPlaySong(songs.first)
+      ? const SizedBox.shrink()
+      : FilledButton.icon(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          onPressed: () => music.play(songs.first, songs: songs),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('播放全部'),
+        );
 
   Widget _heading(String title, {VoidCallback? onTap}) => Align(
     alignment: Alignment.centerLeft,

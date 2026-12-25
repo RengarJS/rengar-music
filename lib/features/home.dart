@@ -1,4 +1,3 @@
-import 'package:rengar_music/features/official_data_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:async';
@@ -41,6 +40,17 @@ import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/features/source_import_dialogs.dart';
 
 part 'home_sidebar.dart';
+
+const _capabilityNames = {
+  'search': '搜索',
+  'discover': '发现',
+  'music.resolve': '播放、下载',
+  'lyrics.get': '歌词',
+  'playlist.list': '歌单列表',
+  'playlist.detail': '歌单详情',
+  'rank.detail': '榜单详情',
+  'audio.transform': '音频处理',
+};
 
 const _themeModeOptions = [
   (mode: ThemeMode.system, icon: Icons.brightness_auto_outlined, label: '跟随系统'),
@@ -176,10 +186,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     return await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(action == '更新' ? '发现音源更新' : '外部音源安全提示'),
+            title: Text(action == '更新' ? '发现插件更新' : '外部插件安全提示'),
             content: SingleChildScrollView(
               child: Text(
-                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
+                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n类型：${pluginType(manifest.providers)}${action == null ? ' · ${manifest.version}' : ''}\n\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
               ),
             ),
             actions: [
@@ -219,22 +229,33 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (importingSource) return;
     importingSource = true;
     try {
+      String? importedId;
       final result = await music.importSource(
         fileBytes: fileBytes,
         url: url,
-        confirm: (manifest, existing) => confirmSource(
-          manifest,
-          action: existing == null ? null : '替换',
-          currentVersion: existing?.version,
-        ),
+        confirm: (manifest, existing) {
+          importedId = manifest.id;
+          return confirmSource(
+            manifest,
+            action: existing == null ? null : '替换',
+            currentVersion: existing?.version,
+          );
+        },
       );
-      if (result == SourceImportResult.imported) message('音源已导入');
-      if (result == SourceImportResult.replaced) message('音源已替换');
-      if (result == SourceImportResult.sameVersion) message('该版本音源已导入');
+      if (result == SourceImportResult.imported) {
+        final added = [
+          ?music.officialData,
+          ...music.sources,
+        ].where((s) => s.pluginId == importedId).firstOrNull;
+        final error = added == null ? null : music.activationError(added);
+        message(error == null ? '插件已导入' : '插件已导入，未启用：$error');
+      }
+      if (result == SourceImportResult.replaced) message('插件已替换');
+      if (result == SourceImportResult.sameVersion) message('该版本插件已导入');
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
-      message(url == null ? '导入失败，请选择有效的音源文件' : '导入失败，请检查音源地址后重试');
+      message(url == null ? '导入失败，请选择有效的插件文件' : '导入失败，请检查插件地址后重试');
     } finally {
       importingSource = false;
       _sourceFiles.resume();
@@ -250,7 +271,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final notifications = GlobalNotifications.of(context);
     var showingProgress = !automatic;
     var acceptedUpdate = false;
-    if (!automatic) notifications.showProgress('正在检查音源更新…');
+    if (!automatic) notifications.showProgress('正在检查插件更新…');
     try {
       final result = await music.updateSource(
         source,
@@ -268,7 +289,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           if (confirmed &&
               mounted &&
               (!automatic || music.selectedSource?.id == source.id)) {
-            notifications.showProgress('正在更新音源…');
+            notifications.showProgress('正在更新插件…');
             showingProgress = true;
             acceptedUpdate = true;
             return true;
@@ -276,7 +297,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           return false;
         },
       );
-      if (result == SourceUpdateResult.updated) message('音源已更新');
+      if (result == SourceUpdateResult.updated) message('插件已更新');
       if (!automatic && result == SourceUpdateResult.upToDate) {
         message('未发现可用更新');
       }
@@ -295,41 +316,103 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
+  Future<void> showCapabilities(MusicSource source) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(source.name),
+      scrollable: true,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (music.activationError(source) case final error?)
+            Text('无法启用：$error'),
+          for (final p in [?source.aggregate, ...source.platforms])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(p.name),
+              subtitle: Text(
+                [
+                  for (final c in p.capabilities)
+                    if (c == 'search')
+                      '搜索（${p.searchTypes.map((t) => t.name).join('、')}）'
+                    else
+                      _capabilityNames[c] ?? c,
+                ].join('、'),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('关闭'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> togglePlugin(MusicSource source, bool enabled) async {
+    try {
+      await music.enableSource(source, enabled);
+    } on FormatException catch (error) {
+      message(error.message);
+    } catch (_) {
+      message('切换插件状态失败，请检查本地存储后重试');
+    }
+  }
+
   Future<void> showSourceMenu(
     MusicSource source,
     Offset? position, {
     BuildContext? buttonContext,
     bool haptic = true,
   }) async {
+    final data = source == music.officialData;
+    final platforms = source.platforms
+        .where((p) => music.qualityForPlatform(source, p) != null)
+        .toList();
     if (haptic) HapticFeedback.mediumImpact();
     final action = await showBubbleMenu<String>(
       context: buttonContext ?? context,
       width: 224,
       globalPosition: position,
-      items: const [
-        PopupMenuItem(
+      items: [
+        if (platforms.isNotEmpty)
+          const PopupMenuItem(
+            value: 'quality',
+            child: Row(
+              children: [
+                Icon(Icons.tune_rounded),
+                SizedBox(width: 12),
+                Text('音质管理'),
+              ],
+            ),
+          ),
+        const PopupMenuItem(
           value: 'update',
           child: Row(
             children: [
               Icon(Icons.system_update_alt_rounded),
               SizedBox(width: 12),
-              Text('更新音源'),
+              Text('更新插件'),
             ],
           ),
         ),
-        PopupMenuItem(
+        const PopupMenuItem(
           value: 'delete',
           child: Row(
             children: [
               Icon(Icons.delete_outline_rounded),
               SizedBox(width: 12),
-              Text('删除音源'),
+              Text('删除插件'),
             ],
           ),
         ),
       ],
     );
     if (!mounted) return;
+    if (data && source != music.officialData) return;
+    if (action == 'quality') return showQualities(source, platforms);
     if (action == 'update') {
       await updateSource(source);
       return;
@@ -338,7 +421,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除音源？'),
+        title: const Text('删除插件？'),
         content: Text('将从本机移除「${source.name}」。'),
         actions: [
           TextButton(
@@ -352,7 +435,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ],
       ),
     );
-    if (confirmed == true) await music.removeSource(source);
+    if (confirmed != true) return;
+    if (!data) return music.removeSource(source);
+    if (source != music.officialData) return;
+    try {
+      await music.uninstallData();
+    } on FormatException catch (error) {
+      message(error.message);
+    } catch (_) {
+      message('删除插件失败，请检查本地存储后重试');
+    }
   }
 
   @override
@@ -584,9 +676,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   void openSearch() {
     if (_recommendationCategoryMenu.isOpen) _recommendationCategoryMenu.close();
     if (_recommendationChartMenu.isOpen) _recommendationChartMenu.close();
-    if (music.searchProviders.isNotEmpty &&
-        !music.searchProviders.any((p) => p.id == music.selectedProvider)) {
-      unawaited(music.selectProvider(music.searchProviders.first.id));
+    if (!music.canSearchCurrentPlatform) {
+      message('搜索插件未配置');
+      return;
     }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
@@ -616,9 +708,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ],
     selectedProvider: music.selectedProvider,
     onPlatformSelected: onPlatformSelected ?? music.selectProvider,
-    onTap: showAppLogo ? null : openSearch,
+    onTap: openSearch,
     showAppLogo: showAppLogo,
-    hintText: showAppLogo ? '音乐，让每一刻更动听' : '搜索歌曲或歌手',
+    hintText: showAppLogo
+        ? '音乐，让每一刻更动听'
+        : music.canSearchCurrentPlatform
+        ? '搜索歌曲或歌手'
+        : '搜索插件未配置',
   );
 
   Widget recommendPage(bool sideNavigation) => Recommendations(
@@ -626,8 +722,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
     searchActive: showingSearch,
-    onOfficialData: () =>
-        openPage('官方数据插件', officialDataPage, showPlayer: false),
+    onManagePlugins: () => openPage('插件管理', sourcePage, showPlayer: false),
     categoryMenu: _recommendationCategoryMenu,
     chartMenu: _recommendationChartMenu,
     searchBarBuilder: (onPlatformSelected) => searchEntry(
@@ -828,221 +923,180 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         icon: const Icon(Icons.add_rounded),
         label: const Padding(
           padding: EdgeInsets.symmetric(vertical: 14),
-          child: Text('导入音源'),
+          child: Text('导入插件'),
         ),
       ),
       const SizedBox(height: 24),
-      if (music.sources.isEmpty)
-        empty(Icons.library_music_outlined, '还没有音源')
-      else
-        ...music.sources.map((source) {
-          final selected = music.selectedSource?.id == source.id;
-          final scheme = Theme.of(context).colorScheme;
-          final device = ref.read(deviceInfoProvider);
-          final wideLayout = device.isPad || device.isPc;
-          return Semantics(
-            selected: selected,
-            child: GestureDetector(
-              onTap: source.pluginId.isNotEmpty && !selected
-                  ? () => music.selectSource(source)
-                  : null,
-              onSecondaryTapDown: (details) =>
-                  showSourceMenu(source, details.globalPosition, haptic: false),
-              onLongPressStart: (details) =>
-                  showSourceMenu(source, details.globalPosition),
-              child: Card(
-                color: selected ? scheme.primaryContainer : null,
-                shape: selected
-                    ? RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: scheme.primary),
-                      )
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
-                  child: Column(
+
+      if (music.sources.isEmpty && music.officialData == null)
+        empty(Icons.extension_outlined, '还没有插件'),
+      ...[?music.officialData, ...music.sources].map((source) {
+        final data = source == music.officialData;
+        final enabled = data
+            ? music.enabledData != null
+            : music.enabledSources.contains(source);
+        final scheme = Theme.of(context).colorScheme;
+        return GestureDetector(
+          onSecondaryTapDown: (details) =>
+              showSourceMenu(source, details.globalPosition, haptic: false),
+          onLongPressStart: (details) =>
+              showSourceMenu(source, details.globalPosition),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              source.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          if (source.version.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              constraints: const BoxConstraints(maxWidth: 96),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? scheme.primary.withValues(alpha: 0.12)
-                                    : scheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                source.version,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: selected
-                                          ? scheme.primary
-                                          : scheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ),
-                          ],
-                          if (wideLayout)
-                            Builder(
-                              builder: (buttonContext) => IconButton(
-                                tooltip: '音源操作',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.more_horiz_rounded),
-                                onPressed: () => showSourceMenu(
-                                  source,
-                                  null,
-                                  buttonContext: buttonContext,
-                                  haptic: false,
-                                ),
-                              ),
-                            ),
-                        ],
+                      Expanded(
+                        child: Text(
+                          source.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              source.author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
+                      if (source.version.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          constraints: const BoxConstraints(maxWidth: 96),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
                           ),
-                          if (selected)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '当前',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: scheme.primary),
-                              ),
-                            ),
-                        ],
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            source.version,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                      Builder(
+                        builder: (buttonContext) => IconButton(
+                          tooltip: '插件操作',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.more_vert_rounded),
+                          onPressed: () => showSourceMenu(
+                            source,
+                            null,
+                            buttonContext: buttonContext,
+                            haptic: false,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () => showCapabilities(source),
+                        child: Text(pluginType(source.platforms)),
+                      ),
+                      Expanded(
+                        child: Text(
+                          source.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      Semantics(
+                        label: source.name,
+                        child: Switch(
+                          key: ValueKey('plugin-switch-${source.id}'),
+                          value: enabled,
+                          onChanged: (value) => togglePlugin(source, value),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+    ],
+  );
+
+  Future<void> showQualities(
+    MusicSource source,
+    List<PluginProvider> platforms,
+  ) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('音质管理'),
+      scrollable: true,
+      content: ListenableBuilder(
+        listenable: music,
+        builder: (_, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final provider in platforms)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  provider.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: BubbleMenuButton<String>(
+                  tooltip: '选择${provider.name}音质',
+                  initialValue: music.qualityForPlatform(source, provider),
+                  onSelected: (value) =>
+                      music.selectPlatformQuality(source, provider, value),
+                  itemBuilder: (_) => [
+                    for (final value in provider.qualities)
+                      PopupMenuItem(
+                        value: value,
+                        child: Text(provider.qualityNames[value]!),
+                      ),
+                  ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 100),
+                        child: Text(
+                          provider.qualityNames[music.qualityForPlatform(
+                            source,
+                            provider,
+                          )]!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down_rounded),
                     ],
                   ),
                 ),
               ),
-            ),
-          );
-        }),
-      if (music.selectedSource case final source?) ...[
-        const SizedBox(height: 24),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('平台默认音质', style: Theme.of(context).textTheme.titleMedium),
+          ],
         ),
-        const SizedBox(height: 8),
-        if (source.platforms.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-            child: Text('该音源未声明平台'),
-          )
-        else
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final provider in source.platforms)
-                  ListTile(
-                    leading: PlatformIcon(id: provider.id),
-                    title: Text(
-                      provider.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: music.qualityForPlatform(source, provider) != null
-                        ? BubbleMenuButton<String>(
-                            tooltip: '选择${provider.name}音质',
-                            initialValue: music.qualityForPlatform(
-                              source,
-                              provider,
-                            ),
-                            onSelected: (value) => music.selectPlatformQuality(
-                              source,
-                              provider,
-                              value,
-                            ),
-                            itemBuilder: (context) => provider.qualities
-                                .map(
-                                  (value) => PopupMenuItem(
-                                    value: value,
-                                    child: Text(provider.qualityNames[value]!),
-                                  ),
-                                )
-                                .toList(),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 100,
-                                    ),
-                                    child: Text(
-                                      provider.qualityNames[music
-                                          .qualityForPlatform(
-                                            source,
-                                            provider,
-                                          )]!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const Icon(Icons.arrow_drop_down_rounded),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Text(
-                            '未提供音质',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                  ),
-              ],
-            ),
-          ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('完成'),
+        ),
       ],
-    ],
+    ),
   );
+
   Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
     child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
   );
-
-  Widget officialDataPage() => OfficialDataPage(music: music);
 
   Widget settingsPage() {
     final device = ref.read(deviceInfoProvider);
@@ -1050,8 +1104,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final sections = <_SettingsSection>[
       if (lyrics != null)
         ('桌面歌词设置', Icons.lyrics_outlined, () => lyricsSettings(lyrics)),
-      ('音源与音质', Icons.graphic_eq_rounded, sourcePage),
-      ('官方数据插件', Icons.extension_outlined, officialDataPage),
+      ('插件管理', Icons.extension_outlined, sourcePage),
       ('错误日志', Icons.article_outlined, () => const DiagnosticLogPage()),
       (
         '数据管理',

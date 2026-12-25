@@ -784,7 +784,15 @@ void main() {
           tester.view.physicalSize = size;
           await tester.pumpAndSettle();
           final button = find.byKey(const ValueKey('player_playback_button'));
-          final row = tester.getCenter(find.byTooltip('下载')).dy;
+          expect(
+            tester
+                .widget<IconButton>(
+                  find.widgetWithIcon(IconButton, Icons.download_rounded),
+                )
+                .onPressed,
+            isNull,
+          );
+          final row = tester.getCenter(find.byTooltip('调节音量')).dy;
           expect(row, greaterThan(tester.getBottomLeft(button).dy));
           final like = tester.getCenter(find.byTooltip('喜欢').hitTestable());
           expect(like.dy, tester.getCenter(button).dy);

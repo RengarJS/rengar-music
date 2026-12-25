@@ -138,6 +138,13 @@ void main() {
           version: '1',
           author: '',
           pluginId: 'demo',
+          platforms: [
+            PluginProvider(
+              id: 'tone',
+              name: '测试',
+              capabilities: ['search', 'music.resolve'],
+            ),
+          ],
         ),
       ]
       ..hasSearched = true

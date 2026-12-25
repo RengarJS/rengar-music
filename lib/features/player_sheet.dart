@@ -403,7 +403,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     if (!widget.wideLayout) _FavoriteButton(music: music),
     IconButton(
       tooltip: '下载',
-      onPressed: music.current?.isLocalAudio == false
+      onPressed: music.current != null && music.canDownloadSong(music.current!)
           ? () => showSongDownload(context, music, music.current!)
           : null,
       icon: const Icon(Icons.download_rounded),
@@ -645,7 +645,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     }
     if (music.lyrics.isEmpty) {
       final error = music.lyricsError;
-      if (error != null && error != '暂无歌词' && error != '该音源暂不支持歌词') {
+      if (error != null && error != '暂无歌词' && error != '歌词插件未配置') {
         return const SizedBox.shrink();
       }
       return Center(child: Text(error ?? '暂无歌词'));

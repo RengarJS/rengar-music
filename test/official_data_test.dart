@@ -54,15 +54,17 @@ export default {
     addTearDown(music.dispose);
     await HttpOverrides.runWithHttpOverrides(() async {
       expect(
-        await music.importData(
+        await music.importSource(
           fileBytes: utf8.encode(script()),
           confirm: (_, current) async => current == null,
         ),
         SourceImportResult.imported,
       );
+      expect(music.sources, isEmpty);
+      expect(music.enabledData?.pluginId, officialDataId);
       expect(requests, isEmpty);
       expect(
-        await music.importData(
+        await music.importSource(
           url: 'http://127.0.0.1:${server.port}/plugin',
           confirm: (_, _) async => fail('同版本不应替换'),
         ),
@@ -158,7 +160,10 @@ export default {
       await music.enableData(false);
       updatePath = '/latest';
       expect(
-        await music.updateData(confirm: (_) async => true),
+        await music.updateSource(
+          music.officialData!,
+          confirm: (_) async => true,
+        ),
         SourceUpdateResult.updated,
       );
       expect(requests.last, '/plugin');
@@ -194,6 +199,8 @@ export default {
         'qualities': ids,
       }, origin);
       final mapped = track(['flac', '128k', 'other'], officialDataId);
+      expect(music.canDownloadSong(mapped), isTrue);
+      expect(music.canDownloadSong(track(['sq'], officialDataId)), isFalse);
       final options = music.downloadQualitiesForSong(mapped);
       expect(options.qualities, ['128k', 'sq']);
       expect(options.preferred, 'sq');
@@ -237,20 +244,46 @@ export default {
       expect(music.current!.sourceId, music.selectedSource!.id);
       await music.loadLyrics();
       expect(music.lyrics.single.content, '0001');
+      final otherPlatform = script()
+          .replaceFirst("id:'tone'", "id:'other'")
+          .replaceFirst("version:'3'", "version:'4'");
+      Future<SourceImportResult> replaceData() => music.importSource(
+        fileBytes: utf8.encode(otherPlatform),
+        confirm: (_, _) async => true,
+      );
+      await expectLater(replaceData(), throwsFormatException);
+      expect(music.enabledData!.version, '3');
+      await expectLater(music.enableData(false), throwsFormatException);
+      await expectLater(music.uninstallData(), throwsFormatException);
+      final pure = music.selectedSource!;
+      await music.enableSource(pure, false);
+      expect(music.canDownloadSong(mapped), isFalse);
+      expect(music.canPlaySong(mapped), isFalse);
+      expect(music.dataSource(pure.id), isNull);
+      await music.selectSource(pure);
+      expect(music.selectedSource, isNull);
+      expect(await replaceData(), SourceImportResult.replaced);
+      expect(music.enabledData!.platforms.single.id, 'other');
+      await expectLater(music.enableSource(pure, true), throwsFormatException);
       await music.uninstallData();
+      await expectLater(music.enableSource(pure, true), throwsFormatException);
+      expect(music.selectedSource, isNull);
       expect(music.searchProviders, isEmpty);
       expect(music.officialData, isNull);
       expect(music.sources.length, 1);
       expect(
-        await music.importData(
+        await music.importSource(
           url: 'http://127.0.0.1:${server.port}/plugin',
           confirm: (_, _) async => true,
         ),
         SourceImportResult.imported,
       );
+      expect(music.selectedSource, isNull);
+      await music.enableSource(pure, true);
+      expect(music.selectedSource, pure);
       version = '2';
       expect(
-        await music.importData(
+        await music.importSource(
           fileBytes: utf8.encode(script()),
           confirm: (next, current) async {
             expect(current!.version, '3');
@@ -262,7 +295,7 @@ export default {
       );
       version = '4';
       expect(
-        await music.importData(
+        await music.importSource(
           fileBytes: utf8.encode(
             script().replaceFirst(
               "updateUrl:'http://127.0.0.1:${server.port}$updatePath',",

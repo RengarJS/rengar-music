@@ -57,7 +57,7 @@ class MusicSearchBar extends StatelessWidget {
             )
           else
             BubbleMenuButton<String>(
-              tooltip: selected == null ? '暂无搜索平台，请先导入音源' : '切换搜索平台',
+              tooltip: selected == null ? '搜索插件未配置' : '切换搜索平台',
               enabled: providers.isNotEmpty,
               initialValue: selected?.id,
               onSelected: onPlatformSelected,
