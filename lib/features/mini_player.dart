@@ -388,17 +388,24 @@ List<Widget> _playerButtons(MusicController music) => [
 ];
 
 class _FavoriteButton extends StatelessWidget {
-  const _FavoriteButton({required this.music, this.mini = false, this.song});
+  const _FavoriteButton({
+    required this.music,
+    this.mini = false,
+    this.song,
+    this.iconSize,
+  });
 
   final MusicController music;
   final bool mini;
   final Song? song;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
     final song = this.song ?? music.current!;
     final favorite = music.isFavorite(song);
     return IconButton(
+      iconSize: iconSize,
       tooltip: mini
           ? (favorite ? '从我喜欢的音乐移除' : '添加到我喜欢的音乐')
           : (favorite ? '取消喜欢' : '喜欢'),
@@ -424,8 +431,13 @@ class _FavoriteButton extends StatelessWidget {
 }
 
 class _VolumeButton extends StatelessWidget {
-  const _VolumeButton({required this.player, this.vertical = false});
+  const _VolumeButton({
+    required this.player,
+    this.vertical = false,
+    this.iconSize,
+  });
   final bool vertical;
+  final double? iconSize;
 
   final AudioPlayer player;
 
@@ -524,6 +536,7 @@ class _VolumeButton extends StatelessWidget {
     initialData: player.volume,
     builder: (context, snapshot) => IconButton(
       tooltip: '调节音量',
+      iconSize: iconSize,
       icon: Icon(
         (snapshot.data ?? player.volume) <= 0
             ? TablerIcons.volumeOff
@@ -698,7 +711,8 @@ class _PlaybackButton extends StatelessWidget {
         if (detail) {
           return IconButton.filled(
             key: const ValueKey('player_playback_button'),
-            iconSize: 38,
+            iconSize: 26,
+            padding: const EdgeInsets.all(13),
             onPressed: loading ? null : music.togglePlayback,
             icon: icon,
           );
@@ -978,7 +992,9 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
 }
 
 class _DesktopLyricsButton extends StatelessWidget {
-  const _DesktopLyricsButton();
+  const _DesktopLyricsButton({this.iconSize});
+
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -988,6 +1004,7 @@ class _DesktopLyricsButton extends StatelessWidget {
       listenable: lyrics,
       builder: (context, _) => IconButton(
         tooltip: lyrics.visible ? '关闭桌面歌词' : '打开桌面歌词',
+        iconSize: iconSize,
         onPressed: lyrics.toggle,
         isSelected: lyrics.visible,
         icon: _DesktopLyricsIcon(active: lyrics.visible),
@@ -1005,7 +1022,7 @@ class _DesktopLyricsIcon extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CustomPaint(
       key: ValueKey(active ? 'desktop_lyrics_on' : 'desktop_lyrics_off'),
-      size: const Size(24, 24),
+      size: Size.square(IconTheme.of(context).size ?? 24),
       painter: _DesktopLyricsIconPainter(
         active: active,
         color: active
@@ -1030,11 +1047,11 @@ class _DesktopLyricsIconPainter extends CustomPainter {
     final scale = size.shortestSide / 24;
     canvas.drawCircle(
       size.center(Offset.zero),
-      10.2 * scale,
+      9.0 * scale,
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5 * scale,
+        ..strokeWidth = 1.85 * scale,
     );
     // Keep the font's natural line metrics so CJK fallback glyphs stay centered.
     final text = TextPainter(
@@ -1042,7 +1059,7 @@ class _DesktopLyricsIconPainter extends CustomPainter {
         text: '词',
         style: TextStyle(
           color: color,
-          fontSize: 13.5 * scale,
+          fontSize: 11.5 * scale,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -1052,20 +1069,20 @@ class _DesktopLyricsIconPainter extends CustomPainter {
     text.paint(
       canvas,
       Offset(
-        (size.width - text.width) / 2 + .3 * scale,
+        (size.width - text.width) / 2 + .25 * scale,
         (size.height - text.height) / 2,
       ),
     );
     text.dispose();
     if (!active) {
-      final start = Offset(size.width * .18, size.height * .18);
-      final end = Offset(size.width * .82, size.height * .82);
+      final start = Offset(size.width * .17, size.height * .17);
+      final end = Offset(size.width * .83, size.height * .83);
       canvas.drawLine(
         start,
         end,
         Paint()
           ..blendMode = BlendMode.clear
-          ..strokeWidth = 3.5 * scale
+          ..strokeWidth = 3.8 * scale
           ..strokeCap = StrokeCap.round,
       );
       canvas.drawLine(
@@ -1073,7 +1090,7 @@ class _DesktopLyricsIconPainter extends CustomPainter {
         end,
         Paint()
           ..color = color
-          ..strokeWidth = 1.6 * scale
+          ..strokeWidth = 1.85 * scale
           ..strokeCap = StrokeCap.round,
       );
       canvas.restore();

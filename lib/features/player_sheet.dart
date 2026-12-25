@@ -399,33 +399,46 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     qualityVisible: !isDesktop || controlsVisible,
   );
 
+  static const _actionIconSize = 22.0;
+
   List<Widget> _actions() => [
-    if (!widget.wideLayout) _FavoriteButton(music: music),
+    if (!widget.wideLayout)
+      _FavoriteButton(music: music, iconSize: _actionIconSize),
     IconButton(
       tooltip: '下载',
+      iconSize: _actionIconSize,
       onPressed: music.current != null && music.canDownloadSong(music.current!)
           ? () => showSongDownload(context, music, music.current!)
           : null,
       icon: const Icon(TablerIcons.download),
     ),
     if (!isDesktop || !widget.wideLayout)
-      _VolumeButton(player: music.player, vertical: !widget.wideLayout),
+      _VolumeButton(
+        player: music.player,
+        vertical: !widget.wideLayout,
+        iconSize: _actionIconSize,
+      ),
     IconButton(
       tooltip: '添加到歌单',
+      iconSize: _actionIconSize,
       onPressed: () => choosePlaylistForSong(context, music, music.current!),
       icon: const Icon(TablerIcons.playlistAdd),
     ),
     if (DesktopLyricsScope.maybeOf(context) != null)
-      const _DesktopLyricsButton(),
+      const _DesktopLyricsButton(iconSize: _actionIconSize),
     IconButton(
       tooltip: '更多',
+      iconSize: _actionIconSize,
       icon: const Icon(TablerIcons.dotsVertical),
       onPressed: showMoreActions,
     ),
   ];
 
-  Widget _playbackMode() =>
-      PlaybackModeMenu(music: music, iconOnly: true, iconSize: 30);
+  Widget _playbackMode() => PlaybackModeMenu(
+    music: music,
+    iconOnly: true,
+    iconSize: _actionIconSize,
+  );
 
   List<Widget> _transport() => [
     _playbackMode(),
@@ -436,16 +449,16 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   List<Widget> _trackButtons() => [
     IconButton(
       tooltip: '上一首',
-      iconSize: isDesktop ? 36 : 30,
-      padding: isDesktop ? const EdgeInsets.all(5) : null,
+      iconSize: isDesktop ? 26 : 24,
+      padding: isDesktop ? const EdgeInsets.all(7) : null,
       onPressed: music.canSkipTracks ? music.previousTrack : null,
       icon: const Icon(TablerIcons.playerSkipBackFilled),
     ),
     _PlaybackButton(music, detail: true),
     IconButton(
       tooltip: '下一首',
-      iconSize: isDesktop ? 36 : 30,
-      padding: isDesktop ? const EdgeInsets.all(5) : null,
+      iconSize: isDesktop ? 26 : 24,
+      padding: isDesktop ? const EdgeInsets.all(7) : null,
       onPressed: music.canSkipTracks ? music.nextTrack : null,
       icon: const Icon(TablerIcons.playerSkipForwardFilled),
     ),
@@ -453,7 +466,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
 
   Widget _queueButton() => IconButton(
     tooltip: '播放列表',
-    iconSize: 30,
+    iconSize: _actionIconSize,
     icon: const Icon(TablerIcons.playlist),
     onPressed: () =>
         showPlaybackQueue(context, music, initialIndex: music.queueIndex),
@@ -476,10 +489,14 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _FavoriteButton(music: music),
+                  _FavoriteButton(music: music, iconSize: _actionIconSize),
                   _playbackMode(),
                   _queueButton(),
-                  _VolumeButton(player: music.player, vertical: true),
+                  _VolumeButton(
+                    player: music.player,
+                    vertical: true,
+                    iconSize: _actionIconSize,
+                  ),
                 ],
               ),
             ),
@@ -608,7 +625,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             spacing: buttonSpacing,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              _FavoriteButton(music: music),
+                              _FavoriteButton(
+                                music: music,
+                                iconSize: _actionIconSize,
+                              ),
                               ..._trackButtons(),
                               _queueButton(),
                             ],
