@@ -40,6 +40,7 @@ export default {manifest:{apiVersion:1,id:'rengar.official.data',name:'Data',ver
 export default {manifest:{apiVersion:1,id:'mixed',name:'Mixed',version:'1',
  providers:[{id:'tone',name:'Tone',capabilities:['music.resolve']},
  {id:'own',name:'Own',capabilities:['music.resolve','search']},
+ {id:'ghost',name:'Ghost',capabilities:['search']},
  {id:'ap',name:'Apple Music',capabilities:['music.resolve']}],
  aggregate:{capabilities:['search']}},search(){return {items:[]}},resolve(){}}
 ''');
