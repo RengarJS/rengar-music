@@ -173,10 +173,10 @@ class Recommendations extends StatefulWidget {
   final bool wideLayout;
 
   @override
-  State<Recommendations> createState() => _RecommendationsState();
+  State<Recommendations> createState() => RecommendationsState();
 }
 
-class _RecommendationsState extends State<Recommendations> {
+class RecommendationsState extends State<Recommendations> {
   String? providerId, sourceId, cursor, chartCursor, chartTitle;
   List<Map<String, dynamic>> categories = [];
   List<Map<String, dynamic>> charts = [];
@@ -682,35 +682,47 @@ class _RecommendationsState extends State<Recommendations> {
         final searchBar =
             widget.searchBarBuilder?.call(selectProvider) ?? widget.searchBar;
         if (active == null && widget.wideLayout) {
-          return Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                24,
-                24,
-                24 + PlayerInset.of(context),
-              ),
-              child: SizedBox(
-                width: 880,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (searchBar != null) ...[
-                      searchBar,
-                      const SizedBox(height: 27),
-                    ],
-                    _DiscoveryEmptyState(widget.onManagePlugins),
-                    const SizedBox(height: 28),
-                    _DiscoveryMoodSection(
-                      singleRow: constraints.maxWidth - 48 >= 760,
+          return Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    searchBar == null ? 24 : 105,
+                    24,
+                    24 + PlayerInset.of(context),
+                  ),
+                  child: SizedBox(
+                    width: 880,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _DiscoveryEmptyState(widget.onManagePlugins),
+                        const SizedBox(height: 28),
+                        _DiscoveryMoodSection(
+                          singleRow: constraints.maxWidth - 48 >= 760,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (searchBar != null)
+                Positioned(
+                  top: 24,
+                  left: 24,
+                  right: 24,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 880),
+                      child: searchBar,
+                    ),
+                  ),
+                ),
+            ],
           );
         }
-        return PagedScrollView(
+        final content = PagedScrollView(
           onRefresh: () async {
             if (available) await loadProvider(providerId!, forceRefresh: true);
           },
@@ -723,17 +735,12 @@ class _RecommendationsState extends State<Recommendations> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
                 widget.leftPadding,
-                16,
+                searchBar == null ? 16 : 86,
                 rightInset,
                 36,
               ),
               sliver: SliverList.list(
                 children: [
-                  if (searchBar != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 22),
-                      child: searchBar,
-                    ),
                   const SizedBox(height: 27),
                   if (categoriesLoading) ...[
                     const _CategoryChipsSkeleton(),
@@ -906,18 +913,25 @@ class _RecommendationsState extends State<Recommendations> {
                                       playlists.isEmpty ||
                                       loading
                                   ? null
-                                  : () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => _CategoryPlaylistsPage(
-                                          music: music,
-                                          providerId: providerId!,
-                                          category: selected!,
-                                          initialPlaylists: playlists,
-                                          initialCursor: cursor,
-                                          wideLayout: widget.wideLayout,
+                                  : () {
+                                      final id = providerId!;
+                                      final category = selected!;
+                                      final initial = playlists;
+                                      final nextCursor = cursor;
+                                      final wideLayout = widget.wideLayout;
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => _CategoryPlaylistsPage(
+                                            music: music,
+                                            providerId: id,
+                                            category: category,
+                                            initialPlaylists: initial,
+                                            initialCursor: nextCursor,
+                                            wideLayout: wideLayout,
+                                          ),
                                         ),
-                                      ),
-                                    ),
+                                      );
+                                    },
                               child: const Text('查看全部 ›'),
                             ),
                           ],
@@ -964,6 +978,7 @@ class _RecommendationsState extends State<Recommendations> {
                             itemBuilder: (context, index) {
                               final item = playlists[index];
                               final heroTag = (playlistHeroScope, index);
+                              final wideLayout = widget.wideLayout;
                               final platformId = providerId == 'aggregate'
                                   ? item.provider
                                   : null;
@@ -982,7 +997,7 @@ class _RecommendationsState extends State<Recommendations> {
                                       music: music,
                                       playlist: item,
                                       heroTag: heroTag,
-                                      wideLayout: widget.wideLayout,
+                                      wideLayout: wideLayout,
                                     ),
                                   ),
                                 ),
@@ -1257,6 +1272,18 @@ class _RecommendationsState extends State<Recommendations> {
                 ],
               ),
             ),
+          ],
+        );
+        return Stack(
+          children: [
+            content,
+            if (searchBar != null)
+              Positioned(
+                top: 16,
+                left: widget.leftPadding,
+                right: 22,
+                child: searchBar,
+              ),
           ],
         );
       },
@@ -1659,9 +1686,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
               failed: failed,
               onLoadMore: cursor == null ? null : loadMore,
               slivers: [
-                GlassSliverAppBar(
-                  title: widget.category['title'] as String,
-                ),
+                GlassSliverAppBar(title: widget.category['title'] as String),
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
@@ -1679,6 +1704,8 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final item = playlists[index];
                       final heroTag = (playlistHeroScope, index);
+                      final music = widget.music;
+                      final wideLayout = widget.wideLayout;
                       final platformId = widget.providerId == 'aggregate'
                           ? item.provider
                           : null;
@@ -1693,10 +1720,10 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => PlaylistDetail(
-                              music: widget.music,
+                              music: music,
                               playlist: item,
                               heroTag: heroTag,
-                              wideLayout: widget.wideLayout,
+                              wideLayout: wideLayout,
                             ),
                           ),
                         ),
@@ -1894,9 +1921,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                   ? null
                   : () => load(more: true),
               slivers: [
-                GlassSliverAppBar(
-                  title: widget.isRank ? '榜单详情' : '歌单详情',
-                ),
+                GlassSliverAppBar(title: widget.isRank ? '榜单详情' : '歌单详情'),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
                   sliver: SliverList.list(

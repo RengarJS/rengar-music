@@ -15,6 +15,7 @@ class MusicSearchBar extends StatelessWidget {
     this.onTap,
     this.onSubmitted,
     this.autofocus = false,
+    this.compact = false,
     this.showAppLogo = false,
     this.hintText = '搜索歌曲或歌手',
   });
@@ -27,6 +28,7 @@ class MusicSearchBar extends StatelessWidget {
   final VoidCallback? onTap;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+  final bool compact;
   final bool showAppLogo;
   final String hintText;
 
@@ -37,9 +39,11 @@ class MusicSearchBar extends StatelessWidget {
         .where((p) => p.id == selectedProvider)
         .firstOrNull;
     final field = Container(
-      height: 54,
+      height: compact ? 34 : 54,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .16),
+        color: scheme.surfaceContainerHighest.withValues(
+          alpha: compact ? .72 : .16,
+        ),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -54,6 +58,33 @@ class MusicSearchBar extends StatelessWidget {
                   width: 26,
                   height: 26,
                   excludeFromSemantics: true,
+                ),
+              ),
+            )
+          else if (compact)
+            MenuAnchor(
+              menuChildren: [
+                for (final provider in providers)
+                  MenuItemButton(
+                    onPressed: () => onPlatformSelected(provider.id),
+                    child: PlatformOption(provider: provider),
+                  ),
+              ],
+              builder: (context, menu, _) => Tooltip(
+                message: selected == null ? '搜索插件未配置' : '切换搜索平台',
+                child: InkWell(
+                  onTap: providers.isEmpty
+                      ? null
+                      : () => menu.isOpen ? menu.close() : menu.open(),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10, right: 4),
+                    child: Row(
+                      children: [
+                        PlatformIcon(id: selected?.id, size: 18),
+                        const Icon(SolarIconsOutline.altArrowDown, size: 16),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             )
@@ -188,6 +219,8 @@ class MusicSearchBar extends StatelessWidget {
         ],
       ),
     );
+    // The compact search field shares the full-width title bar glass.
+    if (compact) return field;
     final focus = focusNode;
     Widget surface(bool active) => AppGlass(
       radius: 18,

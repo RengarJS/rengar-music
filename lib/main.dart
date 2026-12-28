@@ -28,7 +28,8 @@ import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
 import 'package:rengar_music/features/mini_player.dart';
-import 'package:rengar_music/features/windows_title_bar.dart';
+import 'package:rengar_music/features/desktop_title_bar.dart';
+import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
@@ -138,6 +139,7 @@ class _RengarAppContent extends ConsumerStatefulWidget {
 class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     with WidgetsBindingObserver {
   final navigatorKey = GlobalKey<NavigatorState>();
+  final desktopNavigation = DesktopNavigation();
   DesktopCloseController? desktopClose;
   final themeController = AppThemeController();
   final notifications = GlobalNotificationController();
@@ -318,6 +320,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     appErrors?.cancel();
     qualitySwitches?.cancel();
     notifications.dispose();
+    desktopNavigation.dispose();
     themeController.dispose();
     super.dispose();
   }
@@ -355,6 +358,9 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       listenable: themeController,
       builder: (context, _) => MaterialApp(
         navigatorKey: navigatorKey,
+        navigatorObservers: [
+          if (os == 'macos' || os == 'windows') desktopNavigation,
+        ],
         title: 'RengarMusic',
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(themeController.color, Brightness.light),
@@ -377,8 +383,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                           top: (playerVisible || !_bootstrapReady)
                               ? 0
                               : switch (os) {
-                                  'macos' => 28,
-                                  'windows' => 32,
+                                  'macos' || 'windows' => desktopTitleBarHeight,
                                   _ => 0,
                                 },
                         ),
@@ -391,18 +396,26 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                         ],
                       ),
                     ),
-                    if (os == 'windows')
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: WindowsTitleBar(
-                          controlsVisible: playerWindowControlsVisible,
-                          onPointerActivity: () {
-                            if (playerSheetVisible.value) {
-                              playerWindowPointerActivity.value++;
-                            }
-                          },
+                    if (os == 'windows' || os == 'macos')
+                      Positioned.fill(
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: playerSheetVisible,
+                          builder: (context, playerVisible, _) =>
+                              os == 'macos' && playerVisible
+                              ? const SizedBox.shrink()
+                              : DesktopTitleBar(
+                                  isMacOS: os == 'macos',
+                                  controlsVisible: playerWindowControlsVisible,
+                                  navigation: desktopNavigation,
+                                  showNavigation:
+                                      !playerVisible && _bootstrapReady,
+                                  glass: !playerVisible,
+                                  onPointerActivity: () {
+                                    if (playerSheetVisible.value) {
+                                      playerWindowPointerActivity.value++;
+                                    }
+                                  },
+                                ),
                         ),
                       ),
                   ],
@@ -411,7 +424,10 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
             ),
           ),
         ),
-        home: _buildHome(),
+        home: DesktopNavigationScope(
+          navigation: desktopNavigation,
+          child: _buildHome(),
+        ),
       ),
     );
   }

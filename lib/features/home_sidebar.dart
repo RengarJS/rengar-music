@@ -57,213 +57,202 @@ class MusicSidebarNavigation extends StatelessWidget {
       height: double.infinity,
       child: Material(
         color: Colors.transparent,
-        child: AppGlass(
-          radius: 16,
-          tint: scheme.surfaceContainerHigh,
-          child: LayoutBuilder(
-            builder: (context, constraints) => Column(
-              children: [
-                SizedBox(
-                  width: width,
-                  height: 76,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.centerLeft,
-                      minWidth: 144,
-                      maxWidth: 144,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 14, 4, 22),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Center(
-                                child: AnimatedContainer(
-                                  duration: kThemeAnimationDuration,
-                                  curve: Curves.easeInOut,
-                                  width: extended ? 40 : 28,
-                                  height: extended ? 40 : 28,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(7),
-                                    child: Image.asset(
-                                      'assets/app_icon.png',
-                                      excludeFromSemantics: true,
-                                    ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            children: [
+              SizedBox(
+                width: width,
+                height: 76,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: 144,
+                    maxWidth: 144,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 14, 4, 22),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: kThemeAnimationDuration,
+                                curve: Curves.easeInOut,
+                                width: extended ? 40 : 28,
+                                height: extended ? 40 : 28,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(7),
+                                  child: Image.asset(
+                                    'assets/app_icon.png',
+                                    excludeFromSemantics: true,
                                   ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 0),
-                            Expanded(
-                              child: ExcludeSemantics(
-                                excluding: !extended,
-                                child: AnimatedSwitcher(
-                                  duration: kThemeAnimationDuration,
-                                  transitionBuilder: (child, animation) =>
-                                      FadeTransition(
-                                        opacity: animation,
-                                        child: SlideTransition(
-                                          position: Tween<Offset>(
-                                            begin: const Offset(-.2, 0),
-                                            end: Offset.zero,
-                                          ).animate(animation),
-                                          child: child,
-                                        ),
+                          ),
+                          const SizedBox(width: 0),
+                          Expanded(
+                            child: ExcludeSemantics(
+                              excluding: !extended,
+                              child: AnimatedSwitcher(
+                                duration: kThemeAnimationDuration,
+                                transitionBuilder: (child, animation) =>
+                                    FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(-.2, 0),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
                                       ),
-                                  child: extended
-                                      ? Text(
-                                          'Rengar\nMusic',
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          key: const ValueKey('sidebar_brand'),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
+                                    ),
+                                child: extended
+                                    ? Text(
+                                        'Rengar\nMusic',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        key: const ValueKey('sidebar_brand'),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Stack(
-                      children: [
-                        AnimatedPositioned(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : kThemeAnimationDuration,
-                          curve: Curves.easeInOut,
-                          left: 0,
-                          top: selectedIndex * _destinationHeight + 8,
-                          child: AppGlass(
-                            radius: 16,
-                            tint: scheme.secondaryContainer,
-                            child: Container(
-                              key: const ValueKey('sidebar_indicator'),
-                              width: 56 + indicatorExtension,
-                              height: _destinationHeight - 16,
-                              decoration: BoxDecoration(
-                                color: scheme.secondaryContainer.withValues(
-                                  alpha: .6,
-                                ),
-                                borderRadius: BorderRadius.circular(16),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : kThemeAnimationDuration,
+                        curve: Curves.easeInOut,
+                        left: 0,
+                        top: selectedIndex * _destinationHeight + 8,
+                        child: Container(
+                          key: const ValueKey('sidebar_indicator'),
+                          width: 56 + indicatorExtension,
+                          height: _destinationHeight - 16,
+                          decoration: BoxDecoration(
+                            color: scheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                      Column(
+                        children: [
+                          for (
+                            var index = 0;
+                            index < destinations.length;
+                            index++
+                          )
+                            Tooltip(
+                              message: extended
+                                  ? ''
+                                  : destinations[index].label,
+                              child: _SidebarDestinationButton(
+                                width: width,
+                                progress: progress,
+                                iconSize: iconSize,
+                                label: destinations[index].label,
+                                icon: destinations[index].icon,
+                                selectedIcon: destinations[index].selectedIcon,
+                                selected: selectedIndex == index,
+                                indicatorExtension: indicatorExtension,
+                                onTap: () => onDestinationSelected(index),
                               ),
                             ),
-                          ),
-                        ),
-                        Column(
-                          children: [
-                            for (
-                              var index = 0;
-                              index < destinations.length;
-                              index++
-                            )
-                              Tooltip(
-                                message: extended
-                                    ? ''
-                                    : destinations[index].label,
-                                child: _SidebarDestinationButton(
-                                  width: width,
-                                  progress: progress,
-                                  iconSize: iconSize,
-                                  label: destinations[index].label,
-                                  icon: destinations[index].icon,
-                                  selectedIcon:
-                                      destinations[index].selectedIcon,
-                                  selected: selectedIndex == index,
-                                  indicatorExtension: indicatorExtension,
-                                  onTap: () => onDestinationSelected(index),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: (constraints.maxHeight - 76).clamp(
-                      0.0,
-                      double.infinity,
-                    ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (constraints.maxHeight - 76).clamp(
+                    0.0,
+                    double.infinity,
                   ),
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Column(
-                        children: [
-                          ListenableBuilder(
-                            listenable: themeController,
-                            builder: (context, _) {
-                              final index = _themeModeOptions.indexWhere(
-                                (option) => option.mode == themeController.mode,
-                              );
-                              final option = _themeModeOptions[index];
-                              return Align(
-                                alignment: Alignment.centerLeft,
-                                child: Tooltip(
-                                  message: option.label,
-                                  positionDelegate: _sidebarTooltipPosition,
-                                  child: _SidebarDestinationButton(
-                                    width: 56,
-                                    progress: 0,
-                                    showLabel: false,
-                                    iconSize: iconSize,
-                                    label: option.label,
-                                    icon: option.icon,
-                                    selectedIcon: option.icon,
-                                    selected: false,
-                                    indicatorExtension: 0,
-                                    onTap: () => themeController.selectMode(
-                                      _themeModeOptions[(index + 1) %
-                                              _themeModeOptions.length]
-                                          .mode,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          for (final action in actions)
-                            Align(
+                ),
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      children: [
+                        ListenableBuilder(
+                          listenable: themeController,
+                          builder: (context, _) {
+                            final index = _themeModeOptions.indexWhere(
+                              (option) => option.mode == themeController.mode,
+                            );
+                            final option = _themeModeOptions[index];
+                            return Align(
                               alignment: Alignment.centerLeft,
                               child: Tooltip(
-                                message: action.label,
+                                message: option.label,
                                 positionDelegate: _sidebarTooltipPosition,
                                 child: _SidebarDestinationButton(
                                   width: 56,
                                   progress: 0,
                                   showLabel: false,
                                   iconSize: iconSize,
-                                  label: action.label,
-                                  icon: action.icon,
-                                  selectedIcon: action.icon,
+                                  label: option.label,
+                                  icon: option.icon,
+                                  selectedIcon: option.icon,
                                   selected: false,
                                   indicatorExtension: 0,
-                                  onTap: action.onTap,
+                                  onTap: () => themeController.selectMode(
+                                    _themeModeOptions[(index + 1) %
+                                            _themeModeOptions.length]
+                                        .mode,
+                                  ),
                                 ),
                               ),
+                            );
+                          },
+                        ),
+                        for (final action in actions)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Tooltip(
+                              message: action.label,
+                              positionDelegate: _sidebarTooltipPosition,
+                              child: _SidebarDestinationButton(
+                                width: 56,
+                                progress: 0,
+                                showLabel: false,
+                                iconSize: iconSize,
+                                label: action.label,
+                                icon: action.icon,
+                                selectedIcon: action.icon,
+                                selected: false,
+                                indicatorExtension: 0,
+                                onTap: action.onTap,
+                              ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

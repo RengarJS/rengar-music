@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/glass_settings_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
@@ -99,6 +100,8 @@ class MusicHome extends ConsumerStatefulWidget {
 }
 
 class _MusicHomeState extends ConsumerState<MusicHome> {
+  final _recommendations = GlobalKey<RecommendationsState>();
+  DesktopNavigation? _titleBar;
   int tab = 0;
   bool showingSearch = false;
   bool searchMounted = false;
@@ -176,6 +179,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   @override
   void dispose() {
+    _titleBar?.discoverySearch = null;
     _desktopLyricsSettingsRequests?.cancel();
     _sourceFiles.dispose();
     search.dispose();
@@ -461,11 +465,45 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
   }
 
+  void _visitHome(int nextTab, bool nextSearch) {
+    if (tab == nextTab && showingSearch == nextSearch) return;
+    final previousTab = tab;
+    final previousSearch = showingSearch;
+    void restore(int index, bool searchVisible) {
+      if (!mounted) return;
+      if (!searchVisible) FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        tab = index;
+        showingSearch = searchVisible;
+        searchMounted |= searchVisible;
+      });
+    }
+
+    DesktopNavigationScope.maybeOf(context)?.visitHome(
+      () => restore(previousTab, previousSearch),
+      () => restore(nextTab, nextSearch),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(musicControllerProvider);
     final device = ref.watch(deviceInfoProvider);
     final useSideNavigation = device.isPad || device.isPc;
+    if (device.isPc &&
+        (device.operatingSystem == 'macos' ||
+            device.operatingSystem == 'windows')) {
+      _titleBar = DesktopNavigationScope.maybeOf(context);
+      _titleBar?.discoverySearch = tab == 0 && !showingSearch
+          ? searchEntry(
+              compact: true,
+              discovery: true,
+              showAppLogo: music.browsingSource == null,
+              onPlatformSelected: (id) =>
+                  _recommendations.currentState?.selectProvider(id),
+            )
+          : null;
+    }
     final extendSideNavigation = MediaQuery.sizeOf(context).width >= 800;
     return PageScaffoldMessenger(
       messengerKey: _messengerKey,
@@ -473,6 +511,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         builder: (context) {
           final scheme = Theme.of(context).colorScheme;
           void selectTab(int value) {
+            _visitHome(value, false);
             if (value != tab) {
               ScaffoldMessenger.of(context).clearSnackBars();
               ScaffoldMessenger.of(context).removeCurrentSnackBar();
@@ -686,6 +725,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     bool showPlayer = true,
     bool immersiveHeader = false,
   }) async {
+    final navigation = DesktopNavigationScope.maybeOf(context);
+    late final splitSettingsHandle = _SplitSettingsHandle();
     Widget buildPage(BuildContext routeContext) => Consumer(
       builder: (routeContext, ref, _) {
         final music = ref.watch(musicControllerProvider);
@@ -706,7 +747,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       : MusicAppBarStyle.standard,
                 )
               : null,
-          body: SafeArea(top: !immersiveHeader, child: body),
+          body: SafeArea(
+            top: !immersiveHeader,
+            child: body is _SplitSettings
+                ? _SplitSettings(
+                    body.sections,
+                    handle: splitSettingsHandle,
+                    navigation: navigation,
+                  )
+                : body,
+          ),
         );
       },
     );
@@ -748,6 +798,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
+      _visitHome(tab, true);
       setState(() {
         searchMounted = true;
         showingSearch = true;
@@ -758,6 +809,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   void closeSearch() {
+    _visitHome(tab, false);
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => showingSearch = false);
   }
@@ -765,8 +817,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget searchEntry({
     bool showAppLogo = false,
     bool discovery = false,
+    bool compact = false,
     ValueChanged<String>? onPlatformSelected,
   }) => MusicSearchBar(
+    compact: compact,
     providers: [
       ...music.searchProviders,
       if (discovery)
@@ -784,6 +838,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   );
 
   Widget recommendPage(bool sideNavigation) => Recommendations(
+    key: _recommendations,
     music: music,
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
@@ -791,11 +846,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     onManagePlugins: () => openPage('插件管理', sourcePage, showPlayer: false),
     categoryMenu: _recommendationCategoryMenu,
     chartMenu: _recommendationChartMenu,
-    searchBarBuilder: (onPlatformSelected) => searchEntry(
-      showAppLogo: music.browsingSource == null,
-      discovery: true,
-      onPlatformSelected: onPlatformSelected,
-    ),
+    searchBarBuilder: _titleBar != null
+        ? null
+        : (onPlatformSelected) => searchEntry(
+            showAppLogo: music.browsingSource == null,
+            discovery: true,
+            onPlatformSelected: onPlatformSelected,
+          ),
   );
 
   Widget playlistPage(bool sideNavigation) => LayoutBuilder(
@@ -851,7 +908,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
                   final cards = <Widget>[
-                    GlassCard(
+                    Card(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(SolarIconsOutline.history, size: 22),
@@ -872,7 +929,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         },
                       ),
                     ),
-                    GlassCard(
+                    Card(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(SolarIconsOutline.ranking, size: 22),
@@ -896,7 +953,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         },
                       ),
                     ),
-                    GlassCard(
+                    Card(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(
@@ -1560,9 +1617,15 @@ typedef _SettingsSection = ({
   Widget Function() page,
 });
 
+class _SplitSettingsHandle {
+  _SplitSettingsState? current;
+}
+
 class _SplitSettings extends StatefulWidget {
-  const _SplitSettings(this.sections);
+  const _SplitSettings(this.sections, {this.navigation, this.handle});
   final List<_SettingsSection> sections;
+  final DesktopNavigation? navigation;
+  final _SplitSettingsHandle? handle;
 
   @override
   State<_SplitSettings> createState() => _SplitSettingsState();
@@ -1572,10 +1635,30 @@ class _SplitSettingsState extends State<_SplitSettings> {
   int selected = 0;
   var navigator = GlobalKey<NavigatorState>();
 
-  void select(int index) {
+  @override
+  void initState() {
+    super.initState();
+    widget.handle?.current = this;
+  }
+
+  @override
+  void dispose() {
+    if (widget.handle?.current == this) widget.handle?.current = null;
+    super.dispose();
+  }
+
+  void select(int index, {bool record = true}) {
     if (selected == index) {
       navigator.currentState?.popUntil((route) => route.isFirst);
       return;
+    }
+    if (record) {
+      final handle = widget.handle;
+      final previous = selected;
+      widget.navigation?.visitWithinPage(
+        () => handle?.current?.select(previous, record: false),
+        () => handle?.current?.select(index, record: false),
+      );
     }
     setState(() {
       selected = index;

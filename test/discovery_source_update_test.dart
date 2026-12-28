@@ -6,11 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/desktop_title_bar.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
@@ -65,6 +68,8 @@ void main() {
     WidgetTester tester,
     DeviceType type, {
     Brightness? brightness,
+    DesktopNavigation? navigation,
+    bool titleBar = false,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final music = _DynamicDiscoveryMusic();
@@ -74,6 +79,8 @@ void main() {
     final notifications = GlobalNotificationController();
     addTearDown(notifications.dispose);
 
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -87,14 +94,38 @@ void main() {
           musicControllerOverrideProvider.overrideWithValue(music),
         ],
         child: MaterialApp(
+          navigatorObservers: [?navigation],
           theme: brightness == null
               ? null
               : buildAppTheme(AppThemeColor.lavender, brightness),
           builder: (context, child) => GlobalNotifications(
             controller: notifications,
-            child: child ?? const SizedBox.shrink(),
+            child: titleBar
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: desktopTitleBarHeight,
+                        ),
+                        child: child,
+                      ),
+                      DesktopTitleBar(
+                        isMacOS: true,
+                        navigation: navigation,
+                        controlsVisible: visible,
+                        onPointerActivity: () {},
+                      ),
+                    ],
+                  )
+                : child ?? const SizedBox.shrink(),
           ),
-          home: MusicHome(themeController: theme),
+          home: navigation == null
+              ? MusicHome(themeController: theme)
+              : DesktopNavigationScope(
+                  navigation: navigation,
+                  child: MusicHome(themeController: theme),
+                ),
         ),
       ),
     );
@@ -311,6 +342,61 @@ void main() {
     await tester.tap(find.text('通用').first);
     await tester.pumpAndSettle();
     expect(find.text('主题色'), findsOneWidget);
+  });
+
+  testWidgets('电脑发现页仅在顶栏显示搜索并可切换平台', (tester) async {
+    final navigation = DesktopNavigation();
+    addTearDown(navigation.dispose);
+    await tester.binding.setSurfaceSize(const Size(640, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final music = await pumpHome(
+      tester,
+      DeviceType.pc,
+      navigation: navigation,
+      titleBar: true,
+    );
+    final bar = find.byType(MusicSearchBar);
+    expect(bar, findsOneWidget);
+    expect(tester.getCenter(bar), const Offset(320, 24));
+    music.applySource(version: '2.0.0', discoverable: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换搜索平台'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlatformOption), findsWidgets);
+    await tester.tap(find.byType(PlatformOption).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜索歌曲或歌手').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(navigation.discoverySearch, isNull);
+  });
+
+  testWidgets('桌面返回和前进恢复设置分栏', (tester) async {
+    final navigation = DesktopNavigation();
+    addTearDown(navigation.dispose);
+    await pumpHome(tester, DeviceType.pc, navigation: navigation);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('液态玻璃'));
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
+
+    navigation.back();
+    await tester.pumpAndSettle();
+    expect(find.text('主题色'), findsOneWidget);
+    navigation.forward();
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
+
+    navigation.back();
+    await tester.pumpAndSettle();
+    navigation.back();
+    await tester.pumpAndSettle();
+    navigation.forward();
+    await tester.pumpAndSettle();
+    navigation.forward();
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

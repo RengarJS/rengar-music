@@ -374,7 +374,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final device = ref.watch(deviceInfoProvider);
     final wideLayout = device.isPad || device.isPc;
     final hasSource = (music.browsingSource?.pluginId.isNotEmpty ?? false);
@@ -382,42 +381,43 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     final showGroup =
         detail != null && music.searchSections.contains(detail.section);
     final section = showGroup ? null : active;
-    return Column(
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) => Material(
-            color: scheme.surface,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                widget.wideLayout ? 12 : 24,
-                16,
-                24,
-                0,
+    final showTabs = hasSource && music.searchSections.length > 1;
+    final searchHeader = LayoutBuilder(
+      builder: (context, constraints) => Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(widget.wideLayout ? 12 : 24, 16, 24, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: MusicSearchBar(
+                  providers: music.searchProviders,
+                  selectedProvider: music.selectedProvider,
+                  onPlatformSelected: selectPlatform,
+                  controller: widget.controller,
+                  focusNode: searchFocusNode,
+                  autofocus: widget.active && !music.hasSearched,
+                  onSubmitted: submit,
+                ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MusicSearchBar(
-                      providers: music.searchProviders,
-                      selectedProvider: music.selectedProvider,
-                      onPlatformSelected: selectPlatform,
-                      controller: widget.controller,
-                      focusNode: searchFocusNode,
-                      autofocus: widget.active && !music.hasSearched,
-                      onSubmitted: submit,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed:
-                        widget.onCancel ?? () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
-                  ),
-                ],
+              const SizedBox(width: 8),
+              AppGlass(
+                radius: 24,
+                panel: true,
+                child: TextButton(
+                  onPressed:
+                      widget.onCancel ?? () => Navigator.of(context).pop(),
+                  child: const Text('取消'),
+                ),
               ),
-            ),
+            ],
           ),
         ),
-        Expanded(
+      ),
+    );
+    return Stack(
+      children: [
+        Positioned.fill(
           child: SlideTransition(
             position:
                 widget.animateEntry &&
@@ -436,14 +436,13 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               key: const PageStorageKey('music-search'),
               controller: scrollController,
               slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 78)),
+                if (showTabs)
+                  const SliverToBoxAdapter(child: SizedBox(height: 56)),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
                   sliver: SliverList.list(
                     children: [
-                      if (hasSource && music.searchSections.length > 1) ...[
-                        _tabBar(),
-                        const SizedBox(height: 24),
-                      ],
                       ClipRect(
                         key: _resultsKey,
                         child: AnimatedSwitcher(
@@ -532,6 +531,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             ),
           ),
         ),
+        Positioned(top: 0, left: 0, right: 0, child: searchHeader),
+        if (showTabs)
+          Positioned(top: 82, left: 20, right: 20, child: _tabBar()),
       ],
     );
   }
@@ -585,77 +587,80 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         scrollDirection: Axis.horizontal,
         child: SizedBox(
           width: math.max(constraints.maxWidth, tabs.length * 52.0 + 8),
-          child: Container(
+          child: AppGlass(
             key: const ValueKey('search_tabs'),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: .6),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedAlign(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment(
-                        -1 + 2 * selectedTab / (tabs.length - 1),
-                        0,
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / tabs.length,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          key: const ValueKey('search_tab_indicator'),
-                          decoration: BoxDecoration(
-                            color: scheme.surface,
-                            borderRadius: BorderRadius.circular(12),
+            radius: 16,
+            panel: true,
+            tint: scheme.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedAlign(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment(
+                          -1 + 2 * selectedTab / (tabs.length - 1),
+                          0,
+                        ),
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / tabs.length,
+                          heightFactor: 1,
+                          child: DecoratedBox(
+                            key: const ValueKey('search_tab_indicator'),
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  children: [
-                    for (var index = 0; index < tabs.length; index++)
-                      Expanded(
-                        child: Semantics(
-                          label: tabs[index],
-                          button: true,
-                          selected: selectedTab == index,
-                          child: InkWell(
-                            key: ValueKey('search_tab_$index'),
-                            onTap: () => selectTab(index),
-                            borderRadius: BorderRadius.circular(12),
+                  Row(
+                    children: [
+                      for (var index = 0; index < tabs.length; index++)
+                        Expanded(
+                          child: Semantics(
+                            label: tabs[index],
+                            button: true,
+                            selected: selectedTab == index,
+                            child: InkWell(
+                              key: ValueKey('search_tab_$index'),
+                              onTap: () => selectTab(index),
+                              borderRadius: BorderRadius.circular(12),
 
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              child: Text(
-                                tabs[index],
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: selectedTab == index
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: selectedTab == index
-                                      ? scheme.primary
-                                      : scheme.onSurfaceVariant,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                child: Text(
+                                  tabs[index],
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: selectedTab == index
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: selectedTab == index
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1146,6 +1151,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     double width,
   ) {
     final heroTag = (playlistHeroScope, section, index);
+    final wideLayout = widget.wideLayout;
     return PlaylistCard(
       width: width,
       playlist: playlist,
@@ -1170,7 +1176,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             music: music,
             playlist: playlist,
             heroTag: heroTag,
-            wideLayout: widget.wideLayout,
+            wideLayout: wideLayout,
           ),
         ),
       ),

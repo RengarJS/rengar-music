@@ -481,43 +481,40 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     visible: controlsVisible,
     direction: 1,
     collapse: true,
-    child: AppGlass(
-      radius: 24,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
-        child: _PlaybackProgress(
-          key: ObjectKey(music.current),
-          music: music,
-          desktopControls: Row(
-            spacing: 6,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _FavoriteButton(music: music, iconSize: _actionIconSize),
-                    _playbackMode(),
-                    _queueButton(),
-                    _VolumeButton(
-                      player: music.player,
-                      vertical: true,
-                      iconSize: _actionIconSize,
-                    ),
-                  ],
-                ),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
+      child: _PlaybackProgress(
+        key: ObjectKey(music.current),
+        music: music,
+        desktopControls: Row(
+          spacing: 6,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _FavoriteButton(music: music, iconSize: _actionIconSize),
+                  _playbackMode(),
+                  _queueButton(),
+                  _VolumeButton(
+                    player: music.player,
+                    vertical: true,
+                    iconSize: _actionIconSize,
+                  ),
+                ],
               ),
-              ..._trackButtons(),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: _actions(),
-                ),
+            ),
+            ..._trackButtons(),
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: _actions(),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),

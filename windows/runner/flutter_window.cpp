@@ -268,7 +268,7 @@ LRESULT HitTestCustomFrame(HWND hwnd, LPARAM lparam) {
     if (bottom) return HTBOTTOM;
   }
 
-  if (cursor.y < window_rect.top + MulDiv(32, dpi, 96)) return HTCAPTION;
+  if (cursor.y < window_rect.top + MulDiv(48, dpi, 96)) return HTCAPTION;
   return HTCLIENT;
 }
 bool IsResizeHit(LRESULT hit) {

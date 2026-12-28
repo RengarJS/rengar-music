@@ -71,7 +71,7 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
 
 void ExtendFrameIntoTitleBar(HWND hwnd) {
   const UINT dpi = GetDpiForWindow(hwnd);
-  const MARGINS margins = {0, 0, Scale(32, dpi / 96.0), 0};
+  const MARGINS margins = {0, 0, Scale(48, dpi / 96.0), 0};
   DwmExtendFrameIntoClientArea(hwnd, &margins);
 }
 
