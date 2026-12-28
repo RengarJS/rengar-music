@@ -8,30 +8,98 @@ import 'plugin_manifest.dart';
 import 'plugin_webview.dart';
 import 'source_download.dart';
 
-// A fresh JS realm per invocation. Only JSON crosses the native boundary.
+/// A reusable Worker session bound to a single validated plugin script.
+class PluginSession {
+  PluginSession._(this.manifest, this._browser);
+
+  final PluginManifest manifest;
+  final PluginWebView _browser;
+  bool _closed = false;
+
+  bool get isClosed => _closed;
+
+  Future<Map<String, dynamic>> invoke(
+    String operation,
+    Map<String, dynamic> params,
+    Future<void> cancelled,
+  ) async {
+    if (_closed) throw const FormatException('WebView 已关闭');
+    final (_, result) = await PluginEngine._invoke(
+      manifest,
+      _browser,
+      operation,
+      params,
+      cancelled,
+    );
+    return result;
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _browser.close();
+  }
+}
+
+// A fresh JS Worker per invocation (or per reusable audio transform stream).
+// Only JSON crosses the native boundary.
 class PluginEngine {
   // Pass the original file as data. Only the chosen adapter interprets it.
   static String bind(String adapter, String source) =>
       '$adapter\n;globalThis.__rengarSource = ${jsonEncode(source)};';
 
-  static Future<T> _run<T>(
-    String script,
-    FutureOr<T> Function(
-      Map<String, dynamic>,
-      Future<Map<String, dynamic>> Function(String),
-    )
-    action,
-  ) async {
-    if (script.contains('\u0000') ||
-        utf8.encode(script).length > maxSourceBytes) {
+  static List<int> _encodeScript(String script) {
+    if (script.contains('\u0000')) {
       throw const FormatException('插件文件无效');
     }
+    final bytes = utf8.encode(script);
+    if (bytes.length > maxSourceBytes) {
+      throw const FormatException('插件文件无效');
+    }
+    return bytes;
+  }
+
+  static Future<T> _run<T>(
+    String script,
+    FutureOr<T> Function(Map<String, dynamic>, PluginWebView) action, {
+    Future<void>? cancelled,
+  }) async {
+    final scriptBytes = _encodeScript(script);
     final browser = createWebView();
+    if (cancelled != null) {
+      unawaited(cancelled.then((_) => browser.close()));
+    }
     try {
-      final meta = await browser.open(script, _bootstrap);
-      return await action(meta, browser.eval);
+      final meta = await browser.open(
+        scriptBytes,
+        _workerSource,
+        cancelled: cancelled,
+      );
+      return await action(meta, browser);
     } finally {
       await browser.close();
+    }
+  }
+
+  /// Opens a reusable Worker session for repeated calls against the same script
+  /// (e.g. chunked `audio.transform` during streaming playback or download).
+  static Future<PluginSession> openSession(
+    String script, {
+    Future<void>? cancelled,
+  }) async {
+    final scriptBytes = _encodeScript(script);
+    final browser = createWebView();
+    try {
+      final meta = await browser.open(
+        scriptBytes,
+        _workerSource,
+        cancelled: cancelled,
+      );
+      final manifest = _manifest(meta);
+      return PluginSession._(manifest, browser);
+    } catch (_) {
+      await browser.close();
+      rethrow;
     }
   }
 
@@ -57,13 +125,14 @@ class PluginEngine {
     Future<void> cancelled,
   ) => _run(
     script,
-    (meta, eval) =>
-        _invoke(_manifest(meta), eval, operation, params, cancelled),
+    (meta, browser) =>
+        _invoke(_manifest(meta), browser, operation, params, cancelled),
+    cancelled: cancelled,
   );
 
   static Future<(PluginManifest, Map<String, dynamic>)> _invoke(
     PluginManifest manifest,
-    Future<Map<String, dynamic>> Function(String) eval,
+    PluginWebView browser,
     String operation,
     Map<String, dynamic> params,
     Future<void> cancelled,
@@ -80,7 +149,7 @@ class PluginEngine {
       }
     }
 
-    cancelled.then((_) => stop());
+    unawaited(cancelled.then((_) => stop()));
     try {
       final aggregate = !params.containsKey('provider');
       final provider = aggregate
@@ -103,7 +172,10 @@ class PluginEngine {
         }
       }
       final method = PluginProvider.methods[operation]!;
-      var state = await eval('__start("$method",${jsonEncode(params)})');
+      var state = await browser.send(
+        {'type': 'start', 'name': method, 'params': params},
+        cancelled: cancelled,
+      );
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
       Future<Map<String, dynamic>?> request(Object? options) async {
         final connection = aggregate ? HttpClient() : client;
@@ -138,10 +210,10 @@ class PluginEngine {
         }
         final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
-        for (final reply in replies) {
-          state = await eval('__resume(${jsonEncode(reply)})');
-          if (state.containsKey('result') || state.containsKey('failed')) break;
-        }
+        state = await browser.send(
+          {'type': 'resume', 'replies': replies},
+          cancelled: cancelled,
+        );
       }
       final result = state['result'];
       if (result is! Map<String, dynamic>) {
@@ -244,32 +316,111 @@ class PluginEngine {
     };
   }
 
-  static final _bootstrap =
+  static final String _workerSource =
       '''
-const __queue = [];
-let __batchSize = 1;
-if (typeof globalThis.__rengarSource === 'string') {
-  if (__plugin.manifest.kind !== 'adapter') throw new Error();
-  __plugin = __plugin.adapt(globalThis.__rengarSource);
-  if (__plugin.manifest.kind === 'adapter') throw new Error();
-}
-let __state = {manifest:__plugin.manifest,adapt:typeof __plugin.adapt==='function',methods:${jsonEncode(PluginProvider.methods.values.toList())}.filter(name=>typeof __plugin[name]==="function")};
-const __ctx = Object.freeze({
-  request: options => new Promise((resolve,reject)=>__queue.push({options,resolve,reject}))
-});
-function __start(name,params) {
-  __state = null;
-  __batchSize = Object.hasOwn(params,'provider') ? 1 : 16;
-  Promise.resolve().then(()=>__plugin[name](__ctx,params)).then(
-    result=>{__state={result}},()=>{__state={failed:true}});
-}
-function __resume(response) {
-  const pending=__queue.shift();
-  if(response===null)pending.reject(new Error("Request failed"));
-  else pending.resolve(response);
-}
-function __poll(){
-  return JSON.stringify(__state ?? (__queue.length ? {requests:__queue.slice(0,__batchSize).map(p=>p.options)} : {}));
-}
+self.onmessage = async ({ data: url }) => {
+  try {
+    let { default: __plugin } = await import(url);
+    const __queue = [];
+    let __batchSize = 1;
+    let __runId = 0;
+    let __waiting = true;
+    let __scheduled = false;
+    if (typeof globalThis.__rengarSource === 'string') {
+      if (__plugin.manifest.kind !== 'adapter') throw new Error();
+      __plugin = __plugin.adapt(globalThis.__rengarSource);
+      if (__plugin.manifest.kind === 'adapter') throw new Error();
+    }
+    let __state = {
+      manifest: __plugin.manifest,
+      adapt: typeof __plugin.adapt === 'function',
+      methods: ${jsonEncode(PluginProvider.methods.values.toList())}.filter(name => typeof __plugin[name] === 'function')
+    };
+    const __poll = () => {
+      if (__state !== null) return JSON.stringify(__state);
+      if (__queue.length) return JSON.stringify({ requests: __queue.slice(0, __batchSize).map(p => p.options) });
+      return '{}';
+    };
+    const __flush = () => {
+      __scheduled = false;
+      if (!__waiting) return;
+      try {
+        const value = __poll();
+        if (value !== '{}') {
+          __waiting = false;
+          postMessage(value);
+        }
+      } catch (_) {
+        __waiting = false;
+        postMessage(null);
+      }
+    };
+    const __schedule = typeof MessageChannel === 'function'
+      ? (() => {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = __flush;
+          return () => ch.port2.postMessage(null);
+        })()
+      : () => setTimeout(__flush, 0);
+    const __notify = () => {
+      if (!__waiting || __scheduled) return;
+      __scheduled = true;
+      __schedule();
+    };
+    const __ctx = Object.freeze({
+      request: options => new Promise((resolve, reject) => {
+        __queue.push({ options, resolve, reject });
+        __notify();
+      })
+    });
+    const __start = (name, params) => {
+      const run = ++__runId;
+      __queue.length = 0;
+      __state = null;
+      __batchSize = Object.hasOwn(params, 'provider') ? 1 : 16;
+      Promise.resolve().then(() => __plugin[name](__ctx, params)).then(
+        result => {
+          if (run === __runId) {
+            __state = { result };
+            __notify();
+          }
+        },
+        () => {
+          if (run === __runId) {
+            __state = { failed: true };
+            __notify();
+          }
+        }
+      );
+    };
+    const __resumeBatch = replies => {
+      for (const response of replies) {
+        const pending = __queue.shift();
+        if (!pending) break;
+        if (response === null) pending.reject(new Error('Request failed'));
+        else pending.resolve(response);
+      }
+    };
+    self.onmessage = ({ data }) => {
+      try {
+        __waiting = true;
+        if (data && data.type === 'start') {
+          __start(data.name, data.params);
+        } else if (data && data.type === 'resume') {
+          __resumeBatch(data.replies);
+        } else {
+          throw new Error('Unknown command');
+        }
+        __notify();
+      } catch (_) {
+        __waiting = false;
+        postMessage(null);
+      }
+    };
+    __notify();
+  } catch (_) {
+    postMessage(null);
+  }
+};
 ''';
 }

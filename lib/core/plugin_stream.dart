@@ -31,6 +31,7 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
     required this.length,
     required this.contentType,
     required this.transform,
+    this.onClose,
     this.batchSize = 256 * 1024,
     super.tag,
   }) : assert(batchSize > 0);
@@ -42,6 +43,7 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
   @override
   final String contentType;
   final PluginTransform transform;
+  final FutureOr<void> Function()? onClose;
   final PluginCancellationToken _cancellation = PluginCancellationToken();
   final int batchSize;
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -49,9 +51,14 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
 
   @override
   void cancel() {
+    if (_cancelled) return;
     _cancelled = true;
     _cancellation.cancel();
     _client.close(force: true);
+    final cleanup = onClose;
+    if (cleanup != null) {
+      unawaited(Future<void>.sync(cleanup));
+    }
   }
 
   @override

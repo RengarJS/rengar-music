@@ -217,20 +217,19 @@ class MusicController extends ChangeNotifier {
       );
       return PluginStreamServer.start(apple);
     }
+    final transformer = runtime.openAudioTransform(
+      script: script,
+      providerId: provider,
+      info: stream['info'] as Map<String, dynamic>,
+    );
     return PluginStreamServer.start(
       PluginStream(
         uri: url,
         headers: headers,
         length: stream['contentLength'] as int,
         contentType: stream['contentType'] as String,
-        transform: (offset, bytes, cancellation) => runtime.transformAudio(
-          script: script,
-          providerId: provider,
-          info: stream['info'] as Map<String, dynamic>,
-          offset: offset,
-          bytes: bytes,
-          cancellationToken: cancellation,
-        ),
+        transform: transformer.transform,
+        onClose: transformer.close,
       ),
     );
   }

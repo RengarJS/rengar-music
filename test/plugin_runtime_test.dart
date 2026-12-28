@@ -513,4 +513,83 @@ export default {
       );
     }
   });
+  test('流式音频处理器复用单个 Worker、支持并发排队并在异常后重建', () async {
+    const script = '''
+let calls = 0;
+export default {
+  manifest:{apiVersion:1,id:'stream-reuse',name:'StreamReuse',version:'1',providers:[
+    {id:'tone',name:'Tone',capabilities:['audio.transform']}]},
+  transformAudio(ctx, { offset, info, data }) {
+    calls++;
+    if (offset === 999) throw new Error('boom');
+    const raw = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) {
+      out[i] = (raw[i] ^ ((offset + i) & 255) ^ info.mask) & 255;
+    }
+    out[0] = calls & 255;
+    let bin = '';
+    for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+    return { data: btoa(bin) };
+  }
+}''';
+    final transformer = runtime.openAudioTransform(
+      script: script,
+      providerId: 'tone',
+      info: {'mask': 0x55},
+    );
+    addTearDown(transformer.close);
+    final token = PluginCancellationToken();
+    final results = await Future.wait([
+      transformer.transform(0, [10, 20, 30, 40], token),
+      transformer.transform(4, [50, 60, 70, 80], token),
+      transformer.transform(8, [90, 100, 110, 120], token),
+    ]);
+    // All three calls ran sequentially inside the same Worker instance.
+    expect(results.map((r) => r.first).toList(), [1, 2, 3]);
+    expect(results[0][1], 20 ^ 1 ^ 0x55);
+    expect(results[1][1], 60 ^ 5 ^ 0x55);
+    expect(results[2][1], 100 ^ 9 ^ 0x55);
+
+    // An error discards the broken Worker and the next call creates a fresh one.
+    await expectLater(
+      transformer.transform(999, [1, 2], token),
+      throwsA(isA<PluginException>()),
+    );
+    final recovered = await transformer.transform(0, [10, 20], token);
+    expect(recovered.first, 1);
+
+    await transformer.close();
+    await expectLater(
+      transformer.transform(0, [1, 2], token),
+      throwsA(isA<PluginOperationCancelled>()),
+    );
+  });
+  test('聚合批量恢复在部分请求失败时仍返回有效结果', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.uri.path == '/fail') {
+        request.response.statusCode = 200;
+        await request.response.detachSocket().then((s) => s.destroy());
+        return;
+      }
+      request.response.write(request.uri.path.substring(1));
+      await request.response.close();
+    });
+    final script = example.replaceFirst(
+      'search(ctx, { type, query }) {',
+      '''async search(ctx, { type, query }) {
+        const settled = await Promise.allSettled([
+          ctx.request({ url: 'http://127.0.0.1:${server.port}/ok1' }),
+          ctx.request({ url: 'http://127.0.0.1:${server.port}/fail' }),
+          ctx.request({ url: 'http://127.0.0.1:${server.port}/ok2' }),
+        ]);
+        const title = settled.map(s => s.status === 'fulfilled' ? s.value.body : 'err').join(',');
+        return { items: [{ id: 'batch', title, provider: 'tone' }] };
+      ''',
+    );
+    final page = await runtime.search(script: script, query: 'q');
+    expect(page['items'].single['title'], 'ok1,err,ok2');
+  });
 }

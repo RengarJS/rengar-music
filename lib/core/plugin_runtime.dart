@@ -108,6 +108,13 @@ class PluginRuntime {
     return output;
   }
 
+  /// Opens a reusable Worker session for streaming `audio.transform` chunks.
+  PluginAudioTransform openAudioTransform({
+    required String script,
+    required String providerId,
+    required Map<String, dynamic> info,
+  }) => PluginAudioTransform._(script, providerId, info);
+
   Future<Map<String, dynamic>> discover({
     required String script,
     String? providerId,
@@ -381,5 +388,110 @@ class PluginRuntime {
     } finally {
       stop.complete();
     }
+  }
+}
+
+/// Reuses a single validated plugin Worker across chunked `audio.transform`
+/// calls for one audio stream, avoiding per-chunk Worker cold starts.
+class PluginAudioTransform {
+  PluginAudioTransform._(this._script, this._providerId, this._info);
+
+  final String _script;
+  final String _providerId;
+  final Map<String, dynamic> _info;
+  PluginSession? _session;
+  Future<void> _serial = Future.value();
+  bool _closed = false;
+
+  Future<List<int>> transform(
+    int offset,
+    List<int> bytes,
+    PluginCancellationToken cancellationToken,
+  ) {
+    final completer = Completer<List<int>>();
+    _serial = _serial.then((_) async {
+      try {
+        completer.complete(
+          await _transformOne(offset, bytes, cancellationToken),
+        );
+      } catch (error, stack) {
+        completer.completeError(error, stack);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<List<int>> _transformOne(
+    int offset,
+    List<int> bytes,
+    PluginCancellationToken cancellationToken,
+  ) async {
+    if (_closed || cancellationToken.isCancelled) {
+      throw const PluginOperationCancelled();
+    }
+    final stop = Completer<void>();
+    Future<List<int>> send() async {
+      var session = _session;
+      if (session == null || session.isClosed) {
+        final opened = await PluginEngine.openSession(
+          _script,
+          cancelled: stop.future,
+        );
+        if (_closed || stop.isCompleted) {
+          await opened.close();
+          throw const PluginOperationCancelled();
+        }
+        session = _session = opened;
+      }
+      final data = await session.invoke('audio.transform', {
+        'provider': _providerId,
+        'info': _info,
+        'offset': offset,
+        'data': base64Encode(bytes),
+      }, stop.future);
+      if (data['data'] is! String) throw const FormatException('音频处理结果无效');
+      final output = base64Decode(data['data'] as String);
+      if (output.length != bytes.length) {
+        throw const FormatException('音频处理器改变了数据长度');
+      }
+      return output;
+    }
+
+    try {
+      return await Future.any<List<int>>([
+        send(),
+        cancellationToken.whenCancelled.then<List<int>>(
+          (_) => throw const PluginOperationCancelled(),
+        ),
+      ]).timeout(const Duration(seconds: 15));
+    } on PluginOperationCancelled {
+      await _discardSession();
+      rethrow;
+    } catch (error) {
+      await _discardSession();
+      final failure = error is PluginException
+          ? error
+          : PluginException(
+              error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
+            );
+      PluginRuntime._errors.add(failure.message);
+      throw failure;
+    } finally {
+      stop.complete();
+    }
+  }
+
+  Future<void> _discardSession() async {
+    final session = _session;
+    _session = null;
+    if (session != null) {
+      await session.close();
+    }
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _discardSession();
   }
 }
