@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'source_download.dart';
 
-/// Native code holds launch requests until the music library is ready.
+/// Native code holds dropped files until the music library is ready.
 class SourceFiles {
   SourceFiles({
     required this.busy,

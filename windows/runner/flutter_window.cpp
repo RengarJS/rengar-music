@@ -963,18 +963,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     DragFinish(drop);
     return 0;
   }
-  if (message == WM_COPYDATA) {
-    const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
-    if (!data || data->dwData != kSourceFileMessage || !data->lpData ||
-        data->cbData <= 3 || data->cbData > 131072) return FALSE;
-    std::string path(static_cast<const char*>(data->lpData), data->cbData);
-    if (path.find('\0') != std::string::npos ||
-        _stricmp(path.c_str() + path.size() - 3, ".js") != 0) return FALSE;
-    QueueSourceFile(path);
-    ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(hwnd);
-    return TRUE;
-  }
   if (message == WM_CLOSE && !quit_requested && desktop_close_channel) {
     desktop_close_channel->InvokeMethod("requestClose", nullptr);
     return 0;

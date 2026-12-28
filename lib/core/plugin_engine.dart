@@ -612,12 +612,15 @@ class PluginEngine {
       '''
 self.onmessage = async ({ data: script }) => {
   try {
-    const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+    // iOS 16 WebKit rejects blob module imports from a blob Worker.
+    const url = ${Platform.isIOS}
+      ? 'data:text/javascript;charset=utf-8,' + encodeURIComponent(script)
+      : URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
     let __plugin;
     try {
       __plugin = (await import(url)).default;
     } finally {
-      URL.revokeObjectURL(url);
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
     }
     const __queue = [];
     let __batchSize = 1;

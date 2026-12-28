@@ -177,10 +177,7 @@ private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate,
   }
 
   private func sourceType(_ provider: NSItemProvider) -> String? {
-    if let name = provider.suggestedName, name.lowercased().hasSuffix(".js") {
-      return provider.registeredTypeIdentifiers.first
-    }
-    return provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .javaScript) == true }
+    SourceFiles.dropType(provider.registeredTypeIdentifiers, name: provider.suggestedName)
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
@@ -195,26 +192,20 @@ private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate,
     for item in session.items {
       let provider = item.itemProvider
       guard let type = sourceType(provider) else { continue }
-      provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
-        SourceFiles.shared.receiveDrop(url)
+      if type == UTType.fileURL.identifier {
+        // A file URL representation contains the location, not the script bytes.
+        provider.loadItem(forTypeIdentifier: type, options: nil) { item, _ in
+          let url = (item as? URL) ?? (item as? Data).flatMap {
+            URL(dataRepresentation: $0, relativeTo: nil)
+          }
+          SourceFiles.shared.receiveDrop(url?.isFileURL == true ? url : nil)
+        }
+      } else {
+        provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+          SourceFiles.shared.receiveDrop(url)
+        }
       }
     }
-  }
-
-  func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
-             options connectionOptions: UIScene.ConnectionOptions?) -> Bool {
-    receive(connectionOptions?.urlContexts ?? [])
-  }
-
-  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) -> Bool {
-    receive(contexts)
-  }
-
-  private func receive(_ contexts: Set<UIOpenURLContext>) -> Bool {
-    let urls = contexts.map(\.url).filter { $0.isFileURL && $0.pathExtension.lowercased() == "js" }
-    guard !urls.isEmpty else { return false }
-    SourceFiles.shared.receive(urls)
-    return true
   }
 }
 
@@ -254,5 +245,17 @@ private final class AudioFolderPicker: NSObject, UIDocumentPickerDelegate {
   func close() {
     folder?.stopAccessingSecurityScopedResource()
     folder = nil
+  }
+}
+
+extension SourceFiles {
+  static func dropType(_ identifiers: [String], name: String?) -> String? {
+    if let script = identifiers.first(where: { UTType($0)?.conforms(to: .javaScript) == true }) {
+      return script
+    }
+    guard name?.lowercased().hasSuffix(".js") == true else { return nil }
+    if identifiers.contains(UTType.fileURL.identifier) { return UTType.fileURL.identifier }
+    return identifiers.first { UTType($0)?.conforms(to: .plainText) == true }
+      ?? identifiers.first { $0 == UTType.data.identifier }
   }
 }

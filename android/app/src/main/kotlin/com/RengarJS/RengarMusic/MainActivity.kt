@@ -57,23 +57,6 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        receiveSource(intent)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun receiveSource(request: Intent) {
-        val uri = when (request.action) {
-            Intent.ACTION_VIEW -> request.data
-            Intent.ACTION_SEND -> request.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-            else -> null
-        } ?: return
-        if (uri.scheme != "content" || request.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        setIntent(Intent(this, MainActivity::class.java))
-        if (sourceFiles.add(uri)) sourceChannel.invokeMethod("available", null)
-    }
-
     private fun takeSource(result: MethodChannel.Result) {
         val uri = sourceFiles.firstOrNull() ?: return result.success(null)
         sourceFiles.remove(uri)
@@ -111,7 +94,6 @@ class MainActivity : AudioServiceActivity() {
         sourceChannel.setMethodCallHandler { call, result ->
             if (call.method == "take") takeSource(result) else result.notImplemented()
         }
-        receiveSource(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rengar_music/device_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getInfo") {

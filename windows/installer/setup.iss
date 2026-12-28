@@ -23,9 +23,9 @@ WizardStyle=modern
 ChangesAssociations=yes
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\RengarMusic.Source"; ValueType: string; ValueData: "JavaScript"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\RengarMusic.Source\shell\open\command"; ValueType: string; ValueData: """{app}\RengarMusic.exe"" ""%1"""
-Root: HKCU; Subkey: "Software\Classes\.js\OpenWithProgids"; ValueName: "RengarMusic.Source"; ValueType: string; ValueData: ""; Flags: uninsdeletevalue
+; Remove only the JS association registered by earlier releases.
+Root: HKCU; Subkey: "Software\Classes\.js\OpenWithProgids"; ValueName: "RengarMusic.Source"; Flags: deletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\RengarMusic.Source"; Flags: deletekey dontcreatekey
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"

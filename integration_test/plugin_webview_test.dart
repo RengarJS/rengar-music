@@ -1,10 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:rengar_music/core/plugin_engine.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/plugin_webview.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('WebView Worker 可以导入适配器模块', (tester) async {
+    final manifest = await PluginEngine.inspect('''
+export default {
+  manifest: { apiVersion: 1, kind: 'adapter', id: 'example.adapter',
+    name: '测试适配器 #1 100%', version: '1.0.0' },
+  adapt(source) { return source; }
+};
+''');
+    expect(manifest.isAdapter, isTrue);
+    expect(manifest.name, '测试适配器 #1 100%');
+  });
+
   testWidgets('WebView Worker 支持 WASM 并阻止直接联网', (tester) async {
     final result = await const PluginRuntime().search(
       script: """
