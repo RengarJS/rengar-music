@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +12,7 @@ import 'package:rengar_music/core/plugin_engine.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 
 void main() {
+  useBrowserPlugins();
   final example = File('examples/plugin.js').readAsStringSync();
   const runtime = PluginRuntime();
   test('多标识随歌曲保存、切换音源并传递给播放插件，缺省时兼容旧参数', () async {

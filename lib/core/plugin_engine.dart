@@ -1,22 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
-import 'dart:isolate';
 
-import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'plugin_manifest.dart';
+import 'plugin_webview.dart';
 import 'source_download.dart';
-
-@Native<Pointer<Void> Function(Pointer<Utf8>)>(symbol: 'rengar_open')
-external Pointer<Void> _open(Pointer<Utf8> source);
-@Native<Pointer<Utf8> Function(Pointer<Void>, Pointer<Utf8>)>(
-  symbol: 'rengar_step',
-)
-external Pointer<Utf8> _step(Pointer<Void> engine, Pointer<Utf8> command);
-@Native<Void Function(Pointer<Void>)>(symbol: 'rengar_close')
-external void _close(Pointer<Void> engine);
 
 // A fresh JS realm per invocation. Only JSON crosses the native boundary.
 class PluginEngine {
@@ -24,48 +14,65 @@ class PluginEngine {
   static String bind(String adapter, String source) =>
       '$adapter\n;globalThis.__rengarSource = ${jsonEncode(source)};';
 
-  static Future<PluginManifest> inspect(String script) => Isolate.run(() {
-    final engine = PluginEngine._(script);
-    try {
-      return engine.manifest;
-    } finally {
-      _close(engine._handle);
+  static Future<T> _run<T>(
+    String script,
+    FutureOr<T> Function(
+      Map<String, dynamic>,
+      Future<Map<String, dynamic>> Function(String),
+    )
+    action,
+  ) async {
+    if (script.contains('\u0000') ||
+        utf8.encode(script).length > maxSourceBytes) {
+      throw const FormatException('插件文件无效');
     }
-  });
+    final browser = createWebView();
+    try {
+      final meta = await browser.open(script, _bootstrap);
+      return await action(meta, browser.eval);
+    } finally {
+      await browser.close();
+    }
+  }
 
-  static Future<Uri?> inspectUpdateUrl(String script) => Isolate.run(() {
-    final engine = PluginEngine._(script);
-    try {
-      final meta = engine._eval(_bootstrap);
-      final manifest = meta['manifest'];
-      if (manifest is! Map) throw const FormatException('插件声明无效');
-      return manifest['updateUrl'] == null
-          ? null
-          : pluginUrl(manifest['updateUrl']);
-    } finally {
-      _close(engine._handle);
-    }
-  });
+  @visibleForTesting
+  static PluginWebView Function() createWebView = PluginWebView.new;
+
+  static Future<PluginManifest> inspect(String script) =>
+      _run(script, (meta, _) => _manifest(meta));
+
+  static Future<Uri?> inspectUpdateUrl(String script) =>
+      _run(script, (meta, _) {
+        final manifest = meta['manifest'];
+        if (manifest is! Map) throw const FormatException('插件声明无效');
+        return manifest['updateUrl'] == null
+            ? null
+            : pluginUrl(manifest['updateUrl']);
+      });
 
   static Future<(PluginManifest, Map<String, dynamic>)> invoke(
     String script,
     String operation,
     Map<String, dynamic> params,
-    SendPort cancelPort,
-  ) => Isolate.run(() => _invoke(script, operation, params, cancelPort));
+    Future<void> cancelled,
+  ) => _run(
+    script,
+    (meta, eval) =>
+        _invoke(_manifest(meta), eval, operation, params, cancelled),
+  );
 
   static Future<(PluginManifest, Map<String, dynamic>)> _invoke(
-    String script,
+    PluginManifest manifest,
+    Future<Map<String, dynamic>> Function(String) eval,
     String operation,
     Map<String, dynamic> params,
-    SendPort cancelPort,
+    Future<void> cancelled,
   ) async {
     final client = HttpClient();
     final aggregateClients = <HttpClient>{};
-    final cancel = ReceivePort();
-    cancelPort.send(cancel.sendPort);
     bool stopped = false;
     void stop() {
+      if (stopped) return;
       stopped = true;
       client.close(force: true);
       for (final connection in aggregateClients) {
@@ -73,12 +80,8 @@ class PluginEngine {
       }
     }
 
-    cancel.listen((_) => stop());
-    final timeout = Timer(const Duration(seconds: 15), stop);
-    PluginEngine? engine;
+    cancelled.then((_) => stop());
     try {
-      engine = PluginEngine._(script);
-      final manifest = engine.manifest;
       final aggregate = !params.containsKey('provider');
       final provider = aggregate
           ? manifest.aggregate
@@ -100,7 +103,7 @@ class PluginEngine {
         }
       }
       final method = PluginProvider.methods[operation]!;
-      var state = engine._eval('__start("$method",${jsonEncode(params)})');
+      var state = await eval('__start("$method",${jsonEncode(params)})');
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
       Future<Map<String, dynamic>?> request(Object? options) async {
         final connection = aggregate ? HttpClient() : client;
@@ -130,11 +133,13 @@ class PluginEngine {
       while (state['requests'] is List) {
         final requests = state['requests'] as List;
         count += requests.length;
-        if (count > limit || stopped) throw const FormatException('插件超出请求限制');
+        if (requests.isEmpty || count > limit || stopped) {
+          throw const FormatException('插件超出请求限制');
+        }
         final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
         for (final reply in replies) {
-          state = engine._eval('__resume(${jsonEncode(reply)})');
+          state = await eval('__resume(${jsonEncode(reply)})');
           if (state.containsKey('result') || state.containsKey('failed')) break;
         }
       }
@@ -148,37 +153,11 @@ class PluginEngine {
       }
       return (manifest, result);
     } finally {
-      timeout.cancel();
-      cancel.close();
       stop();
-      if (engine != null) _close(engine._handle);
     }
   }
 
-  final Pointer<Void> _handle;
-  PluginEngine._(String script)
-    : _handle = using((arena) {
-        if (script.contains('\u0000') ||
-            utf8.encode(script).length > maxSourceBytes) {
-          throw const FormatException('插件文件无效');
-        }
-        final handle = _open(script.toNativeUtf8(allocator: arena));
-        if (handle == nullptr) {
-          throw const FormatException('无法加载 JS 插件，请检查语法、默认导出和执行时间');
-        }
-        return handle;
-      });
-
-  Map<String, dynamic> _eval(String command) => using((arena) {
-    final result = _step(_handle, command.toNativeUtf8(allocator: arena));
-    if (result == nullptr) throw const FormatException('插件执行失败、超时或返回值过大');
-    final data = jsonDecode(result.toDartString());
-    if (data is! Map<String, dynamic>) throw const FormatException('插件结果无效');
-    return data;
-  });
-
-  PluginManifest get manifest {
-    final meta = _eval(_bootstrap);
+  static PluginManifest _manifest(Map<String, dynamic> meta) {
     final manifest = PluginManifest.fromJson(meta['manifest']);
     if (manifest.isAdapter && meta['adapt'] != true) {
       throw const FormatException('适配器缺少 adapt 方法');

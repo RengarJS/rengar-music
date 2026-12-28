@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +16,7 @@ class _Player extends Fake implements AudioPlayer {
 class _Http extends HttpOverrides {}
 
 void main() {
+  useBrowserPlugins();
   TestWidgetsFlutterBinding.ensureInitialized();
   test('数据插件独立管理，按分类补齐，详情、播放与歌词分别路由', () async {
     final dir = await Directory.systemTemp.createTemp('data_plugin_');

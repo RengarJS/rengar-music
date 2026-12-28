@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 
 import 'music_models.dart';
 import 'plugin_manifest.dart';
@@ -262,13 +261,7 @@ class PluginRuntime {
     if (cancellationToken?.isCancelled == true) {
       throw const PluginOperationCancelled();
     }
-    final port = ReceivePort();
-    SendPort? cancel;
-    var finished = false;
-    port.listen((message) {
-      cancel = message as SendPort;
-      if (finished) cancel!.send(null);
-    });
+    final stop = Completer<void>();
     Future<Map<String, dynamic>> send() async {
       final (manifest, data) = await PluginEngine.invoke(script, operation, {
         'provider': ?providerId,
@@ -278,7 +271,7 @@ class PluginRuntime {
         'cursor': ?cursor,
         ...extra,
         'quality': ?quality,
-      }, port.sendPort).whenComplete(port.close);
+      }, stop.future);
       if (operation == 'music.resolve') {
         if (data['error'] is Map) return {'ok': false, 'error': data['error']};
         final stream = data['stream'];
@@ -386,8 +379,7 @@ class PluginRuntime {
       if (!silent) _errors.add(failure.message);
       throw failure;
     } finally {
-      finished = true;
-      cancel?.send(null);
+      stop.complete();
     }
   }
 }

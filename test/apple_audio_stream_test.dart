@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -197,6 +198,7 @@ Uint8List _buildFragment({
 }
 
 void main() {
+  useBrowserPlugins();
   test('validateAppleUrl enforces HTTPS Apple domains by default', () {
     expect(
       validateAppleUrl(

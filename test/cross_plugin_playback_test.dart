@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,6 +50,7 @@ class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  useBrowserPlugins();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory dir;

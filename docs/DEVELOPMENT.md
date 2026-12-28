@@ -146,3 +146,9 @@ python -m tool.build_windows
 更新日志以本地可达的最近一个 `v` 开头的版本标签为起点，逐条列出其后 Git 提交的标题，并跳过之前的发布提交。`feat:` 和 `fix:` 提交会分别归入新功能和问题修复，其他标题归入其他变更。首次发布没有标签时会列出整个历史；日志内容取决于提交信息，建议在确认前整理为面向用户的说明。工作流使用提交到仓库的日志，不依赖 GitHub 的 PR 自动生成日志。远程标签需要同步到本地后，下一次才会以上次发布为起点。
 
 脚本不执行 Git 推送；首次启用此功能需要先把脚本和工作流作为普通代码提交并推送。标签一旦推送就会触发发布，不要通过 `git commit --amend` 或移动标签来修改该版本；如果提交后、推送前必须修改，先删除本地标签、修改提交，再重新创建附注标签并确保版本和日志一致。发布失败时检查 Actions 日志并重试，必要时准备新版本。仓库保护规则如果禁止直接推送或创建标签，需要按仓库规则配置发布权限。
+
+## 插件运行与测试
+
+Android 使用系统 WebView，iOS 和 macOS 使用 WKWebView，Windows 需要 WebView2 Runtime。系统内核须支持 Worker 内动态导入 ES 模块。Windows 构建需要 NuGet 命令行工具。
+
+Flutter 单元测试通过无头 Chrome 运行插件脚本。请安装 Chrome，非默认路径可通过 `CHROME_EXECUTABLE` 指定。用 `flutter test integration_test/plugin_webview_test.dart -d macos` 检查原生 WebView，其他平台替换设备 ID。

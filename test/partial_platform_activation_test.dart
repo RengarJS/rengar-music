@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  useBrowserPlugins();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('只启用可用平台并保护聚合入口和必要依赖', () async {

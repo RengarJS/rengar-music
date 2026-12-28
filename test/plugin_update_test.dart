@@ -1,3 +1,4 @@
+import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +16,7 @@ class _Player extends Fake implements AudioPlayer {
 class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
+  useBrowserPlugins();
   late HttpServer server;
   late String baseUrl;
   late String version, pluginId, updatePath;

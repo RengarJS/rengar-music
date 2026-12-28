@@ -6,25 +6,6 @@ void main(List<String> args) async {
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
     await CBuilder.library(
-      name: 'rengar_js',
-      assetName: 'core/plugin_engine.dart',
-      sources: [
-        'native/plugin.c',
-        for (final name in ['quickjs', 'libregexp', 'libunicode', 'dtoa'])
-          'native/quickjs/$name.c',
-      ],
-      includes: ['native/quickjs'],
-      defines: {
-        if (input.config.code.targetOS == OS.linux) '_GNU_SOURCE': '1',
-      },
-      std: 'c11',
-      libraries: [
-        if (input.config.code.targetOS == OS.linux ||
-            input.config.code.targetOS == OS.android)
-          'm',
-      ],
-    ).run(input: input, output: output);
-    await CBuilder.library(
       name: 'rengar_apple_audio',
       assetName: 'core/apple_audio_native.dart',
       sources: [
