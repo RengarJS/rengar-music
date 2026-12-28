@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.view.DragEvent
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +29,33 @@ class MainActivity : AudioServiceActivity() {
 
     private val sourceFiles = linkedSetOf<Uri>()
     private lateinit var sourceChannel: MethodChannel
+
+    private val dropReleases = mutableMapOf<Uri, () -> Unit>()
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT < 24) return
+        window.decorView.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> event.localState == null
+                DragEvent.ACTION_DROP -> {
+                    val clip = event.clipData ?: return@setOnDragListener false
+                    val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                        .filter { it.scheme == "content" && it !in sourceFiles }.distinct()
+                    if (uris.isEmpty()) return@setOnDragListener false
+                    val grant = requestDragAndDropPermissions(event)
+                    var remaining = uris.size
+                    for (uri in uris) {
+                        sourceFiles.add(uri)
+                        dropReleases[uri] = { if (--remaining == 0) grant?.release() }
+                    }
+                    sourceChannel.invokeMethod("available", null)
+                    true
+                }
+                else -> true
+            }
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -49,6 +77,7 @@ class MainActivity : AudioServiceActivity() {
     private fun takeSource(result: MethodChannel.Result) {
         val uri = sourceFiles.firstOrNull() ?: return result.success(null)
         sourceFiles.remove(uri)
+        val release = dropReleases.remove(uri)
         executor.execute {
             try {
                 val column = android.provider.OpenableColumns.DISPLAY_NAME
@@ -70,6 +99,8 @@ class MainActivity : AudioServiceActivity() {
                 result.success(bytes)
             } catch (error: Exception) {
                 result.error("read_failed", error.message, null)
+            } finally {
+                release?.invoke()
             }
         }
     }

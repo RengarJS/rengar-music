@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -166,7 +167,40 @@ import UIKit
   }
 }
 
-private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate {
+private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate, UIDropInteractionDelegate {
+  private lazy var drop = UIDropInteraction(delegate: self)
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    guard let window = (scene.delegate as? FlutterSceneDelegate)?.window,
+          drop.view !== window else { return }
+    window.addInteraction(drop)
+  }
+
+  private func sourceType(_ provider: NSItemProvider) -> String? {
+    if let name = provider.suggestedName, name.lowercased().hasSuffix(".js") {
+      return provider.registeredTypeIdentifiers.first
+    }
+    return provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .javaScript) == true }
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+    session.items.contains { sourceType($0.itemProvider) != nil }
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+    UIDropProposal(operation: .copy)
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+    for item in session.items {
+      let provider = item.itemProvider
+      guard let type = sourceType(provider) else { continue }
+      provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+        SourceFiles.shared.receiveDrop(url)
+      }
+    }
+  }
+
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
              options connectionOptions: UIScene.ConnectionOptions?) -> Bool {
     receive(connectionOptions?.urlContexts ?? [])

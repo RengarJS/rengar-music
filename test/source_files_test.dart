@@ -38,6 +38,41 @@ void main() {
     expect(errors, hasLength(1));
   });
 
+  test('导入确认期间再次拖入插件，等待前一个完成后依次处理', () async {
+    final items = [1];
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      return items.isEmpty ? null : Uint8List.fromList([items.removeAt(0)]);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final received = <int>[];
+    final confirming = Completer<void>();
+    final confirmed = Completer<void>();
+    final files = SourceFiles(
+      busy: () => false,
+      onFile: (bytes) async {
+        received.add(bytes.single);
+        if (received.length == 1) {
+          confirming.complete();
+          await confirmed.future;
+        }
+      },
+      onError: fail,
+    );
+    addTearDown(files.dispose);
+    final reading = files.start();
+    await confirming.future;
+    items.addAll([2, 3]);
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('available')),
+      (_) {},
+    );
+    expect(received, [1]);
+    confirmed.complete();
+    await reading;
+    expect(received, [1, 2, 3]);
+  });
+
   test('运行中打开文件，读取期间遇到手动导入时等待且只处理一次', () async {
     var busy = false;
     var calls = 0;

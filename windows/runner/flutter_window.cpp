@@ -905,6 +905,7 @@ bool FlutterWindow::OnCreate() {
   });
   HWND flutter_view = flutter_controller_->view()->GetNativeWindow();
   SetChildContent(flutter_view);
+  DragAcceptFiles(GetHandle(), TRUE);
   SetWindowSubclass(flutter_view, FlutterViewSubclassProc, 1, 0);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -947,6 +948,21 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_DROPFILES) {
+    const auto drop = reinterpret_cast<HDROP>(wparam);
+    const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    for (UINT i = 0; i < count; ++i) {
+      const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+      if (length <= 3 || length >= 32767) continue;
+      std::vector<wchar_t> path(length + 1);
+      if (DragQueryFileW(drop, i, path.data(), length + 1) == length &&
+          _wcsicmp(path.data() + length - 3, L".js") == 0) {
+        QueueSourceFile(Utf8FromUtf16(path.data()));
+      }
+    }
+    DragFinish(drop);
+    return 0;
+  }
   if (message == WM_COPYDATA) {
     const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
     if (!data || data->dwData != kSourceFileMessage || !data->lpData ||

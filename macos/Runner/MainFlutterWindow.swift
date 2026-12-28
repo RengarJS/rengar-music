@@ -104,6 +104,7 @@ class MainFlutterWindow: NSWindow {
 
     super.awakeFromNib()
     delegate = self
+    registerForDraggedTypes([.fileURL])
   }
 
   override func performClose(_ sender: Any?) {
@@ -793,4 +794,23 @@ private class DesktopLyricsView: NSView {
 
 private class DesktopLyricsCloseButton: NSButton {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+extension MainFlutterWindow: NSDraggingDestination {
+  private func sourceURLs(_ sender: NSDraggingInfo) -> [URL] {
+    let urls = sender.draggingPasteboard.readObjects(
+      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    return urls.filter { $0.pathExtension.lowercased() == "js" }
+  }
+
+  func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    sourceURLs(sender).isEmpty ? [] : .copy
+  }
+
+  func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let urls = sourceURLs(sender)
+    guard !urls.isEmpty else { return false }
+    SourceFiles.shared.receive(urls)
+    return true
+  }
 }
