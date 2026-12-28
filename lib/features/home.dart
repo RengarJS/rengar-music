@@ -245,24 +245,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           if (!mounted) return null;
           return showDialog<MusicSource>(
             context: context,
-            builder: (ctx) => SimpleDialog(
-              title: const Text('选择协议适配器'),
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Text('无法直接识别此文件。所选适配器将读取完整脚本，请只选择信任的适配器。'),
-                ),
-                for (final adapter in choices)
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(ctx, adapter),
-                    child: Text('${adapter.name} · ${adapter.pluginId}'),
-                  ),
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('取消'),
-                ),
-              ],
-            ),
+            builder: (_) => AdapterChoiceDialog(adapters: choices),
           );
         },
         url: url,
