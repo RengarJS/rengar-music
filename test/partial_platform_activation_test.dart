@@ -46,17 +46,23 @@ export default {manifest:{apiVersion:1,id:'mixed',name:'Mixed',version:'1',
 ''');
     expect(music.selectedSource?.pluginId, 'mixed');
     expect(music.searchProviders.map((p) => p.id), ['tone', 'own']);
-    await music.enableData(false);
+    await music.enableSource(music.sources.first, false);
     expect(music.searchProviders.map((p) => p.id), ['own']);
-    await music.enableData(true);
+    await music.enableSource(music.sources.first, true);
     expect(music.searchProviders.map((p) => p.id), ['tone', 'own']);
 
     await load('''
 export default {manifest:{apiVersion:1,id:'dependent',name:'Dependent',version:'1',
  providers:[{id:'tone',name:'Tone',capabilities:['music.resolve']}]},resolve(){}}
 ''');
-    await expectLater(music.enableData(false), throwsFormatException);
-    await expectLater(music.uninstallData(), throwsFormatException);
+    await expectLater(
+      music.enableSource(music.sources.first, false),
+      throwsFormatException,
+    );
+    await expectLater(
+      music.removeSource(music.sources.first),
+      throwsFormatException,
+    );
     await load('''
 export default {manifest:{apiVersion:1,id:'unsupported',name:'Unsupported',version:'1',
  providers:[{id:'ap',name:'Apple Music',capabilities:['music.resolve']}]},resolve(){}}
@@ -64,7 +70,7 @@ export default {manifest:{apiVersion:1,id:'unsupported',name:'Unsupported',versi
     final unsupported = music.sources.singleWhere(
       (s) => s.pluginId == 'unsupported',
     );
-    expect(music.activationError(unsupported), contains('当前官方数据插件不支持该平台'));
+    expect(music.activationError(unsupported), contains('支持同平台'));
     await expectLater(
       music.enableSource(unsupported, true),
       throwsFormatException,

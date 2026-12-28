@@ -88,8 +88,8 @@ class _DuoPlayer extends StatelessWidget {
                                 : music.lyrics.isEmpty
                                 ? Center(
                                     child: Text(
-                                      music.lyricsError == '歌词插件未配置'
-                                          ? '歌词插件未配置'
+                                      music.lyricsError == '未配置歌词来源'
+                                          ? '未配置歌词来源'
                                           : '暂无歌词',
                                       style: const TextStyle(
                                         color: Colors.white70,

@@ -47,7 +47,7 @@ Future<void> showSongDownload(
     return;
   }
   final resolvedSource = music.playbackSourceFor(song);
-  if (song.sourceId == officialDataId && resolvedSource != null) {
+  if (music.isDataSource(song.sourceId) && resolvedSource != null) {
     song = song.withPlaybackSource(resolvedSource.id);
   }
   final options = music.downloadQualitiesForSong(song);

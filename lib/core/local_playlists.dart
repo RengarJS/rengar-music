@@ -65,8 +65,8 @@ class LocalPlaylist {
             'durationMs': song.duration?.inMilliseconds,
             if (song.identifiers.isNotEmpty) 'identifiers': song.identifiers,
             'qualities': song.qualities,
-            if (song.officialQualities.isNotEmpty)
-              'officialQualities': song.officialQualities,
+            if (song.dataQualities.isNotEmpty)
+              'officialQualities': song.dataQualities,
           },
         )
         .toList(),
@@ -102,7 +102,7 @@ class LocalPlaylist {
               ? Duration(milliseconds: (data['durationMs'] as num).toInt())
               : null,
           identifiers: Song.parseIdentifiers(data['identifiers']),
-          officialQualities: List<String>.from(
+          dataQualities: List<String>.from(
             data['officialQualities'] as List? ?? const [],
           ),
           qualities: List<String>.from(data['qualities'] as List? ?? const []),

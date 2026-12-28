@@ -20,6 +20,10 @@ external void _close(Pointer<Void> engine);
 
 // A fresh JS realm per invocation. Only JSON crosses the native boundary.
 class PluginEngine {
+  // Pass the original file as data. Only the chosen adapter interprets it.
+  static String bind(String adapter, String source) =>
+      '$adapter\n;globalThis.__rengarSource = ${jsonEncode(source)};';
+
   static Future<PluginManifest> inspect(String script) => Isolate.run(() {
     final engine = PluginEngine._(script);
     try {
@@ -176,6 +180,9 @@ class PluginEngine {
   PluginManifest get manifest {
     final meta = _eval(_bootstrap);
     final manifest = PluginManifest.fromJson(meta['manifest']);
+    if (manifest.isAdapter && meta['adapt'] != true) {
+      throw const FormatException('适配器缺少 adapt 方法');
+    }
     for (final provider in [...manifest.providers, ?manifest.aggregate]) {
       for (final action in provider.capabilities) {
         final method = PluginProvider.methods[action]!;
@@ -262,7 +269,12 @@ class PluginEngine {
       '''
 const __queue = [];
 let __batchSize = 1;
-let __state = {manifest:__plugin.manifest,methods:${jsonEncode(PluginProvider.methods.values.toList())}.filter(name=>typeof __plugin[name]==="function")};
+if (typeof globalThis.__rengarSource === 'string') {
+  if (__plugin.manifest.kind !== 'adapter') throw new Error();
+  __plugin = __plugin.adapt(globalThis.__rengarSource);
+  if (__plugin.manifest.kind === 'adapter') throw new Error();
+}
+let __state = {manifest:__plugin.manifest,adapt:typeof __plugin.adapt==='function',methods:${jsonEncode(PluginProvider.methods.values.toList())}.filter(name=>typeof __plugin[name]==="function")};
 const __ctx = Object.freeze({
   request: options => new Promise((resolve,reject)=>__queue.push({options,resolve,reject}))
 });

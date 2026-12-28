@@ -16,7 +16,7 @@ class _Http extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('官方插件独立管理，按分类补齐，详情、播放与歌词分别路由', () async {
+  test('数据插件独立管理，按分类补齐，详情、播放与歌词分别路由', () async {
     final dir = await Directory.systemTemp.createTemp('data_plugin_');
     addTearDown(() => dir.delete(recursive: true));
     const channel = MethodChannel('plugins.flutter.io/path_provider');
@@ -28,7 +28,8 @@ void main() {
     addTearDown(() => server.close(force: true));
     var version = '1';
     var invalid = false;
-    var id = officialDataId;
+    const pluginId = 'community.catalog';
+    var id = pluginId;
     var updatePath = '/plugin';
     final requests = <String>[];
     String script() =>
@@ -52,6 +53,8 @@ export default {
     });
     final music = MusicController(player: _Player());
     addTearDown(music.dispose);
+    MusicSource data() => music.sources.singleWhere((s) => s.isData);
+    String dataId() => data().id;
     await HttpOverrides.runWithHttpOverrides(() async {
       expect(
         await music.importSource(
@@ -60,8 +63,8 @@ export default {
         ),
         SourceImportResult.imported,
       );
-      expect(music.sources, isEmpty);
-      expect(music.enabledData?.pluginId, officialDataId);
+      expect(music.sources.single.isData, isTrue);
+      expect(music.dataPlugins.single.pluginId, pluginId);
       expect(requests, isEmpty);
       expect(
         await music.importSource(
@@ -70,7 +73,7 @@ export default {
         ),
         SourceImportResult.sameVersion,
       );
-      expect(music.sources, isEmpty);
+      expect(music.sources.single.isData, isTrue);
       expect(music.selectedSource, isNull);
       expect(music.selectedProvider, 'tone');
       await music.search('test');
@@ -90,12 +93,12 @@ export default {
 """),
         confirm: (_, _) async => true,
       );
-      expect(music.discoverySource('tone'), music.officialData);
+      expect(music.discoverySource('tone'), data());
       await music.search('test');
       final song = music.searchSections.first;
       expect(song.pages.single.single['title'], 'primary');
       final list = music.searchSections.last;
-      expect(list.sourceId, officialDataId);
+      expect(list.sourceId, dataId());
       await music.loadSearchPage(list);
       expect(list.pages.length, 2);
       final entry = PlaylistEntry.fromPlugin(
@@ -119,65 +122,63 @@ export default {
           id == 'ok' ? 'primary' : 'fallback',
         );
       }
-      await music.enableData(false);
+      await music.enableSource(data(), false);
       expect(music.searchProviders.single.searchTypes.length, 1);
       expect(music.recommendationProviders, isEmpty);
       version = '2';
       invalid = true;
       await expectLater(
-        music.updateData(confirm: (_) async => true),
+        music.updateSource(data(), confirm: (_) async => true),
         throwsFormatException,
       );
-      expect(music.officialData!.version, '1');
+      expect(data().version, '1');
       invalid = false;
       id = 'other.data';
       await expectLater(
-        music.updateData(confirm: (_) async => fail('标识不匹配')),
+        music.updateSource(data(), confirm: (_) async => fail('标识不匹配')),
         throwsFormatException,
       );
-      id = officialDataId;
+      id = pluginId;
       version = 'invalid';
       await expectLater(
-        music.updateData(confirm: (_) async => fail('版本无效')),
+        music.updateSource(data(), confirm: (_) async => fail('版本无效')),
         throwsFormatException,
       );
       version = '2';
       expect(
-        await music.updateData(confirm: (_) async => false),
+        await music.updateSource(data(), confirm: (_) async => false),
         SourceUpdateResult.cancelled,
       );
-      expect(music.officialData!.version, '1');
+      expect(data().version, '1');
       await expectLater(
-        music.updateData(
+        music.updateSource(
+          data(),
           confirm: (_) async {
-            await music.enableData(true);
+            await music.enableSource(data(), true);
             return true;
           },
         ),
         throwsFormatException,
       );
-      expect(music.officialData!.version, '1');
-      await music.enableData(false);
+      expect(data().version, '1');
+      await music.enableSource(data(), false);
       updatePath = '/latest';
       expect(
-        await music.updateSource(
-          music.officialData!,
-          confirm: (_) async => true,
-        ),
+        await music.updateSource(data(), confirm: (_) async => true),
         SourceUpdateResult.updated,
       );
       expect(requests.last, '/plugin');
-      expect(music.enabledData, isNull);
-      await music.enableData(true);
-      expect(music.enabledData!.version, '2');
+      expect(music.dataPlugins, isEmpty);
+      await music.enableSource(data(), true);
+      expect(music.dataPlugins.single.version, '2');
       version = '3';
       expect(
-        await music.updateData(confirm: (_) async => true),
+        await music.updateSource(data(), confirm: (_) async => true),
         SourceUpdateResult.updated,
       );
       expect(requests.last, '/latest');
       expect(
-        await music.updateData(confirm: (_) async => fail('无新版本')),
+        await music.updateSource(data(), confirm: (_) async => fail('无新版本')),
         SourceUpdateResult.upToDate,
       );
       await music.removeSource(music.selectedSource!);
@@ -198,9 +199,9 @@ export default {
         'title': 'test',
         'qualities': ids,
       }, origin);
-      final mapped = track(['flac', '128k', 'other'], officialDataId);
+      final mapped = track(['flac', '128k', 'other'], dataId());
       expect(music.canDownloadSong(mapped), isTrue);
-      expect(music.canDownloadSong(track(['sq'], officialDataId)), isFalse);
+      expect(music.canDownloadSong(track(['sq'], dataId())), isFalse);
       final options = music.downloadQualitiesForSong(mapped);
       expect(options.qualities, ['128k', 'sq']);
       expect(options.preferred, 'sq');
@@ -219,13 +220,12 @@ export default {
         music.downloadQualitiesForSong(restored).qualities,
         options.qualities,
       );
-      expect(
-        music.downloadQualitiesForSong(track([], officialDataId)).qualities,
-        ['128k', 'sq', 'hr'],
-      );
-      final mismatch = music.downloadQualitiesForSong(
-        track(['sq'], officialDataId),
-      );
+      expect(music.downloadQualitiesForSong(track([], dataId())).qualities, [
+        '128k',
+        'sq',
+        'hr',
+      ]);
+      final mismatch = music.downloadQualitiesForSong(track(['sq'], dataId()));
       expect(mismatch.noMatch, isTrue);
       expect(mismatch.qualities, isEmpty);
       expect(
@@ -235,10 +235,7 @@ export default {
         ['sq'],
       );
       await music.search('test');
-      expect(
-        music.searchSections.every((s) => s.sourceId == officialDataId),
-        isTrue,
-      );
+      expect(music.searchSections.every((s) => s.sourceId == dataId()), isTrue);
       final first = music.searchSections.first;
       music.current = music.dataSong(first.pages.single.single, first.sourceId);
       expect(music.current!.sourceId, music.selectedSource!.id);
@@ -252,9 +249,12 @@ export default {
         confirm: (_, _) async => true,
       );
       await expectLater(replaceData(), throwsFormatException);
-      expect(music.enabledData!.version, '3');
-      await expectLater(music.enableData(false), throwsFormatException);
-      await expectLater(music.uninstallData(), throwsFormatException);
+      expect(music.dataPlugins.single.version, '3');
+      await expectLater(
+        music.enableSource(data(), false),
+        throwsFormatException,
+      );
+      await expectLater(music.removeSource(data()), throwsFormatException);
       final pure = music.selectedSource!;
       await music.enableSource(pure, false);
       expect(music.canDownloadSong(mapped), isFalse);
@@ -263,13 +263,13 @@ export default {
       await music.selectSource(pure);
       expect(music.selectedSource, isNull);
       expect(await replaceData(), SourceImportResult.replaced);
-      expect(music.enabledData!.platforms.single.id, 'other');
+      expect(music.dataPlugins.single.platforms.single.id, 'other');
       await expectLater(music.enableSource(pure, true), throwsFormatException);
-      await music.uninstallData();
+      await music.removeSource(data());
       await expectLater(music.enableSource(pure, true), throwsFormatException);
       expect(music.selectedSource, isNull);
       expect(music.searchProviders, isEmpty);
-      expect(music.officialData, isNull);
+      expect(music.sources.any((s) => s.isData), isFalse);
       expect(music.sources.length, 1);
       expect(
         await music.importSource(
@@ -307,7 +307,7 @@ export default {
         SourceImportResult.replaced,
       );
       await expectLater(
-        music.updateData(confirm: (_) async => true),
+        music.updateSource(data(), confirm: (_) async => true),
         throwsFormatException,
       );
     }, _Http());

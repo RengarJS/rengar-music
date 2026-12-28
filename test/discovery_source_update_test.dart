@@ -38,7 +38,7 @@ void main() {
       pluginType([
         platform(['search']),
       ]),
-      '功能插件',
+      '数据插件',
     );
     expect(
       pluginType([
@@ -160,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('功能插件'));
+    await tester.tap(find.text('数据插件'));
     await tester.pumpAndSettle();
     expect(find.textContaining('搜索（单曲）'), findsOneWidget);
     await tester.tap(find.text('关闭'));
@@ -181,7 +181,8 @@ void main() {
     expect(find.text('已禁用'), findsNothing);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(music.selectedSource, isNull);
     music.sources.first.platforms.add(
       const PluginProvider(
         id: 'audio',
@@ -407,7 +408,7 @@ class _DynamicDiscoveryMusic extends MusicController {
   @override
   Future<List<Map<String, dynamic>>> discover(String providerId) async {
     discoveryRequests++;
-    final version = selectedSource?.version ?? '';
+    final version = browsingSource?.version ?? '';
     return [
       _group('p', '插件歌单区域', [
         _item('playlist', 'p-$version', '发现歌单 v$version'),

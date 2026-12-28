@@ -21,8 +21,10 @@ class PluginManifest {
     this.updateUrl,
     this.providers,
     this.aggregate,
+    this.isAdapter,
   );
   final String id, name, version, author;
+  final bool isAdapter;
   final Uri? updateUrl;
   final List<PluginProvider> providers;
   final PluginProvider? aggregate;
@@ -51,8 +53,13 @@ class PluginManifest {
       return value.map(field).toSet().toList();
     }
 
-    final entries = data['providers'];
-    if (entries is! List || entries.isEmpty) {
+    final adapter = data['kind'] == 'adapter';
+    if (adapter &&
+        (data.containsKey('providers') || data.containsKey('aggregate'))) {
+      throw const FormatException('适配器不能声明音源平台');
+    }
+    final entries = adapter ? const [] : data['providers'];
+    if (entries is! List || (!adapter && entries.isEmpty)) {
       throw const FormatException('插件未声明平台');
     }
     final providers = <PluginProvider>[];
@@ -101,6 +108,7 @@ class PluginManifest {
       data['updateUrl'] == null ? null : pluginUrl(data['updateUrl']),
       providers,
       PluginProvider.parseAggregate(data['aggregate'], providers),
+      adapter,
     );
   }
 }

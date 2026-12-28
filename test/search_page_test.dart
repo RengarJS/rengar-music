@@ -56,7 +56,7 @@ void main() {
     const provider = PluginProvider(
       id: 'tone',
       name: '测试平台',
-      capabilities: ['search', 'discover'],
+      capabilities: ['search', 'discover', 'music.resolve'],
     );
     const old = MusicSource(
       id: 'old',

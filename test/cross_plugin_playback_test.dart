@@ -218,7 +218,7 @@ export default {
 export default {
   manifest: {
     apiVersion: 1,
-    id: '$officialDataId',
+    id: 'community.catalog',
     name: '官方数据',
     version: '1.0.0',
     providers: [{
@@ -352,7 +352,7 @@ export default {
 export default {
   manifest: {
     apiVersion: 1,
-    id: '$officialDataId',
+    id: 'community.catalog',
     name: '官方数据',
     version: '1.0.0',
     providers: [{

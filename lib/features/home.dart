@@ -192,7 +192,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: Text(action == '更新' ? '发现插件更新' : '外部插件安全提示'),
             content: SingleChildScrollView(
               child: Text(
-                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n类型：${pluginType(manifest.providers)}${action == null ? ' · ${manifest.version}' : ''}\n\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
+                '${action == null ? '' : '当前版本：${currentVersion?.isNotEmpty == true ? currentVersion : '未知'}\n新版本：${manifest.version.isNotEmpty ? manifest.version : '未知'}\n\n'}${manifest.name}（${manifest.id}）\n类型：${manifest.isAdapter ? '协议适配器' : pluginType(manifest.providers)}${action == null ? ' · ${manifest.version}' : ''}\n\n此插件会运行 JavaScript，可使用搜索词和资源编号发起网络请求。请只安装信任的插件。',
               ),
             ),
             actions: [
@@ -235,6 +235,30 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       String? importedId;
       final result = await music.importSource(
         fileBytes: fileBytes,
+        chooseAdapter: (choices) async {
+          if (!mounted) return null;
+          return showDialog<MusicSource>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('选择协议适配器'),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                  child: Text('无法直接识别此文件。所选适配器将读取完整脚本，请只选择信任的适配器。'),
+                ),
+                for (final adapter in choices)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, adapter),
+                    child: Text('${adapter.name} · ${adapter.pluginId}'),
+                  ),
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('取消'),
+                ),
+              ],
+            ),
+          );
+        },
         url: url,
         confirm: (manifest, existing) {
           importedId = manifest.id;
@@ -246,10 +270,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         },
       );
       if (result == SourceImportResult.imported) {
-        final added = [
-          ?music.officialData,
-          ...music.sources,
-        ].where((s) => s.pluginId == importedId).firstOrNull;
+        final added = music.sources
+            .where((s) => s.pluginId == importedId)
+            .firstOrNull;
         final error = added == null ? null : music.activationError(added);
         message(error == null ? '插件已导入' : '插件已导入，未启用：$error');
       }
@@ -370,7 +393,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     BuildContext? buttonContext,
     bool haptic = true,
   }) async {
-    final data = source == music.officialData;
     final platforms = source.platforms
         .where((p) => music.qualityForPlatform(source, p) != null)
         .toList();
@@ -414,7 +436,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ],
     );
     if (!mounted) return;
-    if (data && source != music.officialData) return;
+    if (!music.sources.contains(source)) return;
     if (action == 'quality') return showQualities(source, platforms);
     if (action == 'update') {
       await updateSource(source);
@@ -439,10 +461,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ),
     );
     if (confirmed != true) return;
-    if (!data) return music.removeSource(source);
-    if (source != music.officialData) return;
     try {
-      await music.uninstallData();
+      await music.removeSource(source);
     } on FormatException catch (error) {
       message(error.message);
     } catch (_) {
@@ -960,13 +980,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ),
       const SizedBox(height: 24),
 
-      if (music.sources.isEmpty && music.officialData == null)
-        empty(SolarIconsOutline.widgetAdd, '还没有插件'),
-      ...[?music.officialData, ...music.sources].map((source) {
-        final data = source == music.officialData;
-        final enabled = data
-            ? music.enabledData != null
-            : music.enabledSources.contains(source);
+      if (music.sources.isEmpty) empty(SolarIconsOutline.widgetAdd, '还没有插件'),
+      ...music.sources.map((source) {
+        final enabled = music.pluginEnabled(source);
         final scheme = Theme.of(context).colorScheme;
         return GestureDetector(
           onSecondaryTapDown: (details) =>
@@ -1029,14 +1045,25 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       ),
                     ],
                   ),
+                  if (source.adapterId != null)
+                    Text(
+                      '适配器：${source.adapterId}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   const SizedBox(height: 12),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      TextButton(
-                        onPressed: () => showCapabilities(source),
-                        child: Text(pluginType(source.platforms)),
-                      ),
+                      if (source.isAdapter)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Text('协议适配器'),
+                        )
+                      else
+                        TextButton(
+                          onPressed: () => showCapabilities(source),
+                          child: Text(pluginType(source.platforms)),
+                        ),
                       Expanded(
                         child: Text(
                           source.author,

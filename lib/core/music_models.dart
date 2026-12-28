@@ -13,7 +13,7 @@ class Song {
     this.duration,
     this.identifiers = const {},
     this.qualities = const [],
-    this.officialQualities = const [],
+    this.dataQualities = const [],
     this.sourceId,
     this.sourcePluginId,
   });
@@ -24,7 +24,7 @@ class Song {
   String get playbackArtist => playbackInfo?.artist ?? artist;
   final Duration? duration;
   final Map<String, String> identifiers;
-  final List<String> qualities, officialQualities;
+  final List<String> qualities, dataQualities;
 
   static Map<String, String> parseIdentifiers(Object? value) {
     if (value == null) return const {};
@@ -56,7 +56,7 @@ class Song {
     cover: cover,
     duration: duration,
     identifiers: identifiers,
-    officialQualities: officialQualities,
+    dataQualities: dataQualities,
     sourceId: id,
   );
 
@@ -71,7 +71,7 @@ class Song {
     duration: duration,
     identifiers: identifiers,
     qualities: qualities,
-    officialQualities: officialQualities,
+    dataQualities: dataQualities,
     sourceId: sourceId,
     sourcePluginId: pluginId,
   );
@@ -93,7 +93,7 @@ class Song {
     duration: duration,
     identifiers: identifiers,
     qualities: qualities,
-    officialQualities: officialQualities,
+    dataQualities: dataQualities,
     sourceId: sourceId,
     sourcePluginId: sourcePluginId,
   );
@@ -101,7 +101,7 @@ class Song {
   factory Song.fromPlugin(
     Map<String, dynamic> json, {
     required String sourceId,
-    bool official = false,
+    bool fromData = false,
   }) => Song(
     id: json['id'] as String,
     title: json['title'] as String,
@@ -117,10 +117,10 @@ class Song {
     duration: json['durationMs'] == null
         ? null
         : Duration(milliseconds: json['durationMs'] as int),
-    qualities: official
+    qualities: fromData
         ? const []
         : List<String>.from(json['qualities'] as List? ?? const []),
-    officialQualities: official
+    dataQualities: fromData
         ? List<String>.from(json['qualities'] as List? ?? const [])
         : const [],
   );
@@ -133,6 +133,8 @@ class MusicSource {
     required this.version,
     required this.author,
     required this.pluginId,
+    this.isAdapter = false,
+    this.adapterId,
     this.providers = const [],
     this.qualities = const [],
     this.platforms = const [],
@@ -140,6 +142,10 @@ class MusicSource {
   });
   final String id, name, version, author;
   final String pluginId;
+  final bool isAdapter;
+  bool get isData =>
+      !isAdapter && platforms.isNotEmpty && !platforms.any((p) => p.canResolve);
+  final String? adapterId;
   final List<String> providers;
   final List<String> qualities;
   final List<PluginProvider> platforms;
@@ -150,6 +156,8 @@ class MusicSource {
     'version': version,
     'author': author,
     'pluginId': pluginId,
+    if (isAdapter) 'isAdapter': true,
+    if (adapterId != null) 'adapterId': adapterId,
     'providers': providers,
     'qualities': qualities,
     if (aggregate != null)
@@ -209,6 +217,8 @@ class MusicSource {
       version: json['version'] as String,
       author: json['author'] as String,
       pluginId: json['pluginId'] as String,
+      isAdapter: json['isAdapter'] == true,
+      adapterId: json['adapterId'] as String?,
       providers: (json['providers'] as List? ?? [])
           .whereType<String>()
           .toList(),

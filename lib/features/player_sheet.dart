@@ -669,7 +669,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     }
     if (music.lyrics.isEmpty) {
       final error = music.lyricsError;
-      if (error != null && error != '暂无歌词' && error != '歌词插件未配置') {
+      if (error != null && error != '暂无歌词' && error != '未配置歌词来源') {
         return const SizedBox.shrink();
       }
       return Center(child: Text(error ?? '暂无歌词'));
