@@ -134,7 +134,8 @@ class MusicController extends ChangeNotifier {
   final MusicStorage storage;
   static const _recommendationCacheDuration = Duration(minutes: 5);
   final Map<String, _RecommendationCacheEntry> _recommendationCache = {};
-  final Map<String, Future<Object>> _recommendationRequests = {};
+  final Map<(String, PluginCancellationToken?), Future<Object>>
+  _recommendationRequests = {};
   int _recommendationCacheGeneration = 0;
   int _sourceRevision = 0;
   int get sourceRevision => _sourceRevision;
@@ -1637,6 +1638,7 @@ class MusicController extends ChangeNotifier {
 
   Future<T> _cachedRecommendation<T extends Object>(
     String key,
+    PluginCancellationToken? cancellationToken,
     Future<T> Function() load,
   ) async {
     final now = DateTime.now();
@@ -1645,15 +1647,17 @@ class MusicController extends ChangeNotifier {
     );
     final cached = _recommendationCache[key];
     if (cached != null) return cached.value as T;
-    final pending = _recommendationRequests[key];
+    final requestKey = (key, cancellationToken);
+    final pending = _recommendationRequests[requestKey];
     if (pending != null) return (await pending) as T;
 
     final generation = _recommendationCacheGeneration;
     final request = load();
-    _recommendationRequests[key] = request;
+    _recommendationRequests[requestKey] = request;
     try {
       final value = await request;
-      if (generation == _recommendationCacheGeneration) {
+      if (cancellationToken?.isCancelled != true &&
+          generation == _recommendationCacheGeneration) {
         _recommendationCache[key] = _RecommendationCacheEntry(
           value,
           DateTime.now().add(_recommendationCacheDuration),
@@ -1664,8 +1668,8 @@ class MusicController extends ChangeNotifier {
       }
       return value;
     } finally {
-      if (identical(_recommendationRequests[key], request)) {
-        _recommendationRequests.remove(key);
+      if (identical(_recommendationRequests[requestKey], request)) {
+        _recommendationRequests.remove(requestKey);
       }
     }
   }
@@ -1676,7 +1680,10 @@ class MusicController extends ChangeNotifier {
     _recommendationRequests.clear();
   }
 
-  Future<List<Map<String, dynamic>>> discover(String providerId) async {
+  Future<List<Map<String, dynamic>>> discover(
+    String providerId, {
+    PluginCancellationToken? cancellationToken,
+  }) async {
     final (source, script) = await _recommendationSource(providerId);
     return _cachedRecommendation(
       _recommendationCacheKey(
@@ -1684,8 +1691,10 @@ class MusicController extends ChangeNotifier {
         script: script,
         providerId: providerId,
       ),
+      cancellationToken,
       () async {
         final result = await runtime.discover(
+          cancellationToken: cancellationToken,
           script: script,
           providerId: source.aggregate?.id == providerId ? null : providerId,
         );
@@ -1701,6 +1710,7 @@ class MusicController extends ChangeNotifier {
     String sourceId,
     String providerId,
     String category, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
   }) async {
     final source = dataSource(sourceId);
@@ -1710,6 +1720,7 @@ class MusicController extends ChangeNotifier {
       script: script,
       providerId: providerId == source.aggregate?.id ? null : providerId,
       category: category,
+      cancellationToken: cancellationToken,
       cursor: cursor,
     );
     if (dataSource(source.id) != source) {
@@ -1720,16 +1731,28 @@ class MusicController extends ChangeNotifier {
 
   Future<(List<Song>, String?)> playlistSongs(
     PlaylistEntry playlist, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
-  }) => _collectionSongs(playlist, cursor: cursor);
+  }) => _collectionSongs(
+    playlist,
+    cursor: cursor,
+    cancellationToken: cancellationToken,
+  );
 
   Future<(List<Song>, String?)> rankSongs(
     PlaylistEntry rank, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
-  }) => _collectionSongs(rank, cursor: cursor, isRank: true);
+  }) => _collectionSongs(
+    rank,
+    cursor: cursor,
+    isRank: true,
+    cancellationToken: cancellationToken,
+  );
 
   Future<(List<Song>, String?)> _collectionSongs(
     PlaylistEntry playlist, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
     bool isRank = false,
   }) async {
@@ -1747,6 +1770,7 @@ class MusicController extends ChangeNotifier {
       script: script,
       providerId: playlist.provider,
       id: playlist.id,
+      cancellationToken: cancellationToken,
       cursor: cursor,
     );
     if (dataSource(source.id) != source) {
@@ -1786,8 +1810,18 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  void _clearSearch() {
+  final _searchRequests = <PluginCancellationToken>{};
+
+  void _cancelSearchRequests() {
     _searchGeneration++;
+    for (final request in _searchRequests) {
+      request.cancel();
+    }
+    _searchRequests.clear();
+  }
+
+  void _clearSearch() {
+    _cancelSearchRequests();
     searchSections = [];
     _searchScripts.clear();
     error = null;
@@ -1874,6 +1908,8 @@ class MusicController extends ChangeNotifier {
       return;
     }
     final generation = _searchGeneration;
+    final token = PluginCancellationToken();
+    _searchRequests.add(token);
     section.loading = true;
     section.failed = false;
     notifyListeners();
@@ -1885,6 +1921,7 @@ class MusicController extends ChangeNotifier {
       if (_disposed || generation != _searchGeneration) return;
       final page = await runtime.search(
         script: script,
+        cancellationToken: token,
         providerId: section.providerId,
         query: query,
         type: section.category.type,
@@ -1903,8 +1940,9 @@ class MusicController extends ChangeNotifier {
       if (items.isNotEmpty || section.pages.isEmpty) section.pages.add(items);
       section.nextCursor = next;
     } catch (_) {
-      section.failed = true;
+      if (!token.isCancelled) section.failed = true;
     } finally {
+      _searchRequests.remove(token);
       section.loading = false;
       if (!_disposed && generation == _searchGeneration) notifyListeners();
     }
@@ -3881,7 +3919,7 @@ class MusicController extends ChangeNotifier {
     _disposed = true;
     downloads.removeListener(_downloadsChanged);
     downloads.dispose();
-    _searchGeneration++;
+    _cancelSearchRequests();
     _playGeneration++;
     _cancelPlayRequest();
     _queueGeneration++;

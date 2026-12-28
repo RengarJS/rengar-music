@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/plugin_runtime.dart';
+
 import 'dart:io';
 
 import 'package:rengar_music/core/local_audio.dart';
@@ -37,6 +39,7 @@ class _Music extends MusicController {
   @override
   Future<(List<Song>, String?)> playlistSongs(
     PlaylistEntry playlist, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
   }) async {
     requests.add(cursor);

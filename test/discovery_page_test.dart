@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -51,12 +52,17 @@ class _Music extends MusicController {
     ];
     selectedProvider = 'aggregate';
   }
+  PluginCancellationToken? discoveryToken;
   final requests = <String>[];
   final ranks = <(String, String?)>[];
   Song? played;
   bool fail = false, failNextRank = false;
   @override
-  Future<List<Map<String, dynamic>>> discover(String providerId) async {
+  Future<List<Map<String, dynamic>>> discover(
+    String providerId, {
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    discoveryToken = cancellationToken;
     requests.add(providerId);
     final lists = [
       group('hot', '热门', [item('playlist', 'a', '热门歌单A')]),
@@ -88,6 +94,7 @@ class _Music extends MusicController {
   @override
   Future<(List<Song>, String?)> rankSongs(
     PlaylistEntry rank, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
   }) async {
     ranks.add((rank.id, cursor));
@@ -152,6 +159,7 @@ class _PagedMusic extends _Music {
     String sourceId,
     String providerId,
     String category, {
+    PluginCancellationToken? cancellationToken,
     String? cursor,
   }) async {
     pages.add((providerId, category, cursor));
@@ -170,7 +178,10 @@ class _PagedMusic extends _Music {
 
 class _SameNamedRanksMusic extends _Music {
   @override
-  Future<List<Map<String, dynamic>>> discover(String providerId) async => [
+  Future<List<Map<String, dynamic>>> discover(
+    String providerId, {
+    PluginCancellationToken? cancellationToken,
+  }) async => [
     group('charts', '插件排行', [
       item('rank', 'qq', '飙升榜', 'tx'),
       item('rank', 'netease', '飙升榜', 'wy'),
@@ -301,7 +312,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第二首'), findsOneWidget);
       expect(music.ranks.last, ('second', 'next'));
+      final previous = music.discoveryToken!;
       await music.selectProvider('tone');
+      expect(previous.isCancelled, isTrue);
       await tester.pumpAndSettle();
       expect(find.text('摇滚'), findsOneWidget);
       expect(find.text('测试平台'), findsNothing);

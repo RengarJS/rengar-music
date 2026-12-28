@@ -175,7 +175,10 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    final command = Platform.isMacOS
+    final usesCommand =
+        Platform.isMacOS ||
+        (Platform.isIOS && ref.read(deviceInfoProvider).isPad);
+    final command = usesCommand
         ? keyboard.isMetaPressed && !keyboard.isControlPressed
         : keyboard.isControlPressed && !keyboard.isMetaPressed;
     if (keyboard.isAltPressed || keyboard.isShiftPressed) {

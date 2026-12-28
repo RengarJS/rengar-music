@@ -17,6 +17,7 @@ class _MetadataRuntime extends PluginRuntime {
   final searched = <String?>[];
   @override
   Future<Map<String, dynamic>> search({
+    PluginCancellationToken? cancellationToken,
     required String script,
     String? providerId,
     required String query,

@@ -56,6 +56,7 @@ Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
   String providerId,
   Map<String, dynamic> ref, {
   String? cursor,
+  required PluginCancellationToken cancellationToken,
   List? previews,
 }) async {
   final sourceId = ref['sourceId'] as String;
@@ -88,6 +89,7 @@ Future<(List<PlaylistEntry>, String?)> _loadDiscoveryPlaylists(
     sourceId,
     platform,
     category.startsWith('platform-') ? 'hot' : category,
+    cancellationToken: cancellationToken,
     cursor: cursor,
   );
   return (
@@ -177,7 +179,13 @@ class _RecommendationsState extends State<Recommendations> {
   final ScrollController chartScrollController = ScrollController();
   bool categoriesExpanded = false, chartsExpanded = false;
   String? error, chartError;
-  int providerGeneration = 0, listGeneration = 0, chartGeneration = 0;
+  PluginCancellationToken? providerRequest, listRequest, chartRequest;
+
+  void cancelRequests() {
+    providerRequest?.cancel();
+    listRequest?.cancel();
+    chartRequest?.cancel();
+  }
 
   final _categoryButton = GlobalKey();
   final _categoryMenu = MenuController();
@@ -223,9 +231,7 @@ class _RecommendationsState extends State<Recommendations> {
     widget.music.removeListener(syncSelection);
     categoryScrollController.dispose();
     chartScrollController.dispose();
-    providerGeneration++;
-    listGeneration++;
-    chartGeneration++;
+    cancelRequests();
     super.dispose();
   }
 
@@ -251,9 +257,7 @@ class _RecommendationsState extends State<Recommendations> {
     if (chartMenu.isOpen) chartMenu.close();
     sourceId = active?.id;
     providerId = selectedId;
-    providerGeneration++;
-    listGeneration++;
-    chartGeneration++;
+    cancelRequests();
     setState(() {
       loading = false;
       categoriesLoading = false;
@@ -283,9 +287,8 @@ class _RecommendationsState extends State<Recommendations> {
     if (forceRefresh) widget.music.clearRecommendationCache();
     if (categoryMenu.isOpen) categoryMenu.close();
     if (chartMenu.isOpen) chartMenu.close();
-    final ticket = ++providerGeneration;
-    ++listGeneration;
-    ++chartGeneration;
+    cancelRequests();
+    final ticket = providerRequest = PluginCancellationToken();
     setState(() {
       providerId = id;
       loading = true;
@@ -306,8 +309,8 @@ class _RecommendationsState extends State<Recommendations> {
       cursor = null;
     });
     try {
-      final result = await widget.music.discover(id);
-      if (!mounted || ticket != providerGeneration) return;
+      final result = await widget.music.discover(id, cancellationToken: ticket);
+      if (!mounted || ticket.isCancelled) return;
       discovery = result;
       final section =
           result.where((s) => s['id'] == 'recommend').firstOrNull ??
@@ -355,10 +358,10 @@ class _RecommendationsState extends State<Recommendations> {
             'items': flatten(nodes, 'playlist'),
             'ref': {'sourceId': sourceId},
           }),
-        loadCharts(id, ticket),
+        loadCharts(ticket),
       ]);
     } catch (failure) {
-      if (!mounted || ticket != providerGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       setState(() {
         loading = false;
         categoriesLoading = false;
@@ -396,7 +399,7 @@ class _RecommendationsState extends State<Recommendations> {
     unawaited(music.selectProvider(id));
   }
 
-  Future<void> loadCharts(String id, int ticket) async {
+  Future<void> loadCharts(PluginCancellationToken ticket) async {
     try {
       final result = [
         for (final section in discovery)
@@ -410,7 +413,7 @@ class _RecommendationsState extends State<Recommendations> {
         };
       }
       final entries = unique.values.toList();
-      if (!mounted || ticket != providerGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       setState(() {
         charts = entries;
         chartLoading = false;
@@ -419,7 +422,7 @@ class _RecommendationsState extends State<Recommendations> {
         await selectChart(entries.first);
       }
     } catch (failure) {
-      if (mounted && ticket == providerGeneration) {
+      if (mounted && !ticket.isCancelled) {
         setState(() {
           chartLoading = false;
           chartError = failure is PluginException ? '' : '暂时无法加载榜单';
@@ -433,7 +436,8 @@ class _RecommendationsState extends State<Recommendations> {
     Map<String, dynamic> chart, {
     bool more = false,
   }) async {
-    final ticket = ++chartGeneration;
+    chartRequest?.cancel();
+    final ticket = chartRequest = PluginCancellationToken();
     setState(() {
       chartTitle = chart['title'] as String;
       selectedChart = chart;
@@ -448,19 +452,20 @@ class _RecommendationsState extends State<Recommendations> {
       final requested = more ? chartCursor : null;
       final (songs, nextCursor) = await widget.music.rankSongs(
         PlaylistEntry.fromPlugin(chart, sourceId!),
+        cancellationToken: ticket,
         cursor: requested,
       );
       if (more && nextCursor != null && requested == nextCursor) {
         throw const FormatException('榜单分页游标未变化');
       }
-      if (!mounted || ticket != chartGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       setState(() {
         chartSongs = more ? [...chartSongs, ...songs] : songs;
         chartCursor = nextCursor;
         chartSongsLoading = false;
       });
     } catch (failure) {
-      if (!mounted || ticket != chartGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       setState(() {
         chartSongsLoading = false;
         chartError = failure is PluginException ? '' : '暂时无法加载榜单歌曲';
@@ -470,7 +475,8 @@ class _RecommendationsState extends State<Recommendations> {
   }
 
   Future<void> loadCategory(Map<String, dynamic> category) async {
-    final ticket = ++listGeneration;
+    listRequest?.cancel();
+    final ticket = listRequest = PluginCancellationToken();
     setState(() {
       selected = category;
       loading = true;
@@ -483,16 +489,17 @@ class _RecommendationsState extends State<Recommendations> {
         widget.music,
         providerId!,
         Map<String, dynamic>.from(category['ref'] as Map),
+        cancellationToken: ticket,
         previews: category['items'] as List?,
       );
-      if (!mounted || ticket != listGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       setState(() {
         playlists = items;
         cursor = nextCursor;
         loading = false;
       });
     } catch (failure) {
-      if (mounted && ticket == listGeneration) {
+      if (mounted && !ticket.isCancelled) {
         setState(() {
           loading = false;
           error = failure is PluginException ? '' : '加载歌单失败，请检查网络后重试';
@@ -1111,10 +1118,7 @@ class _RecommendationsState extends State<Recommendations> {
                           _ChartSongsSkeleton(twoColumns: twoColumns),
                           TextButton(
                             onPressed: selectedChart == null
-                                ? () => loadCharts(
-                                    providerId!,
-                                    providerGeneration,
-                                  )
+                                ? () => loadCharts(providerRequest!)
                                 : () => selectChart(selectedChart!),
                             child: const Text('榜单加载失败，点击重试'),
                           ),
@@ -1512,6 +1516,14 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
     cursor = widget.initialCursor;
   }
 
+  PluginCancellationToken? pageRequest;
+
+  @override
+  void dispose() {
+    pageRequest?.cancel();
+    super.dispose();
+  }
+
   Future<void> loadMore() async {
     if (loading || cursor == null) return;
     final requestedCursor = cursor!;
@@ -1524,6 +1536,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
         widget.music,
         widget.providerId,
         Map<String, dynamic>.from(widget.category['ref'] as Map),
+        cancellationToken: pageRequest = PluginCancellationToken(),
         cursor: requestedCursor,
       );
       if (!mounted) return;
@@ -1660,7 +1673,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
   String? cursor, error;
   bool loading = false, loadingMore = false;
   bool collecting = false;
-  int loadGeneration = 0;
+  PluginCancellationToken? loadRequest;
 
   @override
   void initState() {
@@ -1670,13 +1683,14 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
 
   @override
   void dispose() {
-    loadGeneration++;
+    loadRequest?.cancel();
     super.dispose();
   }
 
   Future<void> load({bool more = false}) async {
     if (more && (loading || cursor == null)) return;
-    final ticket = ++loadGeneration;
+    loadRequest?.cancel();
+    final ticket = loadRequest = PluginCancellationToken();
     final requestedCursor = more ? cursor : null;
     setState(() {
       loading = true;
@@ -1689,9 +1703,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
           : widget.music.playlistSongs;
       final (items, next) = await loadSongs(
         widget.playlist,
+        cancellationToken: ticket,
         cursor: requestedCursor,
       );
-      if (!mounted || ticket != loadGeneration) return;
+      if (!mounted || ticket.isCancelled) return;
       if (!widget.isRank) {
         widget.music.notePlaylistSongs(widget.playlist, items);
       }
@@ -1711,7 +1726,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         );
       }
     } catch (failure) {
-      if (mounted && ticket == loadGeneration) {
+      if (mounted && !ticket.isCancelled) {
         setState(() {
           error = failure is PluginException
               ? ''

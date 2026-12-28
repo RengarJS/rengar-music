@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'plugin_browser.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -33,6 +34,7 @@ void main() {
     const pluginId = 'community.catalog';
     var id = pluginId;
     var updatePath = '/plugin';
+    final slowSearch = Completer<void>();
     final requests = <String>[];
     String script() =>
         """
@@ -41,7 +43,9 @@ export default {
  updateUrl:'http://127.0.0.1:${server.port}$updatePath',
  providers:[{id:'tone',name:'Tone',capabilities:['search','playlist.detail','discover','lyrics.get'${invalid ? ",'music.resolve'" : ""}],
  searchTypes:[{type:'song'},{type:'playlist'}]}]},
- search(ctx,p){return {items:[{id:'list',title:'official',identifiers:{songId:'0001'}}],nextCursor:p.cursor?undefined:'2'}},
+ search(ctx,p){
+   if(p.query==='slow') return ctx.request({url:'http://127.0.0.1:${server.port}/slow'});
+   return {items:[{id:'list',title:'official',identifiers:{songId:'0001'}}],nextCursor:p.cursor?undefined:'2'}},
  discover(){return {sections:[]}},
  playlistDetail(){return {items:[{id:'s',title:'track',qualities:['unknown']}]}},
  lyrics(ctx,p){return {lines:[{startTimeMs:0,text:p.id==='list'?p.identifiers.songId:'fallback'}]}},
@@ -49,6 +53,10 @@ export default {
 }
 """;
     server.listen((req) async {
+      if (req.uri.path == '/slow') {
+        if (!slowSearch.isCompleted) slowSearch.complete();
+        return;
+      }
       requests.add(req.uri.path);
       req.response.write(script());
       await req.response.close();
@@ -78,7 +86,13 @@ export default {
       expect(music.sources.single.isData, isTrue);
       expect(music.selectedSource, isNull);
       expect(music.selectedProvider, 'tone');
-      await music.search('test');
+      final pending = music.search('slow');
+      await slowSearch.future.timeout(const Duration(seconds: 5));
+      final previous = music.searchSections;
+      final replacement = music.search('test');
+      await pending.timeout(const Duration(seconds: 2));
+      expect(previous.every((s) => !s.loading && !s.failed), isTrue);
+      await replacement;
       expect(
         music.searchSections.first.pages.single.single['title'],
         'official',

@@ -34,6 +34,7 @@ class PluginRuntime {
   static Stream<String> get errors => _errors.stream;
 
   Future<Map<String, dynamic>> search({
+    PluginCancellationToken? cancellationToken,
     required String script,
     String? providerId,
     required String query,
@@ -41,6 +42,7 @@ class PluginRuntime {
     String? cursor,
     bool silent = false,
   }) => _run(
+    cancellationToken: cancellationToken,
     silent: silent,
     script: script,
     providerId: providerId,
@@ -116,16 +118,24 @@ class PluginRuntime {
   }) => PluginAudioTransform._(script, providerId, info);
 
   Future<Map<String, dynamic>> discover({
+    PluginCancellationToken? cancellationToken,
     required String script,
     String? providerId,
-  }) => _run(script: script, providerId: providerId, operation: 'discover');
+  }) => _run(
+    cancellationToken: cancellationToken,
+    script: script,
+    providerId: providerId,
+    operation: 'discover',
+  );
 
   Future<Map<String, dynamic>> playlistList({
+    PluginCancellationToken? cancellationToken,
     required String script,
     String? providerId,
     required String category,
     String? cursor,
   }) => _run(
+    cancellationToken: cancellationToken,
     script: script,
     providerId: providerId,
     operation: 'playlist.list',
@@ -134,11 +144,13 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> playlistGet({
+    PluginCancellationToken? cancellationToken,
     required String script,
     required String providerId,
     required String id,
     String? cursor,
   }) => _run(
+    cancellationToken: cancellationToken,
     script: script,
     providerId: providerId,
     operation: 'playlist.detail',
@@ -148,11 +160,13 @@ class PluginRuntime {
   );
 
   Future<Map<String, dynamic>> chartTracks({
+    PluginCancellationToken? cancellationToken,
     required String script,
     required String providerId,
     required String id,
     String? cursor,
   }) => _run(
+    cancellationToken: cancellationToken,
     script: script,
     providerId: providerId,
     operation: 'rank.detail',
