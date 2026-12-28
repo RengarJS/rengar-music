@@ -5,8 +5,10 @@ import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:math' as math;
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -120,14 +122,28 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
         target.localToGlobal(target.size.center(Offset.zero)),
       );
     }),
-    child: AppGlass(
-      panel: true,
-      radius: 0,
-      child: Container(
+    child: ValueListenableBuilder(
+      valueListenable: GlassSettings.current,
+      child: SizedBox(
         width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
-        child: child,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
       ),
+      builder: (context, settings, child) {
+        final color = Theme.of(context).colorScheme.surface;
+        final blur = settings[GlassParameter.blur].toDouble() * 2;
+        final opacity = 1 - settings[GlassParameter.transparency] / 100;
+        if (!settings.enabled) return ColoredBox(color: color, child: child);
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: ColoredBox(
+            color: color.withValues(alpha: .28 + .72 * opacity),
+            child: child,
+          ),
+        );
+      },
     ),
   );
 }
@@ -525,7 +541,7 @@ class _RecommendationsState extends State<Recommendations> {
     });
   }
 
-  Widget chartChip(Map<String, dynamic> chart) {
+  Widget chartChip(Map<String, dynamic> chart, {bool expanded = false}) {
     final title = chart['title'] as String;
     final ref = chart['ref'];
     final id =
@@ -533,22 +549,24 @@ class _RecommendationsState extends State<Recommendations> {
         (ref is Map ? ref['providerId'] as String? : null);
     final prefix = id == null ? null : '${PlatformIcon.names[id] ?? id} · ';
     final hasPrefix = prefix != null && title.startsWith(prefix);
-    return ChoiceChip(
-      label: providerId == 'aggregate' && id != null
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  label: PlatformIcon.names[id] ?? id,
-                  child: PlatformIcon(id: id, size: 18),
-                ),
-                const SizedBox(width: 2),
-                Text(hasPrefix ? title.substring(prefix.length) : title),
-              ],
-            )
-          : Text(title),
+    final label = providerId == 'aggregate' && id != null
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                label: PlatformIcon.names[id] ?? id,
+                child: PlatformIcon(id: id, size: 18),
+              ),
+              const SizedBox(width: 2),
+              Text(hasPrefix ? title.substring(prefix.length) : title),
+            ],
+          )
+        : Text(title);
+    return discoveryChip(
       selected: identical(selectedChart, chart),
-      onSelected: (_) {
+      expanded: expanded,
+      label: label,
+      onTap: () {
         if (chartMenu.isOpen) chartMenu.close();
         selectChart(chart);
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -594,30 +612,33 @@ class _RecommendationsState extends State<Recommendations> {
     );
   }
 
-  Widget categoryChip(Map<String, dynamic> category, ColorScheme scheme) {
-    final isSelected = identical(selected, category);
+  Widget discoveryChip({
+    required bool selected,
+    required Widget label,
+    required VoidCallback onTap,
+    bool expanded = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
     final chip = Semantics(
-      selected: isSelected,
+      selected: selected,
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
-        onTap: () {
-          if (categoryMenu.isOpen) categoryMenu.close();
-          loadCategory(category);
-          revealCategory(category);
-        },
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
-          child: Text(
-            '${category['title']}',
+          child: DefaultTextStyle.merge(
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: isSelected ? scheme.onPrimaryContainer : scheme.onSurface,
+              color: selected
+                  ? (expanded ? scheme.primary : scheme.onPrimaryContainer)
+                  : scheme.onSurface,
             ),
+            child: label,
           ),
         ),
       ),
     );
-    return isSelected
+    return selected && !expanded
         ? AppGlass(
             radius: 28,
             tint: scheme.primaryContainer,
@@ -626,6 +647,18 @@ class _RecommendationsState extends State<Recommendations> {
           )
         : Material(type: MaterialType.transparency, child: chip);
   }
+
+  Widget categoryChip(Map<String, dynamic> category, {bool expanded = false}) =>
+      discoveryChip(
+        selected: identical(selected, category),
+        expanded: expanded,
+        label: Text('${category['title']}'),
+        onTap: () {
+          if (categoryMenu.isOpen) categoryMenu.close();
+          loadCategory(category);
+          revealCategory(category);
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -717,6 +750,13 @@ class _RecommendationsState extends State<Recommendations> {
                                 status.isForwardOrCompleted,
                           ),
                           style: MenuStyle(
+                            elevation: const WidgetStatePropertyAll(0),
+                            shape: const WidgetStatePropertyAll(
+                              RoundedRectangleBorder(),
+                            ),
+                            shadowColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
                             alignment: Alignment.bottomLeft,
                             padding: const WidgetStatePropertyAll(
                               EdgeInsets.zero,
@@ -743,8 +783,10 @@ class _RecommendationsState extends State<Recommendations> {
                                     runSpacing: 8,
                                     children: categories
                                         .map(
-                                          (category) =>
-                                              categoryChip(category, scheme),
+                                          (category) => categoryChip(
+                                            category,
+                                            expanded: true,
+                                          ),
                                         )
                                         .toList(),
                                   ),
@@ -772,10 +814,7 @@ class _RecommendationsState extends State<Recommendations> {
                                                       const EdgeInsets.only(
                                                         right: 8,
                                                       ),
-                                                  child: categoryChip(
-                                                    category,
-                                                    scheme,
-                                                  ),
+                                                  child: categoryChip(category),
                                                 ),
                                               )
                                               .toList(),
@@ -980,6 +1019,13 @@ class _RecommendationsState extends State<Recommendations> {
                                     status.isForwardOrCompleted,
                               ),
                               style: MenuStyle(
+                                elevation: const WidgetStatePropertyAll(0),
+                                shape: const WidgetStatePropertyAll(
+                                  RoundedRectangleBorder(),
+                                ),
+                                shadowColor: const WidgetStatePropertyAll(
+                                  Colors.transparent,
+                                ),
                                 alignment: Alignment.bottomLeft,
                                 padding: const WidgetStatePropertyAll(
                                   EdgeInsets.zero,
@@ -1005,7 +1051,12 @@ class _RecommendationsState extends State<Recommendations> {
                                         spacing: 8,
                                         runSpacing: 8,
                                         children: charts
-                                            .map(chartChip)
+                                            .map(
+                                              (chart) => chartChip(
+                                                chart,
+                                                expanded: true,
+                                              ),
+                                            )
                                             .toList(),
                                       ),
                                     ),
@@ -1608,7 +1659,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
               failed: failed,
               onLoadMore: cursor == null ? null : loadMore,
               slivers: [
-                CollapsingTitleAppBar(
+                GlassSliverAppBar(
                   title: widget.category['title'] as String,
                 ),
                 SliverPadding(
@@ -1843,9 +1894,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                   ? null
                   : () => load(more: true),
               slivers: [
-                CollapsingTitleAppBar(
+                GlassSliverAppBar(
                   title: widget.isRank ? '榜单详情' : '歌单详情',
-                  compact: true,
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),

@@ -204,7 +204,7 @@ void main() {
     expect(find.text('插件排行'), findsOneWidget);
     expect(find.text('这里暂时没有歌单'), findsNothing);
     final icons = find.descendant(
-      of: find.widgetWithText(ChoiceChip, '飙升榜'),
+      of: find.widgetWithText(InkWell, '飙升榜'),
       matching: find.byType(PlatformIcon),
     );
     expect(tester.widgetList<PlatformIcon>(icons).map((icon) => icon.id), [
@@ -290,7 +290,7 @@ void main() {
       expect(find.text('分类歌单B'), findsOneWidget);
       expect(find.text('热门歌单A'), findsNothing);
       music.failNextRank = true;
-      await tester.tap(find.widgetWithText(ChoiceChip, '热歌榜'));
+      await tester.tap(find.widgetWithText(InkWell, '热歌榜'));
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
       expect(music.requests, ['aggregate']);
@@ -320,12 +320,12 @@ void main() {
       expect(find.text('测试平台'), findsNothing);
       expect(
         find.descendant(
-          of: find.widgetWithText(ChoiceChip, '热歌榜'),
+          of: find.widgetWithText(InkWell, '热歌榜'),
           matching: find.byType(PlatformIcon),
         ),
         findsNothing,
       );
-      await tester.tap(find.widgetWithText(ChoiceChip, '热歌榜'));
+      await tester.tap(find.widgetWithText(InkWell, '热歌榜'));
       await tester.pumpAndSettle();
       expect(find.text('热歌榜第一首'), findsOneWidget);
       expect(find.byType(SongPlatformBadge), findsNothing);
@@ -374,7 +374,7 @@ void main() {
     );
     await tester.tap(find.text('查看全部 ›'));
     await tester.pumpAndSettle();
-    expect(find.byType(CollapsingTitleAppBar), findsOneWidget);
+    expect(find.byType(GlassSliverAppBar), findsOneWidget);
     expect(find.text('热门歌单A'), findsOneWidget);
   });
 }

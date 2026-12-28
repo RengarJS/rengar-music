@@ -26,7 +26,7 @@ class PlayRankingPage extends StatelessWidget {
     final songs = ranking.map((entry) => entry.song).toList();
     return CustomScrollView(
       slivers: [
-        const CollapsingTitleAppBar(title: '听歌排行'),
+        const GlassSliverAppBar(title: '听歌排行'),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
           sliver: SliverToBoxAdapter(

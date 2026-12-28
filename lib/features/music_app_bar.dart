@@ -98,25 +98,18 @@ AppBar musicAppBar(
   );
 }
 
-/// A pinned navigation bar whose title moves and shrinks as its sliver scrolls.
-/// Place it first in a [CustomScrollView] that extends into the top safe area.
-class CollapsingTitleAppBar extends StatelessWidget {
-  const CollapsingTitleAppBar({
-    super.key,
-    required this.title,
-    this.compact = false,
-  });
+/// A pinned glass navigation bar for scrolling pages.
+class GlassSliverAppBar extends StatelessWidget {
+  const GlassSliverAppBar({super.key, required this.title});
 
   final String title;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) => SliverAppBar(
     leading: _appBarBackButton(context),
     pinned: true,
-    expandedHeight: compact ? null : 120,
-    title: compact ? Text(title) : null,
-    centerTitle: compact ? true : null,
+    title: Text(title),
+    centerTitle: true,
     backgroundColor: Colors.transparent,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
@@ -125,59 +118,6 @@ class CollapsingTitleAppBar extends StatelessWidget {
     systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark,
-    flexibleSpace: compact
-        ? const AppGlass(radius: 0, child: SizedBox.expand())
-        : LayoutBuilder(
-            builder: (context, constraints) {
-              final topPadding = MediaQuery.paddingOf(context).top;
-              final progress =
-                  ((120 + topPadding - constraints.maxHeight) /
-                          (120 - kToolbarHeight))
-                      .clamp(0.0, 1.0);
-              return ClipRect(
-                child: AppGlass(
-                  radius: 0,
-                  child: ClipRect(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: topPadding,
-                        left: 24 * (1 - progress),
-                      ),
-                      child: Align(
-                        alignment: Alignment.lerp(
-                          Alignment.bottomLeft,
-                          Alignment.center,
-                          progress,
-                        )!,
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: 12 * (1 - progress)),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth:
-                                  (constraints.maxWidth - 48 - 64 * progress)
-                                      .clamp(0.0, double.infinity),
-                            ),
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 30 - 10 * progress,
-                                fontWeight: FontWeight.lerp(
-                                  FontWeight.w800,
-                                  FontWeight.w500,
-                                  progress,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
+    flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
   );
 }

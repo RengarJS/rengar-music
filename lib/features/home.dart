@@ -952,7 +952,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
     return CustomScrollView(
       slivers: [
-        const CollapsingTitleAppBar(title: '最近播放'),
+        const GlassSliverAppBar(title: '最近播放'),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
           sliver: SliverList.list(

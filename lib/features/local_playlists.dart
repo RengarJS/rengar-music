@@ -410,7 +410,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
             child: CustomScrollView(
               controller: _scrollController,
               slivers: [
-                CollapsingTitleAppBar(title: playlist?.name ?? '歌单'),
+                GlassSliverAppBar(title: playlist?.name ?? '歌单'),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                   sliver: SliverList.list(
