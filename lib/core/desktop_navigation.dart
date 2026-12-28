@@ -20,6 +20,31 @@ class DesktopNavigation extends NavigatorObserver with ChangeNotifier {
   bool _notificationPending = false;
   bool _disposed = false;
 
+  final _titles = <Route<dynamic>, String>{};
+
+  String? get pageTitle {
+    for (final route in _routes.reversed) {
+      if (route is PageRoute) return _titles[route];
+    }
+    return null;
+  }
+
+  // Only a Navigator connected to the desktop window can replace a page bar.
+  static bool useWindowTitle(BuildContext context, String title) {
+    final route = ModalRoute.of(context);
+    if (route is! PageRoute) return false;
+    final observers = Navigator.of(context).widget.observers;
+    for (final owner in observers.whereType<DesktopNavigation>()) {
+      if (!owner._routes.contains(route)) continue;
+      if (owner._titles[route] != title) {
+        owner._titles[route] = title;
+        owner._changed();
+      }
+      return true;
+    }
+    return false;
+  }
+
   Widget? _discoverySearch;
   Widget? get discoverySearch => _routes.length == 1 ? _discoverySearch : null;
 
@@ -97,6 +122,7 @@ class DesktopNavigation extends NavigatorObserver with ChangeNotifier {
   }
 
   void _remove(Route<dynamic> route) {
+    _titles.remove(route);
     _routes.remove(route);
     final index = _visits.indexWhere((visit) => visit.route == route);
     if (index >= 0) {

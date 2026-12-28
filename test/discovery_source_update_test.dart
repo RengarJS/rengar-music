@@ -104,11 +104,13 @@ void main() {
                 ? Stack(
                     fit: StackFit.expand,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: desktopTitleBarHeight,
+                      MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          padding: const EdgeInsets.only(
+                            top: desktopTitleBarHeight,
+                          ),
                         ),
-                        child: child,
+                        child: child!,
                       ),
                       DesktopTitleBar(
                         isMacOS: true,
@@ -176,7 +178,7 @@ void main() {
     music.searchProviders = [];
     music.refreshPlugins();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('搜索'));
+    await tester.tap(find.text('搜索插件未配置').first);
     await tester.pump();
     expect(find.text('搜索插件未配置'), findsWidgets);
     expect(find.byType(EditableText), findsNothing);
@@ -272,17 +274,12 @@ void main() {
     expect(find.text('播放平台'), findsNothing);
   });
 
-  testWidgets('手机玻璃导航选中项移动并可进入全局玻璃设置', (tester) async {
+  testWidgets('手机主页显示底部导航而设置使用默认布局', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
-    final nav = find.byType(NavigationBar);
-    final indicator = find.byKey(const ValueKey('mobile_glass_indicator'));
-    expect(tester.getCenter(indicator).dx, lessThan(tester.getCenter(nav).dx));
-    await tester.tap(find.text('我的'));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(MusicSidebarNavigation), findsNothing);
+    await tester.tap(find.text("我的"));
     await tester.pumpAndSettle();
-    expect(
-      tester.getCenter(indicator).dx,
-      greaterThan(tester.getCenter(nav).dx),
-    );
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('液态玻璃'));
@@ -298,6 +295,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    expect(find.byType(DefaultLayout), findsOneWidget);
+    expect(find.byType(NavbarLayout), findsNothing);
     checkDuoSetting(tester);
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
@@ -330,6 +329,8 @@ void main() {
     await pumpHome(tester, DeviceType.pad);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    expect(find.byType(DefaultLayout), findsOneWidget);
+    expect(find.byType(NavbarLayout), findsNothing);
     checkDuoSetting(tester);
     expect(find.text('主题色'), findsOneWidget);
     await tester.tap(find.text('液态玻璃'));
@@ -355,9 +356,15 @@ void main() {
       navigation: navigation,
       titleBar: true,
     );
+    expect(find.byType(MusicSidebarNavigation), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(IndexedStack).first).dy, 0);
     final bar = find.byType(MusicSearchBar);
     expect(bar, findsOneWidget);
     expect(tester.getCenter(bar), const Offset(320, 24));
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('discovery_empty_state'))).dy,
+      desktopTitleBarHeight + 8,
+    );
     music.applySource(version: '2.0.0', discoverable: true);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('切换搜索平台'));
@@ -443,6 +450,8 @@ void main() {
     // 进入 设置 -> 插件管理，使发现页位于路由栈下方
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    expect(find.byType(DefaultLayout), findsOneWidget);
+    expect(find.byType(NavbarLayout), findsNothing);
     checkDuoSetting(tester);
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();

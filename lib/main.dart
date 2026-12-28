@@ -378,17 +378,27 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                   children: [
                     ValueListenableBuilder<bool>(
                       valueListenable: playerSheetVisible,
-                      builder: (context, playerVisible, child) => Padding(
-                        padding: EdgeInsets.only(
-                          top: (playerVisible || !_bootstrapReady)
-                              ? 0
-                              : switch (os) {
-                                  'macos' || 'windows' => desktopTitleBarHeight,
-                                  _ => 0,
-                                },
-                        ),
-                        child: child,
-                      ),
+                      builder: (context, playerVisible, child) {
+                        final data = MediaQuery.of(context);
+                        final overlay =
+                            !playerVisible &&
+                            _bootstrapReady &&
+                            (os == "windows" || os == "macos");
+                        final top = overlay
+                            ? desktopTitleBarHeight
+                            : data.padding.top;
+                        return MediaQuery(
+                          data: data.copyWith(
+                            padding: data.padding.copyWith(top: top),
+                            viewPadding: data.viewPadding.copyWith(
+                              top: overlay
+                                  ? desktopTitleBarHeight
+                                  : data.viewPadding.top,
+                            ),
+                          ),
+                          child: child!,
+                        );
+                      },
                       child: Stack(
                         children: [
                           ?child,

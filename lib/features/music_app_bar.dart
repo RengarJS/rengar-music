@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 
 import 'package:flutter/services.dart';
@@ -55,11 +56,15 @@ Widget? _appBarBackButton(BuildContext context) {
 
 enum MusicAppBarStyle { standard, splitSettings, section }
 
-AppBar musicAppBar(
+AppBar? musicAppBar(
   BuildContext context, {
   required String title,
   MusicAppBarStyle style = MusicAppBarStyle.standard,
 }) {
+  if (style != MusicAppBarStyle.section &&
+      DesktopNavigation.useWindowTitle(context, title)) {
+    return null;
+  }
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   if (style == MusicAppBarStyle.section) {
@@ -105,19 +110,26 @@ class GlassSliverAppBar extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => SliverAppBar(
-    leading: _appBarBackButton(context),
-    pinned: true,
-    title: Text(title),
-    centerTitle: true,
-    backgroundColor: Colors.transparent,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    scrolledUnderElevation: 0,
-    forceMaterialTransparency: true,
-    systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark,
-    flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
-  );
+  Widget build(BuildContext context) {
+    if (DesktopNavigation.useWindowTitle(context, title)) {
+      return SliverToBoxAdapter(
+        child: SizedBox(height: MediaQuery.paddingOf(context).top),
+      );
+    }
+    return SliverAppBar(
+      leading: _appBarBackButton(context),
+      pinned: true,
+      title: Text(title),
+      centerTitle: true,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      forceMaterialTransparency: true,
+      systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
+    );
+  }
 }

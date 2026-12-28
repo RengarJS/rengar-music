@@ -22,6 +22,7 @@ import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/device_layout.dart';
 import 'package:rengar_music/features/downloads_page.dart';
 import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/diagnostic_log_page.dart';
@@ -47,6 +48,7 @@ import 'package:rengar_music/features/source_import_dialogs.dart';
 
 part 'home_sidebar.dart';
 part 'default_layout.dart';
+part 'navbar_layout.dart';
 
 const _capabilityNames = {
   'search': '搜索',
@@ -490,7 +492,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget build(BuildContext context) {
     ref.watch(musicControllerProvider);
     final device = ref.watch(deviceInfoProvider);
-    final useSideNavigation = device.isPad || device.isPc;
+    final wideHome = device.isPad || device.isPc;
+    final inset = device.isPc ? MediaQuery.paddingOf(context).top : 0.0;
     if (device.isPc &&
         (device.operatingSystem == 'macos' ||
             device.operatingSystem == 'windows')) {
@@ -527,28 +530,32 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           final pages = IndexedStack(
             index: tab,
             children: [
-              BackToTop(child: recommendPage(useSideNavigation)),
-              BackToTop(child: playlistPage(useSideNavigation)),
-              BackToTop(child: profilePage(useSideNavigation)),
+              BackToTop(child: recommendPage(wideHome, inset)),
+              BackToTop(child: playlistPage(wideHome, inset)),
+              BackToTop(child: profilePage(wideHome, inset)),
             ],
           );
           final showPlayer =
               music.current != null || music.resolvingSong != null;
           return PopScope(
-            canPop: !useSideNavigation || !showingSearch,
+            canPop: !wideHome || !showingSearch,
             onPopInvokedWithResult: (didPop, result) {
               if (!didPop && showingSearch) closeSearch();
             },
-            child: _pageView(
+            child: NavbarLayout(
+              tab: tab,
               selectTab: selectTab,
               extendBody: true,
-              child: useSideNavigation
+              themeController: widget.themeController,
+              onSearch: openSearch,
+              onSettings: () => openPage("设置", settingsPage, showPlayer: false),
+              child: wideHome
                   ? FloatingPlayer(
                       music: music,
                       visible: showPlayer,
                       wideLayout: true,
                       child: SafeArea(
-                        left: false,
+                        top: !device.isPc,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -570,12 +577,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                   child: TickerMode(
                                     enabled: showingSearch,
                                     child: BackToTop(
-                                      child: MusicSearchPage(
-                                        music: music,
-                                        controller: search,
-                                        onCancel: closeSearch,
-                                        wideLayout: true,
-                                        active: showingSearch,
+                                      child: SafeArea(
+                                        child: MusicSearchPage(
+                                          music: music,
+                                          controller: search,
+                                          onCancel: closeSearch,
+                                          wideLayout: true,
+                                          active: showingSearch,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -599,35 +608,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
   }
 
-  Widget _pageView({
-    required Widget child,
-    required ValueChanged<int> selectTab,
-    bool layout = true,
-    bool extendBody = false,
-    VoidCallback? returnHome,
-    bool inSettings = false,
-  }) {
-    if (!layout) return child;
-    return DefaultLayout(
-      tab: tab,
-      selectTab: selectTab,
-      extendBody: extendBody,
-      themeController: widget.themeController,
-      onSearch: () {
-        returnHome?.call();
-        openSearch();
-      },
-      onSettings: () {
-        if (!inSettings) openPage('设置', settingsPage, showPlayer: false);
-      },
-      child: child,
-    );
-  }
-
+  /// [layout] accepts default, navbar, a bool or per-device [DeviceLayout] values.
   Future<void> openPage(
     String title,
     Widget Function() content, {
-    bool layout = true,
+    Object layout = true,
     bool showAppBar = true,
     bool slideUp = false,
     bool showPlayer = true,
@@ -673,21 +658,33 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           }
         }
 
-        return _pageView(
-          layout: layout,
-          child: page,
-          returnHome: returnHome,
-          inSettings: splitSettings,
-          selectTab: (index) {
-            returnHome();
-            _visitHome(index, false);
-            FocusManager.instance.primaryFocus?.unfocus();
-            setState(() {
-              tab = index;
-              showingSearch = false;
-            });
-          },
-        );
+        return switch (DeviceLayout.resolve(layout, device.type)) {
+          PageLayout.none => page,
+          PageLayout.standard => DefaultLayout(child: page),
+          PageLayout.navbar => NavbarLayout(
+            tab: tab,
+            themeController: widget.themeController,
+            selectTab: (index) {
+              returnHome();
+              _visitHome(index, false);
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() {
+                tab = index;
+                showingSearch = false;
+              });
+            },
+            onSearch: () {
+              returnHome();
+              openSearch();
+            },
+            onSettings: () {
+              if (!splitSettings) {
+                openPage("设置", settingsPage, showPlayer: false);
+              }
+            },
+            child: page,
+          ),
+        };
       },
     );
 
@@ -737,7 +734,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       openPage(
         '搜索音乐',
         searchPage,
-        layout: false,
+        layout: const DeviceLayout(mobile: false),
         showAppBar: false,
         slideUp: true,
       );
@@ -773,8 +770,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         : '搜索插件未配置',
   );
 
-  Widget recommendPage(bool sideNavigation) => Recommendations(
+  Widget recommendPage(bool sideNavigation, double inset) => Recommendations(
     key: _recommendations,
+    topInset: inset,
     music: music,
     leftPadding: sideNavigation ? 12 : 24,
     wideLayout: sideNavigation,
@@ -791,11 +789,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           ),
   );
 
-  Widget playlistPage(bool sideNavigation) => LayoutBuilder(
+  Widget playlistPage(bool sideNavigation, double inset) => LayoutBuilder(
     builder: (context, constraints) => CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
+          padding: EdgeInsets.fromLTRB(
+            sideNavigation ? 12 : 24,
+            16 + inset,
+            24,
+            32,
+          ),
           sliver: SliverList.list(
             children: [
               searchEntry(),
@@ -809,11 +812,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ),
   );
 
-  Widget profilePage(bool sideNavigation) => LayoutBuilder(
+  Widget profilePage(bool sideNavigation, double inset) => LayoutBuilder(
     builder: (context, constraints) => CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(sideNavigation ? 12 : 24, 16, 24, 32),
+          padding: EdgeInsets.fromLTRB(
+            sideNavigation ? 12 : 24,
+            16 + inset,
+            24,
+            32,
+          ),
           sliver: SliverList.list(
             children: [
               Row(

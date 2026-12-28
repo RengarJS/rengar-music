@@ -1,9 +1,11 @@
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/features/desktop_title_bar.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 
 void main() {
@@ -25,14 +27,24 @@ void main() {
     );
     final surface = find.byKey(const ValueKey('desktop_title_surface'));
     expect(tester.getSize(surface), const Size(800, desktopTitleBarHeight));
-    BoxDecoration decoration() =>
-        tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
     final previous = GlassSettings.current.value;
     addTearDown(() => GlassSettings.current.value = previous);
-    expect(decoration().gradient, isNotNull);
+    expect(tester.widget<AppGlass>(surface).clear, isTrue);
+    expect(tester.widget<AppGlass>(surface).tint, Colors.transparent);
     GlassSettings.current.value = const GlassSettings(enabled: false);
     await tester.pump();
-    expect(decoration().gradient, isNull);
+    expect(
+      find.descendant(
+        of: surface,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == Colors.transparent,
+        ),
+      ),
+      findsWidgets,
+    );
     GlassSettings.current.value = previous;
     await tester.pump();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -117,5 +129,62 @@ void main() {
     await tester.tap(buttons.last);
     await tester.pump();
     expect(section, 1);
+  });
+  testWidgets('桌面标题跟随普通页面和滚动页面前进后退', (tester) async {
+    final navigation = DesktopNavigation();
+    final visible = ValueNotifier(true);
+    addTearDown(navigation.dispose);
+    addTearDown(visible.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          navigatorObservers: [navigation],
+          home: const Scaffold(),
+          builder: (context, child) => Stack(
+            fit: StackFit.expand,
+            children: [
+              child!,
+              DesktopTitleBar(
+                isMacOS: true,
+                controlsVisible: visible,
+                navigation: navigation,
+                onPointerActivity: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final title = find.byKey(const ValueKey('desktop_page_title'));
+    navigation.navigator!.push(
+      MaterialPageRoute<void>(
+        builder: (context) =>
+            Scaffold(appBar: musicAppBar(context, title: '设置')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).data, '设置');
+    expect(find.byType(AppBar), findsNothing);
+    navigation.navigator!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(
+          body: CustomScrollView(slivers: [GlassSliverAppBar(title: '最近播放')]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).data, '最近播放');
+    expect(find.byType(SliverAppBar), findsNothing);
+    navigation.back();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).data, '设置');
+    navigation.forward();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(title).data, '最近播放');
+    navigation.back();
+    await tester.pumpAndSettle();
+    navigation.back();
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
   });
 }

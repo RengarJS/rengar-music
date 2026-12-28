@@ -494,41 +494,36 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(DefaultLayout), findsOneWidget);
+      expect(find.byType(NavbarLayout), findsOneWidget);
       Future<void> openSearch() async {
-        if (device == DeviceType.mobile) {
-          await tester.tap(find.text('搜索歌曲或歌手').first);
-        } else {
-          await tester.tap(find.byTooltip('搜索'));
-        }
+        await tester.tap(
+          device == DeviceType.mobile
+              ? find.text("搜索歌曲或歌手").first
+              : find.byTooltip("搜索"),
+        );
         await tester.pumpAndSettle();
       }
 
       Future<void> switchToOtherPage() async {
         if (device == DeviceType.mobile) {
-          await tester.tap(find.text('取消'));
+          await tester.tap(find.text("取消"));
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.descendant(
-              of: find.byType(NavigationBar),
-              matching: find.text('歌单'),
-            ),
-          );
-        } else {
-          await tester.tap(
-            find.descendant(
-              of: find.byType(MusicSidebarNavigation),
-              matching: find.text('歌单'),
-            ),
-          );
         }
+        await tester.tap(
+          find.descendant(
+            of: device == DeviceType.mobile
+                ? find.byType(NavigationBar)
+                : find.byType(MusicSidebarNavigation),
+            matching: find.text("歌单"),
+          ),
+        );
         await tester.pumpAndSettle();
       }
 
       // 1. 打开搜索页，切换到「专辑」分类并向下滚动
       await openSearch();
       expect(
-        find.byType(DefaultLayout),
+        find.byType(NavbarLayout),
         device == DeviceType.mobile ? findsNothing : findsOneWidget,
       );
       final albumTab = find.byKey(const ValueKey('search_tab_3'));

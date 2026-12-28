@@ -158,6 +158,8 @@ class Recommendations extends StatefulWidget {
     this.searchActive = false,
     this.searchBar,
     this.searchBarBuilder,
+
+    this.topInset = 0,
     this.leftPadding = 22,
     this.wideLayout = false,
   });
@@ -167,6 +169,7 @@ class Recommendations extends StatefulWidget {
   final MenuController? chartMenu;
   final bool searchActive;
   final Widget? searchBar;
+  final double topInset;
   final Widget Function(ValueChanged<String> onPlatformSelected)?
   searchBarBuilder;
   final double leftPadding;
@@ -681,6 +684,7 @@ class RecommendationsState extends State<Recommendations> {
             constraints.maxWidth - widget.leftPadding - rightInset >= 760;
         final searchBar =
             widget.searchBarBuilder?.call(selectProvider) ?? widget.searchBar;
+        final hasTitleBarSearch = widget.topInset > 0 && searchBar == null;
         if (active == null && widget.wideLayout) {
           return Stack(
             children: [
@@ -688,7 +692,9 @@ class RecommendationsState extends State<Recommendations> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     24,
-                    searchBar == null ? 24 : 105,
+                    hasTitleBarSearch
+                        ? widget.topInset + 8
+                        : widget.topInset + (searchBar == null ? 24 : 105),
                     24,
                     24 + PlayerInset.of(context),
                   ),
@@ -709,7 +715,7 @@ class RecommendationsState extends State<Recommendations> {
               ),
               if (searchBar != null)
                 Positioned(
-                  top: 24,
+                  top: widget.topInset + 24,
                   left: 24,
                   right: 24,
                   child: Center(
@@ -735,13 +741,15 @@ class RecommendationsState extends State<Recommendations> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
                 widget.leftPadding,
-                searchBar == null ? 16 : 86,
+                hasTitleBarSearch
+                    ? widget.topInset + 8
+                    : widget.topInset + (searchBar == null ? 16 : 86),
                 rightInset,
                 36,
               ),
               sliver: SliverList.list(
                 children: [
-                  const SizedBox(height: 27),
+                  if (!hasTitleBarSearch) const SizedBox(height: 27),
                   if (categoriesLoading) ...[
                     const _CategoryChipsSkeleton(),
                     const SizedBox(height: 27),
@@ -921,14 +929,15 @@ class RecommendationsState extends State<Recommendations> {
                                       final wideLayout = widget.wideLayout;
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(
-                                          builder: (_) => _CategoryPlaylistsPage(
-                                            music: music,
-                                            providerId: id,
-                                            category: category,
-                                            initialPlaylists: initial,
-                                            initialCursor: nextCursor,
-                                            wideLayout: wideLayout,
-                                          ),
+                                          builder: (_) =>
+                                              _CategoryPlaylistsPage(
+                                                music: music,
+                                                providerId: id,
+                                                category: category,
+                                                initialPlaylists: initial,
+                                                initialCursor: nextCursor,
+                                                wideLayout: wideLayout,
+                                              ),
                                         ),
                                       );
                                     },
@@ -1279,7 +1288,7 @@ class RecommendationsState extends State<Recommendations> {
             content,
             if (searchBar != null)
               Positioned(
-                top: 16,
+                top: widget.topInset + 16,
                 left: widget.leftPadding,
                 right: 22,
                 child: searchBar,

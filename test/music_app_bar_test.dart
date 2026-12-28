@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
@@ -5,16 +6,17 @@ import 'package:rengar_music/features/music_app_bar.dart';
 void main() {
   testWidgets('桌面返回按钮缩小高亮并保留边缘点击', (tester) async {
     await tester.pumpWidget(
-      BackTooltipPolicy(
-        hideTooltip: true,
-        child: MaterialApp(
-          initialRoute: '/detail',
-          routes: {
-            '/': (_) => const SizedBox(),
-            '/detail': (context) => Scaffold(
-              appBar: musicAppBar(context, title: '详情'),
-            ),
-          },
+      ProviderScope(
+        child: BackTooltipPolicy(
+          hideTooltip: true,
+          child: MaterialApp(
+            initialRoute: '/detail',
+            routes: {
+              '/': (_) => const SizedBox(),
+              '/detail': (context) =>
+                  Scaffold(appBar: musicAppBar(context, title: '详情')),
+            },
+          ),
         ),
       ),
     );

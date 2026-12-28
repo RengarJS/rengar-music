@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_glass.dart';
-import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 
 const _windowChrome = MethodChannel('rengar_music/window_chrome');
@@ -180,7 +179,18 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                         padding: const EdgeInsets.symmetric(horizontal: 186),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 360),
-                          child: widget.navigation!.discoverySearch,
+                          child: switch (widget.navigation!.pageTitle) {
+                            final String title => IgnorePointer(
+                              child: Text(
+                                title,
+                                key: const ValueKey('desktop_page_title'),
+                                style: Theme.of(context).textTheme.titleMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            null => widget.navigation!.discoverySearch,
+                          },
                         ),
                       ),
                     ),
@@ -188,35 +198,12 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
               ],
             );
             if (!widget.glass) return bar;
-            final colors = Theme.of(context).colorScheme;
-            return ValueListenableBuilder(
-              valueListenable: GlassSettings.current,
-              child: AppGlass(radius: 0, child: bar),
-              builder: (context, settings, child) => DecoratedBox(
-                key: const ValueKey('desktop_title_surface'),
-                decoration: BoxDecoration(
-                  gradient: settings.enabled
-                      ? LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(alpha: .16),
-                            colors.surfaceContainerLow,
-                            colors.tertiary.withValues(alpha: .12),
-                          ],
-                        )
-                      : null,
-                  border: settings.enabled
-                      ? Border(
-                          bottom: BorderSide(
-                            color: colors.outlineVariant.withValues(alpha: .45),
-                            width: 0,
-                          ),
-                        )
-                      : null,
-                ),
-                child: child,
-              ),
+            return AppGlass(
+              key: const ValueKey("desktop_title_surface"),
+              radius: 0,
+              clear: true,
+              tint: Colors.transparent,
+              child: bar,
             );
           },
         ),
