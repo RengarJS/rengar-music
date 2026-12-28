@@ -25,6 +25,7 @@ import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
 
 part 'recommendations_skeleton.dart';
+part 'discovery_glass_row.dart';
 
 const _platformNames = {
   'tx': 'QQ音乐',
@@ -642,14 +643,7 @@ class RecommendationsState extends State<Recommendations> {
         ),
       ),
     );
-    return selected && !expanded
-        ? AppGlass(
-            radius: 28,
-            tint: scheme.primaryContainer,
-            panel: true,
-            child: chip,
-          )
-        : Material(type: MaterialType.transparency, child: chip);
+    return Material(type: MaterialType.transparency, child: chip);
   }
 
   Widget categoryChip(Map<String, dynamic> category, {bool expanded = false}) =>
@@ -819,7 +813,8 @@ class RecommendationsState extends State<Recommendations> {
                                       child: SingleChildScrollView(
                                         controller: categoryScrollController,
                                         scrollDirection: Axis.horizontal,
-                                        child: Row(
+                                        child: _DiscoveryGlassRow(
+                                          selected: selected,
                                           children: categories
                                               .map(
                                                 (category) => Padding(
@@ -1097,7 +1092,8 @@ class RecommendationsState extends State<Recommendations> {
                                           child: SingleChildScrollView(
                                             controller: chartScrollController,
                                             scrollDirection: Axis.horizontal,
-                                            child: Row(
+                                            child: _DiscoveryGlassRow(
+                                              selected: selectedChart,
                                               children: charts
                                                   .map(
                                                     (chart) => Padding(
