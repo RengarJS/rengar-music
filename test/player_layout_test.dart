@@ -612,6 +612,79 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('桌面播放页按钮隐藏时高度过渡占满，恢复时动画还原', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 720);
+    addTearDown(tester.view.reset);
+    final player = _Player();
+    final music = _Music(player)
+      ..current = const Song(id: '1', title: '歌名', artist: '歌手', source: 'test')
+      ..lyrics = [LyricLine(time: Duration.zero, content: '第一行')];
+    addTearDown(music.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.pc,
+              operatingSystem: 'macos',
+              operatingSystemVersion: '',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(body: MusicMiniPlayer(music: music, wideLayout: true)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('歌名'));
+    await tester.pumpAndSettle();
+
+    final lyrics = find.byKey(const ValueKey('player_lyrics_area'));
+    final visibleRect = tester.getRect(lyrics);
+    expect(visibleRect.top, greaterThan(0));
+    expect(visibleRect.bottom, lessThan(720));
+    expect(visibleRect.height, lessThan(720));
+
+    player.states.add(PlayerState(true, ProcessingState.ready));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(playerWindowControlsVisible.value, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    final hidingRect = tester.getRect(lyrics);
+    expect(hidingRect.height, inExclusiveRange(visibleRect.height, 720));
+    expect(hidingRect.top, inExclusiveRange(0, visibleRect.top));
+    expect(hidingRect.bottom, inExclusiveRange(visibleRect.bottom, 720));
+
+    await tester.pump(const Duration(milliseconds: 200));
+    final hiddenRect = tester.getRect(lyrics);
+    expect(hiddenRect.top, closeTo(0, .01));
+    expect(hiddenRect.bottom, closeTo(720, .01));
+    expect(hiddenRect.height, closeTo(720, .01));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(const Offset(200, 200));
+    await tester.pump();
+    expect(playerWindowControlsVisible.value, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    final showingRect = tester.getRect(lyrics);
+    expect(showingRect.height, inExclusiveRange(visibleRect.height, 720));
+    expect(showingRect.top, inExclusiveRange(0, visibleRect.top));
+    expect(showingRect.bottom, inExclusiveRange(visibleRect.bottom, 720));
+
+    await tester.pump(const Duration(milliseconds: 200));
+    final restoredRect = tester.getRect(lyrics);
+    expect(restoredRect.top, closeTo(visibleRect.top, .01));
+    expect(restoredRect.bottom, closeTo(visibleRect.bottom, .01));
+    expect(restoredRect.height, closeTo(visibleRect.height, .01));
+
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('更多中的歌词大小即时生效并在重新打开后保留', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final music = MusicController(player: _Player())

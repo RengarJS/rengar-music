@@ -476,11 +476,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         showPlaybackQueue(context, music, initialIndex: music.queueIndex),
   );
 
-  Widget _desktopBar() => _animatedControls(
+  Widget _desktopBar(double bottomPadding) => _animatedControls(
     visible: controlsVisible,
     direction: 1,
+    collapse: true,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
       child: _PlaybackProgress(
         key: ObjectKey(music.current),
         music: music,
@@ -518,6 +519,28 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     ),
   );
 
+  Widget _wideHeader(double topPadding) {
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(30, topPadding + 8, 30, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: IconButton(
+          tooltip: '关闭播放页',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
+        ),
+      ),
+    );
+    return isDesktop
+        ? _animatedControls(
+            visible: controlsVisible,
+            direction: -1,
+            collapse: true,
+            child: header,
+          )
+        : header;
+  }
+
   Widget buildWideContent(BoxConstraints constraints) {
     final contentWidth = (constraints.maxWidth - 60).clamp(0.0, 1120.0);
     final textScaler = MediaQuery.textScalerOf(context);
@@ -528,7 +551,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         textScaler: textScaler,
         maxLines: 1,
       )..layout();
-      return painter.height;
+      final height = painter.height;
+      painter.dispose();
+      return height;
     }
 
     final titleStyle = Theme.of(context).textTheme.headlineSmall
@@ -542,15 +567,16 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final leftWidth = ((contentWidth - gap) * .46).clamp(0.0, 440.0);
     final lyricsWidth = contentWidth - gap - leftWidth;
     final buttonSpacing = ((leftWidth - 252) / 4).clamp(0.0, 24.0);
-    final coverSize =
-        (constraints.maxHeight -
-                84 -
-                (isDesktop ? 2 * detailsHeight : detailsHeight + 216))
-            .clamp(leftWidth.clamp(0.0, isDesktop ? 100.0 : 84.0), leftWidth);
-    final lyricsHeight = (constraints.maxHeight - 84).clamp(
-      160.0,
+    final bottomPadding = isDesktop ? 0.0 : 16.0;
+    final availableHeight = (constraints.maxHeight - bottomPadding).clamp(
+      0.0,
       double.infinity,
     );
+    final coverSize =
+        (availableHeight -
+                (isDesktop ? 2 * detailsHeight : detailsHeight + 216))
+            .clamp(leftWidth.clamp(0.0, isDesktop ? 100.0 : 84.0), leftWidth);
+    final lyricsHeight = availableHeight.clamp(160.0, double.infinity);
     Widget songDetails() => Column(
       children: [
         const SizedBox(height: 16),
@@ -570,95 +596,79 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     );
     return SingleChildScrollView(
       controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(30, 8, 30, 16),
-      child: Column(
-        children: [
-          _animatedControls(
-            visible: controlsVisible,
-            direction: -1,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                tooltip: '关闭播放页',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
-              ),
-            ),
-          ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: Row(
-                key: const ValueKey('wide_player_content'),
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: leftWidth,
-                    child: Column(
-                      children: [
-                        if (isDesktop)
-                          Visibility(
-                            visible: false,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: songDetails(),
-                          ),
-                        SizedBox(
-                          key: const ValueKey('player_cover'),
-                          width: coverSize,
-                          height: coverSize,
-                          child: RecordArtwork(
-                            key: const ValueKey('record_artwork'),
-                            player: music.player,
-                            sourceId: music.current!.source,
-                            artwork: widget.cover(
-                              context,
-                              music.current!,
-                              coverSize,
-                            ),
-                          ),
+      padding: EdgeInsets.fromLTRB(30, 0, 30, bottomPadding),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Row(
+            key: const ValueKey('wide_player_content'),
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: leftWidth,
+                child: Column(
+                  children: [
+                    if (isDesktop)
+                      Visibility(
+                        visible: false,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: songDetails(),
+                      ),
+                    SizedBox(
+                      key: const ValueKey('player_cover'),
+                      width: coverSize,
+                      height: coverSize,
+                      child: RecordArtwork(
+                        key: const ValueKey('record_artwork'),
+                        player: music.player,
+                        sourceId: music.current!.source,
+                        artwork: widget.cover(
+                          context,
+                          music.current!,
+                          coverSize,
                         ),
-                        songDetails(),
-                        if (!isDesktop) ...[
-                          const SizedBox(height: 12),
-                          _progress(),
-                          const SizedBox(height: 16),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: buttonSpacing,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              _FavoriteButton(
-                                music: music,
-                                iconSize: _actionIconSize,
-                              ),
-                              ..._trackButtons(),
-                              _queueButton(),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: buttonSpacing,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [_playbackMode(), ..._actions()],
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
-                  ),
-                  SizedBox(width: gap),
-                  SizedBox(
-                    width: lyricsWidth,
-                    height: lyricsHeight,
-                    child: _fullLyrics(),
-                  ),
-                ],
+                    songDetails(),
+                    if (!isDesktop) ...[
+                      const SizedBox(height: 12),
+                      _progress(),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: buttonSpacing,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _FavoriteButton(
+                            music: music,
+                            iconSize: _actionIconSize,
+                          ),
+                          ..._trackButtons(),
+                          _queueButton(),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: buttonSpacing,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [_playbackMode(), ..._actions()],
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
+              SizedBox(width: gap),
+              SizedBox(
+                width: lyricsWidth,
+                height: lyricsHeight,
+                child: _fullLyrics(),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -902,58 +912,87 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     ),
   );
 
-  Widget _standardPlayer() => SafeArea(
-    child: widget.wideLayout
-        ? Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) =>
-                      buildWideContent(constraints),
-                ),
+  Widget _standardPlayer() {
+    if (!widget.wideLayout) {
+      return SafeArea(
+        child: PageView(
+          controller: mobilePages,
+          children: [
+            _mobilePlayer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
+              child: Column(
+                children: [
+                  _mobileSongInfo(),
+                  const SizedBox(height: 16),
+                  Expanded(child: _fullLyrics()),
+                ],
               ),
-              if (isDesktop) _desktopBar(),
-            ],
-          )
-        : PageView(
-            controller: mobilePages,
-            children: [
-              _mobilePlayer(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
-                child: Column(
-                  children: [
-                    _mobileSongInfo(),
-                    const SizedBox(height: 16),
-                    Expanded(child: _fullLyrics()),
-                  ],
-                ),
+            ),
+          ],
+        ),
+      );
+    }
+    final mediaPadding = MediaQuery.paddingOf(context);
+    return SafeArea(
+      top: !isDesktop,
+      bottom: !isDesktop,
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: isDesktop,
+        removeBottom: isDesktop,
+        child: Column(
+          children: [
+            _wideHeader(isDesktop ? mediaPadding.top : 0),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    buildWideContent(constraints),
               ),
-            ],
-          ),
-  );
+            ),
+            if (isDesktop) _desktopBar(mediaPadding.bottom),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 Widget _animatedControls({
   required bool visible,
   required Widget child,
   required double direction,
+  bool collapse = false,
 }) {
+  const duration = Duration(milliseconds: 300);
+  const curve = Curves.easeInOutCubic;
+  final faded = AnimatedOpacity(
+    opacity: visible ? 1 : 0,
+    duration: duration,
+    curve: curve,
+    child: child,
+  );
   return ClipRect(
     child: IgnorePointer(
       ignoring: !visible,
       child: ExcludeSemantics(
         excluding: !visible,
-        child: AnimatedSlide(
-          offset: visible ? Offset.zero : Offset(0, direction),
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOutCubic,
-          child: AnimatedOpacity(
-            opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 300),
-            child: child,
-          ),
-        ),
+        child: collapse
+            ? AnimatedAlign(
+                alignment: direction < 0
+                    ? Alignment.bottomCenter
+                    : Alignment.topCenter,
+                heightFactor: visible ? 1 : 0,
+                duration: duration,
+                curve: curve,
+                child: faded,
+              )
+            : AnimatedSlide(
+                offset: visible ? Offset.zero : Offset(0, direction),
+                duration: duration,
+                curve: curve,
+                child: faded,
+              ),
       ),
     ),
   );

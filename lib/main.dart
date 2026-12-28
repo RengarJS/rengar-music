@@ -155,6 +155,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addEarlyKeyEventHandler(_handlePlaybackKey);
     themeController.addListener(_syncWindowsCaption);
     _syncWindowsCaption();
     if (widget.startup) {
@@ -164,6 +165,45 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       _activateRuntime();
       unawaited(themeController.load());
     }
+  }
+
+  KeyEventResult _handlePlaybackKey(KeyEvent event) {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (!_bootstrapReady ||
+        focus?.widget is EditableText ||
+        focus?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final command = Platform.isMacOS
+        ? keyboard.isMetaPressed && !keyboard.isControlPressed
+        : keyboard.isControlPressed && !keyboard.isMetaPressed;
+    if (keyboard.isAltPressed || keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final toggle =
+        key == LogicalKeyboardKey.space &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed;
+    final previous = command && key == LogicalKeyboardKey.arrowLeft;
+    final next = command && key == LogicalKeyboardKey.arrowRight;
+    if (!toggle && !previous && !next) return KeyEventResult.ignored;
+
+    final music = ref.read(musicControllerProvider);
+    if (toggle ? music.current == null : !music.canSkipTracks) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      if (toggle) {
+        unawaited(music.togglePlayback());
+      } else if (previous) {
+        unawaited(music.previousTrack());
+      } else {
+        unawaited(music.nextTrack());
+      }
+    }
+    return KeyEventResult.handled;
   }
 
   Future<void> _runBootstrap() async {
@@ -263,6 +303,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeEarlyKeyEventHandler(_handlePlaybackKey);
     themeController.removeListener(_syncWindowsCaption);
     menuBar?.dispose();
     desktopClose?.dispose();
@@ -302,8 +343,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
   @override
   Widget build(BuildContext context) {
     final device = _bootstrapReady ? ref.watch(deviceInfoProvider) : null;
-    final isDesktop =
-        device != null && (device.isPad || device.isPc);
+    final isDesktop = device != null && (device.isPad || device.isPc);
     final os = device?.operatingSystem ?? Platform.operatingSystem;
     return ListenableBuilder(
       listenable: themeController,
