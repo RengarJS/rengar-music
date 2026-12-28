@@ -1,12 +1,37 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'plugin_manifest.dart';
 import 'plugin_webview.dart';
 import 'source_download.dart';
+
+class _IdleSession {
+  _IdleSession(this.script, this.manifest, this.browser, this.client)
+    : lastUsed = DateTime.now();
+
+  final String script;
+  final PluginManifest manifest;
+  final PluginWebView browser;
+  final HttpClient client;
+  DateTime lastUsed;
+
+  Future<void> dispose() async {
+    client.close(force: true);
+    await browser.close();
+  }
+}
+
+class _CachedHttpResponse {
+  _CachedHttpResponse(this.response, this.expiresAt, this.size);
+
+  final Map<String, dynamic> response;
+  final DateTime expiresAt;
+  final int size;
+}
 
 /// A reusable Worker session bound to a single validated plugin script.
 class PluginSession {
@@ -41,9 +66,83 @@ class PluginSession {
   }
 }
 
-// A fresh JS Worker per invocation (or per reusable audio transform stream).
-// Only JSON crosses the native boundary.
+// Reuses warm JS Workers and keep-alive HTTP clients per script while isolating
+// inspection and failing/cancelled calls. Only JSON crosses the native boundary.
 class PluginEngine {
+  static const int _maxIdleSessions = 2;
+  static const Duration _idleSessionTtl = Duration(minutes: 5);
+  static const int _maxHttpCacheEntries = 8;
+  static const int _maxHttpCacheBytes = 4 * 1024 * 1024;
+  static const Duration _maxHttpCacheTtl = Duration(minutes: 10);
+
+  static final List<_IdleSession> _idleSessions = [];
+  static final Map<String, _CachedHttpResponse> _httpCache = {};
+  static final Map<String, Future<Map<String, dynamic>>> _inFlightPublicGets =
+      {};
+  static int _httpCacheBytes = 0;
+  static bool _resetHooked = false;
+
+  static void _ensureResetHook() {
+    if (_resetHooked) return;
+    _resetHooked = true;
+    PluginWebView.addHostResetListener(clearIdleState);
+  }
+
+  /// Releases idle pooled Workers, keep-alive clients, and cached public GETs.
+  static void clearIdleState() {
+    final sessions = _idleSessions.toList();
+    _idleSessions.clear();
+    for (final session in sessions) {
+      unawaited(session.dispose());
+    }
+    _httpCache.clear();
+    _httpCacheBytes = 0;
+    _inFlightPublicGets.clear();
+  }
+
+  static HttpClient _createSessionClient() => HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10)
+    ..idleTimeout = const Duration(seconds: 25);
+
+  static _IdleSession? _borrowSession(String script) {
+    final now = DateTime.now();
+    for (var i = _idleSessions.length - 1; i >= 0; i--) {
+      final session = _idleSessions[i];
+      if (!session.browser.isAlive ||
+          now.difference(session.lastUsed) > _idleSessionTtl) {
+        _idleSessions.removeAt(i);
+        unawaited(session.dispose());
+      }
+    }
+    for (var i = _idleSessions.length - 1; i >= 0; i--) {
+      if (_idleSessions[i].script == script) {
+        return _idleSessions.removeAt(i);
+      }
+    }
+    // Switching scripts frees previous script's idle Workers immediately so
+    // shared WebView worker slots stay available.
+    if (_idleSessions.isNotEmpty) {
+      final evicted = _idleSessions.toList();
+      _idleSessions.clear();
+      for (final session in evicted) {
+        unawaited(session.dispose());
+      }
+    }
+    return null;
+  }
+
+  static void _returnSession(_IdleSession session) {
+    if (!session.browser.isAlive) {
+      unawaited(session.dispose());
+      return;
+    }
+    session.lastUsed = DateTime.now();
+    _idleSessions.add(session);
+    while (_idleSessions.length > _maxIdleSessions) {
+      unawaited(_idleSessions.removeAt(0).dispose());
+    }
+  }
+
   // Pass the original file as data. Only the chosen adapter interprets it.
   static String bind(String adapter, String source) =>
       '$adapter\n;globalThis.__rengarSource = ${jsonEncode(source)};';
@@ -63,6 +162,7 @@ class PluginEngine {
     FutureOr<T> Function(Map<String, dynamic>, PluginWebView) action, {
     Future<void>? cancelled,
   }) async {
+    _ensureResetHook();
     _validateScript(script);
     final browser = createWebView();
     if (cancelled != null) {
@@ -86,6 +186,7 @@ class PluginEngine {
     String script, {
     Future<void>? cancelled,
   }) async {
+    _ensureResetHook();
     _validateScript(script);
     final browser = createWebView();
     try {
@@ -122,25 +223,80 @@ class PluginEngine {
     String operation,
     Map<String, dynamic> params,
     Future<void> cancelled,
-  ) => _run(
-    script,
-    (meta, browser) =>
-        _invoke(_manifest(meta), browser, operation, params, cancelled),
-    cancelled: cancelled,
-  );
+  ) async {
+    _ensureResetHook();
+    _validateScript(script);
+    var session = _borrowSession(script);
+    var finished = false;
+    var wasCancelled = false;
+    unawaited(
+      cancelled.then((_) {
+        if (finished) return;
+        wasCancelled = true;
+        final current = session;
+        if (current != null) unawaited(current.dispose());
+      }),
+    );
+    if (session == null) {
+      final browser = createWebView();
+      final client = _createSessionClient();
+      try {
+        final meta = await browser.open(
+          script,
+          _workerSource,
+          cancelled: cancelled,
+        );
+        final manifest = _manifest(meta);
+        if (wasCancelled) {
+          client.close(force: true);
+          await browser.close();
+          throw const FormatException('请求已中止');
+        }
+        session = _IdleSession(script, manifest, browser, client);
+      } catch (_) {
+        client.close(force: true);
+        await browser.close();
+        rethrow;
+      }
+    }
+    try {
+      final result = await _invoke(
+        session.manifest,
+        session.browser,
+        operation,
+        params,
+        cancelled,
+        sharedClient: session.client,
+      );
+      finished = true;
+      if (wasCancelled) {
+        unawaited(session.dispose());
+        throw const FormatException('请求已中止');
+      }
+      _returnSession(session);
+      return result;
+    } catch (_) {
+      finished = true;
+      unawaited(session.dispose());
+      rethrow;
+    }
+  }
 
   static Future<(PluginManifest, Map<String, dynamic>)> _invoke(
     PluginManifest manifest,
     PluginWebView browser,
     String operation,
     Map<String, dynamic> params,
-    Future<void> cancelled,
-  ) async {
-    final client = HttpClient();
+    Future<void> cancelled, {
+    HttpClient? sharedClient,
+  }) async {
+    final ownsClient = sharedClient == null;
+    final client = sharedClient ?? _createSessionClient();
     final aggregateClients = <HttpClient>{};
     bool stopped = false;
+    bool finished = false;
     void stop() {
-      if (stopped) return;
+      if (stopped || finished) return;
       stopped = true;
       client.close(force: true);
       for (final connection in aggregateClients) {
@@ -177,7 +333,7 @@ class PluginEngine {
       );
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
       Future<Map<String, dynamic>?> request(Object? options) async {
-        final connection = aggregate ? HttpClient() : client;
+        final connection = aggregate ? _createSessionClient() : client;
         if (aggregate) aggregateClients.add(connection);
         try {
           final response = _request(connection, options);
@@ -222,9 +378,17 @@ class PluginEngine {
         result.remove('nextCursor');
         result.remove('totalEstimate');
       }
+      finished = true;
       return (manifest, result);
     } finally {
-      stop();
+      finished = true;
+      if (ownsClient || stopped) {
+        client.close(force: true);
+      }
+      for (final connection in aggregateClients) {
+        connection.close(force: true);
+      }
+      aggregateClients.clear();
     }
   }
 
@@ -285,34 +449,163 @@ class PluginEngine {
         throw const FormatException();
       }
     }
-    final request = await client.openUrl(method as String, url);
-    request.followRedirects = false;
-    for (final entry in headers.entries) {
-      request.headers.set(entry.key as String, entry.value as String);
-    }
-    if (body is String) request.add(utf8.encode(body));
-    final response = await request.close();
-    final bytes = <int>[];
-    final limit = responseType == 'base64'
-        ? maxSourceBytes * 3 ~/ 4 - 1024
-        : maxSourceBytes;
-    await for (final chunk in response) {
-      if (bytes.length + chunk.length > limit) {
-        throw const FormatException();
-      }
-      bytes.addAll(chunk);
-    }
-    final responseHeaders = <String, String>{};
-    response.headers.forEach(
-      (name, values) => responseHeaders[name] = values.join(', '),
+    final publicCacheKey = _publicCacheKey(
+      url,
+      method as String,
+      headers,
+      body,
+      responseType as String,
     );
-    return {
-      'status': response.statusCode,
-      'headers': responseHeaders,
-      'body': responseType == 'base64'
-          ? base64Encode(bytes)
-          : utf8.decode(bytes),
-    };
+    if (publicCacheKey != null) {
+      final cached = _readPublicCache(publicCacheKey);
+      if (cached != null) return cached;
+      final inFlight = _inFlightPublicGets[publicCacheKey];
+      if (inFlight != null) {
+        try {
+          return Map<String, dynamic>.from(await inFlight);
+        } catch (_) {
+          // If the shared request failed or was cancelled by another caller,
+          // perform an independent request for this caller.
+        }
+      }
+    }
+
+    Future<Map<String, dynamic>> fetch() async {
+      final request = await client.openUrl(method, url);
+      request.followRedirects = false;
+      for (final entry in headers.entries) {
+        request.headers.set(entry.key as String, entry.value as String);
+      }
+      if (body is String) request.add(utf8.encode(body));
+      final response = await request.close();
+      final bytes = <int>[];
+      final limit = responseType == 'base64'
+          ? maxSourceBytes * 3 ~/ 4 - 1024
+          : maxSourceBytes;
+      await for (final chunk in response) {
+        if (bytes.length + chunk.length > limit) {
+          throw const FormatException();
+        }
+        bytes.addAll(chunk);
+      }
+      final responseHeaders = <String, String>{};
+      response.headers.forEach(
+        (name, values) => responseHeaders[name] = values.join(', '),
+      );
+      final result = <String, dynamic>{
+        'status': response.statusCode,
+        'headers': responseHeaders,
+        'body': responseType == 'base64'
+            ? base64Encode(bytes)
+            : utf8.decode(bytes),
+      };
+      if (publicCacheKey != null) {
+        final ttl = _publicCacheTtl(response.statusCode, responseHeaders);
+        if (ttl != null) {
+          _writePublicCache(publicCacheKey, result, bytes.length, ttl);
+        }
+      }
+      return result;
+    }
+
+    if (publicCacheKey == null) return fetch();
+    final pending = fetch();
+    _inFlightPublicGets[publicCacheKey] = pending;
+    try {
+      return Map<String, dynamic>.from(await pending);
+    } finally {
+      if (identical(_inFlightPublicGets[publicCacheKey], pending)) {
+        _inFlightPublicGets.remove(publicCacheKey);
+      }
+    }
+  }
+
+  static String? _publicCacheKey(
+    Uri url,
+    String method,
+    Map headers,
+    Object? body,
+    String responseType,
+  ) {
+    if (method != 'GET' ||
+        body != null ||
+        responseType != 'text' ||
+        url.scheme != 'https' ||
+        const ['127.0.0.1', 'localhost', '::1'].contains(url.host)) {
+      return null;
+    }
+    for (final key in headers.keys) {
+      final lower = (key as String).toLowerCase();
+      if (!const [
+        'user-agent',
+        'accept',
+        'accept-language',
+        'accept-encoding',
+        'referer',
+        'origin',
+      ].contains(lower)) {
+        return null;
+      }
+    }
+    return url.toString();
+  }
+
+  static Duration? _publicCacheTtl(int status, Map<String, String> headers) {
+    if (status != 200) return null;
+    final vary = headers['vary'];
+    if (vary != null) {
+      final tokens = vary
+          .split(',')
+          .map((part) => part.trim().toLowerCase())
+          .where((part) => part.isNotEmpty);
+      if (tokens.any((part) => part != 'accept-encoding')) return null;
+    }
+    final cc = headers['cache-control']?.toLowerCase();
+    if (cc == null ||
+        !RegExp(r'\bpublic\b').hasMatch(cc) ||
+        RegExp(r'\b(?:private|no-store|no-cache)\b').hasMatch(cc)) {
+      return null;
+    }
+    final match = RegExp(r'\bmax-age=(\d+)\b').firstMatch(cc);
+    if (match == null) return null;
+    final seconds = int.tryParse(match[1]!);
+    if (seconds == null || seconds <= 0) return null;
+    return Duration(seconds: min(seconds, _maxHttpCacheTtl.inSeconds));
+  }
+
+  static Map<String, dynamic>? _readPublicCache(String key) {
+    final entry = _httpCache[key];
+    if (entry == null) return null;
+    if (!entry.expiresAt.isAfter(DateTime.now())) {
+      _httpCache.remove(key);
+      _httpCacheBytes -= entry.size;
+      return null;
+    }
+    return Map<String, dynamic>.from(entry.response);
+  }
+
+  static void _writePublicCache(
+    String key,
+    Map<String, dynamic> response,
+    int size,
+    Duration ttl,
+  ) {
+    if (size > _maxHttpCacheBytes) return;
+    final previous = _httpCache.remove(key);
+    if (previous != null) _httpCacheBytes -= previous.size;
+    while (_httpCache.isNotEmpty &&
+        (_httpCache.length >= _maxHttpCacheEntries ||
+            _httpCacheBytes + size > _maxHttpCacheBytes)) {
+      final oldestKey = _httpCache.keys.first;
+      final oldest = _httpCache.remove(oldestKey)!;
+      _httpCacheBytes -= oldest.size;
+    }
+    _httpCache[key] = _CachedHttpResponse(
+      Map<String, dynamic>.unmodifiable(response),
+      DateTime.now().add(ttl),
+      size,
+    );
+    _httpCacheBytes += size;
   }
 
   static final String _workerSource =

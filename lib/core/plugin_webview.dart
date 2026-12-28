@@ -253,6 +253,11 @@ class PluginWebViewHost {
     _ready = false;
     _hasBridge = false;
     _initializing = null;
+    for (final listener in List<void Function()>.of(PluginWebView._resetListeners)) {
+      try {
+        listener();
+      } catch (_) {}
+    }
     final pending = _pendingReplies.values.toList();
     _pendingReplies.clear();
     for (final completer in pending) {
@@ -282,6 +287,14 @@ class PluginWebView {
   static PluginWebViewHost get defaultHost =>
       _defaultHost ??= PluginWebViewHost();
 
+  static final List<void Function()> _resetListeners = [];
+
+  static void addHostResetListener(void Function() listener) {
+    if (!_resetListeners.contains(listener)) {
+      _resetListeners.add(listener);
+    }
+  }
+
   @visibleForTesting
   static void setDefaultHostForTesting(PluginWebViewHost? host) {
     _defaultHost = host;
@@ -289,6 +302,11 @@ class PluginWebView {
 
   @visibleForTesting
   static Future<void> disposeDefaultHost() async {
+    for (final listener in List<void Function()>.of(_resetListeners)) {
+      try {
+        listener();
+      } catch (_) {}
+    }
     final host = _defaultHost;
     _defaultHost = null;
     if (host != null) {
@@ -303,6 +321,12 @@ class PluginWebView {
   int? _hostGeneration;
   bool _hasSlot = false;
   bool _closed = false;
+
+  bool get isAlive =>
+      !_closed &&
+      _workerId != null &&
+      _host._ready &&
+      _hostGeneration == _host._generation;
 
   Future<Map<String, dynamic>> open(
     String script,

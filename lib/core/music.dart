@@ -3233,13 +3233,6 @@ class MusicController extends ChangeNotifier {
           provider,
           _songQualities,
         );
-        if (_qualityAnchor == null &&
-            preferred != null &&
-            provider.qualities.contains(preferred) &&
-            quality != null &&
-            preferred != quality) {
-          _unavailableQuality = preferred;
-        }
         _qualityAnchor ??= quality;
         _currentQuality = quality;
         if (quality != null) _attemptedQualities.add(quality);

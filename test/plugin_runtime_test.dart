@@ -601,4 +601,83 @@ export default {
     final page = await runtime.search(script: script, query: 'q');
     expect(page['items'].single['title'], 'ok1,err,ok2');
   });
+  test('同脚本连续调用复用空闲 Worker，异常、取消或切换脚本后重建', () async {
+    PluginEngine.clearIdleState();
+    addTearDown(PluginEngine.clearIdleState);
+    const scriptA = '''
+let calls = 0;
+export default {
+  manifest:{apiVersion:1,id:'pool-a',name:'PoolA',version:'1',providers:[
+    {id:'tone',name:'Tone',capabilities:['search']}]},
+  async search(ctx, { query }) {
+    calls++;
+    if (query === 'boom') throw new Error('boom');
+    if (query === 'hang') return new Promise(() => {});
+    return { items: [{ id: String(calls), title: query + ':' + calls }] };
+  }
+}''';
+    final scriptB = scriptA.replaceFirst("id:'pool-a'", "id:'pool-b'");
+    final create = PluginEngine.createWebView;
+    var opens = 0;
+    PluginEngine.createWebView = () {
+      opens++;
+      return create();
+    };
+    addTearDown(() => PluginEngine.createWebView = create);
+
+    final first = await runtime.search(
+      script: scriptA,
+      providerId: 'tone',
+      query: 'one',
+    );
+    final second = await runtime.search(
+      script: scriptA,
+      providerId: 'tone',
+      query: 'two',
+    );
+    expect(first['items'][0]['title'], 'one:1');
+    expect(second['items'][0]['title'], 'two:2');
+    expect(opens, 1);
+
+    // An error discards the broken Worker so the next call opens a fresh one.
+    await expectLater(
+      runtime.search(script: scriptA, providerId: 'tone', query: 'boom'),
+      throwsA(isA<PluginException>()),
+    );
+    final afterError = await runtime.search(
+      script: scriptA,
+      providerId: 'tone',
+      query: 'ok',
+    );
+    expect(afterError['items'][0]['title'], 'ok:1');
+    expect(opens, 2);
+
+    // Cancelling an in-flight call discards its Worker.
+    final cancelToken = PluginCancellationToken();
+    final hanging = runtime.search(
+      script: scriptA,
+      providerId: 'tone',
+      query: 'hang',
+      cancellationToken: cancelToken,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    cancelToken.cancel();
+    await expectLater(hanging, throwsA(isA<PluginOperationCancelled>()));
+    final afterCancel = await runtime.search(
+      script: scriptA,
+      providerId: 'tone',
+      query: 'again',
+    );
+    expect(afterCancel['items'][0]['title'], 'again:1');
+    expect(opens, 3);
+
+    // Switching to another script evicts the old idle Worker and opens a new one.
+    final other = await runtime.search(
+      script: scriptB,
+      providerId: 'tone',
+      query: 'b',
+    );
+    expect(other['items'][0]['title'], 'b:1');
+    expect(opens, 4);
+  });
 }
