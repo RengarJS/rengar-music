@@ -394,12 +394,22 @@ class PluginRuntime {
 /// Reuses a single validated plugin Worker across chunked `audio.transform`
 /// calls for one audio stream, avoiding per-chunk Worker cold starts.
 class PluginAudioTransform {
-  PluginAudioTransform._(this._script, this._providerId, this._info);
+  PluginAudioTransform._(this._script, this._providerId, this._info) {
+    // Load the module while the player connects and requests its first range.
+    _open().ignore();
+  }
 
   final String _script;
   final String _providerId;
   final Map<String, dynamic> _info;
-  PluginSession? _session;
+  Future<PluginSession>? _session;
+  var _opening = PluginCancellationToken();
+
+  Future<PluginSession> _open() => _session ??= PluginEngine.openSession(
+    _script,
+    cancelled: _opening.whenCancelled,
+  );
+
   Future<void> _serial = Future.value();
   bool _closed = false;
 
@@ -431,18 +441,8 @@ class PluginAudioTransform {
     }
     final stop = Completer<void>();
     Future<List<int>> send() async {
-      var session = _session;
-      if (session == null || session.isClosed) {
-        final opened = await PluginEngine.openSession(
-          _script,
-          cancelled: stop.future,
-        );
-        if (_closed || stop.isCompleted) {
-          await opened.close();
-          throw const PluginOperationCancelled();
-        }
-        session = _session = opened;
-      }
+      final session = await _open();
+      if (_closed || stop.isCompleted) throw const PluginOperationCancelled();
       final data = await session.invoke('audio.transform', {
         'provider': _providerId,
         'info': _info,
@@ -484,9 +484,17 @@ class PluginAudioTransform {
   Future<void> _discardSession() async {
     final session = _session;
     _session = null;
-    if (session != null) {
-      await session.close();
+    if (session == null) return;
+    _opening.cancel();
+    _opening = PluginCancellationToken();
+    late final PluginSession opened;
+    try {
+      opened = await session;
+    } catch (_) {
+      // Failed opens already release their WebView.
+      return;
     }
+    await opened.close();
   }
 
   Future<void> close() async {

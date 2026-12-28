@@ -19,6 +19,8 @@ void main() {
         const firstSize = 8 * 1024;
         final release = Completer<void>();
         final first = Completer<List<int>>();
+        final second = Completer<List<int>>();
+        const secondSize = 32 * 1024;
         final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         upstream.listen((request) async {
           final response = request.response;
@@ -31,8 +33,11 @@ void main() {
           response.bufferOutput = false;
           response.add(List.filled(firstSize, 1));
           await response.flush();
+          await Future.any([first.future, release.future]);
+          response.add(List.filled(secondSize, 2));
+          await response.flush();
           await release.future;
-          response.add(List.filled(length - start - firstSize, 2));
+          response.add(List.filled(length - start - firstSize - secondSize, 2));
           await response.close();
         });
         final source = PluginStream(
@@ -43,13 +48,21 @@ void main() {
           transform: (offset, bytes, cancellation) async => bytes,
         );
         final output = source.readRange(start, length).expand((bytes) {
-          if (!first.isCompleted) first.complete(bytes);
+          if (!first.isCompleted) {
+            first.complete(bytes);
+          } else if (!second.isCompleted) {
+            second.complete(bytes);
+          }
           return bytes;
         }).toList();
         try {
           expect(
             await first.future.timeout(const Duration(seconds: 2)),
             List.filled(firstSize, 1),
+          );
+          expect(
+            await second.future.timeout(const Duration(seconds: 2)),
+            List.filled(secondSize, 2),
           );
         } finally {
           release.complete();

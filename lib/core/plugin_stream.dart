@@ -105,7 +105,11 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
       await for (final chunk in response.timeout(const Duration(seconds: 20))) {
         pending.add(chunk);
         // Deliver the header and first frames without waiting for a full batch.
-        final target = processed == 0 ? min(batchSize, 8 * 1024) : batchSize;
+        final target = switch (processed) {
+          0 => min(batchSize, 8 * 1024),
+          < 64 * 1024 => min(batchSize, 32 * 1024),
+          _ => batchSize,
+        };
         if (pending.length < target) continue;
         final input = pending.takeBytes();
         final bytes = await transform(start + processed, input, _cancellation);
@@ -201,7 +205,13 @@ class PluginStreamServer {
   }
 
   static Future<PluginStreamServer> start(LocalAudioStreamSource source) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    late final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    } catch (_) {
+      source.cancel();
+      rethrow;
+    }
     final proxy = PluginStreamServer._(source, server);
     server.listen(proxy._handle);
     return proxy;

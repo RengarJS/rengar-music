@@ -533,12 +533,20 @@ export default {
     return { data: btoa(bin) };
   }
 }''';
+    final create = PluginEngine.createWebView;
+    var opens = 0;
+    PluginEngine.createWebView = () {
+      opens++;
+      return create();
+    };
+    addTearDown(() => PluginEngine.createWebView = create);
     final transformer = runtime.openAudioTransform(
       script: script,
       providerId: 'tone',
       info: {'mask': 0x55},
     );
     addTearDown(transformer.close);
+    expect(opens, 1);
     final token = PluginCancellationToken();
     final results = await Future.wait([
       transformer.transform(0, [10, 20, 30, 40], token),
@@ -558,6 +566,7 @@ export default {
     );
     final recovered = await transformer.transform(0, [10, 20], token);
     expect(recovered.first, 1);
+    expect(opens, 2);
 
     await transformer.close();
     await expectLater(

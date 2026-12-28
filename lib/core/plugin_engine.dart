@@ -387,13 +387,13 @@ self.onmessage = async ({ data: script }) => {
         result => {
           if (run === __runId) {
             __state = { result };
-            __notify();
+            __flush();
           }
         },
         () => {
           if (run === __runId) {
             __state = { failed: true };
-            __notify();
+            __flush();
           }
         }
       );
