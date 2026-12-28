@@ -53,11 +53,32 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# Share NuGet across plugins. audioplayers_windows otherwise keeps its
+# downloaded executable local to its own CMake directory.
+find_program(NUGET nuget)
+if(NOT NUGET)
+  include(FetchContent)
+  FetchContent_Declare(nuget
+    URL "https://dist.nuget.org/win-x86-commandline/v6.5.0/nuget.exe"
+    URL_HASH SHA256=d5fce5185de92b7356ea9264b997a620e35c6f6c3c061e471e0dc3a84b3d74fd
+    DOWNLOAD_NO_EXTRACT TRUE
+  )
+  FetchContent_MakeAvailable(nuget)
+  set(NUGET "${nuget_SOURCE_DIR}/nuget.exe")
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
 string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 include(flutter/generated_plugins.cmake)
+
+# The WebView plugin's C++17 headers still use experimental coroutines.
+if(MSVC AND TARGET flutter_inappwebview_windows_plugin)
+  target_compile_definitions(flutter_inappwebview_windows_plugin PRIVATE
+    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+  target_compile_options(flutter_inappwebview_windows_plugin PRIVATE /utf-8)
+endif()
 
 # The plugin sources contain UTF-8 comments; MSVC otherwise uses the system
 # code page and treats C4819 as an error on non-UTF-8 Windows installations.
