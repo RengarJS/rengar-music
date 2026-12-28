@@ -42,7 +42,7 @@ extension PluginRouting on MusicController {
   String? activationError(MusicSource source, [Iterable<MusicSource>? data]) {
     if (source.isAdapter) return null;
     if (source.adapterId != null && _adapter(source.adapterId) == null) {
-      return '请先启用适配器 ${source.adapterId}';
+      return '请先导入适配器 ${source.adapterId}';
     }
     if (source.isData) {
       return source.platforms.any(

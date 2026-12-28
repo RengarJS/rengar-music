@@ -68,7 +68,8 @@ void main() {
       id: 'a4',
     );
     expect(resolved['url'], 'https://example.org/a4.wav');
-    await expectLater(music.enableSource(first, false), throwsFormatException);
+    await music.enableSource(first, false);
+    expect(music.pluginEnabled(first), isTrue);
     await expectLater(music.removeSource(first), throwsFormatException);
     final update = adapter.replaceFirst('1.0.0', '2.0.0');
     await expectLater(
@@ -82,12 +83,7 @@ void main() {
       await music.enableSource(item, false);
     }
     final updated = music.sources.first;
-    await music.enableSource(updated, false);
-    await expectLater(
-      music.enableSource(bound.first, true),
-      throwsFormatException,
-    );
-    await music.enableSource(updated, true);
+    await expectLater(music.removeSource(updated), throwsFormatException);
     await music.enableSource(bound.first, true);
     await music.search('更新后');
     expect(music.searchSections.single.pages.single.single['title'], '更新后');

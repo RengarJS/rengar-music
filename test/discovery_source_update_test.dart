@@ -151,6 +151,40 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('插件管理同列展示音源和适配器，仅音源显示开关', (tester) async {
+    final music = await pumpHome(tester, DeviceType.mobile);
+    music.sources = [
+      const MusicSource(
+        id: '1',
+        pluginId: 'demo',
+        name: '示例音源',
+        version: '1',
+        author: '',
+        adapterId: 'tone.adapter',
+      ),
+      const MusicSource(
+        id: '2',
+        pluginId: 'tone.adapter',
+        name: 'Tone 适配器',
+        version: '1',
+        author: '',
+        isAdapter: true,
+      ),
+    ];
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('插件管理'));
+    await tester.pumpAndSettle();
+    expect(find.text('示例音源'), findsOneWidget);
+    expect(find.text('适配器：Tone 适配器（tone.adapter）'), findsOneWidget);
+    expect(find.text('Tone 适配器'), findsOneWidget);
+    expect(find.text('协议适配器'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plugin-switch-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plugin-switch-2')), findsNothing);
+  });
+
   testWidgets('音质管理只展示可设置的平台', (tester) async {
     final music = await pumpHome(tester, DeviceType.mobile);
     music.applySource(version: '1', discoverable: false);

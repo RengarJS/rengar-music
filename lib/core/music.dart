@@ -288,17 +288,14 @@ class MusicController extends ChangeNotifier {
       sources.where((s) => !s.isAdapter && !s.isData && pluginEnabled(s));
 
   MusicSource? _adapter(String? id) => sources
-      .where((s) => s.isAdapter && s.pluginId == id && pluginEnabled(s))
+      .where((s) => s.isAdapter && s.pluginId == id)
       .firstOrNull;
 
-  void _checkAdapterUse(MusicSource source, {bool deleting = false}) {
+  void _checkAdapterUse(MusicSource source) {
     if (!source.isAdapter) return;
     for (final item in sources) {
-      if (item.adapterId == source.pluginId &&
-          (deleting || pluginEnabled(item))) {
-        throw FormatException(
-          '请先${deleting ? "删除" : "禁用"}依赖此适配器的「${item.name}」',
-        );
+      if (item.adapterId == source.pluginId) {
+        throw FormatException('请先删除依赖此适配器的「${item.name}」');
       }
     }
   }
@@ -312,7 +309,7 @@ class MusicController extends ChangeNotifier {
 
   Future<String> _bindAdapter(String id, String raw) async {
     final adapter = _adapter(id);
-    if (adapter == null) throw FormatException('请先启用适配器 $id');
+    if (adapter == null) throw FormatException('请先导入适配器 $id');
     final dir = await getApplicationSupportDirectory();
     final script = await File('${dir.path}/plugins/${adapter.id}.js')
         .readAsString();
@@ -321,17 +318,16 @@ class MusicController extends ChangeNotifier {
 
   Future<void> enableSource(MusicSource source, bool enabled) async {
     if (!sources.contains(source)) throw const FormatException('插件已变更，请重试');
-    if (enabled == pluginEnabled(source)) return;
+    if (source.isAdapter || enabled == pluginEnabled(source)) return;
     if (enabled) {
       final error = activationError(source);
       if (error != null) throw FormatException(error);
       _disabledSources.remove(source.id);
     } else {
-      _checkAdapterUse(source);
       _checkDependencies(source);
       _disabledSources.add(source.id);
     }
-    if (!source.isAdapter && !source.isData) {
+    if (!source.isData) {
       _selectedSourceId = enabled ? source.id : selectedSource?.id;
     }
     await Future.wait([_dataChanged(), _saveSources(), _saveSelectedSource()]);
@@ -1489,7 +1485,9 @@ class MusicController extends ChangeNotifier {
       sources = (await storage.readSources()).map((value) {
         final json = jsonDecode(value) as Map<String, dynamic>;
         final source = MusicSource.fromJson(json);
-        if (json['disabled'] == true) _disabledSources.add(source.id);
+        if (!source.isAdapter && json['disabled'] == true) {
+          _disabledSources.add(source.id);
+        }
         return source;
       }).toList();
     } catch (_) {
@@ -1970,11 +1968,9 @@ class MusicController extends ChangeNotifier {
       manifest = await PluginEngine.inspect(raw);
     } on FormatException {
       if (chooseAdapter == null) rethrow;
-      final choices = sources
-          .where((s) => s.isAdapter && pluginEnabled(s))
-          .toList();
+      final choices = sources.where((s) => s.isAdapter).toList();
       if (choices.isEmpty) {
-        throw const FormatException('无法识别插件，请检查文件或先导入并启用对应的适配器');
+        throw const FormatException('无法识别插件，请检查文件或先导入对应的适配器');
       }
       adapter = await chooseAdapter(choices);
       if (adapter == null) return SourceImportResult.cancelled;
@@ -2183,7 +2179,7 @@ class MusicController extends ChangeNotifier {
 
   Future<void> removeSource(MusicSource source) async {
     if (!sources.contains(source)) throw const FormatException('插件已变化，请重试');
-    _checkAdapterUse(source, deleting: true);
+    _checkAdapterUse(source);
     _checkDependencies(source);
     final wasSelected = selectedSource?.id == source.id;
     final dir = await getApplicationSupportDirectory();

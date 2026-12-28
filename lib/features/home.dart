@@ -988,7 +988,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
       if (music.sources.isEmpty) empty(SolarIconsOutline.widgetAdd, '还没有插件'),
       ...music.sources.map((source) {
-        final enabled = music.pluginEnabled(source);
+        final adapter = source.adapterId == null
+            ? null
+            : music.sources
+                  .where((s) => s.isAdapter && s.pluginId == source.adapterId)
+                  .firstOrNull;
         final scheme = Theme.of(context).colorScheme;
         return GestureDetector(
           onSecondaryTapDown: (details) =>
@@ -1053,7 +1057,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   ),
                   if (source.adapterId != null)
                     Text(
-                      '适配器：${source.adapterId}',
+                      adapter == null
+                          ? '适配器：${source.adapterId}（未安装）'
+                          : '适配器：${adapter.name}（${adapter.pluginId}）',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   const SizedBox(height: 12),
@@ -1078,14 +1084,15 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
-                      Semantics(
-                        label: source.name,
-                        child: Switch(
-                          key: ValueKey('plugin-switch-${source.id}'),
-                          value: enabled,
-                          onChanged: (value) => togglePlugin(source, value),
+                      if (!source.isAdapter)
+                        Semantics(
+                          label: source.name,
+                          child: Switch(
+                            key: ValueKey('plugin-switch-${source.id}'),
+                            value: music.pluginEnabled(source),
+                            onChanged: (value) => togglePlugin(source, value),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ],
