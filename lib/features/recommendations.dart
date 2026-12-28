@@ -596,11 +596,8 @@ class _RecommendationsState extends State<Recommendations> {
 
   Widget categoryChip(Map<String, dynamic> category, ColorScheme scheme) {
     final isSelected = identical(selected, category);
-    return Material(
-      color: isSelected
-          ? scheme.primary
-          : scheme.surfaceContainerHighest.withValues(alpha: .65),
-      borderRadius: BorderRadius.circular(28),
+    final chip = Semantics(
+      selected: isSelected,
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
         onTap: () {
@@ -614,12 +611,20 @@ class _RecommendationsState extends State<Recommendations> {
             '${category['title']}',
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: isSelected ? scheme.onPrimary : scheme.onSurface,
+              color: isSelected ? scheme.onPrimaryContainer : scheme.onSurface,
             ),
           ),
         ),
       ),
     );
+    return isSelected
+        ? AppGlass(
+            radius: 28,
+            tint: scheme.primaryContainer,
+            panel: true,
+            child: chip,
+          )
+        : Material(type: MaterialType.transparency, child: chip);
   }
 
   @override

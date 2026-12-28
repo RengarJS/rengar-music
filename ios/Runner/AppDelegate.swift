@@ -82,7 +82,12 @@ import UniformTypeIdentifiers
       case .mac: type = "pc"
       default: type = "unknown"
       }
-      result(["type": type, "model": UIDevice.current.model])
+      #if targetEnvironment(simulator)
+      let isSimulator = true
+      #else
+      let isSimulator = false
+      #endif
+      result(["type": type, "model": UIDevice.current.model, "isSimulator": isSimulator] as [String: Any])
     }
 
     let updateChannel = FlutterMethodChannel(

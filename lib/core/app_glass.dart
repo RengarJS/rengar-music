@@ -1,9 +1,11 @@
 import 'package:solar_icons/solar_icons.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 
-class AppGlass extends StatelessWidget {
+class AppGlass extends ConsumerWidget {
   const AppGlass({
     super.key,
     required this.child,
@@ -18,47 +20,53 @@ class AppGlass extends StatelessWidget {
   final bool panel, clear;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: ValueListenableBuilder(
-            valueListenable: GlassSettings.current,
-            builder: (context, settings, child) {
-              final color = tint ?? Theme.of(context).colorScheme.surface;
-              if (!settings.enabled) {
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(radius),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: GlassSettings.current,
+              builder: (context, settings, child) {
+                final color = tint ?? Theme.of(context).colorScheme.surface;
+                if (!settings.enabled) {
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(radius),
+                    ),
+                    child: child,
+                  );
+                }
+                final opacity = 1 - settings[GlassParameter.transparency] / 100;
+                // Keep text on modal surfaces readable over other text.
+                final alpha = panel ? .60 + .40 * opacity : opacity;
+                return glass.AdaptiveGlass(
+                  // Simulator Metal cannot bind the premium shader's buffers.
+                  quality: isSimulator
+                      ? glass.GlassQuality.minimal
+                      : glass.GlassQuality.premium,
+                  shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
+                  settings: glass.LiquidGlassSettings(
+                    blur: settings[GlassParameter.blur].toDouble(),
+                    thickness: settings[GlassParameter.thickness].toDouble(),
+                    refractiveIndex: settings[GlassParameter.refraction] / 100,
+                    lightIntensity: settings[GlassParameter.light] / 100,
                   ),
-                  child: child,
+                  child: ColoredBox(
+                    color: color.withValues(alpha: clear ? 0 : alpha),
+                  ),
                 );
-              }
-              final opacity = 1 - settings[GlassParameter.transparency] / 100;
-              // Keep text on modal surfaces readable over other text.
-              final alpha = panel ? .60 + .40 * opacity : opacity;
-              return glass.AdaptiveGlass(
-                quality: glass.GlassQuality.premium,
-                shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
-                settings: glass.LiquidGlassSettings(
-                  blur: settings[GlassParameter.blur].toDouble(),
-                  thickness: settings[GlassParameter.thickness].toDouble(),
-                  refractiveIndex: settings[GlassParameter.refraction] / 100,
-                  lightIntensity: settings[GlassParameter.light] / 100,
-                ),
-                child: ColoredBox(
-                  color: color.withValues(alpha: clear ? 0 : alpha),
-                ),
-              );
-            },
+              },
+            ),
           ),
         ),
-      ),
-      Material(type: MaterialType.transparency, child: child),
-    ],
-  );
+        Material(type: MaterialType.transparency, child: child),
+      ],
+    );
+  }
 }
 
 // Keep Material's title, content, actions and accessibility layout.

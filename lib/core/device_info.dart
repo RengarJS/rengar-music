@@ -12,12 +12,14 @@ class AppDeviceInfo {
     required this.operatingSystem,
     required this.operatingSystemVersion,
     this.model,
+    this.isSimulator = false,
   });
 
   final DeviceType type;
   final String operatingSystem;
   final String operatingSystemVersion;
   final String? model;
+  final bool isSimulator;
 
   bool get isMobile => type == DeviceType.mobile;
   bool get isPad => type == DeviceType.pad;
@@ -74,6 +76,7 @@ class AppDeviceInfo {
       operatingSystem: operatingSystem,
       operatingSystemVersion: operatingSystemVersion,
       model: data?['model'] as String?,
+      isSimulator: data?['isSimulator'] == true,
     );
   }
 }
