@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
@@ -928,7 +929,7 @@ class RecommendationsState extends State<Recommendations> {
                                       final nextCursor = cursor;
                                       final wideLayout = widget.wideLayout;
                                       Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
+                                        desktopNavbarRoute(
                                           builder: (_) =>
                                               _CategoryPlaylistsPage(
                                                 music: music,
@@ -1001,7 +1002,7 @@ class RecommendationsState extends State<Recommendations> {
                                     ? null
                                     : _playlistPlatformBadge(platformId),
                                 onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
+                                  desktopNavbarRoute(
                                     builder: (_) => PlaylistDetail(
                                       music: music,
                                       playlist: item,
@@ -1727,7 +1728,7 @@ class _CategoryPlaylistsPageState extends State<_CategoryPlaylistsPage> {
                             ? null
                             : _playlistPlatformBadge(platformId),
                         onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
+                          desktopNavbarRoute(
                             builder: (_) => PlaylistDetail(
                               music: music,
                               playlist: item,

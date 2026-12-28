@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
@@ -26,7 +27,7 @@ void openDownloadManagement(
 }) {
   music.downloads.load();
   Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    desktopNavbarRoute(
       builder: (context) => Consumer(
         builder: (context, ref, _) {
           final device = ref.watch(deviceInfoProvider);

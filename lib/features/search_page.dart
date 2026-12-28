@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 
 import 'dart:math' as math;
@@ -24,6 +25,7 @@ class MusicSearchPage extends ConsumerStatefulWidget {
     required this.music,
     required this.controller,
     this.onCancel,
+    this.showSearchBar = true,
     this.wideLayout = false,
     this.animateEntry = false,
     this.active = true,
@@ -32,6 +34,7 @@ class MusicSearchPage extends ConsumerStatefulWidget {
   final MusicController music;
   final TextEditingController controller;
   final VoidCallback? onCancel;
+  final bool showSearchBar;
   final bool wideLayout;
   final bool animateEntry;
   final bool active;
@@ -236,7 +239,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       if (!widget.active) {
         _dismissToast();
         searchFocusNode.unfocus();
-      } else if (!music.hasSearched) {
+      } else if (widget.showSearchBar && !music.hasSearched) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && widget.active && !music.hasSearched) {
             searchFocusNode.requestFocus();
@@ -436,7 +439,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               key: const PageStorageKey('music-search'),
               controller: scrollController,
               slivers: [
-                const SliverToBoxAdapter(child: SizedBox(height: 78)),
+                if (widget.showSearchBar)
+                  const SliverToBoxAdapter(child: SizedBox(height: 78)),
                 if (showTabs)
                   const SliverToBoxAdapter(child: SizedBox(height: 56)),
                 SliverPadding(
@@ -531,9 +535,15 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             ),
           ),
         ),
-        Positioned(top: 0, left: 0, right: 0, child: searchHeader),
+        if (widget.showSearchBar)
+          Positioned(top: 0, left: 0, right: 0, child: searchHeader),
         if (showTabs)
-          Positioned(top: 82, left: 20, right: 20, child: _tabBar()),
+          Positioned(
+            top: widget.showSearchBar ? 82 : 4,
+            left: 20,
+            right: 20,
+            child: _tabBar(),
+          ),
       ],
     );
   }
@@ -1171,7 +1181,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       showEmptySubtitle: true,
       borderRadius: 0,
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        desktopNavbarRoute(
           builder: (_) => PlaylistDetail(
             music: music,
             playlist: playlist,

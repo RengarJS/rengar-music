@@ -46,7 +46,8 @@ class DesktopNavigation extends NavigatorObserver with ChangeNotifier {
   }
 
   Widget? _discoverySearch;
-  Widget? get discoverySearch => _routes.length == 1 ? _discoverySearch : null;
+  Widget? get discoverySearch =>
+      _routes.length == 1 || pageTitle != null ? _discoverySearch : null;
 
   set discoverySearch(Widget? value) {
     if (_discoverySearch == value) return;

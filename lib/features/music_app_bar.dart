@@ -54,56 +54,94 @@ Widget? _appBarBackButton(BuildContext context) {
   );
 }
 
-enum MusicAppBarStyle { standard, splitSettings, section }
-
-AppBar? musicAppBar(
-  BuildContext context, {
-  required String title,
-  MusicAppBarStyle style = MusicAppBarStyle.standard,
-}) {
-  if (style != MusicAppBarStyle.section &&
-      DesktopNavigation.useWindowTitle(context, title)) {
-    return null;
-  }
-  final theme = Theme.of(context);
-  final colors = theme.colorScheme;
-  if (style == MusicAppBarStyle.section) {
-    return AppBar(
-      title: Text(title),
-      centerTitle: false,
-      titleSpacing: 24,
-      toolbarHeight: 44,
-      titleTextStyle: theme.textTheme.titleMedium?.copyWith(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        color: colors.onSurfaceVariant,
-      ),
-      backgroundColor: colors.surfaceContainerLow,
-      scrolledUnderElevation: 0,
-      automaticallyImplyLeading: false,
-    );
-  }
-  final splitSettings = style == MusicAppBarStyle.splitSettings;
+AppBar? musicAppBar(BuildContext context, {required String title}) {
+  if (DesktopNavigation.useWindowTitle(context, title)) return null;
   return AppBar(
     title: Text(title),
     leading: _appBarBackButton(context),
+    centerTitle: true,
     backgroundColor: Colors.transparent,
-    flexibleSpace: AppGlass(
-      radius: 0,
-      tint: splitSettings ? colors.surfaceContainerLow : colors.surface,
-      child: const SizedBox.expand(),
-    ),
-    scrolledUnderElevation: splitSettings ? 0 : null,
-    titleTextStyle: splitSettings
-        ? theme.textTheme.titleLarge?.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          )
-        : null,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    forceMaterialTransparency: true,
+    flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
   );
 }
 
-/// A pinned glass navigation bar for scrolling pages.
+/// Pages with independent scroll controllers (e.g. split settings) keep them.
+class ScrollingPageBar extends StatefulWidget {
+  const ScrollingPageBar({super.key, required this.bar, required this.child});
+  final PreferredSizeWidget bar;
+  final Widget child;
+
+  @override
+  State<ScrollingPageBar> createState() => _ScrollingPageBarState();
+}
+
+class _ScrollingPageBarState extends State<ScrollingPageBar> {
+  bool visible = true;
+
+  bool _onScroll(ScrollUpdateNotification event) {
+    final metrics = event.metrics;
+    final delta = event.scrollDelta ?? 0;
+    if (metrics.axisDirection != AxisDirection.down ||
+        delta == 0 ||
+        metrics.outOfRange) {
+      return false;
+    }
+    // A short list may lose all of its scroll range if the bar collapses.
+    if (visible &&
+        metrics.maxScrollExtent - metrics.minScrollExtent <=
+            widget.bar.preferredSize.height) {
+      return false;
+    }
+    final show = metrics.extentBefore <= 0 || delta < 0;
+    if (show != visible) setState(() => visible = show);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        child: Column(
+          children: [
+            ClipRect(
+              child: AnimatedAlign(
+                alignment: Alignment.bottomCenter,
+                heightFactor: visible ? 1 : 0,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: ExcludeSemantics(
+                  excluding: !visible,
+                  child: SizedBox(
+                    height: widget.bar.preferredSize.height,
+                    child: widget.bar,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: _onScroll,
+                child: widget.child,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The same floating glass header for pages built with slivers.
 class GlassSliverAppBar extends StatelessWidget {
   const GlassSliverAppBar({super.key, required this.title});
 
@@ -118,7 +156,8 @@ class GlassSliverAppBar extends StatelessWidget {
     }
     return SliverAppBar(
       leading: _appBarBackButton(context),
-      pinned: true,
+      floating: true,
+      snap: true,
       title: Text(title),
       centerTitle: true,
       backgroundColor: Colors.transparent,

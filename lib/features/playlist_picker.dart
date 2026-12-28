@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -100,7 +101,7 @@ void _showPlaylistMessage(
   void viewPlaylist() {
     if (!navigator.mounted) return;
     navigator.push(
-      MaterialPageRoute<void>(
+      desktopNavbarRoute(
         builder: (_) => Consumer(
           builder: (context, ref, _) {
             final device = ref.watch(deviceInfoProvider);

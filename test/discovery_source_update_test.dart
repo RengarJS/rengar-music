@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
@@ -12,6 +13,7 @@ import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/desktop_title_bar.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -289,6 +291,46 @@ void main() {
     expect(find.text('模糊强度'), findsOneWidget);
   });
 
+  for (final type in [DeviceType.pc, DeviceType.pad, DeviceType.mobile]) {
+    testWidgets('$type 歌单路由连续进入时仅电脑保留侧栏', (tester) async {
+      await pumpHome(tester, type);
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      for (final title in ['全部歌单', '歌单详情']) {
+        navigator.push(desktopNavbarRoute(builder: (_) => Text(title)));
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        expect(
+          find.byType(MusicSidebarNavigation),
+          type == DeviceType.pc ? findsOneWidget : findsNothing,
+        );
+      }
+      if (type == DeviceType.pc) {
+        await tester.tap(find.text('我的'));
+        await tester.pumpAndSettle();
+        expect(find.text('最近播放'), findsOneWidget);
+      }
+    });
+
+    testWidgets('$type 我的子页仅在电脑保留侧栏', (tester) async {
+      await pumpHome(tester, type);
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('最近播放'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(NavbarLayout),
+        type == DeviceType.pc ? findsOneWidget : findsNothing,
+      );
+      if (type == DeviceType.pc) {
+        await tester.tap(find.text('歌单'));
+        await tester.pumpAndSettle();
+        expect(find.text('我的歌单'), findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('手机设置逐页进入并返回一级列表', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
     await tester.tap(find.text('我的'));
@@ -370,12 +412,89 @@ void main() {
     await tester.tap(find.byTooltip('切换搜索平台'));
     await tester.pumpAndSettle();
     expect(find.byType(PlatformOption), findsWidgets);
+    expect(
+      find.ancestor(
+        of: find.byType(PlatformOption),
+        matching: find.byWidgetPredicate((w) => w is AppGlass && w.panel),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byType(PlatformOption).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('搜索歌曲或歌手').first);
+    await tester.tap(find.byType(TextField));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
-    expect(navigation.discoverySearch, isNull);
+    await tester.enterText(find.byType(TextField), 'first');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(music.searchQuery, 'first');
+    expect(find.byType(MusicSearchBar), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'second');
+    await tester.tap(find.descendant(of: bar, matching: find.byTooltip('搜索')));
+    await tester.pumpAndSettle();
+    expect(music.searchQuery, 'second');
+  });
+
+  testWidgets('电脑顶栏搜索可切换标题并从设置页提交', (tester) async {
+    final navigation = DesktopNavigation();
+    addTearDown(navigation.dispose);
+    final music = await pumpHome(
+      tester,
+      DeviceType.pc,
+      navigation: navigation,
+      titleBar: true,
+    );
+    music.applySource(version: '1', discoverable: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    final title = find.byKey(const ValueKey('desktop_page_title'));
+    final field = find.byType(MusicSearchBar);
+    final reveal = find.ancestor(of: field, matching: find.byType(Align)).first;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(title, findsOneWidget);
+    expect(
+      tester.getSize(reveal).width / tester.getSize(field).width,
+      inExclusiveRange(0.2, 0.8),
+    );
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(title, findsOneWidget);
+    await tester.tap(find.byTooltip('展开搜索'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(title, findsOneWidget);
+    expect(
+      tester.getSize(reveal).width / tester.getSize(field).width,
+      inExclusiveRange(0.2, 0.8),
+    );
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    await tester.enterText(find.byType(TextField), 'test');
+    await tester.tap(find.byTooltip('收起搜索'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(title, findsOneWidget);
+    expect(field, findsOneWidget);
+    await tester.tap(find.byTooltip('展开搜索'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byTooltip('收起搜索'));
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    await tester.tap(find.byTooltip('展开搜索'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MusicSearchBar),
+        matching: find.byTooltip('搜索'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    expect(music.searchQuery, 'test');
+    expect(find.byType(MusicSearchBar), findsOneWidget);
   });
 
   testWidgets('桌面返回和前进恢复设置分栏', (tester) async {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
+import 'package:rengar_music/features/platform_widgets.dart';
 
 const _windowChrome = MethodChannel('rengar_music/window_chrome');
 
@@ -176,21 +177,13 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                     listenable: widget.navigation!,
                     builder: (context, _) => Center(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 186),
+                        padding: const EdgeInsets.symmetric(horizontal: 146),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 360),
-                          child: switch (widget.navigation!.pageTitle) {
-                            final String title => IgnorePointer(
-                              child: Text(
-                                title,
-                                key: const ValueKey('desktop_page_title'),
-                                style: Theme.of(context).textTheme.titleMedium,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            null => widget.navigation!.discoverySearch,
-                          },
+                          child: _TitleSearch(
+                            title: widget.navigation!.pageTitle,
+                            search: widget.navigation!.discoverySearch,
+                          ),
                         ),
                       ),
                     ),
@@ -247,4 +240,110 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
       ),
     ),
   );
+}
+
+class _TitleSearch extends StatefulWidget {
+  const _TitleSearch({super.key, required this.title, required this.search});
+  final String? title;
+  final Widget? search;
+  @override
+  State<_TitleSearch> createState() => _TitleSearchState();
+}
+
+class _TitleSearchState extends State<_TitleSearch> {
+  bool expanded = false;
+
+  @override
+  void didUpdateWidget(_TitleSearch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.title != oldWidget.title) expanded = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title;
+    final showField = title == null || expanded;
+    final hasSearch = widget.search != null;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    return Row(
+      children: [
+        Expanded(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: showField ? 1.0 : 0.0),
+            duration: duration,
+            curve: Curves.easeInOutCubic,
+            child: widget.search,
+            builder: (context, progress, search) => Stack(
+              alignment: Alignment.centerRight,
+              children: [
+                if (title != null && progress < 1)
+                  IgnorePointer(
+                    child: Opacity(
+                      opacity: 1 - progress,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: hasSearch ? 36 : 0),
+                        child: Center(
+                          child: Text(
+                            title,
+                            key: const ValueKey('desktop_page_title'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (search != null && (showField || progress > 0))
+                  IgnorePointer(
+                    ignoring: !showField,
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        widthFactor: progress,
+                        child: Opacity(opacity: progress, child: search),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          alignment: Alignment.centerRight,
+          child: !hasSearch || title == null
+              ? const SizedBox(width: 0, height: 36)
+              : SizedBox(
+                  width: 36,
+                  child: IconButton(
+                    tooltip: expanded ? '收起搜索' : '展开搜索',
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      expanded
+                          ? SolarIconsOutline.closeCircle
+                          : SolarIconsOutline.magnifier,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      setState(() => expanded = !expanded);
+                      final search = widget.search;
+                      if (search is MusicSearchBar) {
+                        if (expanded) {
+                          search.focusNode?.requestFocus();
+                        } else {
+                          search.focusNode?.unfocus();
+                        }
+                      }
+                    },
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
 }

@@ -1,3 +1,5 @@
+import 'package:rengar_music/features/music_app_bar.dart';
+
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -174,14 +176,20 @@ class MusicPageScaffold extends StatelessWidget {
             top: Platform.isMacOS && playerVisible ? 28 : 0,
           ),
           child: Scaffold(
-            appBar: appBar,
-            body: FloatingPlayer(
-              music: music,
-              visible:
-                  showPlayer &&
-                  (music.current != null || music.resolvingSong != null),
-              wideLayout: wideLayout,
-              child: BackToTop(child: body),
+            body: Builder(
+              builder: (context) {
+                final content = FloatingPlayer(
+                  music: music,
+                  visible:
+                      showPlayer &&
+                      (music.current != null || music.resolvingSong != null),
+                  wideLayout: wideLayout,
+                  child: BackToTop(child: body),
+                );
+                return appBar == null
+                    ? content
+                    : ScrollingPageBar(bar: appBar!, child: content);
+              },
             ),
           ),
         ),

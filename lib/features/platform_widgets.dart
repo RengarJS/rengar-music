@@ -63,12 +63,33 @@ class MusicSearchBar extends StatelessWidget {
             )
           else if (compact)
             MenuAnchor(
+              style: const MenuStyle(
+                backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+                elevation: WidgetStatePropertyAll(0),
+                padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              ),
               menuChildren: [
-                for (final provider in providers)
-                  MenuItemButton(
-                    onPressed: () => onPlatformSelected(provider.id),
-                    child: PlatformOption(provider: provider),
+                AppGlass(
+                  panel: true,
+                  radius: 16,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final provider in providers)
+                            MenuItemButton(
+                              onPressed: () => onPlatformSelected(provider.id),
+                              child: PlatformOption(provider: provider),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
+                ),
               ],
               builder: (context, menu, _) => Tooltip(
                 message: selected == null ? '搜索插件未配置' : '切换搜索平台',

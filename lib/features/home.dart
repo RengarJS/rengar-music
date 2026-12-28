@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/glass_settings_page.dart';
@@ -115,17 +116,20 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     onFile: (bytes) => importSource(fileBytes: bytes),
     onError: message,
   );
+  final desktopFocus = FocusNode();
   final search = TextEditingController();
   final _recommendationCategoryMenu = MenuController();
   final _recommendationChartMenu = MenuController();
   DesktopLyrics? _desktopLyrics;
   StreamSubscription<void>? _desktopLyricsSettingsRequests;
   bool _desktopLyricsSettingsOpen = false;
+  late final _pageNavigation = ref.read(pageNavigationProvider);
   MusicController get music => ref.read(musicControllerProvider);
 
   @override
   void initState() {
     super.initState();
+    _pageNavigation.wrap = _pageNavbar;
     if (widget.startupInitialization != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => checkStartupUpdate());
     }
@@ -182,9 +186,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   @override
   void dispose() {
+    if (_pageNavigation.wrap == _pageNavbar) _pageNavigation.wrap = null;
     _titleBar?.discoverySearch = null;
     _desktopLyricsSettingsRequests?.cancel();
     _sourceFiles.dispose();
+    desktopFocus.dispose();
     search.dispose();
     super.dispose();
   }
@@ -498,15 +504,20 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         (device.operatingSystem == 'macos' ||
             device.operatingSystem == 'windows')) {
       _titleBar = DesktopNavigationScope.maybeOf(context);
-      _titleBar?.discoverySearch = tab == 0 && !showingSearch
-          ? searchEntry(
-              compact: true,
-              discovery: true,
-              showAppLogo: music.browsingSource == null,
-              onPlatformSelected: (id) =>
-                  _recommendations.currentState?.selectProvider(id),
-            )
-          : null;
+      _titleBar?.discoverySearch = searchEntry(
+        compact: true,
+        discovery: !showingSearch,
+        showAppLogo: music.browsingSource == null,
+        onPlatformSelected: (id) {
+          if (!showingSearch) {
+            _recommendations.currentState?.selectProvider(id);
+          } else if (id != music.selectedProvider) {
+            final query = music.hasSearched ? music.searchQuery : null;
+            music.selectProvider(id);
+            if (query != null) music.search(query);
+          }
+        },
+      );
     }
     return PageScaffoldMessenger(
       messengerKey: _messengerKey,
@@ -581,6 +592,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                         child: MusicSearchPage(
                                           music: music,
                                           controller: search,
+                                          showSearchBar: _titleBar == null,
                                           onCancel: closeSearch,
                                           wideLayout: true,
                                           active: showingSearch,
@@ -608,6 +620,43 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     );
   }
 
+  Widget _pageNavbar(
+    BuildContext routeContext,
+    Widget page, {
+    bool splitSettings = false,
+  }) {
+    void returnHome() {
+      final home = ModalRoute.of(context);
+      if (home != null) {
+        Navigator.of(routeContext).popUntil((route) => route == home);
+      }
+    }
+
+    return NavbarLayout(
+      tab: tab,
+      themeController: widget.themeController,
+      selectTab: (index) {
+        returnHome();
+        _visitHome(index, false);
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() {
+          tab = index;
+          showingSearch = false;
+        });
+      },
+      onSearch: () {
+        returnHome();
+        openSearch();
+      },
+      onSettings: () {
+        if (!splitSettings) {
+          openPage("设置", settingsPage, showPlayer: false);
+        }
+      },
+      child: page,
+    );
+  }
+
   /// [layout] accepts default, navbar, a bool or per-device [DeviceLayout] values.
   Future<void> openPage(
     String title,
@@ -631,15 +680,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           music: music,
           showPlayer: showPlayer,
           wideLayout: wideLayout,
-          appBar: showAppBar
-              ? musicAppBar(
-                  routeContext,
-                  title: title,
-                  style: splitSettings
-                      ? MusicAppBarStyle.splitSettings
-                      : MusicAppBarStyle.standard,
-                )
-              : null,
+          appBar: showAppBar ? musicAppBar(routeContext, title: title) : null,
           body: SafeArea(
             top: !immersiveHeader,
             child: body is _SplitSettings
@@ -651,38 +692,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 : body,
           ),
         );
-        void returnHome() {
-          final home = ModalRoute.of(context);
-          if (home != null) {
-            Navigator.of(routeContext).popUntil((route) => route == home);
-          }
-        }
-
         return switch (DeviceLayout.resolve(layout, device.type)) {
           PageLayout.none => page,
           PageLayout.standard => DefaultLayout(child: page),
-          PageLayout.navbar => NavbarLayout(
-            tab: tab,
-            themeController: widget.themeController,
-            selectTab: (index) {
-              returnHome();
-              _visitHome(index, false);
-              FocusManager.instance.primaryFocus?.unfocus();
-              setState(() {
-                tab = index;
-                showingSearch = false;
-              });
-            },
-            onSearch: () {
-              returnHome();
-              openSearch();
-            },
-            onSettings: () {
-              if (!splitSettings) {
-                openPage("设置", settingsPage, showPlayer: false);
-              }
-            },
-            child: page,
+          PageLayout.navbar => _pageNavbar(
+            routeContext,
+            page,
+            splitSettings: splitSettings,
           ),
         };
       },
@@ -713,6 +729,24 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       await openPage('桌面歌词设置', () => lyricsSettings(lyrics), showPlayer: false);
     } finally {
       _desktopLyricsSettingsOpen = false;
+    }
+  }
+
+  void _submitDesktopSearch(String value) {
+    desktopFocus.unfocus();
+    if (!music.canSearchCurrentPlatform) {
+      openSearch();
+      return;
+    }
+    _titleBar?.navigator?.popUntil((route) => route.isFirst);
+    openSearch();
+    final query = value.trim();
+    if (query.isEmpty) {
+      search.clear();
+      music.clearSearch();
+    } else {
+      music.addSearchHistory(query);
+      music.search(query);
     }
   }
 
@@ -754,6 +788,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ValueChanged<String>? onPlatformSelected,
   }) => MusicSearchBar(
     compact: compact,
+    controller: compact ? search : null,
+    focusNode: compact ? desktopFocus : null,
+    onSubmitted: compact ? _submitDesktopSearch : null,
     providers: [
       ...music.searchProviders,
       if (discovery)
@@ -867,6 +904,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           openPage(
                             '最近播放',
                             recentPlaysPage,
+                            layout: const DeviceLayout(pc: PageLayout.navbar),
                             showAppBar: false,
                             immersiveHeader: true,
                           );
@@ -891,6 +929,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               music: music,
                               wideLayout: sideNavigation,
                             ),
+                            layout: const DeviceLayout(pc: PageLayout.navbar),
                             showAppBar: false,
                             immersiveHeader: true,
                           );
@@ -912,7 +951,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         ),
                         onTap: () {
                           music.downloads.load();
-                          openPage('下载管理', () => DownloadsView(music: music));
+                          openPage(
+                            '下载管理',
+                            () => DownloadsView(music: music),
+                            layout: const DeviceLayout(pc: PageLayout.navbar),
+                          );
                         },
                       ),
                     ),

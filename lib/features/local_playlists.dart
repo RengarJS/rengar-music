@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/features/global_notifications.dart';
@@ -259,7 +260,7 @@ class LocalPlaylists extends StatelessWidget {
                               size: 20,
                             ),
                             onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
+                              desktopNavbarRoute(
                                 builder: (_) => playlist.remotePlaylist == null
                                     ? LocalPlaylistDetail(
                                         music: music,
