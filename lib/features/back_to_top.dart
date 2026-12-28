@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// Adds a return-to-top action for the primary vertical scrollable in a page.
@@ -88,7 +89,7 @@ class _BackToTopState extends State<BackToTop> {
           Positioned.fill(child: widget.child),
           Positioned(
             right: 20,
-            bottom: 20,
+            bottom: 20 + PlayerInset.of(context),
             child: IgnorePointer(
               ignoring: !_visible,
               child: AnimatedOpacity(

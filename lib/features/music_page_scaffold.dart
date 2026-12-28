@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/back_to_top.dart';
@@ -60,7 +61,74 @@ class _PageScaffoldMessengerState extends State<PageScaffoldMessenger> {
   );
 }
 
-/// A secondary page with the shared mini player below its content.
+class FloatingPlayer extends StatefulWidget {
+  const FloatingPlayer({
+    super.key,
+    required this.music,
+    required this.visible,
+    required this.wideLayout,
+    required this.child,
+  });
+
+  final MusicController music;
+  final bool visible;
+  final bool wideLayout;
+  final Widget child;
+
+  @override
+  State<FloatingPlayer> createState() => _FloatingPlayerState();
+}
+
+class _FloatingPlayerState extends State<FloatingPlayer> {
+  final _player = GlobalKey();
+  double _height = 0;
+
+  void _measure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final height = _player.currentContext?.size?.height;
+      if (mounted && height != null && height != _height) {
+        setState(() => _height = height);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.visible && _player.currentContext == null) _measure();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PlayerInset(height: widget.visible ? _height : 0, child: widget.child),
+        if (widget.visible)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                _measure();
+                return false;
+              },
+              child: SizeChangedLayoutNotifier(
+                key: _player,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: MusicMiniPlayer(
+                      music: widget.music,
+                      wideLayout: widget.wideLayout,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class MusicPageScaffold extends StatelessWidget {
   const MusicPageScaffold({
     super.key,
@@ -92,20 +160,14 @@ class MusicPageScaffold extends StatelessWidget {
           ),
           child: Scaffold(
             appBar: appBar,
-            body: BackToTop(child: body),
-            bottomNavigationBar:
-                !showPlayer ||
-                    (music.current == null && music.resolvingSong == null)
-                ? null
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: MusicMiniPlayer(
-                        music: music,
-                        wideLayout: wideLayout,
-                      ),
-                    ),
-                  ),
+            body: FloatingPlayer(
+              music: music,
+              visible:
+                  showPlayer &&
+                  (music.current != null || music.resolvingSong != null),
+              wideLayout: wideLayout,
+              child: BackToTop(child: body),
+            ),
           ),
         ),
       ),

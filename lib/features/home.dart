@@ -1,3 +1,5 @@
+import 'package:rengar_music/features/player_glass.dart';
+import 'package:rengar_music/core/player_blur.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:async';
@@ -6,6 +8,7 @@ import 'package:rengar_music/core/source_files.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +29,6 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
-import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/local_playlists.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
@@ -528,106 +530,86 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           ),
                         ),
                         Expanded(
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: SafeArea(
-                                  left: false,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Offstage(
-                                        offstage: showingSearch,
-                                        child: ExcludeFocus(
-                                          excluding: showingSearch,
-                                          child: TickerMode(
-                                            enabled: !showingSearch,
-                                            child: pages,
-                                          ),
-                                        ),
+                          child: FloatingPlayer(
+                            music: music,
+                            visible: showPlayer,
+                            wideLayout: true,
+                            child: SafeArea(
+                              left: false,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Offstage(
+                                    offstage: showingSearch,
+                                    child: ExcludeFocus(
+                                      excluding: showingSearch,
+                                      child: TickerMode(
+                                        enabled: !showingSearch,
+                                        child: pages,
                                       ),
-                                      if (searchMounted)
-                                        Offstage(
-                                          offstage: !showingSearch,
-                                          child: ExcludeFocus(
-                                            excluding: !showingSearch,
-                                            child: TickerMode(
-                                              enabled: showingSearch,
-                                              child: BackToTop(
-                                                child: MusicSearchPage(
-                                                  music: music,
-                                                  controller: search,
-                                                  onCancel: closeSearch,
-                                                  wideLayout: true,
-                                                  active: showingSearch,
-                                                ),
-                                              ),
+                                    ),
+                                  ),
+                                  if (searchMounted)
+                                    Offstage(
+                                      offstage: !showingSearch,
+                                      child: ExcludeFocus(
+                                        excluding: !showingSearch,
+                                        child: TickerMode(
+                                          enabled: showingSearch,
+                                          child: BackToTop(
+                                            child: MusicSearchPage(
+                                              music: music,
+                                              controller: search,
+                                              onCancel: closeSearch,
+                                              wideLayout: true,
+                                              active: showingSearch,
                                             ),
                                           ),
                                         ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (showPlayer)
-                                SafeArea(
-                                  top: false,
-                                  left: false,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: MusicMiniPlayer(
-                                      music: music,
-                                      wideLayout: true,
+                                      ),
                                     ),
-                                  ),
-                                ),
-                            ],
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     )
-                  : SafeArea(child: pages),
+                  : FloatingPlayer(
+                      music: music,
+                      visible: showPlayer,
+                      wideLayout: false,
+                      child: SafeArea(child: pages),
+                    ),
               bottomNavigationBar: useSideNavigation
                   ? null
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (showPlayer) MusicMiniPlayer(music: music),
-                        NavigationBar(
-                          selectedIndex: tab,
-                          onDestinationSelected: selectTab,
-                          destinations: const [
-                            NavigationDestination(
-                              icon: Icon(SolarIconsOutline.compass, size: 24),
-                              selectedIcon: Icon(
-                                SolarIconsBold.compass,
-                                size: 24,
-                              ),
-                              label: '发现',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(
-                                SolarIconsOutline.playlistMinimalistic2,
-                                size: 24,
-                              ),
-                              selectedIcon: Icon(
-                                SolarIconsBold.playlistMinimalistic2,
-                                size: 24,
-                              ),
-                              label: '歌单',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(
-                                SolarIconsOutline.userRounded,
-                                size: 24,
-                              ),
-                              selectedIcon: Icon(
-                                SolarIconsBold.userRounded,
-                                size: 24,
-                              ),
-                              label: '我的',
-                            ),
-                          ],
+                  : NavigationBar(
+                      selectedIndex: tab,
+                      onDestinationSelected: selectTab,
+                      destinations: const [
+                        NavigationDestination(
+                          icon: Icon(SolarIconsOutline.compass, size: 24),
+                          selectedIcon: Icon(SolarIconsBold.compass, size: 24),
+                          label: '发现',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(
+                            SolarIconsOutline.playlistMinimalistic2,
+                            size: 24,
+                          ),
+                          selectedIcon: Icon(
+                            SolarIconsBold.playlistMinimalistic2,
+                            size: 24,
+                          ),
+                          label: '歌单',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(SolarIconsOutline.userRounded, size: 24),
+                          selectedIcon: Icon(
+                            SolarIconsBold.userRounded,
+                            size: 24,
+                          ),
+                          label: '我的',
                         ),
                       ],
                     ),
@@ -772,6 +754,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ],
           ),
         ),
+        const PlayerScrollEnd(),
       ],
     ),
   );
@@ -888,6 +871,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ],
           ),
         ),
+        const PlayerScrollEnd(),
       ],
     ),
   );
@@ -948,6 +932,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             ],
           ),
         ),
+        const PlayerScrollEnd(),
       ],
     );
   }
@@ -1403,6 +1388,28 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                             widget.themeController.select(color);
                           },
                         ),
+                      ),
+                      ListTile(
+                        leading: icon(
+                          SolarIconsBold.widgetAdd,
+                          const Color(0xff32ade6),
+                        ),
+                        title: const Text('迷你播放器模糊强度'),
+                        trailing: ValueListenableBuilder<int>(
+                          valueListenable: PlayerBlur.value,
+                          builder: (_, blur, _) => Text('$blur'),
+                        ),
+                        onTap: () async {
+                          final blur = await choosePlayerBlur(context);
+                          if (blur == null) return;
+                          try {
+                            await PlayerBlur.save(blur);
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            GlobalNotifications.of(context)
+                                .showMessage('保存模糊强度失败，请重试');
+                          }
+                        },
                       ),
                     ]),
                     const SizedBox(height: 20),

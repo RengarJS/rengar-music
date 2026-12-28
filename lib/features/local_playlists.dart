@@ -6,6 +6,7 @@ import 'package:rengar_music/core/app_errors.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/features/context_menu.dart';
 import 'package:rengar_music/core/local_playlists.dart';
@@ -498,6 +499,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                     ],
                   ),
                 ),
+                const PlayerScrollEnd(),
               ],
             ),
           ),

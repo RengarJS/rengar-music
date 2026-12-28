@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
@@ -648,7 +649,12 @@ class _RecommendationsState extends State<Recommendations> {
         if (active == null && widget.wideLayout) {
           return Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                24,
+                24,
+                24 + PlayerInset.of(context),
+              ),
               child: SizedBox(
                 width: 880,
                 child: Column(

@@ -1,3 +1,5 @@
+import 'package:rengar_music/features/player_glass.dart';
+import 'package:rengar_music/core/player_blur.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:math' as math;
@@ -588,18 +590,16 @@ class _MiniPlayerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: PlayerBackground(
-          coverUrl: coverUrl,
-          opacity: .78,
-          adaptSystemUi: false,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(children: children),
-          ),
+    final card = ValueListenableBuilder<int>(
+      valueListenable: PlayerBlur.value,
+      builder: (_, blur, child) => PlayerGlass(blur: blur, child: child!),
+      child: PlayerBackground(
+        coverUrl: coverUrl,
+        opacity: .08,
+        adaptSystemUi: false,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(children: children),
         ),
       ),
     );

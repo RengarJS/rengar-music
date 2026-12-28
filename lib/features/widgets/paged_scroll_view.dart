@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 
 class PagedScrollView extends StatefulWidget {
   const PagedScrollView({
@@ -99,6 +100,7 @@ class _PagedScrollViewState extends State<PagedScrollView> {
                 ),
               ),
             ),
+          const PlayerScrollEnd(),
         ],
       ),
     );

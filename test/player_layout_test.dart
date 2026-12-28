@@ -1,3 +1,6 @@
+import 'package:rengar_music/features/music_page_scaffold.dart';
+import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
+
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -413,6 +416,48 @@ void main() {
       expect(tester.getCenter(button), duoClosePosition);
       expect(find.byKey(const ValueKey('player_page')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final wide in [false, true]) {
+    testWidgets('列表从悬浮播放器下方滚过，末项完整可见 wide=$wide', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final music = _SwipeMusic();
+      addTearDown(music.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: MusicPageScaffold(
+              music: music,
+              wideLayout: wide,
+              body: PagedScrollView(
+                loading: false,
+                failed: false,
+                onLoadMore: null,
+                slivers: [
+                  SliverList.builder(
+                    itemCount: 30,
+                    itemBuilder: (_, i) =>
+                        SizedBox(height: 60, child: Text('行$i')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final player = find.byType(MusicMiniPlayer);
+      final top = tester.getTopLeft(player).dy;
+      expect(
+        tester.getBottomLeft(find.byType(PagedScrollView)).dy,
+        greaterThan(top),
+      );
+      expect(tester.getBottomLeft(find.text('行9')).dy, greaterThan(top));
+      await tester.drag(find.byType(PagedScrollView), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(player).dy, top);
+      expect(tester.getBottomLeft(find.text('行29')).dy, lessThanOrEqualTo(top));
     });
   }
 

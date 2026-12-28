@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/music.dart';
@@ -178,6 +179,7 @@ class PlayRankingPage extends StatelessWidget {
             ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 32)),
+        const PlayerScrollEnd(),
       ],
     );
   }

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/device_info.dart';
@@ -160,7 +161,12 @@ class _DownloadsViewState extends State<DownloadsView> {
             ? const Center(child: Text('暂无下载任务'))
             : ListView.builder(
                 controller: _scrollController,
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  32 + PlayerInset.of(context),
+                ),
                 itemCount: tasks.length,
                 itemBuilder: (context, index) {
                   final task = tasks[index];
