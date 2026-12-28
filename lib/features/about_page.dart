@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -163,7 +165,7 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ),
         const SizedBox(height: 32),
-        const Card(
+        const GlassCard(
           child: Padding(
             padding: EdgeInsets.all(16),
             child: Text('在这里管理音乐、歌单和音源，享受属于你的聆听时光。'),
@@ -616,7 +618,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
 
     return PopScope(
       canPop: !_actionBusy && _phase != _UpdateDialogPhase.downloading,
-      child: AlertDialog(
+      child: GlassAlertDialog(
         title: Text(_titleText(), textAlign: TextAlign.center),
         content: SizedBox(
           width: 360,

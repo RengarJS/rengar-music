@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -85,7 +87,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlertDialog(
           title: const Text('导入备份？'),
           content: const Text('导入会替换当前歌单、播放记录、搜索历史和应用设置，无法撤销。建议先导出当前数据。'),
           actions: [
@@ -139,7 +141,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
     children: [
-      const Card(
+      const GlassCard(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Text(
@@ -148,7 +150,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         ),
       ),
       const SizedBox(height: 8),
-      Card(
+      GlassCard(
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [

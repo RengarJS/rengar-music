@@ -73,6 +73,8 @@ Future<void> showSongDownload(
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     useSafeArea: true,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogBodyContext, setDialogState) => FutureBuilder<void>(

@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Consistent height and safe area for bottom sheets opened from the player.
@@ -7,9 +8,13 @@ class SheetBody extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: MediaQuery.sizeOf(context).height * .75,
-    child: SafeArea(top: false, child: child),
+  Widget build(BuildContext context) => AppGlass(
+    panel: true,
+    radius: 24,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .75,
+      child: SafeArea(top: false, child: child),
+    ),
   );
 }
 

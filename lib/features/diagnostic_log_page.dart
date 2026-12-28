@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/settings_icon.dart';
@@ -28,7 +29,7 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
   Future<void> clear() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: const Text('清空日志？'),
         content: const Text('清空后将无法恢复已记录的错误信息。'),
         actions: [
@@ -81,7 +82,7 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Card(
+                      GlassCard(
                         child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(
@@ -158,7 +159,7 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Card(
+                      GlassCard(
                         clipBehavior: Clip.antiAlias,
                         child: Padding(
                           padding: const EdgeInsets.all(20),

@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter;
+import 'package:rengar_music/core/app_glass.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,7 +82,13 @@ AppBar musicAppBar(
   return AppBar(
     title: Text(title),
     leading: _appBarBackButton(context),
-    backgroundColor: splitSettings ? colors.surfaceContainerLow : null,
+    backgroundColor: Colors.transparent,
+    flexibleSpace: AppGlass(
+      radius: 0,
+      panel: true,
+      tint: splitSettings ? colors.surfaceContainerLow : colors.surface,
+      child: const SizedBox.expand(),
+    ),
     scrolledUnderElevation: splitSettings ? 0 : null,
     titleTextStyle: splitSettings
         ? theme.textTheme.titleLarge?.copyWith(
@@ -121,11 +127,10 @@ class CollapsingTitleAppBar extends StatelessWidget {
                     (120 - kToolbarHeight))
                 .clamp(0.0, 1.0);
         return ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: ColoredBox(
-              color: Theme.of(context).colorScheme.surface
-                  .withValues(alpha: .72),
+          child: AppGlass(
+            panel: true,
+            radius: 0,
+            child: ClipRect(
               child: Padding(
                 padding: EdgeInsets.only(
                   top: topPadding,

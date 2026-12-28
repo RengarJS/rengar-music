@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +34,7 @@ class DesktopCloseController {
         final choice = await showDialog<({String action, bool remember})>(
           context: context,
           builder: (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
+            builder: (context, setDialogState) => GlassAlertDialog(
               title: const Text('关闭窗口'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -139,7 +140,7 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
     final cardColor = theme.brightness == Brightness.dark
         ? colors.surfaceContainerHigh
         : colors.surfaceContainerLowest;
-    return Card(
+    return GlassCard(
       margin: EdgeInsets.zero,
       color: cardColor,
       elevation: 0,

@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -48,19 +50,25 @@ class MusicSongItem extends ConsumerStatefulWidget {
     final selected = await showModalBottomSheet<SongItemAction>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final action in availableActions)
-                ListTile(
-                  enabled: action.onSelected != null,
-                  leading: Icon(action.icon, size: 20),
-                  title: Text(action.label),
-                  onTap: () => Navigator.pop(sheetContext, action),
-                ),
-            ],
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (sheetContext) => AppGlass(
+        panel: true,
+        radius: 24,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in availableActions)
+                  ListTile(
+                    enabled: action.onSelected != null,
+                    leading: Icon(action.icon, size: 20),
+                    title: Text(action.label),
+                    onTap: () => Navigator.pop(sheetContext, action),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

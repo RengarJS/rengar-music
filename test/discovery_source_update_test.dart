@@ -241,6 +241,26 @@ void main() {
     expect(find.text('播放平台'), findsNothing);
   });
 
+  testWidgets('手机玻璃导航选中项移动并可进入全局玻璃设置', (tester) async {
+    await pumpHome(tester, DeviceType.mobile);
+    final nav = find.byType(NavigationBar);
+    final indicator = find.byKey(const ValueKey('mobile_glass_indicator'));
+    expect(tester.getCenter(indicator).dx, lessThan(tester.getCenter(nav).dx));
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(indicator).dx,
+      greaterThan(tester.getCenter(nav).dx),
+    );
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('液态玻璃'));
+    await tester.tap(find.text('液态玻璃'));
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
+    expect(find.text('模糊强度'), findsOneWidget);
+  });
+
   testWidgets('手机设置逐页进入并返回一级列表', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
     await tester.tap(find.text('我的'));
@@ -281,6 +301,10 @@ void main() {
     await tester.pumpAndSettle();
     checkDuoSetting(tester);
     expect(find.text('主题色'), findsOneWidget);
+    await tester.tap(find.text('液态玻璃'));
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
+    expect(find.text('主题色'), findsNothing);
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
     expect(find.text('导入插件'), findsOneWidget);

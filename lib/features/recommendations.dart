@@ -1,10 +1,10 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:math' as math;
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/player_inset.dart';
@@ -120,15 +120,12 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
         target.localToGlobal(target.size.center(Offset.zero)),
       );
     }),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+    child: AppGlass(
+      panel: true,
+      radius: 0,
       child: Container(
         width: width,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
-        color:
-            (Theme.of(context).popupMenuTheme.color ??
-                    Theme.of(context).colorScheme.surfaceContainerHigh)
-                .withValues(alpha: .78),
         child: child,
       ),
     ),
@@ -1090,15 +1087,22 @@ class _RecommendationsState extends State<Recommendations> {
                               Expanded(child: chartHeading(chartTitle!)),
                               if (chartSongs.isNotEmpty &&
                                   music.canPlaySong(chartSongs.first))
-                                IconButton.filledTonal(
-                                  tooltip: '播放榜单',
-                                  onPressed: () => music.play(
-                                    chartSongs.first,
-                                    songs: chartSongs,
-                                  ),
-                                  icon: const Icon(
-                                    SolarIconsBold.play,
-                                    size: 20,
+                                AppGlass(
+                                  radius: 20,
+                                  panel: true,
+                                  tint: Theme.of(context)
+                                      .colorScheme
+                                      .primaryContainer,
+                                  child: IconButton(
+                                    tooltip: '播放榜单',
+                                    onPressed: () => music.play(
+                                      chartSongs.first,
+                                      songs: chartSongs,
+                                    ),
+                                    icon: const Icon(
+                                      SolarIconsBold.play,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
                             ],
@@ -1767,7 +1771,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     }
     if (!mounted || id == null) return;
     _messengerKey.currentState?.showSnackBar(
-      const SnackBar(content: Text('已收藏到我的歌单')),
+      glassSnackBar(content: Text('已收藏到我的歌单')),
     );
   }
 
@@ -1779,7 +1783,7 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
       spacing: 10,
       runSpacing: 10,
       children: [
-        FilledButton.icon(
+        GlassPlayAllButton(
           onPressed: songs.isEmpty || !widget.music.canPlaySong(songs.first)
               ? null
               : () => widget.music.play(
@@ -1788,8 +1792,6 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                   playlist: widget.isRank ? null : widget.playlist,
                   cursor: widget.isRank ? null : cursor,
                 ),
-          icon: const Icon(SolarIconsBold.play, size: 18),
-          label: const Text('播放全部'),
         ),
         if (!widget.isRank)
           OutlinedButton.icon(

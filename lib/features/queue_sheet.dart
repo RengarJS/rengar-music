@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:io';
 
 import 'package:rengar_music/core/file_location.dart';
@@ -53,7 +55,7 @@ class PlaybackModeMenu extends StatelessWidget {
       builder: (dialogContext) {
         String? error;
         return StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
+          builder: (context, setState) => GlassAlertDialog(
             title: const Text('设置播放次数'),
             content: TextFormField(
               initialValue: input,
@@ -167,19 +169,23 @@ Future<void> showPlaybackQueue(
           width: MediaQuery.sizeOf(context).width.clamp(0.0, 440.0).toDouble(),
           height: MediaQuery.sizeOf(context).height,
           child: Material(
-            color: Theme.of(context).colorScheme.surface,
-            elevation: 12,
+            color: Colors.transparent,
+            elevation: 0,
             borderRadius: const BorderRadius.horizontal(
               left: Radius.circular(20),
             ),
             clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              left: false,
-              right: false,
-              child: ScaffoldMessenger(
-                child: Scaffold(
-                  backgroundColor: Colors.transparent,
-                  body: _QueueSheet(music: music, initialIndex: initialIndex),
+            child: AppGlass(
+              radius: 0,
+              panel: true,
+              child: SafeArea(
+                left: false,
+                right: false,
+                child: ScaffoldMessenger(
+                  child: Scaffold(
+                    backgroundColor: Colors.transparent,
+                    body: _QueueSheet(music: music, initialIndex: initialIndex),
+                  ),
                 ),
               ),
             ),
@@ -199,6 +205,8 @@ Future<void> showPlaybackQueue(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     useSafeArea: true,
     builder: (context) => SheetBody(
       child: ScaffoldMessenger(
@@ -250,7 +258,7 @@ class QueueSongTile extends StatelessWidget {
           );
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+              glassSnackBar(
                 content: Text(
                   index == music.queueIndex ? '歌曲正在播放' : '已设为下一首播放',
                 ),
@@ -268,7 +276,7 @@ class QueueSongTile extends StatelessWidget {
           }
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(queued ? '歌曲已在播放列表中' : '已添加到播放列表')),
+              glassSnackBar(content: Text(queued ? '歌曲已在播放列表中' : '已添加到播放列表')),
             );
           }
         case _SongAction.favorite:
@@ -276,7 +284,9 @@ class QueueSongTile extends StatelessWidget {
           await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(existed ? '歌曲已在我喜欢的音乐中' : '已添加到我喜欢的音乐')),
+              glassSnackBar(
+                content: Text(existed ? '歌曲已在我喜欢的音乐中' : '已添加到我喜欢的音乐'),
+              ),
             );
           }
         case _SongAction.reveal:
@@ -411,7 +421,7 @@ class _QueueSheetState extends State<_QueueSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => GlassAlertDialog(
           title: const Text('清空播放列表？'),
           content: CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -557,7 +567,9 @@ class _QueueArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const fallback = Center(child: Icon(SolarIconsOutline.musicNote2, size: 22));
+    const fallback = Center(
+      child: Icon(SolarIconsOutline.musicNote2, size: 22),
+    );
     return SizedBox(
       width: 48,
       height: 48,

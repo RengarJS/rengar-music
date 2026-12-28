@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -110,24 +111,18 @@ class _BackToTopState extends State<BackToTop> {
                         ),
                         onTap: _scrollToTop,
                         child: Center(
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: .2),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              SolarIconsOutline.arrowUp,
-                              size: 20,
-                              color: colorScheme.onPrimaryContainer,
+                          child: AppGlass(
+                            radius: 12,
+                            tint: colorScheme.primaryContainer,
+                            panel: true,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                SolarIconsOutline.arrowUp,
+                                size: 20,
+                                color: colorScheme.onPrimaryContainer,
+                              ),
                             ),
                           ),
                         ),

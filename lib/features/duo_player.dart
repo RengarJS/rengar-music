@@ -143,11 +143,10 @@ class _DuoPlayer extends StatelessWidget {
                           direction: 1,
                           child: SizedBox(
                             width: math.min(w, (w * .64).clamp(340.0, 560.0)),
-                            child: DecoratedBox(
-                              decoration: const ShapeDecoration(
-                                color: Color(0xb3465879),
-                                shape: StadiumBorder(),
-                              ),
+                            child: AppGlass(
+                              radius: 22,
+                              panel: true,
+                              tint: const Color(0xff465879),
                               child: IconButtonTheme(
                                 data: IconButtonThemeData(
                                   style: IconButton.styleFrom(

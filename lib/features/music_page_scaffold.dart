@@ -66,12 +66,14 @@ class FloatingPlayer extends StatefulWidget {
     super.key,
     required this.music,
     required this.visible,
+    this.overNavigation = false,
     required this.wideLayout,
     required this.child,
   });
 
   final MusicController music;
   final bool visible;
+  final bool overNavigation;
   final bool wideLayout;
   final Widget child;
 
@@ -98,7 +100,20 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        PlayerInset(height: widget.visible ? _height : 0, child: widget.child),
+        PlayerInset(
+          height: widget.visible
+              ? _height
+              : widget.overNavigation
+              ? MediaQuery.paddingOf(context).bottom
+              : 0,
+          child: widget.overNavigation
+              ? MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: widget.child,
+                )
+              : widget.child,
+        ),
         if (widget.visible)
           Positioned(
             bottom: 0,

@@ -1,5 +1,5 @@
-import 'package:rengar_music/features/player_glass.dart';
-import 'package:rengar_music/core/player_blur.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/features/glass_settings_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:async';
@@ -196,7 +196,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (!mounted) return false;
     return await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => GlassAlertDialog(
             title: Text(action == '更新' ? '发现插件更新' : '外部插件安全提示'),
             content: SingleChildScrollView(
               child: Text(
@@ -335,7 +335,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Future<void> showCapabilities(MusicSource source) => showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => GlassAlertDialog(
       title: Text(source.name),
       scrollable: true,
       content: Column(
@@ -436,7 +436,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     if (action != 'delete') return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlertDialog(
         title: const Text('删除插件？'),
         content: Text('将从本机移除「${source.name}」。'),
         actions: [
@@ -502,6 +502,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               if (!didPop && showingSearch) closeSearch();
             },
             child: Scaffold(
+              extendBody: !useSideNavigation,
               body: useSideNavigation
                   ? Row(
                       children: [
@@ -579,39 +580,95 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       music: music,
                       visible: showPlayer,
                       wideLayout: false,
-                      child: SafeArea(child: pages),
+                      overNavigation: true,
+                      child: SafeArea(bottom: false, child: pages),
                     ),
               bottomNavigationBar: useSideNavigation
                   ? null
-                  : NavigationBar(
-                      selectedIndex: tab,
-                      onDestinationSelected: selectTab,
-                      destinations: const [
-                        NavigationDestination(
-                          icon: Icon(SolarIconsOutline.compass, size: 24),
-                          selectedIcon: Icon(SolarIconsBold.compass, size: 24),
-                          label: '发现',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(
-                            SolarIconsOutline.playlistMinimalistic2,
-                            size: 24,
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: SafeArea(
+                        top: false,
+                        child: AppGlass(
+                          radius: 32,
+                          panel: true,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Positioned.fill(
+                                child: AnimatedAlign(
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : kThemeAnimationDuration,
+                                  curve: Curves.easeInOutCubic,
+                                  alignment: AlignmentDirectional(tab - 1.0, 0),
+                                  child: FractionallySizedBox(
+                                    widthFactor: 1 / 3,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 6,
+                                      ),
+                                      child: AppGlass(
+                                        key: const ValueKey(
+                                          'mobile_glass_indicator',
+                                        ),
+                                        radius: 32,
+                                        tint: scheme.secondaryContainer,
+                                        panel: true,
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              NavigationBar(
+                                indicatorColor: Colors.transparent,
+                                backgroundColor: Colors.transparent,
+                                elevation: 0,
+                                selectedIndex: tab,
+                                onDestinationSelected: selectTab,
+                                destinations: const [
+                                  NavigationDestination(
+                                    icon: Icon(
+                                      SolarIconsOutline.compass,
+                                      size: 24,
+                                    ),
+                                    selectedIcon: Icon(
+                                      SolarIconsBold.compass,
+                                      size: 24,
+                                    ),
+                                    label: '发现',
+                                  ),
+                                  NavigationDestination(
+                                    icon: Icon(
+                                      SolarIconsOutline.playlistMinimalistic2,
+                                      size: 24,
+                                    ),
+                                    selectedIcon: Icon(
+                                      SolarIconsBold.playlistMinimalistic2,
+                                      size: 24,
+                                    ),
+                                    label: '歌单',
+                                  ),
+                                  NavigationDestination(
+                                    icon: Icon(
+                                      SolarIconsOutline.userRounded,
+                                      size: 24,
+                                    ),
+                                    selectedIcon: Icon(
+                                      SolarIconsBold.userRounded,
+                                      size: 24,
+                                    ),
+                                    label: '我的',
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          selectedIcon: Icon(
-                            SolarIconsBold.playlistMinimalistic2,
-                            size: 24,
-                          ),
-                          label: '歌单',
                         ),
-                        NavigationDestination(
-                          icon: Icon(SolarIconsOutline.userRounded, size: 24),
-                          selectedIcon: Icon(
-                            SolarIconsBold.userRounded,
-                            size: 24,
-                          ),
-                          label: '我的',
-                        ),
-                      ],
+                      ),
                     ),
               backgroundColor: scheme.surface,
             ),
@@ -794,7 +851,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
                   final cards = <Widget>[
-                    Card(
+                    GlassCard(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(SolarIconsOutline.history, size: 22),
@@ -815,7 +872,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         },
                       ),
                     ),
-                    Card(
+                    GlassCard(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(SolarIconsOutline.ranking, size: 22),
@@ -839,7 +896,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         },
                       ),
                     ),
-                    Card(
+                    GlassCard(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(
@@ -911,12 +968,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       ),
                     ),
                   ),
-                  FilledButton.icon(
+                  GlassPlayAllButton(
                     onPressed: songs.isEmpty
                         ? null
                         : () => music.play(songs.first, songs: songs),
-                    icon: const Icon(SolarIconsBold.play, size: 18),
-                    label: const Text('播放全部'),
                   ),
                 ],
               ),
@@ -967,7 +1022,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               showSourceMenu(source, details.globalPosition, haptic: false),
           onLongPressStart: (details) =>
               showSourceMenu(source, details.globalPosition),
-          child: Card(
+          child: GlassCard(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
               child: Column(
@@ -1077,7 +1132,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     List<PluginProvider> platforms,
   ) => showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => GlassAlertDialog(
       title: const Text('音质管理'),
       scrollable: true,
       content: ListenableBuilder(
@@ -1138,13 +1193,19 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-    child: Card(child: DesktopLyricsSettings(lyrics: lyrics)),
+    child: GlassCard(child: DesktopLyricsSettings(lyrics: lyrics)),
   );
 
   Widget settingsPage() {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
     final sections = <_SettingsSection>[
+      (
+        title: '液态玻璃',
+        icon: SolarIconsBold.layers,
+        color: const Color(0xff32ade6),
+        page: () => const GlassSettingsPage(),
+      ),
       if (lyrics != null)
         (
           title: '桌面歌词设置',
@@ -1204,7 +1265,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       child: generalSettings([
         for (final section in sections) ...[
           const SizedBox(height: 8),
-          Card(
+          GlassCard(
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: SettingsIconBadge(
@@ -1244,12 +1305,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       Widget icon(IconData data, Color color) =>
           SettingsIconBadge(icon: data, color: color);
 
-      Widget group(List<Widget> children) => Card(
+      Widget group(List<Widget> children) => GlassCard(
         margin: EdgeInsets.zero,
         color: cardColor,
-        elevation: 0,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Column(
           children: [
             for (final (index, child) in children.indexed) ...[
@@ -1275,7 +1333,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (wide) ...[
-                      Card(
+                      GlassCard(
                         margin: EdgeInsets.zero,
                         color: cardColor,
                         elevation: 0,
@@ -1388,28 +1446,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                             widget.themeController.select(color);
                           },
                         ),
-                      ),
-                      ListTile(
-                        leading: icon(
-                          SolarIconsBold.widgetAdd,
-                          const Color(0xff32ade6),
-                        ),
-                        title: const Text('迷你播放器模糊强度'),
-                        trailing: ValueListenableBuilder<int>(
-                          valueListenable: PlayerBlur.value,
-                          builder: (_, blur, _) => Text('$blur'),
-                        ),
-                        onTap: () async {
-                          final blur = await choosePlayerBlur(context);
-                          if (blur == null) return;
-                          try {
-                            await PlayerBlur.save(blur);
-                          } catch (_) {
-                            if (!context.mounted) return;
-                            GlobalNotifications.of(context)
-                                .showMessage('保存模糊强度失败，请重试');
-                          }
-                        },
                       ),
                     ]),
                     const SizedBox(height: 20),
@@ -1560,40 +1596,44 @@ class _SplitSettingsState extends State<_SplitSettings> {
               width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
               margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
               child: Material(
-                color: colors.surface,
+                color: Colors.transparent,
                 borderRadius: BorderRadius.circular(24),
                 clipBehavior: Clip.antiAlias,
-                child: ListView(
-                  primary: false,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 16,
-                  ),
-                  children: [
-                    for (final (index, section) in widget.sections.indexed)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
+                child: AppGlass(
+                  radius: 24,
+                  panel: true,
+                  child: ListView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 16,
+                    ),
+                    children: [
+                      for (final (index, section) in widget.sections.indexed)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                            ),
+                            minLeadingWidth: 32,
+                            horizontalTitleGap: 12,
+                            leading: SettingsIconBadge(
+                              icon: section.icon,
+                              color: section.color,
+                            ),
+                            title: Text(section.title),
+                            selected: selected == index,
+                            selectedColor: colors.primary,
+                            selectedTileColor: colors.surfaceContainerHighest,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            onTap: () => select(index),
                           ),
-                          minLeadingWidth: 32,
-                          horizontalTitleGap: 12,
-                          leading: SettingsIconBadge(
-                            icon: section.icon,
-                            color: section.color,
-                          ),
-                          title: Text(section.title),
-                          selected: selected == index,
-                          selectedColor: colors.primary,
-                          selectedTileColor: colors.surfaceContainerHighest,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          onTap: () => select(index),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1663,7 +1703,7 @@ class _SettingsContent extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
         ),
       ),
-      child: ColoredBox(
+      child: Material(
         color: colors.surfaceContainerLow,
         child: Center(
           child: ConstrainedBox(
@@ -1673,7 +1713,7 @@ class _SettingsContent extends StatelessWidget {
                 if (showHeader)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Card(
+                    child: GlassCard(
                       margin: EdgeInsets.zero,
                       child: Padding(
                         padding: const EdgeInsets.all(16),

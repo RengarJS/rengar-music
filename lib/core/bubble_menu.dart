@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import "dart:ui" show SemanticsRole;
 import 'dart:math' as math;
 
@@ -105,49 +107,52 @@ Future<T?> showBubbleMenu<T>({
                       alignment: Alignment((x - left) * 2 / w - 1, up ? 1 : -1),
                       child: PhysicalShape(
                         key: menuKey,
-                        color:
-                            theme.popupMenuTheme.color ??
-                            theme.colorScheme.surfaceContainer,
-                        elevation: 5,
+                        color: Colors.transparent,
+                        elevation: 0,
                         clipBehavior: Clip.antiAlias,
                         clipper: BubbleClipper(
                           (size) => Offset(x - left, up ? size.height : 0),
                         ),
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: up ? 4 : 12,
-                            bottom: up ? 12 : 4,
-                          ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Semantics(
-                              role: SemanticsRole.menu,
-                              scopesRoute: true,
-                              namesRoute: true,
-                              explicitChildNodes: true,
-                              label: MaterialLocalizations.of(ctx)
-                                  .popupMenuLabel,
-                              child: SingleChildScrollView(
-                                primary: false,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (final item in items)
-                                      if (initialValue != null &&
-                                          item.represents(initialValue))
-                                        Semantics(
-                                          selected: true,
-                                          child: Ink(
-                                            color: theme.colorScheme.primary
-                                                .withValues(alpha: .12),
-                                            child: item,
-                                          ),
-                                        )
-                                      else
-                                        item,
-                                  ],
+                        child: AppGlass(
+                          radius: 0,
+                          panel: true,
+                          tint: theme.popupMenuTheme.color,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: up ? 4 : 12,
+                              bottom: up ? 12 : 4,
+                            ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: Semantics(
+                                role: SemanticsRole.menu,
+                                scopesRoute: true,
+                                namesRoute: true,
+                                explicitChildNodes: true,
+                                label: MaterialLocalizations.of(ctx)
+                                    .popupMenuLabel,
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final item in items)
+                                        if (initialValue != null &&
+                                            item.represents(initialValue))
+                                          Semantics(
+                                            selected: true,
+                                            child: Ink(
+                                              color: theme.colorScheme.primary
+                                                  .withValues(alpha: .12),
+                                              child: item,
+                                            ),
+                                          )
+                                        else
+                                          item,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

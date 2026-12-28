@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -113,53 +115,58 @@ class GlobalNotificationView extends StatelessWidget {
             child: Semantics(
               liveRegion: true,
               child: Material(
-                color: scheme.inverseSurface,
+                color: Colors.transparent,
                 borderRadius: BorderRadius.circular(24),
-                elevation: 4,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 11,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (controller.inProgress) ...[
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: scheme.onInverseSurface,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
-                      Flexible(
-                        child: Text(
-                          message,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: scheme.onInverseSurface),
-                        ),
-                      ),
-                      if (controller.actionLabel != null) ...[
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: controller.performAction,
-                          style: TextButton.styleFrom(
-                            foregroundColor: scheme.inversePrimary,
-                            minimumSize: Size.zero,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
+                elevation: 0,
+                child: AppGlass(
+                  tint: scheme.inverseSurface,
+                  radius: 24,
+                  panel: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (controller.inProgress) ...[
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: scheme.onInverseSurface,
                             ),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: Text(controller.actionLabel!),
+                          const SizedBox(width: 10),
+                        ],
+                        Flexible(
+                          child: Text(
+                            message,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: scheme.onInverseSurface),
+                          ),
                         ),
+                        if (controller.actionLabel != null) ...[
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: controller.performAction,
+                            style: TextButton.styleFrom(
+                              foregroundColor: scheme.inversePrimary,
+                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(controller.actionLabel!),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

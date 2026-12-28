@@ -1,4 +1,4 @@
-import 'package:rengar_music/core/player_blur.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 
 import 'dart:convert';
 
@@ -29,7 +29,7 @@ class DataBackup {
     DesktopCloseController.preferenceKey,
     DesktopLyrics.preferenceKey,
     RecordIconPreference.key,
-    PlayerBlur.key,
+    GlassSettings.key,
     DuoMode.key,
     LyricsSizePreference.key,
     AudioMixingController.preferenceKey,
@@ -38,10 +38,13 @@ class DataBackup {
 
   Future<String> export() async {
     await LyricsSizePreference.waitForPendingWrites();
+    await GlassSettings.wait();
+    final data = await storage.readBackupValues(keys);
+    data[GlassSettings.key] ??= GlassSettings.current.value.encode();
     return jsonEncode({
       'format': 'rengar-music-backup',
       'version': 2,
-      'data': await storage.readBackupValues(keys),
+      'data': data,
     });
   }
 
@@ -57,7 +60,13 @@ class DataBackup {
       final raw = decoded['data'] as Map;
       // Earlier v2 backups predate the Duo player.
       raw.putIfAbsent(DuoMode.key, () => null);
-      raw.putIfAbsent(PlayerBlur.key, () => null);
+      if (!raw.containsKey(GlassSettings.key)) {
+        final legacy = raw.remove(GlassSettings.legacyKey) as String?;
+        raw[GlassSettings.key] = GlassSettings.decode(
+          null,
+          legacy: legacy,
+        ).encode();
+      }
       if (raw.length != keys.length || !keys.every(raw.containsKey)) {
         throw const FormatException();
       }
@@ -129,10 +138,9 @@ class DataBackup {
       if (recordIcon != null && !['visible', 'hidden'].contains(recordIcon)) {
         throw const FormatException();
       }
-      final blur = data[PlayerBlur.key];
-      if (blur != null && PlayerBlur.parse(blur as String) == null) {
-        throw const FormatException();
-      }
+      data[GlassSettings.key] = GlassSettings.decode(
+        data[GlassSettings.key] as String?,
+      ).encode();
       final lyricsSize = data[LyricsSizePreference.key];
       if (lyricsSize != null &&
           !LyricsSizePreference.valid(lyricsSize as String)) {
@@ -163,11 +171,12 @@ class DataBackup {
 
   Future<void> restore(Map<String, Object?> data) async {
     await LyricsSizePreference.waitForPendingWrites();
+    await GlassSettings.wait();
     await storage.restoreBackupValues(data);
-    if (data.containsKey(PlayerBlur.key)) {
-      PlayerBlur.value.value =
-          PlayerBlur.parse(data[PlayerBlur.key] as String?) ??
-          PlayerBlur.initial;
+    if (data.containsKey(GlassSettings.key)) {
+      GlassSettings.current.value = GlassSettings.decode(
+        data[GlassSettings.key] as String?,
+      );
     }
     if (data.containsKey(DuoMode.key)) {
       DuoMode.style.value = PlayerStyle.decode(data[DuoMode.key] as String?);

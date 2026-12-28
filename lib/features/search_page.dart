@@ -1,3 +1,5 @@
+import 'package:rengar_music/core/app_glass.dart';
+
 import 'dart:math' as math;
 import 'dart:async';
 
@@ -1055,13 +1057,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   Widget _playAll(List<Song> songs) =>
       songs.isEmpty || !music.canPlaySong(songs.first)
       ? const SizedBox.shrink()
-      : FilledButton.icon(
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-          ),
+      : GlassPlayAllButton(
           onPressed: () => music.play(songs.first, songs: songs),
-          icon: const Icon(SolarIconsBold.play, size: 18),
-          label: const Text('播放全部'),
         );
 
   Widget _heading(String title, {VoidCallback? onTap}) => Align(

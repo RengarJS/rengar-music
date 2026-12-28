@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/settings_icon.dart';
@@ -86,7 +87,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
   Future<void> clear() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: const Text('清空音乐缓存？'),
         content: const Text('清空后，播放过的音乐需要重新加载。已下载的歌曲不受影响。'),
         actions: [
@@ -118,7 +119,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
     children: [
-      Card(
+      GlassCard(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -150,7 +151,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
         ),
       ),
       const SizedBox(height: 8),
-      Card(
+      GlassCard(
         child: ListTile(
           leading: const SettingsIconBadge(
             icon: SolarIconsBold.broom,

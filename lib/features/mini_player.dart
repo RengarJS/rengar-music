@@ -1,5 +1,5 @@
-import 'package:rengar_music/features/player_glass.dart';
-import 'package:rengar_music/core/player_blur.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 
 import 'dart:math' as math;
@@ -483,44 +483,48 @@ class _VolumeButton extends StatelessWidget {
                 height: vertical ? height : null,
                 child: Material(
                   key: const ValueKey('volume_popup'),
-                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                  elevation: 4,
+                  color: Colors.transparent,
+                  elevation: 0,
                   surfaceTintColor: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
-                  child: StatefulBuilder(
-                    builder: (context, setPopupState) => Flex(
-                      direction: vertical ? Axis.vertical : Axis.horizontal,
-                      children: [
-                        Expanded(
-                          child: RotatedBox(
-                            quarterTurns: vertical ? 3 : 0,
-                            child: Slider(
-                              key: const ValueKey('volume_slider'),
-                              value: volume,
-                              semanticFormatterCallback: (value) =>
-                                  '音量 ${(value * 100).round()}%',
-                              onChanged: (value) async {
-                                setPopupState(() => volume = value);
-                                try {
-                                  await player.setVolume(value);
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    AppErrors.report(Exception('设置音量失败，请重试'));
+                  child: AppGlass(
+                    panel: true,
+                    radius: 16,
+                    child: StatefulBuilder(
+                      builder: (context, setPopupState) => Flex(
+                        direction: vertical ? Axis.vertical : Axis.horizontal,
+                        children: [
+                          Expanded(
+                            child: RotatedBox(
+                              quarterTurns: vertical ? 3 : 0,
+                              child: Slider(
+                                key: const ValueKey('volume_slider'),
+                                value: volume,
+                                semanticFormatterCallback: (value) =>
+                                    '音量 ${(value * 100).round()}%',
+                                onChanged: (value) async {
+                                  setPopupState(() => volume = value);
+                                  try {
+                                    await player.setVolume(value);
+                                  } catch (_) {
+                                    if (context.mounted) {
+                                      AppErrors.report(Exception('设置音量失败，请重试'));
+                                    }
                                   }
-                                }
-                              },
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                        SizedBox(
-                          height: vertical ? 36 : null,
-                          width: 52,
-                          child: Text(
-                            '${(volume * 100).round()}%',
-                            textAlign: TextAlign.center,
+                          SizedBox(
+                            height: vertical ? 36 : null,
+                            width: 52,
+                            child: Text(
+                              '${(volume * 100).round()}%',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -590,17 +594,26 @@ class _MiniPlayerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = ValueListenableBuilder<int>(
-      valueListenable: PlayerBlur.value,
-      builder: (_, blur, child) => PlayerGlass(blur: blur, child: child!),
-      child: PlayerBackground(
-        coverUrl: coverUrl,
-        opacity: .08,
-        adaptSystemUi: false,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(children: children),
+    final card = ValueListenableBuilder(
+      valueListenable: GlassSettings.current,
+      builder: (_, settings, child) => AppGlass(
+        radius: 22,
+        clear: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: PlayerBackground(
+            coverUrl: coverUrl,
+            opacity: settings.enabled
+                ? 1 - settings[GlassParameter.transparency] / 100
+                : 1,
+            adaptSystemUi: false,
+            child: child!,
+          ),
         ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(children: children),
       ),
     );
     return Stack(

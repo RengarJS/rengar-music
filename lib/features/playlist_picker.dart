@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,7 +55,7 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlertDialog(
     title: Text(widget.playlist == null ? '新建歌单' : '编辑歌单'),
     content: TextField(
       controller: field,
@@ -141,6 +142,8 @@ Future<void> choosePlaylistForSong(
   final id = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     useSafeArea: true,
     builder: (sheetContext) => SheetBody(
       child: Column(

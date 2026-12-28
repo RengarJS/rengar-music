@@ -132,6 +132,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       useSafeArea: true,
       builder: (sheetContext) => SheetBody(
         child: Column(
@@ -285,6 +287,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final selection = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       useSafeArea: true,
       builder: (sheetContext) => SheetBody(
         child: Column(
@@ -349,7 +353,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     return showDialog<int>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (context, setState) => GlassAlertDialog(
           title: const Text('自定义定时暂停'),
           content: TextFormField(
             autofocus: true,
@@ -438,11 +442,8 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     ),
   ];
 
-  Widget _playbackMode() => PlaybackModeMenu(
-    music: music,
-    iconOnly: true,
-    iconSize: _actionIconSize,
-  );
+  Widget _playbackMode() =>
+      PlaybackModeMenu(music: music, iconOnly: true, iconSize: _actionIconSize);
 
   List<Widget> _transport() => [
     _playbackMode(),
@@ -480,40 +481,43 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     visible: controlsVisible,
     direction: 1,
     collapse: true,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
-      child: _PlaybackProgress(
-        key: ObjectKey(music.current),
-        music: music,
-        desktopControls: Row(
-          spacing: 6,
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _FavoriteButton(music: music, iconSize: _actionIconSize),
-                  _playbackMode(),
-                  _queueButton(),
-                  _VolumeButton(
-                    player: music.player,
-                    vertical: true,
-                    iconSize: _actionIconSize,
-                  ),
-                ],
+    child: AppGlass(
+      radius: 24,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
+        child: _PlaybackProgress(
+          key: ObjectKey(music.current),
+          music: music,
+          desktopControls: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _FavoriteButton(music: music, iconSize: _actionIconSize),
+                    _playbackMode(),
+                    _queueButton(),
+                    _VolumeButton(
+                      player: music.player,
+                      vertical: true,
+                      iconSize: _actionIconSize,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            ..._trackButtons(),
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: _actions(),
+              ..._trackButtons(),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: _actions(),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -636,25 +640,31 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                       const SizedBox(height: 12),
                       _progress(),
                       const SizedBox(height: 16),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: buttonSpacing,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _FavoriteButton(
-                            music: music,
-                            iconSize: _actionIconSize,
-                          ),
-                          ..._trackButtons(),
-                          _queueButton(),
-                        ],
+                      AppGlass(
+                        radius: 20,
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: buttonSpacing,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _FavoriteButton(
+                              music: music,
+                              iconSize: _actionIconSize,
+                            ),
+                            ..._trackButtons(),
+                            _queueButton(),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: buttonSpacing,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [_playbackMode(), ..._actions()],
+                      AppGlass(
+                        radius: 20,
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: buttonSpacing,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [_playbackMode(), ..._actions()],
+                        ),
                       ),
                     ],
                   ],
@@ -767,7 +777,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                           child: IconButton(
                             tooltip: '关闭播放页',
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
+                            icon: const Icon(
+                              SolarIconsOutline.altArrowDown,
+                              size: 24,
+                            ),
                           ),
                         ),
                       ),
@@ -830,30 +843,33 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _progress(),
-                _animatedControls(
-                  visible: controlsVisible,
-                  direction: 1,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [..._actions()],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [..._transport()],
-                      ),
-                    ],
+            child: AppGlass(
+              radius: 20,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _progress(),
+                  _animatedControls(
+                    visible: controlsVisible,
+                    direction: 1,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [..._actions()],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [..._transport()],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

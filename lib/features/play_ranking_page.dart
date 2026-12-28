@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -38,10 +39,8 @@ class PlayRankingPage extends StatelessWidget {
                   ),
                 ),
                 if (songs.isNotEmpty)
-                  FilledButton.tonalIcon(
+                  GlassPlayAllButton(
                     onPressed: () => music.play(songs.first, songs: songs),
-                    icon: const Icon(SolarIconsBold.play, size: 18),
-                    label: const Text('播放全部'),
                   ),
               ],
             ),

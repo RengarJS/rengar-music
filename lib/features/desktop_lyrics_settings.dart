@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -15,7 +16,7 @@ class DesktopLyricsSettings extends StatelessWidget {
       builder: (context) {
         String? error;
         return StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
+          builder: (context, setState) => GlassAlertDialog(
             title: const Text('左右错开距离'),
             content: TextFormField(
               initialValue: input,
@@ -78,7 +79,7 @@ class DesktopLyricsSettings extends StatelessWidget {
       builder: (context) {
         String? error;
         return StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
+          builder: (context, setState) => GlassAlertDialog(
             title: Text(title),
             content: Column(
               mainAxisSize: MainAxisSize.min,

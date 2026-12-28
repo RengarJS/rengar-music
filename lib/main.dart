@@ -1,4 +1,4 @@
-import 'package:rengar_music/core/player_blur.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 
 import 'dart:io';
 import 'dart:async';
@@ -228,9 +228,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       if (!mounted) return;
       final deviceInfo = results[0] as AppDeviceInfo;
       final prefs = results[4] as SharedPreferences;
-      PlayerBlur.value.value =
-          PlayerBlur.parse(prefs.getString(PlayerBlur.key)) ??
-          PlayerBlur.initial;
+      GlassSettings.load(prefs);
       widget.onDeviceInfoResolved(deviceInfo);
       ref.invalidate(deviceInfoProvider);
       _initialUsageAccepted =

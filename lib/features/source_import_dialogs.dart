@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -6,7 +7,7 @@ class SourceImportChoiceDialog extends StatelessWidget {
   const SourceImportChoiceDialog({super.key});
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
     title: Text('导入插件'),
@@ -101,7 +102,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
   void _submit() => Navigator.pop(context, _url.trim());
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
     title: Text('从远程导入插件'),
@@ -251,7 +252,7 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
       160.0,
       324.0,
     );
-    return AlertDialog(
+    return GlassAlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       title: const Text('选择协议适配器'),
       content: SizedBox(

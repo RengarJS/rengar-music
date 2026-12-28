@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -35,10 +36,10 @@ class MusicSearchBar extends StatelessWidget {
     final selected = providers
         .where((p) => p.id == selectedProvider)
         .firstOrNull;
-    return Container(
+    final field = Container(
       height: 54,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .55),
+        color: scheme.surfaceContainerHighest.withValues(alpha: .16),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -187,6 +188,19 @@ class MusicSearchBar extends StatelessWidget {
         ],
       ),
     );
+    final focus = focusNode;
+    Widget surface(bool active) => AppGlass(
+      radius: 18,
+      tint: active ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+      panel: active,
+      child: field,
+    );
+    return focus == null
+        ? surface(false)
+        : ListenableBuilder(
+            listenable: focus,
+            builder: (_, _) => surface(focus.hasFocus),
+          );
   }
 }
 

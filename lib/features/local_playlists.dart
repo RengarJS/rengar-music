@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
@@ -54,7 +55,7 @@ class LocalPlaylists extends StatelessWidget {
   Future<void> delete(BuildContext context, LocalPlaylist playlist) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlertDialog(
         title: const Text('删除歌单？'),
         content: Text('将删除「${playlist.name}」及其中的歌曲记录。'),
         actions: [
@@ -457,7 +458,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                               ),
                             ),
                           ),
-                          FilledButton.icon(
+                          GlassPlayAllButton(
                             onPressed: songs.isEmpty
                                 ? null
                                 : () => widget.music.play(
@@ -465,8 +466,6 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                                     songs: songs,
                                     localPlaylistId: widget.id,
                                   ),
-                            icon: const Icon(SolarIconsBold.play, size: 18),
-                            label: const Text('播放全部'),
                           ),
                         ],
                       ),

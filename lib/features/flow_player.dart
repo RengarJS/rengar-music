@@ -176,14 +176,16 @@ class _FlowPlayer extends StatelessWidget {
                       direction: 1,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(80),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                        child: AppGlass(
+                          radius: 24,
+                          tint: Colors.black,
+                          panel: true,
                           child: Container(
                             width: math.min(
                               w * .92,
                               (w * .60).clamp(300.0, 540.0),
                             ),
-                            color: Colors.white30,
+
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Row(
                               children: [
