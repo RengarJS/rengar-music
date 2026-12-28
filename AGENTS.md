@@ -18,6 +18,7 @@ uv run dev -d <设备 ID>
 
 # 设备信息与界面适配
 
+- MusicHome 主导航与 openPage 默认使用 DefaultLayout，页面内容通过 child 传入。仅 layout: false 跳过公共导航布局，例如手机独立搜索页。页面自身的标题栏和播放器由页面控制。
 - 所有界面都要兼容手机、平板和电脑的显示，确保不同设备上的布局和内容正常展示。
 - 界面文字提示只在能帮助用户理解信息或完成操作时添加；避免无意义、重复或仅作装饰的提示。
 - 使用 `lib/core/device_info.dart` 中的 `deviceInfoProvider` 读取全局设备信息，通过 `isMobile`、`isPad` 和 `isPc` 区分设备；不要在各页面重复实现设备类型判断。无法识别的设备类型为 `DeviceType.unknown`，三个标志均为 `false`。

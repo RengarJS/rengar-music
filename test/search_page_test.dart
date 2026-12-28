@@ -89,14 +89,16 @@ void main() {
       'tone',
     ]);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: music,
-            builder: (_, _) => MusicSearchBar(
-              providers: music.searchProviders,
-              selectedProvider: music.selectedProvider,
-              onPlatformSelected: music.selectProvider,
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: music,
+              builder: (_, _) => MusicSearchBar(
+                providers: music.searchProviders,
+                selectedProvider: music.selectedProvider,
+                onPlatformSelected: music.selectProvider,
+              ),
             ),
           ),
         ),
@@ -492,6 +494,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(DefaultLayout), findsOneWidget);
       Future<void> openSearch() async {
         if (device == DeviceType.mobile) {
           await tester.tap(find.text('搜索歌曲或歌手').first);
@@ -524,6 +527,10 @@ void main() {
 
       // 1. 打开搜索页，切换到「专辑」分类并向下滚动
       await openSearch();
+      expect(
+        find.byType(DefaultLayout),
+        device == DeviceType.mobile ? findsNothing : findsOneWidget,
+      );
       final albumTab = find.byKey(const ValueKey('search_tab_3'));
       await tester.tap(albumTab);
       await tester.pumpAndSettle();
