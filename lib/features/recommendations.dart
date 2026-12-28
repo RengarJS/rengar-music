@@ -1826,8 +1826,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
         music: widget.music,
         wideLayout: widget.wideLayout,
         messengerKey: _messengerKey,
-        appBar: musicAppBar(context, title: widget.isRank ? '榜单详情' : '歌单详情'),
         body: SafeArea(
+          top: false,
           child: WidePageContent(
             wideLayout: widget.wideLayout,
             child: PagedScrollView(
@@ -1838,6 +1838,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                   ? null
                   : () => load(more: true),
               slivers: [
+                CollapsingTitleAppBar(
+                  title: widget.isRank ? '榜单详情' : '歌单详情',
+                  compact: true,
+                ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
                   sliver: SliverList.list(
