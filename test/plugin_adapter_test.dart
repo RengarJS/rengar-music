@@ -35,6 +35,13 @@ void main() {
     confirm: (_, _) async => true,
   );
 
+  test('适配器能加载包含大资源的脚本', () async {
+    await load(await File('examples/adapter.js').readAsString());
+    final raw = await File('examples/tone-source.js').readAsString();
+    await load('$raw\nmodule.exports.resource = "${'a' * (2 * 1024 * 1024)}";');
+    expect(music.selectedSource?.pluginId, 'example.tone.source');
+  });
+
   test('适配器平级导入、复用、更新和依赖保护', () async {
     final adapter = await File('examples/adapter.js').readAsString();
     final raw = await File('examples/tone-source.js').readAsString();

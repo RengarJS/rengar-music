@@ -59,13 +59,13 @@ class PluginWebViewHost {
         return (typeof window !== 'undefined' && !!window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function')
           || typeof globalThis.__rengarReply === 'function';
       },
-      open(id, workerSource, scriptUrl) {
+      open(id, workerSource, script) {
         const worker = new Worker(templateUrl(workerSource));
         const entry = { worker, reply: undefined };
         workers.set(id, entry);
         worker.onerror = () => sendReply(id, null);
         worker.onmessage = ({ data }) => sendReply(id, data);
-        worker.postMessage(scriptUrl);
+        worker.postMessage(script);
       },
       send(id, message) {
         const entry = workers.get(id);
@@ -305,7 +305,7 @@ class PluginWebView {
   bool _closed = false;
 
   Future<Map<String, dynamic>> open(
-    List<int> scriptBytes,
+    String script,
     String workerSource, {
     Future<void>? cancelled,
   }) async {
@@ -318,10 +318,8 @@ class PluginWebView {
       if (_closed) throw const FormatException('WebView 已关闭');
       final id = _workerId = _host._allocateWorkerId();
       _hostGeneration = _host._generation;
-      final scriptUrl =
-          'data:text/javascript;base64,${base64Encode(scriptBytes)}';
       return await _step(
-        'globalThis.__rengarHost.open($id, ${_jsLiteral(workerSource)}, ${_jsLiteral(scriptUrl)})',
+        'globalThis.__rengarHost.open($id, ${_jsLiteral(workerSource)}, ${_jsLiteral(script)})',
         cancelled: cancelled,
       );
     } catch (_) {

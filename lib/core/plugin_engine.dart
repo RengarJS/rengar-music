@@ -48,7 +48,7 @@ class PluginEngine {
   static String bind(String adapter, String source) =>
       '$adapter\n;globalThis.__rengarSource = ${jsonEncode(source)};';
 
-  static List<int> _encodeScript(String script) {
+  static void _validateScript(String script) {
     if (script.contains('\u0000')) {
       throw const FormatException('插件文件无效');
     }
@@ -56,7 +56,6 @@ class PluginEngine {
     if (bytes.length > maxSourceBytes) {
       throw const FormatException('插件文件无效');
     }
-    return bytes;
   }
 
   static Future<T> _run<T>(
@@ -64,14 +63,14 @@ class PluginEngine {
     FutureOr<T> Function(Map<String, dynamic>, PluginWebView) action, {
     Future<void>? cancelled,
   }) async {
-    final scriptBytes = _encodeScript(script);
+    _validateScript(script);
     final browser = createWebView();
     if (cancelled != null) {
       unawaited(cancelled.then((_) => browser.close()));
     }
     try {
       final meta = await browser.open(
-        scriptBytes,
+        script,
         _workerSource,
         cancelled: cancelled,
       );
@@ -87,11 +86,11 @@ class PluginEngine {
     String script, {
     Future<void>? cancelled,
   }) async {
-    final scriptBytes = _encodeScript(script);
+    _validateScript(script);
     final browser = createWebView();
     try {
       final meta = await browser.open(
-        scriptBytes,
+        script,
         _workerSource,
         cancelled: cancelled,
       );
@@ -318,9 +317,15 @@ class PluginEngine {
 
   static final String _workerSource =
       '''
-self.onmessage = async ({ data: url }) => {
+self.onmessage = async ({ data: script }) => {
   try {
-    let { default: __plugin } = await import(url);
+    const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+    let __plugin;
+    try {
+      __plugin = (await import(url)).default;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
     const __queue = [];
     let __batchSize = 1;
     let __runId = 0;
@@ -417,7 +422,7 @@ self.onmessage = async ({ data: url }) => {
         postMessage(null);
       }
     };
-    __notify();
+    __flush();
   } catch (_) {
     postMessage(null);
   }
