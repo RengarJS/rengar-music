@@ -574,18 +574,19 @@ class MusicController extends ChangeNotifier {
     await _saveSearchHistory();
   }
 
-  Future<void> _loadLocalLibrary() => _libraryLoading ??= () async {
-    final stored = await storage.readLibrary();
-    if (stored != null) {
-      try {
-        _localPlaylists = decodeLocalLibrary(stored);
-      } catch (_) {
-        // Never overwrite a library we cannot read, including future versions.
-        _libraryReadable = false;
-      }
-    }
-    if (!_disposed) notifyListeners();
-  }();
+  Future<void> _loadLocalLibrary({bool notify = true}) => _libraryLoading ??=
+      () async {
+        final stored = await storage.readLibrary();
+        if (stored != null) {
+          try {
+            _localPlaylists = decodeLocalLibrary(stored);
+          } catch (_) {
+            // Never overwrite a library we cannot read, including future versions.
+            _libraryReadable = false;
+          }
+        }
+        if (notify && !_disposed) notifyListeners();
+      }();
 
   Future<void> _ensureLocalLibraryWritable() async {
     await _loadLocalLibrary();
@@ -1475,14 +1476,15 @@ class MusicController extends ChangeNotifier {
     await storage.initialize();
     _storageInitialized = true;
     if (_disposed) return;
-    await downloads.load();
+    await Future.wait([
+      downloads.load(),
+      _loadLocalLibrary(notify: false),
+    ]);
     if (_disposed) return;
-    await _loadLocalLibrary();
-    if (_disposed) return;
-    await loadRecentPlays();
-    if (_disposed) return;
-    await loadPlayCounts();
-    if (_disposed) return;
+    // Secondary pages (recent plays & play ranking) load in background without
+    // delaying the first home frame; their loaders deduplicate on demand.
+    unawaited(loadRecentPlays());
+    unawaited(loadPlayCounts());
     try {
       sources = (await storage.readSources()).map((value) {
         final json = jsonDecode(value) as Map<String, dynamic>;
@@ -1523,9 +1525,10 @@ class MusicController extends ChangeNotifier {
       if (activationError(source) != null) _disabledSources.add(source.id);
     }
     _selectedSourceId = selectedSource?.id;
-    await _loadProviders();
-    if (_disposed) return;
-    await _restoreQueue();
+    await Future.wait([
+      _loadProviders(),
+      _restoreQueue(),
+    ]);
     if (_disposed) return;
     _prepareRestoredSongQualities();
     if (_disposed) return;
@@ -2250,13 +2253,16 @@ class MusicController extends ChangeNotifier {
           for (final task in downloads.tasks)
             if (ids.contains(task.id)) _songKey(task.song): task,
         };
-        for (var i = 0; i < queue.length; i++) {
-          final task = _localDownloads[_songKey(queue[i])];
-          if (task != null) {
-            final cover = await downloads.coverFor(task);
-            queue[i] = queue[i].withCover(cover?.uri.toString());
-          }
-        }
+        await Future.wait([
+          for (var i = 0; i < queue.length; i++)
+            if (_localDownloads[_songKey(queue[i])] case final task?)
+              () async {
+                final cover = await downloads.coverFor(task);
+                if (!_disposed && i < queue.length) {
+                  queue[i] = queue[i].withCover(cover?.uri.toString());
+                }
+              }(),
+        ]);
       }
       final savedNormal = data['normalSongs'];
       _normalQueue = savedNormal is List

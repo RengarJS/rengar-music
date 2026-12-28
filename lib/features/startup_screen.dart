@@ -32,6 +32,7 @@ class StartupScreen extends StatelessWidget {
                       'assets/app_icon.png',
                       width: 112,
                       height: 112,
+                      gaplessPlayback: true,
                     ),
                   ),
                   const SizedBox(height: 30),

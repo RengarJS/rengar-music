@@ -498,30 +498,61 @@ class DownloadManager extends ChangeNotifier {
     return file != null;
   }
 
+  Future<void>? _verifying;
+
   /// Re-checks finished downloads, e.g. when the download page is opened.
-  Future<void> verifyFiles() async {
+  Future<void> verifyFiles() => _verifying ??= _verifyFilesInternal().whenComplete(
+    () => _verifying = null,
+  );
+
+  Future<void> _verifyFilesInternal() async {
+    final snapshot = List<DownloadTask>.of(_tasks);
+    final accessCache = <String?, bool>{};
+    Future<bool> hasAccessCached(String? directory) async {
+      if (accessCache.containsKey(directory)) return accessCache[directory]!;
+      final allowed = await _hasAccess(directory);
+      accessCache[directory] = allowed;
+      return allowed;
+    }
+
     var changed = false;
-    for (final task in List<DownloadTask>.of(_tasks)) {
+    final candidates = <DownloadTask>[];
+    for (final task in snapshot) {
       if (task.status != DownloadStatus.completed &&
           task.status != DownloadStatus.missing) {
         continue;
       }
-      if (!await _hasAccess(task.directory)) continue;
-      File? file;
-      try {
-        file = await _fileOnDisk(task, materialize: false);
-      } catch (_) {
-        continue;
-      }
-      if (task.status == DownloadStatus.completed && file == null) {
-        task.status = DownloadStatus.missing;
-        task.error = '文件不存在，可重新下载';
-        changed = true;
-      } else if (task.status == DownloadStatus.missing && file != null) {
-        task.status = DownloadStatus.completed;
-        task.error = null;
-        changed = true;
-      }
+      if (!await hasAccessCached(task.directory)) continue;
+      if (_disposed) return;
+      candidates.add(task);
+    }
+
+    const batchSize = 8;
+    for (var i = 0; i < candidates.length && !_disposed; i += batchSize) {
+      final batch = candidates.sublist(
+        i,
+        i + batchSize > candidates.length ? candidates.length : i + batchSize,
+      );
+      await Future.wait(
+        batch.map((task) async {
+          File? file;
+          try {
+            file = await _fileOnDisk(task, materialize: false);
+          } catch (_) {
+            return;
+          }
+          if (_disposed) return;
+          if (task.status == DownloadStatus.completed && file == null) {
+            task.status = DownloadStatus.missing;
+            task.error = '文件不存在，可重新下载';
+            changed = true;
+          } else if (task.status == DownloadStatus.missing && file != null) {
+            task.status = DownloadStatus.completed;
+            task.error = null;
+            changed = true;
+          }
+        }),
+      );
     }
     if (changed && !_disposed) {
       notifyListeners();
@@ -529,7 +560,24 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
+  Future<void> _cleanupInterruptedParts(List<DownloadTask> interrupted) async {
+    if (interrupted.isEmpty || _disposed) return;
+    await Future.wait(
+      interrupted.map((task) async {
+        try {
+          final dir = await _downloadDirectory(task);
+          final partial = File('${dir.path}/${task.id}.part');
+          if (await partial.exists()) await partial.delete();
+        } catch (_) {
+          // Keep the interrupted record if its directory is unavailable.
+        }
+      }),
+    );
+  }
+
   Future<void> load() => _loading ??= () async {
+    var dirty = false;
+    final interrupted = <DownloadTask>[];
     try {
       final data = await storage.readDownloads();
       if (data != null) {
@@ -548,37 +596,13 @@ class DownloadManager extends ChangeNotifier {
           if (task.fileName != null &&
               !_validTaskFileName(task, task.fileName!)) {
             task.fileName = null;
+            dirty = true;
           }
           if (task.status == DownloadStatus.downloading) {
             task.status = DownloadStatus.failed;
             task.error = '下载已中断，请重试';
-            try {
-              final dir = await _downloadDirectory(task);
-              final partial = File('${dir.path}/${task.id}.part');
-              if (await partial.exists()) await partial.delete();
-            } catch (_) {
-              // Keep the interrupted record if its directory is unavailable.
-            }
-          } else if (task.status == DownloadStatus.completed ||
-              task.status == DownloadStatus.missing) {
-            if (!await _hasAccess(task.directory)) {
-              _tasks.add(task);
-              continue;
-            }
-            File? file;
-            try {
-              file = await _fileOnDisk(task, materialize: false);
-            } catch (_) {
-              _tasks.add(task);
-              continue;
-            }
-            if (file == null) {
-              task.status = DownloadStatus.missing;
-              task.error = '文件不存在，可重新下载';
-            } else if (task.status == DownloadStatus.missing) {
-              task.status = DownloadStatus.completed;
-              task.error = null;
-            }
+            interrupted.add(task);
+            dirty = true;
           }
           _tasks.add(task);
         }
@@ -588,7 +612,13 @@ class DownloadManager extends ChangeNotifier {
     }
     if (!_disposed) {
       notifyListeners();
-      await _save();
+      if (dirty) await _save();
+      if (_tasks.isNotEmpty) {
+        unawaited(() async {
+          await _cleanupInterruptedParts(interrupted);
+          if (!_disposed) await verifyFiles();
+        }());
+      }
     }
   }();
 

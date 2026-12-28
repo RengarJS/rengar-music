@@ -99,6 +99,13 @@ void main() {
 
       expect(primaries.length, AppThemeColor.values.length);
     }
+    expect(
+      identical(
+        buildAppTheme(AppThemeColor.lavender, Brightness.light),
+        buildAppTheme(AppThemeColor.lavender, Brightness.light),
+      ),
+      isTrue,
+    );
   });
 
   for (final brightness in Brightness.values) {

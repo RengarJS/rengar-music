@@ -15,8 +15,16 @@ enum AppThemeColor {
   final Color seed;
 }
 
+final _themeCache = <(AppThemeColor, Brightness), ThemeData>{};
+
 /// Builds the application theme with neutral surfaces and the selected accent.
-ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) {
+ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) =>
+    _themeCache.putIfAbsent(
+      (color, brightness),
+      () => _buildAppTheme(color, brightness),
+    );
+
+ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
   final neutral = ColorScheme.fromSeed(
     seedColor: Colors.grey,
     brightness: brightness,
@@ -91,6 +99,8 @@ class AppThemeController extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     if (_disposed) return;
+    final previousColor = _color;
+    final previousMode = _mode;
     if (!_colorChanged) {
       final saved = prefs.getString(preferenceKey);
       _color = AppThemeColor.values.firstWhere(
@@ -105,7 +115,9 @@ class AppThemeController extends ChangeNotifier {
         orElse: () => ThemeMode.system,
       );
     }
-    notifyListeners();
+    if (_color != previousColor || _mode != previousMode) {
+      notifyListeners();
+    }
   }
 
   /// Apply values already persisted by a backup restore.

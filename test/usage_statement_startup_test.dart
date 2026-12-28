@@ -76,4 +76,28 @@ void main() {
     await tester.pump();
     expect(find.text('首页'), findsOneWidget);
   });
+
+  testWidgets('预读已同意状态时立即开始初始化并无缝进入首页', (tester) async {
+    final initialization = Completer<void>();
+    var called = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UsageStatementGate(
+          initialAccepted: true,
+          onAccepted: () {
+            called++;
+            return initialization.future;
+          },
+          child: const Text('首页'),
+        ),
+      ),
+    );
+    expect(called, 1);
+    expect(find.byType(StartupScreen), findsOneWidget);
+    expect(find.text('首页'), findsNothing);
+
+    initialization.complete();
+    await tester.pump();
+    expect(find.text('首页'), findsOneWidget);
+  });
 }

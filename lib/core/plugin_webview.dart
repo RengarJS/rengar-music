@@ -119,6 +119,13 @@ class PluginWebViewHost {
 
   bool get hasBridge => _hasBridge;
 
+  /// Pre-initializes the shared headless WebView host in the background so the
+  /// first plugin call (e.g. discovery on home) does not pay cold-start cost.
+  void warmup() {
+    if (_ready || _initializing != null) return;
+    unawaited(_ensureReady().catchError((Object _) {}));
+  }
+
   Future<void> load() async {
     final ready = Completer<InAppWebViewController>();
     final generation = _generation;

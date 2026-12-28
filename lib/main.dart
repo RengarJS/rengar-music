@@ -11,11 +11,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
+import 'package:rengar_music/core/plugin_webview.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
@@ -46,7 +48,7 @@ void main() {
     return true;
   };
   ErrorWidget.builder = (_) => const SizedBox.shrink();
-  runApp(const _StartupApp());
+  runApp(const RengarApp.startup());
 }
 
 Future<void> _initializeAudio() async {
@@ -63,99 +65,69 @@ Future<void> _initializeAudio() async {
   await audioMixing.load();
 }
 
-class _StartupApp extends StatefulWidget {
-  const _StartupApp();
-
-  @override
-  State<_StartupApp> createState() => _StartupAppState();
-}
-
-class _StartupAppState extends State<_StartupApp> {
-  late Future<AppDeviceInfo> initialization = _initialize();
-  final notifications = GlobalNotificationController();
-
-  @override
-  void dispose() {
-    notifications.dispose();
-    super.dispose();
-  }
-
-  Future<AppDeviceInfo> _initialize() async {
-    try {
-      final deviceInfo = await AppDeviceInfo.load();
-      await _initializeAudio();
-      await DuoMode.load();
-      return deviceInfo;
-    } catch (error, stack) {
-      AppErrors.report(error, stack: stack, context: '应用初始化');
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) notifications.showMessage(error.toString());
-      });
-      rethrow;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<AppDeviceInfo>(
-    future: initialization,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return MaterialApp(
-          home: Scaffold(
-            body: Stack(
-              children: [
-                Center(
-                  child: IconButton(
-                    tooltip: '重新启动',
-                    icon: const Icon(SolarIconsOutline.refresh, size: 24),
-                    onPressed: () => setState(() {
-                      initialization = _initialize();
-                    }),
-                  ),
-                ),
-                GlobalNotificationView(controller: notifications),
-              ],
-            ),
-          ),
-        );
-      }
-      if (snapshot.connectionState != ConnectionState.done) {
-        return MaterialApp(
-          darkTheme: ThemeData.dark(),
-          home: const StartupScreen(),
-        );
-      }
-      return RengarApp(deviceInfo: snapshot.requireData);
-    },
-  );
-}
-
-class RengarApp extends StatelessWidget {
+class RengarApp extends StatefulWidget {
   const RengarApp({
     super.key,
     this.controller,
     this.deviceInfo,
     this.appUpdateService,
-  });
+  }) : _startup = false;
+
+  const RengarApp.startup({super.key})
+    : controller = null,
+      deviceInfo = null,
+      appUpdateService = null,
+      _startup = true;
+
   final MusicController? controller;
   final AppDeviceInfo? deviceInfo;
   final AppUpdateService? appUpdateService;
+  final bool _startup;
+
+  @override
+  State<RengarApp> createState() => _RengarAppState();
+}
+
+class _RengarAppState extends State<RengarApp> {
+  AppDeviceInfo? _resolvedDeviceInfo;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
     overrides: [
-      if (deviceInfo != null) deviceInfoProvider.overrideWithValue(deviceInfo!),
-      if (controller != null)
-        musicControllerOverrideProvider.overrideWithValue(controller),
-      if (appUpdateService != null)
-        appUpdateServiceProvider.overrideWithValue(appUpdateService!),
+      if (widget.deviceInfo != null)
+        deviceInfoProvider.overrideWithValue(widget.deviceInfo!)
+      else if (widget._startup)
+        deviceInfoProvider.overrideWith(
+          (ref) =>
+              _resolvedDeviceInfo ??
+              AppDeviceInfo.fromNative(
+                operatingSystem: Platform.operatingSystem,
+                operatingSystemVersion: Platform.operatingSystemVersion,
+                data: Platform.isMacOS || Platform.isWindows || Platform.isLinux
+                    ? {'type': 'pc'}
+                    : null,
+              ),
+        ),
+      if (widget.controller != null)
+        musicControllerOverrideProvider.overrideWithValue(widget.controller),
+      if (widget.appUpdateService != null)
+        appUpdateServiceProvider.overrideWithValue(widget.appUpdateService!),
     ],
-    child: const _RengarAppContent(),
+    child: _RengarAppContent(
+      startup: widget._startup,
+      onDeviceInfoResolved: (info) => _resolvedDeviceInfo = info,
+    ),
   );
 }
 
 class _RengarAppContent extends ConsumerStatefulWidget {
-  const _RengarAppContent();
+  const _RengarAppContent({
+    required this.startup,
+    required this.onDeviceInfoResolved,
+  });
+
+  final bool startup;
+  final ValueChanged<AppDeviceInfo> onDeviceInfoResolved;
 
   @override
   ConsumerState<_RengarAppContent> createState() => _RengarAppContentState();
@@ -174,12 +146,65 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
   StreamSubscription<String>? appErrors;
   StreamSubscription<({String unavailable, String selected, String source})>?
   qualitySwitches;
+  bool _bootstrapReady = false;
+  bool _runtimeActivated = false;
+  Object? _bootstrapError;
+  bool? _initialUsageAccepted;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     themeController.addListener(_syncWindowsCaption);
     _syncWindowsCaption();
+    if (widget.startup) {
+      unawaited(_runBootstrap());
+    } else {
+      _bootstrapReady = true;
+      _activateRuntime();
+      unawaited(themeController.load());
+    }
+  }
+
+  Future<void> _runBootstrap() async {
+    if (_bootstrapError != null && mounted) {
+      setState(() => _bootstrapError = null);
+    }
+    try {
+      // Pre-warm the shared WebView host in the background without blocking startup.
+      PluginWebView.defaultHost.warmup();
+      final results = await Future.wait<Object?>([
+        AppDeviceInfo.load(),
+        _initializeAudio(),
+        DuoMode.load(),
+        themeController.load(),
+        SharedPreferences.getInstance(),
+      ]);
+      if (!mounted) return;
+      final deviceInfo = results[0] as AppDeviceInfo;
+      final prefs = results[4] as SharedPreferences;
+      widget.onDeviceInfoResolved(deviceInfo);
+      ref.invalidate(deviceInfoProvider);
+      _initialUsageAccepted =
+          prefs.getBool(UsageStatementGate.preferenceKey) ?? false;
+      _activateRuntime();
+      setState(() {
+        _bootstrapReady = true;
+        _bootstrapError = null;
+      });
+    } catch (error, stack) {
+      AppErrors.report(error, stack: stack, context: '应用初始化');
+      if (!mounted) return;
+      setState(() => _bootstrapError = error);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) notifications.showMessage(error.toString());
+      });
+    }
+  }
+
+  void _activateRuntime() {
+    if (_runtimeActivated) return;
+    _runtimeActivated = true;
     final device = ref.read(deviceInfoProvider);
     if (device.isPc && (Platform.isWindows || Platform.isMacOS)) {
       desktopClose = DesktopCloseController(navigatorKey)..start();
@@ -207,7 +232,6 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
         '${change.unavailable}音质不可用，已自动切换成${change.selected}',
       );
     });
-    themeController.load();
   }
 
   void _syncWindowsCaption() {
@@ -251,9 +275,36 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     super.dispose();
   }
 
+  Widget _buildHome() {
+    if (_bootstrapError != null) {
+      return Scaffold(
+        body: Center(
+          child: IconButton(
+            tooltip: '重新启动',
+            icon: const Icon(SolarIconsOutline.refresh, size: 24),
+            onPressed: _runBootstrap,
+          ),
+        ),
+      );
+    }
+    if (!_bootstrapReady) return const StartupScreen();
+    return UsageStatementGate(
+      initialAccepted: _initialUsageAccepted,
+      onAccepted: () =>
+          initialization = ref.read(musicControllerProvider).initialize(),
+      child: MusicHome(
+        themeController: themeController,
+        startupInitialization: () => initialization,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final device = ref.watch(deviceInfoProvider);
+    final device = _bootstrapReady ? ref.watch(deviceInfoProvider) : null;
+    final isDesktop =
+        device != null && (device.isPad || device.isPc);
+    final os = device?.operatingSystem ?? Platform.operatingSystem;
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
@@ -266,7 +317,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
         builder: (context, child) => DesktopLyricsScope(
           controller: desktopLyrics,
           child: BackTooltipPolicy(
-            hideTooltip: device.isPad || device.isPc,
+            hideTooltip: isDesktop,
             child: GlobalNotifications(
               controller: notifications,
               child: ColoredBox(
@@ -277,9 +328,9 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                       valueListenable: playerSheetVisible,
                       builder: (context, playerVisible, child) => Padding(
                         padding: EdgeInsets.only(
-                          top: playerVisible
+                          top: (playerVisible || !_bootstrapReady)
                               ? 0
-                              : switch (device.operatingSystem) {
+                              : switch (os) {
                                   'macos' => 28,
                                   'windows' => 32,
                                   _ => 0,
@@ -294,7 +345,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                         ],
                       ),
                     ),
-                    if (device.operatingSystem == 'windows')
+                    if (os == 'windows')
                       Positioned(
                         top: 0,
                         left: 0,
@@ -314,14 +365,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
             ),
           ),
         ),
-        home: UsageStatementGate(
-          onAccepted: () =>
-              initialization = ref.read(musicControllerProvider).initialize(),
-          child: MusicHome(
-            themeController: themeController,
-            startupInitialization: () => initialization,
-          ),
-        ),
+        home: _buildHome(),
       ),
     );
   }

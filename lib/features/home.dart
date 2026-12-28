@@ -87,9 +87,11 @@ class MusicHome extends ConsumerStatefulWidget {
     super.key,
     required this.themeController,
     this.startupInitialization,
+    this.startupUpdateDelay = const Duration(seconds: 2),
   });
   final AppThemeController themeController;
   final Future<void>? Function()? startupInitialization;
+  final Duration startupUpdateDelay;
   @override
   ConsumerState<MusicHome> createState() => _MusicHomeState();
 }
@@ -139,6 +141,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (!mounted) return;
       await _sourceFiles.start();
       if (!mounted) return;
+      if (widget.startupUpdateDelay > Duration.zero) {
+        await Future<void>.delayed(widget.startupUpdateDelay);
+        if (!mounted) return;
+      }
       final source = music.selectedSource;
       if (source != null) await updateSource(source, automatic: true);
     } catch (_) {

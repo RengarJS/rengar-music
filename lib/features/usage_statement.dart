@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -10,11 +12,13 @@ class UsageStatementGate extends StatefulWidget {
     super.key,
     required this.child,
     required this.onAccepted,
+    this.initialAccepted,
   });
 
   static const preferenceKey = 'usage_statement_accepted_v1';
   final Widget child;
   final Future<void> Function() onAccepted;
+  final bool? initialAccepted;
 
   @override
   State<UsageStatementGate> createState() => _UsageStatementGateState();
@@ -30,6 +34,13 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialAccepted;
+    if (initial != null) {
+      _accepted = initial;
+      _initializing = initial;
+      if (initial) unawaited(_initialize(notifyStart: false));
+      return;
+    }
     _load();
   }
 
@@ -81,11 +92,13 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
     }
   }
 
-  Future<void> _initialize() async {
-    setState(() {
-      _initializing = true;
-      _error = null;
-    });
+  Future<void> _initialize({bool notifyStart = true}) async {
+    if (notifyStart) {
+      setState(() {
+        _initializing = true;
+        _error = null;
+      });
+    }
     try {
       await widget.onAccepted();
       if (mounted) setState(() => _initializing = false);
