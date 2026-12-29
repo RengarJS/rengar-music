@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:solar_icons/solar_icons.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
@@ -38,67 +36,48 @@ class AppGlass extends ConsumerWidget {
                 if (!settings.enabled) {
                   return DecoratedBox(
                     decoration: BoxDecoration(
-                      color: color,
+                      color: capsules == null ? color : null,
+                      border: capsules == null
+                          ? null
+                          : Border.all(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
                       borderRadius: BorderRadius.circular(radius),
                     ),
                     child: child,
                   );
                 }
+                if (capsules case final shapes?) {
+                  return CustomPaint(
+                    painter: _InsetCapsules(
+                      shapes,
+                      Theme.of(context).brightness == Brightness.dark,
+                      settings[GlassParameter.light] / 100,
+                    ),
+                  );
+                }
                 final opacity = 1 - settings[GlassParameter.transparency] / 100;
                 // Keep text on modal surfaces readable over other text.
-                final alpha = panel ? .60 + .40 * opacity : opacity;
+                final alpha = clear
+                    ? 0.0
+                    : panel
+                    ? .60 + .40 * opacity
+                    : opacity;
                 final optics = glass.LiquidGlassSettings(
                   blur: settings[GlassParameter.blur].toDouble(),
                   thickness: settings[GlassParameter.thickness].toDouble(),
                   refractiveIndex: settings[GlassParameter.refraction] / 100,
                   lightIntensity: settings[GlassParameter.light] / 100,
                 );
-                if (capsules case final shapes?
-                    when !isSimulator && ImageFilter.isShaderFilterSupported) {
-                  return glass.AdaptiveLiquidGlassLayer(
-                    quality: glass.GlassQuality.premium,
-                    blendAmount: shapes.length == 2
-                        ? (shapes.first.center - shapes.last.center).distance
-                              .clamp(0.0, 32.0)
-                        : 0,
-                    settings: optics.copyWith(
-                      glassColor: color.withValues(alpha: alpha),
-                    ),
-                    child: Stack(
-                      children: [
-                        for (final rect in shapes)
-                          Positioned.fromRect(
-                            rect: rect,
-                            child: glass.AdaptiveGlass.grouped(
-                              quality: glass.GlassQuality.premium,
-                              shape: glass.LiquidRoundedSuperellipse(
-                                borderRadius: rect.height / 2,
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                }
-                final surface = glass.AdaptiveGlass(
+                return glass.AdaptiveGlass(
                   // Simulator Metal cannot bind the premium shader's buffers.
                   quality: isSimulator
                       ? glass.GlassQuality.minimal
                       : glass.GlassQuality.premium,
                   shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
                   settings: optics,
-                  child: ColoredBox(
-                    color: color.withValues(alpha: clear ? 0 : alpha),
-                  ),
+                  child: ColoredBox(color: color.withValues(alpha: alpha)),
                 );
-                if (capsules case final shapes?) {
-                  return ClipPath(
-                    clipper: _CapsuleClipper(shapes),
-                    child: surface,
-                  );
-                }
-                return surface;
               },
             ),
           ),
@@ -109,13 +88,14 @@ class AppGlass extends ConsumerWidget {
   }
 }
 
-// Simulators and renderers without shader filters need a painted bridge.
-class _CapsuleClipper extends CustomClipper<Path> {
-  const _CapsuleClipper(this.shapes);
+class _InsetCapsules extends CustomPainter {
+  const _InsetCapsules(this.shapes, this.dark, this.light);
+  final bool dark;
+  final double light;
   final List<Rect> shapes;
 
   @override
-  Path getClip(Size size) {
+  void paint(Canvas canvas, Size size) {
     final path = Path();
     for (final rect in shapes) {
       path.addRRect(
@@ -145,11 +125,32 @@ class _CapsuleClipper extends CustomClipper<Path> {
           ..close();
       }
     }
-    return path;
+    // Blur the surrounding surface into the cutout, leaving its center transparent.
+    final outside = Path.combine(
+      PathOperation.difference,
+      Path()..addRect((Offset.zero & size).inflate(16)),
+      path,
+    );
+    canvas.save();
+    canvas.clipPath(path);
+    void inset(double dy, double sigma, Color color) {
+      canvas.drawPath(
+        outside.shift(Offset(0, dy)),
+        Paint()
+          ..color = color
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
+      );
+    }
+
+    inset(2, 3, Colors.black.withValues(alpha: dark ? .85 : .26));
+    inset(.8, .75, Colors.black.withValues(alpha: dark ? .65 : .16));
+    inset(-1.3, 1, Colors.white.withValues(alpha: light * (dark ? .55 : 1)));
+    canvas.restore();
   }
 
   @override
-  bool shouldReclip(_CapsuleClipper oldClipper) => shapes != oldClipper.shapes;
+  bool shouldRepaint(_InsetCapsules old) =>
+      shapes != old.shapes || dark != old.dark || light != old.light;
 }
 
 // Keep Material's title, content, actions and accessibility layout.

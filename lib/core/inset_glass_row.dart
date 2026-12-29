@@ -1,15 +1,26 @@
-part of 'recommendations.dart';
+import 'package:flutter/rendering.dart' show RenderFlex;
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 
-class _DiscoveryGlassRow extends StatefulWidget {
-  const _DiscoveryGlassRow({required this.selected, required this.children});
-  final Object? selected;
+/// A row with an inset, merging selection indicator. Pass -1 for no selection.
+
+class InsetGlassRow extends StatefulWidget {
+  const InsetGlassRow({
+    super.key,
+    required this.selectedIndex,
+    this.spacing = 8,
+    required this.children,
+  });
+  final int selectedIndex;
+  final double spacing;
   final List<Widget> children;
 
   @override
-  State<_DiscoveryGlassRow> createState() => _DiscoveryGlassRowState();
+  State<InsetGlassRow> createState() => _InsetGlassRowState();
 }
 
-class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
+class _InsetGlassRowState extends State<InsetGlassRow>
     with SingleTickerProviderStateMixin {
   final _row = GlobalKey();
   late final _motion = AnimationController(
@@ -28,19 +39,14 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
   // Measure in scroll content coordinates so centering does not move the target.
   void _measure(Duration _) {
     if (!mounted) return;
-    final selected = widget.selected;
-    final item = selected == null
-        ? null
-        : GlobalObjectKey(selected).currentContext?.findRenderObject()
-              as RenderBox?;
-    final row = _row.currentContext?.findRenderObject();
-    if (item == null || row == null || !item.attached) {
+    final row = _row.currentContext?.findRenderObject() as RenderFlex?;
+    final index = widget.selectedIndex;
+    if (row == null || !row.attached || index < 0 || index >= row.childCount) {
       if (_to != null) setState(() => _to = null);
       return;
     }
-    final target =
-        item.localToGlobal(Offset.zero, ancestor: row) &
-        Size(item.size.width - 8, item.size.height);
+    final item = row.getChildrenAsList()[index];
+    final target = item.localToGlobal(Offset.zero, ancestor: row) & item.size;
     if (target == _to) return;
     final animate =
         _to != null &&
@@ -72,8 +78,7 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
       child: IgnorePointer(
         child: AppGlass(
           radius: 28,
-          panel: true,
-          tint: Theme.of(context).colorScheme.primaryContainer,
+          clear: true,
           capsules: [
             moving.shift(offset),
             if (scale > .05 && (moving.center - target.center).distance > 1)
@@ -102,7 +107,11 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
             return false;
           },
           child: SizeChangedLayoutNotifier(
-            child: Row(key: _row, children: widget.children),
+            child: Row(
+              key: _row,
+              spacing: widget.spacing,
+              children: widget.children,
+            ),
           ),
         ),
       ],

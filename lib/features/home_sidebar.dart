@@ -8,7 +8,6 @@ class MusicSidebarNavigation extends StatelessWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     required this.themeController,
-    required this.onSearch,
     required this.onSettings,
     required this.extended,
     required this.width,
@@ -18,7 +17,6 @@ class MusicSidebarNavigation extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final AppThemeController themeController;
-  final VoidCallback onSearch;
   final VoidCallback onSettings;
   final bool extended;
   final double width;
@@ -28,7 +26,6 @@ class MusicSidebarNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final progress = (indicatorExtension / 80).clamp(0.0, 1.0).toDouble();
     const destinations = [
       (
@@ -46,10 +43,6 @@ class MusicSidebarNavigation extends StatelessWidget {
         icon: SolarIconsOutline.userRounded,
         selectedIcon: SolarIconsBold.userRounded,
       ),
-    ];
-    final actions = [
-      (label: '搜索', icon: SolarIconsOutline.magnifier, onTap: onSearch),
-      (label: '设置', icon: SolarIconsOutline.settings, onTap: onSettings),
     ];
 
     return SizedBox(
@@ -143,13 +136,22 @@ class MusicSidebarNavigation extends StatelessWidget {
                         curve: Curves.easeInOut,
                         left: 0,
                         top: selectedIndex * _destinationHeight + 8,
-                        child: Container(
+                        child: SizedBox(
                           key: const ValueKey('sidebar_indicator'),
                           width: 56 + indicatorExtension,
                           height: _destinationHeight - 16,
-                          decoration: BoxDecoration(
-                            color: scheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(16),
+                          child: AppGlass(
+                            clear: true,
+                            radius: 16,
+                            capsules: [
+                              Rect.fromLTWH(
+                                0,
+                                0,
+                                56 + indicatorExtension,
+                                _destinationHeight - 16,
+                              ),
+                            ],
+                            child: const SizedBox.expand(),
                           ),
                         ),
                       ),
@@ -227,26 +229,25 @@ class MusicSidebarNavigation extends StatelessWidget {
                             );
                           },
                         ),
-                        for (final action in actions)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Tooltip(
-                              message: action.label,
-                              positionDelegate: _sidebarTooltipPosition,
-                              child: _SidebarDestinationButton(
-                                width: 56,
-                                progress: 0,
-                                showLabel: false,
-                                iconSize: iconSize,
-                                label: action.label,
-                                icon: action.icon,
-                                selectedIcon: action.icon,
-                                selected: false,
-                                indicatorExtension: 0,
-                                onTap: action.onTap,
-                              ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tooltip(
+                            message: '设置',
+                            positionDelegate: _sidebarTooltipPosition,
+                            child: _SidebarDestinationButton(
+                              width: 56,
+                              progress: 0,
+                              showLabel: false,
+                              iconSize: iconSize,
+                              label: '设置',
+                              icon: SolarIconsOutline.settings,
+                              selectedIcon: SolarIconsOutline.settings,
+                              selected: false,
+                              indicatorExtension: 0,
+                              onTap: onSettings,
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -303,7 +304,9 @@ class _SidebarDestinationButton extends StatelessWidget {
           customBorder: _SidebarHoverBorder(
             rightInset: width - (56 + indicatorExtension),
           ),
-          hoverColor: scheme.primary.withValues(alpha: .08),
+          hoverColor: selected
+              ? Colors.transparent
+              : scheme.primary.withValues(alpha: .08),
           splashColor: scheme.primary.withValues(alpha: .12),
           child: SizedBox(
             width: width,
@@ -317,7 +320,7 @@ class _SidebarDestinationButton extends StatelessWidget {
                       selected ? selectedIcon : icon,
                       size: iconSize,
                       color: selected
-                          ? scheme.onSecondaryContainer
+                          ? scheme.onSurface
                           : scheme.onSurfaceVariant,
                     ),
                   ),

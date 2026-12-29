@@ -7,7 +7,6 @@ class NavbarLayout extends ConsumerWidget {
     required this.tab,
     required this.selectTab,
     required this.themeController,
-    required this.onSearch,
     required this.onSettings,
     this.extendBody = false,
   });
@@ -15,7 +14,7 @@ class NavbarLayout extends ConsumerWidget {
   final int tab;
   final ValueChanged<int> selectTab;
   final AppThemeController themeController;
-  final VoidCallback onSearch, onSettings;
+  final VoidCallback onSettings;
   final bool extendBody;
 
   @override
@@ -41,7 +40,6 @@ class NavbarLayout extends ConsumerWidget {
                           selectedIndex: tab,
                           onDestinationSelected: selectTab,
                           themeController: themeController,
-                          onSearch: onSearch,
                           onSettings: onSettings,
                           extended: extendSideNavigation,
                           width: 56 + indicatorExtension * (88 / 80),

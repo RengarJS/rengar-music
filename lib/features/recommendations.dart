@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/inset_glass_row.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
@@ -25,7 +26,6 @@ import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
 
 part 'recommendations_skeleton.dart';
-part 'discovery_glass_row.dart';
 
 const _platformNames = {
   'tx': 'QQ音乐',
@@ -634,9 +634,7 @@ class RecommendationsState extends State<Recommendations> {
           child: DefaultTextStyle.merge(
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: selected
-                  ? (expanded ? scheme.primary : scheme.onPrimaryContainer)
-                  : scheme.onSurface,
+              color: selected && expanded ? scheme.primary : scheme.onSurface,
             ),
             child: label,
           ),
@@ -813,22 +811,17 @@ class RecommendationsState extends State<Recommendations> {
                                       child: SingleChildScrollView(
                                         controller: categoryScrollController,
                                         scrollDirection: Axis.horizontal,
-                                        child: _DiscoveryGlassRow(
-                                          selected: selected,
-                                          children: categories
-                                              .map(
-                                                (category) => Padding(
-                                                  key: GlobalObjectKey(
-                                                    category,
-                                                  ),
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        right: 8,
-                                                      ),
-                                                  child: categoryChip(category),
-                                                ),
-                                              )
-                                              .toList(),
+                                        child: InsetGlassRow(
+                                          selectedIndex: categories.indexWhere(
+                                            (item) => identical(item, selected),
+                                          ),
+                                          children: [
+                                            for (final category in categories)
+                                              KeyedSubtree(
+                                                key: GlobalObjectKey(category),
+                                                child: categoryChip(category),
+                                              ),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -1092,22 +1085,20 @@ class RecommendationsState extends State<Recommendations> {
                                           child: SingleChildScrollView(
                                             controller: chartScrollController,
                                             scrollDirection: Axis.horizontal,
-                                            child: _DiscoveryGlassRow(
-                                              selected: selectedChart,
-                                              children: charts
-                                                  .map(
-                                                    (chart) => Padding(
-                                                      key: GlobalObjectKey(
-                                                        chart,
-                                                      ),
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            right: 8,
-                                                          ),
-                                                      child: chartChip(chart),
-                                                    ),
-                                                  )
-                                                  .toList(),
+                                            child: InsetGlassRow(
+                                              selectedIndex: charts.indexWhere(
+                                                (item) => identical(
+                                                  item,
+                                                  selectedChart,
+                                                ),
+                                              ),
+                                              children: [
+                                                for (final chart in charts)
+                                                  KeyedSubtree(
+                                                    key: GlobalObjectKey(chart),
+                                                    child: chartChip(chart),
+                                                  ),
+                                              ],
                                             ),
                                           ),
                                         ),

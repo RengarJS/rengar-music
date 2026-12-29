@@ -559,7 +559,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               selectTab: selectTab,
               extendBody: true,
               themeController: widget.themeController,
-              onSearch: openSearch,
               onSettings: () => openPage("设置", settingsPage, showPlayer: false),
               child: wideHome
                   ? FloatingPlayer(
@@ -644,10 +643,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           tab = index;
           showingSearch = false;
         });
-      },
-      onSearch: () {
-        returnHome();
-        openSearch();
       },
       onSettings: () {
         if (!splitSettings) {

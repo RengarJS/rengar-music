@@ -295,6 +295,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 140));
         expect(merging, findsOneWidget);
+        expect(tester.widget<AppGlass>(merging).clear, isTrue);
         await tester.pumpAndSettle();
         expect(merging, findsNothing);
       }
