@@ -60,7 +60,7 @@ class PluginRuntime {
       TimeoutException() => '插件执行超时',
       FormatException(:final message)
           when const {
-            '插件请求失败',
+            '音源接口错误',
             '插件脚本执行异常',
             '插件方法未返回有效对象',
             '插件超出请求限制',
