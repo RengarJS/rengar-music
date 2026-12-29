@@ -390,6 +390,8 @@ class PluginWebView {
     Future<void>? cancelled,
   ) async {
     final reply = Completer<Object?>();
+    // Cancellation can fail the reply before evaluate returns. The await below still propagates it.
+    reply.future.ignore();
     var done = false;
     _host._pendingReplies[id] = reply;
     if (cancelled != null) {
