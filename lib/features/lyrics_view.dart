@@ -280,6 +280,7 @@ class LyricsView extends StatefulWidget {
     this.offset = Duration.zero,
     this.fontSize = 24,
     this.duo = false,
+    this.floatingControls = false,
   });
 
   final AudioPlayer player;
@@ -287,6 +288,7 @@ class LyricsView extends StatefulWidget {
   final Duration offset;
   final double fontSize;
   final bool duo;
+  final bool floatingControls;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -395,7 +397,7 @@ class _LyricsViewState extends State<LyricsView> {
       Expanded(
         child: LayoutBuilder(
           builder: (context, constraints) => ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
+            shaderCallback: (bounds) => LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
@@ -404,7 +406,9 @@ class _LyricsViewState extends State<LyricsView> {
                 Colors.white,
                 Colors.transparent,
               ],
-              stops: [.04, .3, .7, .96],
+              stops: widget.floatingControls
+                  ? const [.04, .3, .84, 1]
+                  : const [.04, .3, .7, .96],
             ).createShader(bounds),
             blendMode: BlendMode.dstIn,
             child: ScrollConfiguration(

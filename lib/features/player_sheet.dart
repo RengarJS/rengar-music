@@ -420,7 +420,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           : null,
       icon: const Icon(SolarIconsOutline.downloadMinimalistic),
     ),
-    if (!isDesktop || !widget.wideLayout)
+    if (!widget.wideLayout)
       _VolumeButton(
         player: music.player,
         vertical: !widget.wideLayout,
@@ -477,7 +477,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         showPlaybackQueue(context, music, initialIndex: music.queueIndex),
   );
 
-  Widget _desktopBar(double bottomPadding) => _animatedControls(
+  Widget _wideBar(double bottomPadding) => _animatedControls(
     visible: controlsVisible,
     direction: 1,
     collapse: true,
@@ -486,35 +486,47 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       child: _PlaybackProgress(
         key: ObjectKey(music.current),
         music: music,
-        desktopControls: Row(
-          spacing: 6,
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        desktopControls: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 616),
+          child: AppGlass(
+            radius: 32,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                spacing: 4,
                 children: [
-                  _FavoriteButton(music: music, iconSize: _actionIconSize),
-                  _playbackMode(),
-                  _queueButton(),
-                  _VolumeButton(
-                    player: music.player,
-                    vertical: true,
-                    iconSize: _actionIconSize,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 4,
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _FavoriteButton(
+                          music: music,
+                          iconSize: _actionIconSize,
+                        ),
+                        _playbackMode(),
+                        _queueButton(),
+                        _VolumeButton(
+                          player: music.player,
+                          vertical: isDesktop,
+                          iconSize: _actionIconSize,
+                        ),
+                      ],
+                    ),
+                  ),
+                  ..._trackButtons(),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: _actions(),
+                    ),
                   ),
                 ],
               ),
             ),
-            ..._trackButtons(),
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: _actions(),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     ),
@@ -542,7 +554,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         : header;
   }
 
-  Widget buildWideContent(BoxConstraints constraints) {
+  Widget buildWideContent(BoxConstraints constraints, double bottomInset) {
     final contentWidth = (constraints.maxWidth - 60).clamp(0.0, 1120.0);
     final textScaler = MediaQuery.textScalerOf(context);
     double lineHeight(TextStyle? style) {
@@ -567,116 +579,85 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final gap = (contentWidth * .08).clamp(0.0, 64.0);
     final leftWidth = ((contentWidth - gap) * .46).clamp(0.0, 440.0);
     final lyricsWidth = contentWidth - gap - leftWidth;
-    final buttonSpacing = ((leftWidth - 252) / 4).clamp(0.0, 24.0);
-    final bottomPadding = isDesktop ? 0.0 : 16.0;
-    final availableHeight = (constraints.maxHeight - bottomPadding).clamp(
-      0.0,
-      double.infinity,
-    );
-    final coverSize =
-        (availableHeight -
-                (isDesktop ? 2 * detailsHeight : detailsHeight + 216))
-            .clamp(leftWidth.clamp(0.0, isDesktop ? 100.0 : 84.0), leftWidth);
-    final lyricsHeight = availableHeight.clamp(160.0, double.infinity);
-    Widget songDetails() => Column(
+    Widget content(BoxConstraints constraints) {
+      final coverSize = (constraints.maxHeight - 2 * detailsHeight).clamp(
+        leftWidth.clamp(0.0, 100.0),
+        leftWidth,
+      );
+      Widget songDetails() => Column(
+        children: [
+          const SizedBox(height: 16),
+          Text(
+            music.current!.playbackTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            music.current!.playbackArtist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      );
+      return SingleChildScrollView(
+        controller: scrollController,
+        key: const ValueKey('wide_player_content'),
+        child: Column(
+          children: [
+            Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: songDetails(),
+            ),
+            SizedBox(
+              key: const ValueKey('player_cover'),
+              width: coverSize,
+              height: coverSize,
+              child: RecordArtwork(
+                key: const ValueKey('record_artwork'),
+                player: music.player,
+                sourceId: music.current!.source,
+                artwork: widget.cover(context, music.current!, coverSize),
+              ),
+            ),
+            songDetails(),
+          ],
+        ),
+      );
+    }
+
+    final margin = (constraints.maxWidth - contentWidth) / 2;
+    return Stack(
       children: [
-        const SizedBox(height: 16),
-        Text(
-          music.current!.playbackTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: titleStyle,
+        Positioned(
+          right: margin,
+          top: 0,
+          bottom: 0,
+          width: lyricsWidth,
+          child: _fullLyrics(),
         ),
-        const SizedBox(height: 4),
-        Text(
-          music.current!.playbackArtist,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-    return SingleChildScrollView(
-      controller: scrollController,
-      padding: EdgeInsets.fromLTRB(30, 0, 30, bottomPadding),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Row(
-            key: const ValueKey('wide_player_content'),
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: leftWidth,
-                child: Column(
-                  children: [
-                    if (isDesktop)
-                      Visibility(
-                        visible: false,
-                        maintainSize: true,
-                        maintainAnimation: true,
-                        maintainState: true,
-                        child: songDetails(),
-                      ),
-                    SizedBox(
-                      key: const ValueKey('player_cover'),
-                      width: coverSize,
-                      height: coverSize,
-                      child: RecordArtwork(
-                        key: const ValueKey('record_artwork'),
-                        player: music.player,
-                        sourceId: music.current!.source,
-                        artwork: widget.cover(
-                          context,
-                          music.current!,
-                          coverSize,
-                        ),
-                      ),
-                    ),
-                    songDetails(),
-                    if (!isDesktop) ...[
-                      const SizedBox(height: 12),
-                      _progress(),
-                      const SizedBox(height: 16),
-                      AppGlass(
-                        radius: 20,
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: buttonSpacing,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _FavoriteButton(
-                              music: music,
-                              iconSize: _actionIconSize,
-                            ),
-                            ..._trackButtons(),
-                            _queueButton(),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      AppGlass(
-                        radius: 20,
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: buttonSpacing,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [_playbackMode(), ..._actions()],
-                        ),
-                      ),
-                    ],
-                  ],
+        Column(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(left: margin),
+                  child: SizedBox(
+                    width: leftWidth,
+                    child: LayoutBuilder(builder: (_, size) => content(size)),
+                  ),
                 ),
               ),
-              SizedBox(width: gap),
-              SizedBox(
-                width: lyricsWidth,
-                height: lyricsHeight,
-                child: _fullLyrics(),
-              ),
-            ],
-          ),
+            ),
+            _wideBar(isDesktop ? bottomInset : 0),
+          ],
         ),
-      ),
+      ],
     );
   }
 
@@ -701,6 +682,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       );
     }
     return LyricsView(
+      floatingControls: true,
       key: ObjectKey(music.lyrics),
       player: music.player,
       lines: music.lyrics,
@@ -933,12 +915,39 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           children: [
             _mobilePlayer(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(30, 24, 30, 16),
+              padding: const EdgeInsets.fromLTRB(30, 24, 30, 0),
               child: Column(
                 children: [
                   _mobileSongInfo(),
                   const SizedBox(height: 16),
-                  Expanded(child: _fullLyrics()),
+                  Expanded(
+                    child: Stack(
+                      alignment: Alignment.bottomCenter,
+                      children: [
+                        Positioned.fill(child: _fullLyrics()),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: AppGlass(
+                            radius: 32,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: _transport(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -960,10 +969,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) =>
-                    buildWideContent(constraints),
+                    buildWideContent(constraints, mediaPadding.bottom),
               ),
             ),
-            if (isDesktop) _desktopBar(mediaPadding.bottom),
           ],
         ),
       ),

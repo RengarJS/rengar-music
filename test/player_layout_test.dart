@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
 
@@ -623,7 +624,7 @@ void main() {
     final lyrics = find.byKey(const ValueKey('player_lyrics_area'));
     final visibleRect = tester.getRect(lyrics);
     expect(visibleRect.top, greaterThan(0));
-    expect(visibleRect.bottom, lessThan(720));
+    expect(visibleRect.bottom, closeTo(720, .01));
     expect(visibleRect.height, lessThan(720));
 
     player.states.add(PlayerState(true, ProcessingState.ready));
@@ -635,7 +636,7 @@ void main() {
     final hidingRect = tester.getRect(lyrics);
     expect(hidingRect.height, inExclusiveRange(visibleRect.height, 720));
     expect(hidingRect.top, inExclusiveRange(0, visibleRect.top));
-    expect(hidingRect.bottom, inExclusiveRange(visibleRect.bottom, 720));
+    expect(hidingRect.bottom, closeTo(720, .01));
 
     await tester.pump(const Duration(milliseconds: 200));
     final hiddenRect = tester.getRect(lyrics);
@@ -653,7 +654,7 @@ void main() {
     final showingRect = tester.getRect(lyrics);
     expect(showingRect.height, inExclusiveRange(visibleRect.height, 720));
     expect(showingRect.top, inExclusiveRange(0, visibleRect.top));
-    expect(showingRect.bottom, inExclusiveRange(visibleRect.bottom, 720));
+    expect(showingRect.bottom, closeTo(720, .01));
 
     await tester.pump(const Duration(milliseconds: 200));
     final restoredRect = tester.getRect(lyrics);
@@ -794,9 +795,15 @@ void main() {
           expect(find.text('歌手').hitTestable(), findsOneWidget);
           expect(find.byTooltip('关闭播放页'), findsNothing);
           expect(find.byKey(const ValueKey('player_cover')), findsNothing);
+          final bar = find.ancestor(
+            of: find.byKey(const ValueKey('player_playback_button')),
+            matching: find.byType(AppGlass),
+          );
           expect(
-            find.byKey(const ValueKey('player_playback_button')),
-            findsNothing,
+            tester
+                .getRect(bar)
+                .overlaps(tester.getRect(find.byType(LyricsView))),
+            isTrue,
           );
           await tester.drag(find.byType(LyricsView), const Offset(310, 0));
           await tester.pumpAndSettle();
@@ -819,7 +826,7 @@ void main() {
         find.byKey(const ValueKey('player_playback_button')),
       );
       if (type == DeviceType.pad) {
-        expect(play.dx, lessThan(lyrics.left));
+        expect(play.dx, closeTo(320, 1));
         expect(play.dy, greaterThan(cover.bottom));
         expect(play.dy, lessThan(480));
         await tester.tapAt(const Offset(10, 10));
@@ -840,7 +847,21 @@ void main() {
             isNull,
           );
           final row = tester.getCenter(find.byTooltip('调节音量')).dy;
-          expect(row, greaterThan(tester.getBottomLeft(button).dy));
+          expect(row, tester.getCenter(button).dy);
+          final glass = find.ancestor(
+            of: button,
+            matching: find.byType(AppGlass),
+          );
+          expect(
+            tester
+                .getRect(glass)
+                .overlaps(
+                  tester.getRect(
+                    find.byKey(const ValueKey("player_lyrics_area")),
+                  ),
+                ),
+            isTrue,
+          );
           final like = tester.getCenter(find.byTooltip('喜欢').hitTestable());
           expect(like.dy, tester.getCenter(button).dy);
           final previous = find.byTooltip('上一首').hitTestable();
@@ -848,11 +869,14 @@ void main() {
           for (final label in ['播放方式', '下载', '调节音量', '添加到歌单', '更多']) {
             final action = find.byTooltip(label).hitTestable();
             expect(tester.getCenter(action).dy, row);
-            expect(tester.getCenter(action).dx, lessThan(size.width / 2));
           }
         }
       } else {
-        expect(play.dy, greaterThan(lyrics.bottom));
+        final glass = find.ancestor(
+          of: find.byKey(const ValueKey('player_playback_button')),
+          matching: find.byType(AppGlass),
+        );
+        expect(tester.getRect(glass).overlaps(lyrics), isTrue);
         expect(play.dx, closeTo(320, 1));
         final previous = tester.getCenter(find.byTooltip('上一首'));
         final next = tester.getCenter(find.byTooltip('下一首'));
