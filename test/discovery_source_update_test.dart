@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
@@ -139,13 +138,26 @@ void main() {
     return music;
   }
 
-  void checkDuoSetting(WidgetTester tester) {
-    final label = find.text('播放页样式');
-    expect(
-      find.widgetWithIcon(ListTile, SolarIconsBold.musicNoteSlider),
-      findsOneWidget,
-    );
-    expect(tester.getTopLeft(label).dx, tester.getTopLeft(find.text('主题色')).dx);
+  Future<void> checkPlaybackSettings(
+    WidgetTester tester, {
+    bool mobile = false,
+  }) async {
+    expect(find.text('播放页样式'), findsNothing);
+    await tester.tap(find.text('播放管理'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放页样式'), findsOneWidget);
+    expect(find.text('5 秒'), findsOneWidget);
+    await tester.tap(find.text('自动隐藏按钮'));
+    await tester.pumpAndSettle();
+    expect(find.text('无操作后隐藏'), findsNothing);
+    await tester.tap(find.text('自动隐藏按钮'));
+    await tester.pumpAndSettle();
+    if (mobile) {
+      await tester.pageBack();
+    } else {
+      await tester.tap(find.text('通用').first);
+    }
+    await tester.pumpAndSettle();
   }
 
   test('多个音源可同时启用，手动开启优先，关闭后回退', () async {
@@ -374,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DefaultLayout), findsOneWidget);
     expect(find.byType(NavbarLayout), findsNothing);
-    checkDuoSetting(tester);
+    await checkPlaybackSettings(tester, mobile: true);
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
     expect(find.text('导入插件'), findsOneWidget);
@@ -421,7 +433,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DefaultLayout), findsOneWidget);
     expect(find.byType(NavbarLayout), findsNothing);
-    checkDuoSetting(tester);
+    await checkPlaybackSettings(tester);
     expect(find.text('主题色'), findsOneWidget);
     await tester.tap(find.text('液态玻璃'));
     await tester.pumpAndSettle();
@@ -619,7 +631,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DefaultLayout), findsOneWidget);
     expect(find.byType(NavbarLayout), findsNothing);
-    checkDuoSetting(tester);
+    await checkPlaybackSettings(tester);
     await tester.tap(find.text('插件管理'));
     await tester.pumpAndSettle();
 

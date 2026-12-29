@@ -29,9 +29,6 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
   late final bool isMacOS;
-  bool mobileLyrics = false;
-  bool get autoHide =>
-      mobileLyrics || isDesktop || widget.style != PlayerStyle.classic;
   bool controlsVisible = true;
   bool pointerDown = false;
   late bool playing;
@@ -48,17 +45,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     final device = ref.read(deviceInfoProvider);
     isDesktop = device.isPc;
     isMacOS = device.operatingSystem == 'macos';
-    playing =
-        music.player.playing &&
-        music.player.processingState == ProcessingState.ready;
-    if (autoHide || device.isMobile) {
-      if (device.operatingSystem == 'windows') {
-        playerWindowPointerActivity.addListener(_resetControlsTimer);
-      }
-      music.addListener(_bindPlayer);
-      _bindPlayer();
+    if (device.operatingSystem == 'windows') {
+      playerWindowPointerActivity.addListener(_resetControlsTimer);
     }
-    _resetControlsTimer();
+    DuoMode.buttons.addListener(_resetControlsTimer);
+    music.addListener(_bindPlayer);
+    _bindPlayer();
   }
 
   void _onLyricsSizeChanged() {
@@ -118,8 +110,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       setState(() => controlsVisible = true);
       _setWindowButtonsVisible(true);
     }
-    if (!autoHide || pointerDown || !playing) return;
-    controlsTimer = Timer(const Duration(seconds: 3), () {
+    final buttons = DuoMode.buttons.value;
+    if (!buttons.enabled || pointerDown || !playing) return;
+    controlsTimer = Timer(Duration(seconds: buttons.seconds), () {
       if (mounted && playing) {
         setState(() => controlsVisible = false);
         _setWindowButtonsVisible(false);
@@ -393,6 +386,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     lyricsSize.removeListener(_onLyricsSizeChanged);
     lyricsSize.dispose();
     controlsTimer?.cancel();
+    DuoMode.buttons.removeListener(_resetControlsTimer);
     music.removeListener(_bindPlayer);
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
@@ -405,7 +399,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   Widget _progress() => _PlaybackProgress(
     key: ObjectKey(music.current),
     music: music,
-    qualityVisible: !isDesktop || controlsVisible,
+    qualityVisible: controlsVisible,
   );
 
   static const _actionIconSize = 22.0;
@@ -437,7 +431,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     IconButton(
       tooltip: '更多',
       iconSize: _actionIconSize,
-      icon: const Icon(SolarIconsOutline.menuDots),
+      icon: RotatedBox(
+        quarterTurns: widget.wideLayout ? 1 : 0,
+        child: const Icon(SolarIconsOutline.menuDots),
+      ),
       onPressed: showMoreActions,
     ),
   ];
@@ -492,38 +489,46 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             child: _PlaybackProgress(
               key: ObjectKey(music.current),
               music: music,
-              desktopControls: Row(
-                spacing: 4,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 4,
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _FavoriteButton(
-                          music: music,
-                          iconSize: _actionIconSize,
-                        ),
-                        _playbackMode(),
-                        _queueButton(),
-                        _VolumeButton(
-                          player: music.player,
-                          vertical: isDesktop,
-                          iconSize: _actionIconSize,
-                        ),
-                      ],
+              desktopControls: Padding(
+                padding: EdgeInsets.symmetric(horizontal: isDesktop ? 12 : 0),
+                child: Row(
+                  spacing: isDesktop ? 6 : 4,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: isDesktop ? 0 : 4,
+                        alignment: isDesktop
+                            ? WrapAlignment.spaceBetween
+                            : WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _FavoriteButton(
+                            music: music,
+                            iconSize: _actionIconSize,
+                          ),
+                          _playbackMode(),
+                          _queueButton(),
+                          _VolumeButton(
+                            player: music.player,
+                            vertical: isDesktop,
+                            iconSize: _actionIconSize,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  ..._trackButtons(),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: _actions(),
+                    ..._trackButtons(),
+                    Expanded(
+                      child: Wrap(
+                        spacing: isDesktop ? 0 : 4,
+                        alignment: isDesktop
+                            ? WrapAlignment.spaceBetween
+                            : WrapAlignment.start,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: _actions(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -544,14 +549,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         ),
       ),
     );
-    return isDesktop
-        ? _animatedControls(
-            visible: controlsVisible,
-            direction: -1,
-            collapse: true,
-            child: header,
-          )
-        : header;
+    return _animatedControls(
+      visible: controlsVisible,
+      direction: -1,
+      collapse: true,
+      child: header,
+    );
   }
 
   Widget buildWideContent(BoxConstraints constraints, double bottomInset) {
@@ -908,10 +911,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     if (!widget.wideLayout) {
       final pages = PageView(
         controller: mobilePages,
-        onPageChanged: (page) {
-          mobileLyrics = page == 1 && ref.read(deviceInfoProvider).isMobile;
-          _resetControlsTimer();
-        },
+        onPageChanged: (_) => _resetControlsTimer(),
         children: [
           _mobilePlayer(),
           Padding(

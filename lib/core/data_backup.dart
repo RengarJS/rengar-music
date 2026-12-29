@@ -31,6 +31,7 @@ class DataBackup {
     RecordIconPreference.key,
     GlassSettings.key,
     DuoMode.key,
+    DuoMode.buttonsKey,
     LyricsSizePreference.key,
     AudioMixingController.preferenceKey,
     AudioCache.preferenceKey,
@@ -60,6 +61,7 @@ class DataBackup {
       final raw = decoded['data'] as Map;
       // Earlier v2 backups predate the Duo player.
       raw.putIfAbsent(DuoMode.key, () => null);
+      raw.putIfAbsent(DuoMode.buttonsKey, () => null);
       if (!raw.containsKey(GlassSettings.key)) {
         final legacy = raw.remove(GlassSettings.legacyKey) as String?;
         raw[GlassSettings.key] = GlassSettings.decode(
@@ -147,6 +149,7 @@ class DataBackup {
         throw const FormatException();
       }
       final mixing = data[AudioMixingController.preferenceKey];
+      DuoMode.decodeButtons(data[DuoMode.buttonsKey] as String?);
       final style = data[DuoMode.key];
       if ((mixing != null && !['enabled', 'disabled'].contains(mixing)) ||
           (style != null &&
@@ -176,6 +179,11 @@ class DataBackup {
     if (data.containsKey(GlassSettings.key)) {
       GlassSettings.current.value = GlassSettings.decode(
         data[GlassSettings.key] as String?,
+      );
+    }
+    if (data.containsKey(DuoMode.buttonsKey)) {
+      DuoMode.buttons.value = DuoMode.decodeButtons(
+        data[DuoMode.buttonsKey] as String?,
       );
     }
     if (data.containsKey(DuoMode.key)) {

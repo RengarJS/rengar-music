@@ -197,7 +197,7 @@ void main() {
       final close = find.byTooltip('关闭播放页');
       final previous = find.byTooltip('上一首');
       music.testPlayer.states.add(PlayerState(true, ProcessingState.ready));
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 350));
       expect(close.hitTestable(), findsNothing);
       expect(previous.hitTestable(), findsNothing);
@@ -308,7 +308,7 @@ void main() {
       final bottomY = tester.getCenter(bar).dy;
       player.states.add(PlayerState(true, ProcessingState.ready));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 2999));
+      await tester.pump(const Duration(milliseconds: 4999));
       expect(opacity(), 1);
       await tester.pump(const Duration(milliseconds: 1));
       expect(opacity(), 0);
@@ -324,11 +324,11 @@ void main() {
       expect(opacity(), 1);
       await tester.pump(const Duration(milliseconds: 150));
       expect(tester.getCenter(button).dy, inExclusiveRange(hiddenY, topY));
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 6));
       expect(tester.getCenter(button).dy, closeTo(topY, .01));
       expect(opacity(), 1);
       await touch.up();
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       expect(opacity(), 0);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -336,7 +336,7 @@ void main() {
       await tester.pump();
       expect(opacity(), 1);
       await mouse.removePointer();
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       expect(opacity(), 0);
       player.states.add(PlayerState(true, ProcessingState.buffering));
       await tester.pump();
@@ -378,7 +378,7 @@ void main() {
       expect(music.current, _SwipeMusic.first);
       await tester.pumpAndSettle();
       player.states.add(PlayerState(true, ProcessingState.ready));
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 6));
       expect(opacity(), 0);
       await tester.tap(
         find.descendant(of: spine, matching: find.byType(GestureDetector)),
@@ -542,7 +542,15 @@ void main() {
     await tester.tap(find.text('歌名'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 6));
+    expect(playerWindowControlsVisible.value, isFalse);
+
+    addTearDown(() => DuoMode.buttons.value = DuoMode.defaults);
+    DuoMode.buttons.value = (enabled: false, seconds: 2);
+    await tester.pump(const Duration(seconds: 6));
+    expect(playerWindowControlsVisible.value, isTrue);
+    DuoMode.buttons.value = (enabled: true, seconds: 2);
+    await tester.pump(const Duration(seconds: 2));
     expect(playerWindowControlsVisible.value, isFalse);
 
     music.replacePlayer(newPlayer);
@@ -551,7 +559,7 @@ void main() {
 
     newPlayer.states.add(PlayerState(true, ProcessingState.ready));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 6));
     expect(playerWindowControlsVisible.value, isFalse);
     newPlayer.states.add(PlayerState(false, ProcessingState.ready));
     await tester.pump();
@@ -578,7 +586,7 @@ void main() {
       ProcessingState.completed,
     ]) {
       newPlayer.states.add(PlayerState(true, ProcessingState.ready));
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 6));
       expect(playerWindowControlsVisible.value, isFalse);
       newPlayer.states.add(PlayerState(true, state));
       await tester.pump();
@@ -587,7 +595,7 @@ void main() {
         expect(inside(find.byType(CircularProgressIndicator)), findsOneWidget);
         expect(tester.widget<IconButton>(button).onPressed, isNull);
       }
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 6));
       expect(playerWindowControlsVisible.value, isTrue);
     }
     await tester.pumpWidget(const SizedBox());
@@ -629,7 +637,7 @@ void main() {
 
     player.states.add(PlayerState(true, ProcessingState.ready));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 5));
     expect(playerWindowControlsVisible.value, isFalse);
 
     await tester.pump(const Duration(milliseconds: 150));
@@ -824,7 +832,7 @@ void main() {
           );
           final button = find.byKey(const ValueKey('player_playback_button'));
           player.states.add(PlayerState(true, ProcessingState.ready));
-          await tester.pump(const Duration(seconds: 3));
+          await tester.pump(const Duration(seconds: 5));
           await tester.pump(const Duration(milliseconds: 300));
           expect(button.hitTestable(), findsNothing);
           await tester.tapAt(tester.getCenter(find.byType(LyricsView)));
@@ -832,7 +840,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
           expect(button.hitTestable(), findsOneWidget);
           player.states.add(PlayerState(false, ProcessingState.ready));
-          await tester.pump(const Duration(seconds: 4));
+          await tester.pump(const Duration(seconds: 6));
           expect(button.hitTestable(), findsOneWidget);
           await tester.drag(find.byType(LyricsView), const Offset(310, 0));
           await tester.pumpAndSettle();
@@ -947,7 +955,7 @@ void main() {
         expect(widePlay.dx, closeTo(600, 1));
         expect(
           tester.getCenter(find.byTooltip('更多')).dx - widePlay.dx,
-          closeTo(more.dx - play.dx, 1),
+          closeTo(tester.getRect(glass).right - 24 - 24 - widePlay.dx, 1),
         );
         expect(
           widePlay.dx - tester.getCenter(find.byTooltip('调节音量')).dx,

@@ -1237,10 +1237,93 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     child: GlassCard(child: DesktopLyricsSettings(lyrics: lyrics)),
   );
 
+  Widget playbackSettings() => ValueListenableBuilder(
+    valueListenable: DuoMode.buttons,
+    builder: (context, buttons, _) {
+      Future<void> save(PlayerButtons value) async {
+        try {
+          await DuoMode.saveButtons(value);
+        } catch (_) {
+          if (context.mounted) {
+            GlobalNotifications.of(context).showMessage('保存播放按钮设置失败，请重试');
+          }
+        }
+      }
+
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        children: [
+          GlassCard(
+            child: Column(
+              children: [
+                ValueListenableBuilder(
+                  valueListenable: DuoMode.style,
+                  builder: (context, style, _) => ListTile(
+                    title: const Text('播放页样式'),
+                    trailing: BubbleDropdown<PlayerStyle>(
+                      value: style,
+                      items: [
+                        for (final option in PlayerStyle.values)
+                          DropdownMenuItem(
+                            value: option,
+                            child: Text(option.label),
+                          ),
+                      ],
+                      onChanged: (value) async {
+                        if (value == style) return;
+                        try {
+                          await DuoMode.save(value);
+                        } catch (_) {
+                          if (context.mounted) {
+                            GlobalNotifications.of(context)
+                                .showMessage('保存播放页样式失败，请重试');
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                ),
+
+                SwitchListTile(
+                  title: const Text('自动隐藏按钮'),
+                  value: buttons.enabled,
+                  onChanged: (enabled) =>
+                      save((enabled: enabled, seconds: buttons.seconds)),
+                ),
+                if (buttons.enabled)
+                  ListTile(
+                    title: const Text('无操作后隐藏'),
+                    trailing: BubbleDropdown<int>(
+                      value: buttons.seconds,
+                      items: [
+                        for (final seconds in DuoMode.delays)
+                          DropdownMenuItem(
+                            value: seconds,
+                            child: Text('$seconds 秒'),
+                          ),
+                      ],
+                      onChanged: (seconds) =>
+                          save((enabled: true, seconds: seconds)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
   Widget settingsPage() {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
     final sections = <_SettingsSection>[
+      (
+        title: '播放管理',
+        icon: SolarIconsBold.musicNoteSlider,
+        color: const Color(0xff007aff),
+        page: playbackSettings,
+      ),
       (
         title: '液态玻璃',
         icon: SolarIconsBold.layers,
@@ -1487,40 +1570,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 20),
-                    group([
-                      ValueListenableBuilder(
-                        valueListenable: DuoMode.style,
-                        builder: (context, style, _) => ListTile(
-                          leading: icon(
-                            SolarIconsBold.musicNoteSlider,
-                            const Color(0xff007aff),
-                          ),
-                          title: const Text('播放页样式'),
-                          trailing: BubbleDropdown<PlayerStyle>(
-                            value: style,
-                            items: [
-                              for (final option in PlayerStyle.values)
-                                DropdownMenuItem(
-                                  value: option,
-                                  child: Text(option.label),
-                                ),
-                            ],
-                            onChanged: (value) async {
-                              if (value == style) return;
-                              try {
-                                await DuoMode.save(value);
-                              } catch (_) {
-                                if (context.mounted) {
-                                  GlobalNotifications.of(context)
-                                      .showMessage('保存播放页样式失败，请重试');
-                                }
-                              }
-                            },
-                          ),
-                        ),
-                      ),
-                      if (['ios', 'android'].contains(device.operatingSystem))
+                    if ([
+                      'ios',
+                      'android',
+                    ].contains(device.operatingSystem)) ...[
+                      const SizedBox(height: 20),
+                      group([
                         ListenableBuilder(
                           listenable: audioMixing,
                           builder: (context, _) => SwitchListTile(
@@ -1545,7 +1600,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                             },
                           ),
                         ),
-                    ]),
+                      ]),
+                    ],
                     if (device.isPc &&
                         (device.operatingSystem == 'windows' ||
                             device.operatingSystem == 'macos')) ...[

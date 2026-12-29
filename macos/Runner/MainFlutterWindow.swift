@@ -478,6 +478,18 @@ class MainFlutterWindow: NSWindow {
 }
 
 extension MainFlutterWindow: NSWindowDelegate {
+  func windowDidUpdate(_ notification: Notification) {
+    guard !styleMask.contains(.fullScreen),
+          let button = standardWindowButton(.closeButton),
+          let container = button.superview?.superview,
+          container.superview === contentView?.superview else { return }
+    // Center the native controls in Flutter's 48 pt desktopTitleBarHeight.
+    let offset = frame.height - button.convert(button.bounds, to: nil).midY - 24
+    if abs(offset) >= 0.5 {
+      container.frame.origin.y += offset
+    }
+  }
+
   func windowDidMove(_ notification: Notification) {
     saveFrame(usingName: mainWindowFrameAutosaveName)
   }

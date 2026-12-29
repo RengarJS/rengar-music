@@ -16,16 +16,28 @@ void main() {
     await DuoMode.load();
     expect(DuoMode.style.value, PlayerStyle.duo);
     await DuoMode.save(PlayerStyle.flow);
+    expect(DuoMode.buttons.value, (enabled: true, seconds: 5));
+    const custom = (enabled: false, seconds: 8);
+    await DuoMode.saveButtons(custom);
+    DuoMode.buttons.value = DuoMode.defaults;
+    await DuoMode.load();
+    expect(DuoMode.buttons.value, custom);
     final backup = DataBackup(MusicStorage());
     final exported = await backup.export();
     await DuoMode.save(PlayerStyle.classic);
+    await DuoMode.saveButtons(DuoMode.defaults);
     await backup.restore(backup.parse(exported));
+    expect(DuoMode.buttons.value, custom);
     expect(DuoMode.style.value, PlayerStyle.flow);
     final raw = jsonDecode(exported) as Map;
     raw['data'][DuoMode.key] = 'bad';
     expect(() => backup.parse(jsonEncode(raw)), throwsFormatException);
     raw['data'].remove(DuoMode.key);
+    raw['data'][DuoMode.buttonsKey] = 'true:0';
+    expect(() => backup.parse(jsonEncode(raw)), throwsFormatException);
+    raw['data'].remove(DuoMode.buttonsKey);
     await backup.restore(backup.parse(jsonEncode(raw)));
+    expect(DuoMode.buttons.value, DuoMode.defaults);
     expect(DuoMode.style.value, PlayerStyle.classic);
   });
 }
