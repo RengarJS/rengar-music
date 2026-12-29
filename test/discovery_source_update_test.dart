@@ -279,7 +279,28 @@ void main() {
 
   testWidgets('手机主页显示底部导航而设置使用默认布局', (tester) async {
     await pumpHome(tester, DeviceType.mobile);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    final bar = find.byType(NavigationBar);
+    expect(tester.getSize(bar).height, 60);
+    final glass = tester.widget<AppGlass>(
+      find.ancestor(of: bar, matching: find.byType(AppGlass)),
+    );
+    expect(glass.clear, isTrue);
+    expect(glass.radius, 22);
+    expect(glass.panel, isFalse);
+    final indicator = tester.widget<AppGlass>(
+      find.byKey(const ValueKey('mobile_glass_indicator')),
+    );
+    expect(indicator.clear, isTrue);
+    expect(indicator.capsules, hasLength(1));
+    final theme = NavigationBarTheme.of(tester.element(bar));
+    expect(
+      theme.iconTheme!.resolve({WidgetState.selected})!.color,
+      theme.iconTheme!.resolve({})!.color,
+    );
+    expect(
+      theme.labelTextStyle!.resolve({WidgetState.selected})!.color,
+      theme.labelTextStyle!.resolve({})!.color,
+    );
     expect(find.byType(MusicSidebarNavigation), findsNothing);
     await tester.tap(find.text("我的"));
     await tester.pumpAndSettle();

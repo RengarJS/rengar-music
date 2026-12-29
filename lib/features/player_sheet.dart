@@ -29,7 +29,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
   late final bool isMacOS;
-  bool get autoHide => isDesktop || widget.style != PlayerStyle.classic;
+  bool mobileLyrics = false;
+  bool get autoHide =>
+      mobileLyrics || isDesktop || widget.style != PlayerStyle.classic;
   bool controlsVisible = true;
   bool pointerDown = false;
   late bool playing;
@@ -49,7 +51,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     playing =
         music.player.playing &&
         music.player.processingState == ProcessingState.ready;
-    if (autoHide) {
+    if (autoHide || device.isMobile) {
       if (device.operatingSystem == 'windows') {
         playerWindowPointerActivity.addListener(_resetControlsTimer);
       }
@@ -111,13 +113,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 
   void _resetControlsTimer() {
-    if (!autoHide) return;
     controlsTimer?.cancel();
     if (!controlsVisible && mounted) {
       setState(() => controlsVisible = true);
       _setWindowButtonsVisible(true);
     }
-    if (pointerDown || !playing) return;
+    if (!autoHide || pointerDown || !playing) return;
     controlsTimer = Timer(const Duration(seconds: 3), () {
       if (mounted && playing) {
         setState(() => controlsVisible = false);
@@ -392,7 +393,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     lyricsSize.removeListener(_onLyricsSizeChanged);
     lyricsSize.dispose();
     controlsTimer?.cancel();
-    if (autoHide) music.removeListener(_bindPlayer);
+    music.removeListener(_bindPlayer);
     playerStateSubscription?.cancel();
     playerWindowPointerActivity.removeListener(_resetControlsTimer);
     if (!controlsVisible) _setWindowButtonsVisible(true);
@@ -410,8 +411,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   static const _actionIconSize = 22.0;
 
   List<Widget> _actions() => [
-    if (!widget.wideLayout)
-      _FavoriteButton(music: music, iconSize: _actionIconSize),
+    if (!widget.wideLayout) _playbackMode(),
     IconButton(
       tooltip: '下载',
       iconSize: _actionIconSize,
@@ -446,7 +446,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       PlaybackModeMenu(music: music, iconOnly: true, iconSize: _actionIconSize);
 
   List<Widget> _transport() => [
-    _playbackMode(),
+    _FavoriteButton(music: music, iconSize: _actionIconSize),
     ..._trackButtons(),
     _queueButton(),
   ];
@@ -822,33 +822,30 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(30, 0, 30, 20),
-            child: AppGlass(
-              radius: 20,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _progress(),
-                  _animatedControls(
-                    visible: controlsVisible,
-                    direction: 1,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [..._actions()],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [..._transport()],
-                        ),
-                      ],
-                    ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _progress(),
+                _animatedControls(
+                  visible: controlsVisible,
+                  direction: 1,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [..._actions()],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [..._transport()],
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -909,23 +906,29 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
 
   Widget _standardPlayer() {
     if (!widget.wideLayout) {
-      return SafeArea(
-        child: PageView(
-          controller: mobilePages,
-          children: [
-            _mobilePlayer(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(30, 24, 30, 0),
-              child: Column(
-                children: [
-                  _mobileSongInfo(),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: Stack(
-                      alignment: Alignment.bottomCenter,
-                      children: [
-                        Positioned.fill(child: _fullLyrics()),
-                        Padding(
+      final pages = PageView(
+        controller: mobilePages,
+        onPageChanged: (page) {
+          mobileLyrics = page == 1 && ref.read(deviceInfoProvider).isMobile;
+          _resetControlsTimer();
+        },
+        children: [
+          _mobilePlayer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(30, 24, 30, 0),
+            child: Column(
+              children: [
+                _mobileSongInfo(),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Positioned.fill(child: _fullLyrics()),
+                      _animatedControls(
+                        visible: controlsVisible,
+                        direction: 1,
+                        child: Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: AppGlass(
                             radius: 32,
@@ -945,10 +948,56 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      return SafeArea(
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            pages,
+            Positioned(
+              top: 10,
+              child: IgnorePointer(
+                child: _animatedControls(
+                  visible: controlsVisible,
+                  direction: -1,
+                  child: ListenableBuilder(
+                    listenable: mobilePages,
+                    builder: (context, _) {
+                      final page = mobilePages.hasClients
+                          ? mobilePages.page ?? 0.0
+                          : 0.0;
+                      final color = Theme.of(context).colorScheme.onSurface;
+                      return Row(
+                        spacing: 5,
+                        children: [
+                          for (final (index, weight) in [
+                            1 - page,
+                            page,
+                          ].indexed)
+                            Container(
+                              key: ValueKey('player_page_bar_$index'),
+                              width: 10 + 12 * weight,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: color.withValues(
+                                  alpha: .25 + .5 * weight,
+                                ),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
           ],

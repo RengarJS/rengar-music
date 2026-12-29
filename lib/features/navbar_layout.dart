@@ -57,9 +57,12 @@ class NavbarLayout extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: SafeArea(
                 top: false,
-                child: AppGlass(
-                  radius: 32,
-                  panel: true,
+                child: PlayerGlassCard(
+                  coverUrl: ref.watch(
+                    musicControllerProvider.select(
+                      (music) => (music.resolvingSong ?? music.current)?.cover,
+                    ),
+                  ),
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -73,56 +76,73 @@ class NavbarLayout extends ConsumerWidget {
                           child: FractionallySizedBox(
                             widthFactor: 1 / 3,
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 6,
-                              ),
-                              child: AppGlass(
-                                key: const ValueKey('mobile_glass_indicator'),
-                                radius: 32,
-                                tint: scheme.secondaryContainer,
-                                panel: true,
-                                child: const SizedBox.expand(),
+                              padding: const EdgeInsets.all(5),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => AppGlass(
+                                  key: const ValueKey('mobile_glass_indicator'),
+                                  clear: true,
+                                  radius: constraints.maxHeight / 2,
+                                  capsules: [Offset.zero & constraints.biggest],
+                                  child: const SizedBox.expand(),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      NavigationBar(
-                        indicatorColor: Colors.transparent,
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        selectedIndex: tab,
-                        onDestinationSelected: selectTab,
-                        destinations: const [
-                          NavigationDestination(
-                            icon: Icon(SolarIconsOutline.compass, size: 24),
-                            selectedIcon: Icon(
-                              SolarIconsBold.compass,
-                              size: 24,
-                            ),
-                            label: '发现',
+                      NavigationBarTheme(
+                        data: NavigationBarTheme.of(context).copyWith(
+                          iconTheme: WidgetStatePropertyAll(
+                            IconThemeData(color: scheme.onSurface),
                           ),
-                          NavigationDestination(
-                            icon: Icon(
-                              SolarIconsOutline.playlistMinimalistic2,
-                              size: 24,
+                          labelTextStyle: WidgetStatePropertyAll(
+                            TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
                             ),
-                            selectedIcon: Icon(
-                              SolarIconsBold.playlistMinimalistic2,
-                              size: 24,
-                            ),
-                            label: '歌单',
                           ),
-                          NavigationDestination(
-                            icon: Icon(SolarIconsOutline.userRounded, size: 24),
-                            selectedIcon: Icon(
-                              SolarIconsBold.userRounded,
-                              size: 24,
+                        ),
+                        child: NavigationBar(
+                          height: 60,
+                          indicatorColor: Colors.transparent,
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          selectedIndex: tab,
+                          onDestinationSelected: selectTab,
+                          destinations: const [
+                            NavigationDestination(
+                              icon: Icon(SolarIconsOutline.compass, size: 24),
+                              selectedIcon: Icon(
+                                SolarIconsBold.compass,
+                                size: 24,
+                              ),
+                              label: '发现',
                             ),
-                            label: '我的',
-                          ),
-                        ],
+                            NavigationDestination(
+                              icon: Icon(
+                                SolarIconsOutline.playlistMinimalistic2,
+                                size: 24,
+                              ),
+                              selectedIcon: Icon(
+                                SolarIconsBold.playlistMinimalistic2,
+                                size: 24,
+                              ),
+                              label: '歌单',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(
+                                SolarIconsOutline.userRounded,
+                                size: 24,
+                              ),
+                              selectedIcon: Icon(
+                                SolarIconsBold.userRounded,
+                                size: 24,
+                              ),
+                              label: '我的',
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

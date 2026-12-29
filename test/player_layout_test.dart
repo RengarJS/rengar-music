@@ -772,6 +772,17 @@ void main() {
         wide ? findsOneWidget : findsNothing,
       );
       if (type != DeviceType.pc) {
+        if (!wide) {
+          expect(
+            find.ancestor(
+              of: find.byType(Slider),
+              matching: find.byType(AppGlass),
+            ),
+            findsNothing,
+          );
+          expect(find.byTooltip('下载'), findsOneWidget);
+          expect(find.byTooltip('添加到歌单'), findsOneWidget);
+        }
         final button = find.byTooltip('调节音量');
         final rect = tester.getRect(button);
         await tester.tap(button);
@@ -788,11 +799,17 @@ void main() {
           await tester.tapAt(const Offset(10, 10));
           await tester.pumpAndSettle();
           expect(find.byTooltip('展开歌词'), findsNothing);
+          final firstBar = find.byKey(const ValueKey('player_page_bar_0'));
+          expect(tester.getSize(firstBar).width, 22);
           await tester.tapAt(tester.getCenter(find.byType(LyricsPreview)));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(tester.getSize(firstBar).width, inExclusiveRange(10, 22));
           await tester.pumpAndSettle();
           expect(find.byType(LyricsView), findsOneWidget);
           expect(find.text('歌名').hitTestable(), findsOneWidget);
           expect(find.text('歌手').hitTestable(), findsOneWidget);
+          expect(tester.getSize(firstBar).width, 10);
           expect(find.byTooltip('关闭播放页'), findsNothing);
           expect(find.byKey(const ValueKey('player_cover')), findsNothing);
           final bar = find.ancestor(
@@ -805,6 +822,18 @@ void main() {
                 .overlaps(tester.getRect(find.byType(LyricsView))),
             isTrue,
           );
+          final button = find.byKey(const ValueKey('player_playback_button'));
+          player.states.add(PlayerState(true, ProcessingState.ready));
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(button.hitTestable(), findsNothing);
+          await tester.tapAt(tester.getCenter(find.byType(LyricsView)));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(button.hitTestable(), findsOneWidget);
+          player.states.add(PlayerState(false, ProcessingState.ready));
+          await tester.pump(const Duration(seconds: 4));
+          expect(button.hitTestable(), findsOneWidget);
           await tester.drag(find.byType(LyricsView), const Offset(310, 0));
           await tester.pumpAndSettle();
           expect(find.byType(LyricsPreview), findsOneWidget);

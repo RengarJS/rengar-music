@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/mini_player.dart' show PlayerGlassCard;
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';

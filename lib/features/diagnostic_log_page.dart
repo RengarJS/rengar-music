@@ -291,8 +291,8 @@ class _LogEntries extends StatelessWidget {
     final entries = _parseEntries(contents);
     return Column(
       children: [
-        for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0) const Divider(height: 1),
+        for (var i = entries.length - 1; i >= 0; i--) ...[
+          if (i < entries.length - 1) const Divider(height: 1),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
