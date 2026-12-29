@@ -25,22 +25,23 @@ Widget? _appBarBackButton(BuildContext context) {
   final policy = context
       .dependOnInheritedWidgetOfExactType<BackTooltipPolicy>();
   final route = ModalRoute.of(context);
-  if (policy?.hideTooltip != true ||
-      route?.impliesAppBarDismissal != true ||
-      (route is PageRoute && route.fullscreenDialog)) {
-    return null;
+  if (route?.impliesAppBarDismissal != true) return null;
+  final style = InsetGlassIconButton.style(context, 34);
+  if (route is PageRoute && route.fullscreenDialog) {
+    return CloseButton(style: style);
   }
+  if (policy?.hideTooltip != true) return BackButton(style: style);
   return Semantics(
     key: const ValueKey('desktop_back_button'),
     label: MaterialLocalizations.of(context).backButtonTooltip,
     button: true,
     onTap: () => Navigator.maybePop(context),
-    child: const ExcludeSemantics(
+    child: ExcludeSemantics(
       child: TooltipVisibility(
         visible: false,
         child: Center(
           child: BackButton(
-            style: ButtonStyle(
+            style: style.copyWith(
               minimumSize: WidgetStatePropertyAll(Size.zero),
               fixedSize: WidgetStatePropertyAll(Size.square(36)),
               padding: WidgetStatePropertyAll(EdgeInsets.zero),

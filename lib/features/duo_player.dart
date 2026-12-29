@@ -111,10 +111,10 @@ class _DuoPlayer extends StatelessWidget {
                             child: _animatedControls(
                               visible: controlsVisible,
                               direction: -1,
-                              child: IconButton(
+                              child: InsetGlassIconButton(
                                 tooltip: '关闭播放页',
                                 onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(
+                                icon: Icon(
                                   SolarIconsOutline.altArrowDown,
                                   size: 24,
                                   color: Colors.white70,

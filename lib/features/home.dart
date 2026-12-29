@@ -834,8 +834,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           ),
           sliver: SliverList.list(
             children: [
-              searchEntry(),
-              const SizedBox(height: 30),
+              if (!sideNavigation) ...[
+                searchEntry(),
+                const SizedBox(height: 30),
+              ],
               LocalPlaylists(music: music, wideLayout: sideNavigation),
             ],
           ),
@@ -857,26 +859,23 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           ),
           sliver: SliverList.list(
             children: [
-              Row(
-                children: [
-                  Expanded(child: searchEntry()),
-                  const SizedBox(width: 10),
-                  IconButton(
-                    tooltip: '设置',
-                    onPressed: () =>
-                        openPage('设置', settingsPage, showPlayer: false),
-                    icon: const Icon(SolarIconsOutline.settings, size: 24),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: .55),
-                      minimumSize: const Size(54, 54),
+              if (!sideNavigation) ...[
+                Row(
+                  children: [
+                    Expanded(child: searchEntry()),
+                    const SizedBox(width: 10),
+                    InsetGlassIconButton(
+                      tooltip: '设置',
+                      onPressed: () =>
+                          openPage('设置', settingsPage, showPlayer: false),
+                      diameter: 46,
+                      target: const Size.square(54),
+                      icon: Icon(SolarIconsOutline.settings, size: 24),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 30),
+                  ],
+                ),
+                const SizedBox(height: 30),
+              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final columns = sideNavigation && constraints.maxWidth >= 680

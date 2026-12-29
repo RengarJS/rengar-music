@@ -871,9 +871,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             Positioned(
               left: 0,
               top: 0,
-              child: IconButton(
+              child: InsetGlassIconButton(
                 tooltip: group.artist ? '返回歌手列表' : '返回专辑列表',
-                icon: const Icon(SolarIconsOutline.arrowLeft, size: 22),
+                icon: Icon(SolarIconsOutline.arrowLeft),
                 onPressed: () {
                   if (_returnCard != null) return;
                   final box =

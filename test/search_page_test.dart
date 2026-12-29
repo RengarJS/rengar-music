@@ -499,7 +499,7 @@ void main() {
         await tester.tap(
           device == DeviceType.mobile
               ? find.text("搜索歌曲或歌手").first
-              : find.byTooltip("搜索"),
+              : find.byType(MusicSearchBar).first,
         );
         await tester.pumpAndSettle();
       }

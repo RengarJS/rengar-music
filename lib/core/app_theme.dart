@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -19,10 +20,10 @@ final _themeCache = <(AppThemeColor, Brightness), ThemeData>{};
 
 /// Builds the application theme with neutral surfaces and the selected accent.
 ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) =>
-    _themeCache.putIfAbsent(
-      (color, brightness),
-      () => _buildAppTheme(color, brightness),
-    );
+    _themeCache.putIfAbsent((
+      color,
+      brightness,
+    ), () => _buildAppTheme(color, brightness));
 
 ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
   final neutral = ColorScheme.fromSeed(
@@ -64,9 +65,9 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
     navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface),
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) =>
-          const Icon(SolarIconsOutline.arrowLeft, size: 22),
+          AppGlass.insetIcon(const Icon(SolarIconsOutline.arrowLeft, size: 20)),
       closeButtonIconBuilder: (_) =>
-          const Icon(SolarIconsOutline.closeCircle, size: 22),
+          AppGlass.insetIcon(const Icon(Icons.close, size: 20)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: overlayColor,

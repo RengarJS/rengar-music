@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/data_backup.dart';
@@ -59,13 +60,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 540));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              AppGlass(child: SizedBox(width: 80, height: 40)),
-              Expanded(child: GlassSettingsPage()),
-            ],
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                AppGlass(child: SizedBox(width: 80, height: 40)),
+                Expanded(child: GlassSettingsPage()),
+              ],
+            ),
           ),
         ),
       ),

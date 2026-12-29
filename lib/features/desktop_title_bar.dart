@@ -123,14 +123,14 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                       children: [
                         _navigationButton(
                           '返回',
-                          SolarIconsOutline.roundArrowLeft,
+                          SolarIconsOutline.arrowLeft,
                           widget.navigation!.canGoBack
                               ? widget.navigation!.back
                               : null,
                         ),
                         _navigationButton(
                           '前进',
-                          SolarIconsOutline.roundArrowRight,
+                          SolarIconsOutline.arrowRight,
                           widget.navigation!.canGoForward
                               ? widget.navigation!.forward
                               : null,
@@ -221,12 +221,12 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
     String label,
     IconData icon,
     VoidCallback? onPressed,
-  ) => IconButton(
+  ) => InsetGlassIconButton(
     tooltip: label,
     onPressed: onPressed,
-    padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-    icon: Icon(icon, size: 24),
+    diameter: 30,
+    target: const Size.square(36),
+    icon: Icon(icon, size: 18),
   );
 
   Widget _button(
@@ -333,14 +333,13 @@ class _TitleSearchState extends State<_TitleSearch> {
               ? const SizedBox(width: 0, height: 36)
               : SizedBox(
                   width: 36,
-                  child: IconButton(
+                  child: InsetGlassIconButton(
                     tooltip: expanded ? '收起搜索' : '展开搜索',
-                    padding: EdgeInsets.zero,
+                    diameter: 30,
+                    target: const Size.square(36),
                     icon: Icon(
-                      expanded
-                          ? SolarIconsOutline.closeCircle
-                          : SolarIconsOutline.magnifier,
-                      size: 20,
+                      expanded ? Icons.close : SolarIconsOutline.magnifier,
+                      size: 18,
                     ),
                     onPressed: () {
                       setState(() => expanded = !expanded);

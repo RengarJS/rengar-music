@@ -33,12 +33,51 @@ void main() {
     await show(0, 80);
     expect(find.byIcon(SolarIconsOutline.magnifier), findsNothing);
     expect(find.byTooltip('设置'), findsOneWidget);
-    final glass = tester.widget<AppGlass>(find.byType(AppGlass));
+    final settings = find.widgetWithIcon(
+      InsetGlassIconButton,
+      SolarIconsOutline.settings,
+    );
+    expect(tester.getSize(settings), const Size(56, 48));
+    final ink = find.descendant(of: settings, matching: find.byType(InkWell));
+    final border = tester.widget<InkWell>(ink).customBorder!;
+    final rect = tester.getRect(ink);
+    expect(
+      border.getOuterPath(rect).getBounds(),
+      Rect.fromCircle(center: tester.getCenter(settings), radius: 18),
+    );
+    final surfaces = tester.widgetList<AppGlass>(find.byType(AppGlass));
+    expect(
+      surfaces.where((g) => g.capsules!.single.size == const Size.square(36)),
+      hasLength(2),
+    );
+    final glass = tester.widget<AppGlass>(
+      find.descendant(
+        of: find.byKey(const ValueKey('sidebar_indicator')),
+        matching: find.byType(AppGlass),
+      ),
+    );
     expect(glass.clear, isTrue);
     expect(glass.capsules!.single.size, indicator().size);
+    final buttons = find.byType(InsetGlassButton);
+    Color? hover(int index) => tester
+        .widget<InkWell>(
+          find.descendant(
+            of: buttons.at(index),
+            matching: find.byType(InkWell),
+          ),
+        )
+        .hoverColor;
+    expect(hover(0), Colors.transparent);
+    expect(
+      hover(1),
+      Theme.of(tester.element(buttons.first)).colorScheme.primary
+          .withValues(alpha: .08),
+    );
     final start = indicator();
     expect(start.width, 136);
     await show(2, 80);
+    expect(hover(2), Colors.transparent);
+    expect(hover(0), hover(1));
     await tester.pump(kThemeAnimationDuration ~/ 2);
     await show(2, 40);
     expect(indicator().width, 96);

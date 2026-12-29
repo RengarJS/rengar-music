@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,30 @@ import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 
 void main() {
+  testWidgets('手机二级页圆形内凹返回键能返回首页', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(AppThemeColor.lavender, Brightness.light),
+          home: const Scaffold(),
+        ),
+      ),
+    );
+    Navigator.of(tester.element(find.byType(Scaffold))).push(
+      MaterialPageRoute<void>(
+        builder: (context) =>
+            Scaffold(appBar: musicAppBar(context, title: '详情')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final back = find.byType(BackButton);
+    final icon = find.descendant(of: back, matching: find.byType(AppGlass));
+    expect(tester.getSize(icon), const Size.square(34));
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('详情'), findsNothing);
+  });
+
   testWidgets('详情导航上滑收起、反向滚动重新显示', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

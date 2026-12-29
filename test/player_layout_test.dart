@@ -31,11 +31,6 @@ class _Player extends Fake implements AudioPlayer {
   Stream<Duration?> get durationStream => const Stream.empty();
   @override
   Duration? duration;
-  Duration? sought;
-  @override
-  Future<void> seek(Duration? position, {int? index}) async {
-    sought = position;
-  }
 
   @override
   Stream<Duration> get positionStream => const Stream.empty();
@@ -106,17 +101,6 @@ class _SwipeMusic extends _Music {
     notifyListeners();
   }
 }
-
-double _miniOpacity(WidgetTester tester) => tester
-    .widget<Opacity>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('mini_progress')),
-            matching: find.byType(Opacity),
-          )
-          .first,
-    )
-    .opacity;
 
 void main() {
   testWidgets('Duo 滑动复用远端封面，切歌后展开新封面', (tester) async {
@@ -461,68 +445,16 @@ void main() {
     });
   }
 
-  testWidgets('PC 迷你进度条悬停展开，拖动预览并跳转', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final music = _SwipeMusic();
-    addTearDown(music.dispose);
-    music.testPlayer.duration = const Duration(minutes: 4);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          deviceInfoProvider.overrideWithValue(
-            const AppDeviceInfo(
-              type: DeviceType.pc,
-              operatingSystem: 'test',
-              operatingSystemVersion: '',
-            ),
-          ),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: MusicMiniPlayer(music: music, wideLayout: true),
-            ),
-          ),
-        ),
-      ),
-    );
-    final bar = find.byKey(const ValueKey('mini_progress'));
-    final rect = tester.getRect(bar);
-    expect(_miniOpacity(tester), lessThan(1));
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer();
-    await mouse.moveTo(rect.center);
-    await tester.pumpAndSettle();
-    expect(tester.getSize(bar).height, greaterThan(rect.height));
-    expect(_miniOpacity(tester), 1);
-    final times = find.textContaining(RegExp(r'\d+:\d{2}'));
-    expect(times, findsNothing);
-    await mouse.down(rect.center);
-    await mouse.moveTo(rect.center.translate(rect.width / 4, 0));
-    await tester.pump();
-    expect(times, findsNothing);
-    expect(
-      tester.widget<LinearProgressIndicator>(bar).value,
-      closeTo(.75, .001),
-    );
-    expect(music.testPlayer.sought, isNull);
-    await mouse.up();
-    await mouse.moveTo(Offset.zero);
-    await tester.pumpAndSettle();
-    expect(music.testPlayer.sought, const Duration(minutes: 3));
-    expect(music.resolvingSong, isNull);
-    expect(tester.getRect(bar), rect);
-    expect(find.text('04:00'), findsNothing);
-  });
-
   testWidgets('播放暂停向上切换，加载中断动画，完成后恢复播放键', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final player = _Player();
     final music = _Music(player)..current = _SwipeMusic.first;
     addTearDown(music.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: MusicMiniPlayer(music: music)),
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: MusicMiniPlayer(music: music)),
+        ),
       ),
     );
     final play = find.byIcon(SolarIconsBold.play);
@@ -549,11 +481,13 @@ void main() {
     final music = _SwipeMusic();
     addTearDown(music.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: music,
-            builder: (_, _) => MusicMiniPlayer(music: music),
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: music,
+              builder: (_, _) => MusicMiniPlayer(music: music),
+            ),
           ),
         ),
       ),
@@ -813,20 +747,11 @@ void main() {
       );
       if (wide) expect(find.byTooltip('上一首'), findsOneWidget);
       if (wide) expect(find.byTooltip('下一首'), findsOneWidget);
-      final bar = tester.getRect(find.byKey(const ValueKey('mini_progress')));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
       final page = find.byKey(const ValueKey('player_page'));
-      final miniY = type == DeviceType.pc ? bar.center.dy : null;
-      if (type != DeviceType.pc) {
-        final touch = await tester.startGesture(bar.center.translate(0, -9));
-        await tester.pump();
-        expect(_miniOpacity(tester), 1);
-        await touch.moveTo(bar.center.translate(bar.width / 4, 0));
-        await touch.up();
-        await tester.pumpAndSettle();
-        expect(_miniOpacity(tester), lessThan(1));
-        expect(player.sought, const Duration(minutes: 3));
-        expect(find.byTooltip('关闭播放页'), findsNothing);
-      }
+      final miniY = type == DeviceType.pc
+          ? tester.getTopLeft(find.byType(MusicMiniPlayer)).dy
+          : null;
       await tester.tap(find.text('歌名'));
       if (miniY != null) {
         await tester.pump();

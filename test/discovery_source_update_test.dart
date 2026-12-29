@@ -293,6 +293,19 @@ void main() {
   });
 
   for (final type in [DeviceType.pc, DeviceType.pad, DeviceType.mobile]) {
+    testWidgets('$type 歌单和我的仅手机显示页内搜索栏', (tester) async {
+      await pumpHome(tester, type);
+      for (final tab in ['歌单', '我的']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(MusicSearchBar),
+          type == DeviceType.mobile ? findsOneWidget : findsNothing,
+        );
+      }
+      expect(find.byTooltip('设置'), findsOneWidget);
+    });
+
     testWidgets('$type 歌单路由连续进入时仅电脑保留侧栏', (tester) async {
       await pumpHome(tester, type);
       final navigator = tester.state<NavigatorState>(

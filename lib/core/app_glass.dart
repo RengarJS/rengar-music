@@ -15,6 +15,16 @@ class AppGlass extends ConsumerWidget {
     this.clear = false,
     this.capsules,
   });
+  factory AppGlass.insetIcon(Widget icon, {double diameter = 34}) => AppGlass(
+    clear: true,
+    radius: diameter / 2,
+    capsules: [Rect.fromLTWH(0, 0, diameter, diameter)],
+    child: SizedBox.square(
+      dimension: diameter,
+      child: Center(child: icon),
+    ),
+  );
+
   final List<Rect>? capsules;
   final Widget child;
   final double radius;
@@ -84,6 +94,104 @@ class AppGlass extends ConsumerWidget {
         ),
         Material(type: MaterialType.transparency, child: child),
       ],
+    );
+  }
+}
+
+class InsetGlassIconButton extends StatelessWidget {
+  const InsetGlassIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.diameter = 34,
+    this.target = const Size.square(48),
+  });
+
+  final Icon icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double diameter;
+  final Size target;
+
+  static ButtonStyle style(BuildContext context, double diameter) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return ButtonStyle(
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      shape: WidgetStatePropertyAll(_InsetCircleBorder(diameter)),
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return Colors.transparent;
+        if (states.contains(WidgetState.pressed)) {
+          return primary.withValues(alpha: .15);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return primary.withValues(alpha: .12);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return primary.withValues(alpha: .07);
+        }
+        return Colors.transparent;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: target,
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: style(context, diameter),
+      icon: AppGlass.insetIcon(icon, diameter: diameter),
+    ),
+  );
+}
+
+// Keep Material ink inside the recess without shrinking the hit target.
+class _InsetCircleBorder extends CircleBorder {
+  const _InsetCircleBorder(this.diameter, {super.side, super.eccentricity});
+
+  @override
+  CircleBorder copyWith({BorderSide? side, double? eccentricity}) =>
+      _InsetCircleBorder(
+        diameter,
+        side: side ?? this.side,
+        eccentricity: eccentricity ?? this.eccentricity,
+      );
+  final double diameter;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      Path()
+        ..addOval(Rect.fromCircle(center: rect.center, radius: diameter / 2));
+}
+
+class InsetGlassButton extends StatelessWidget {
+  const InsetGlassButton({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+    this.border = const StadiumBorder(),
+  });
+
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+  final ShapeBorder border;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return InkWell(
+      onTap: onTap,
+      customBorder: border,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: selected
+          ? Colors.transparent
+          : primary.withValues(alpha: .08),
+      splashColor: primary.withValues(alpha: .12),
+      child: child,
     );
   }
 }

@@ -54,13 +54,11 @@ class _PlaybackProgress extends StatefulWidget {
     super.key,
     required this.music,
     this.qualityVisible = true,
-    this.mini = false,
     this.desktopControls,
   });
 
   final MusicController music;
   final bool qualityVisible;
-  final bool mini;
   final Widget? desktopControls;
   AudioPlayer get player => music.player;
 
@@ -71,9 +69,6 @@ class _PlaybackProgress extends StatefulWidget {
 class _PlaybackProgressState extends State<_PlaybackProgress> {
   double? dragPosition;
   int seekGeneration = 0;
-  bool _hovered = false;
-  bool _pressed = false;
-
   Future<void> _seek(double value) async {
     final generation = seekGeneration;
     try {
@@ -83,65 +78,6 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
         setState(() => dragPosition = null);
       }
     }
-  }
-
-  Widget _miniProgress(double position, double total) {
-    final active = _hovered || _pressed;
-    final fraction = total == 0 ? 0.0 : position / total;
-    return MouseRegion(
-      cursor: total > 0 ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          double at(Offset point) =>
-              (point.dx / constraints.maxWidth).clamp(0.0, 1.0) * total;
-          return Listener(
-            onPointerDown: (_) => setState(() => _pressed = true),
-            onPointerUp: (_) => setState(() => _pressed = false),
-            onPointerCancel: (_) => setState(() => _pressed = false),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: total == 0
-                  ? null
-                  : (event) => _seek(at(event.localPosition)),
-              onHorizontalDragStart: total == 0
-                  ? null
-                  : (event) {
-                      seekGeneration++;
-                      setState(() => dragPosition = at(event.localPosition));
-                    },
-              onHorizontalDragUpdate: total == 0
-                  ? null
-                  : (event) =>
-                        setState(() => dragPosition = at(event.localPosition)),
-              onHorizontalDragEnd: total == 0
-                  ? null
-                  : (_) => _seek(dragPosition!),
-              onHorizontalDragCancel: () {
-                setState(() => dragPosition = null);
-              },
-              child: Align(
-                alignment: Alignment.center,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  height: active ? 9 : 4,
-                  child: Opacity(
-                    opacity: active ? 1 : .55,
-                    child: LinearProgressIndicator(
-                      key: const ValueKey('mini_progress'),
-                      borderRadius: BorderRadius.circular(5),
-                      value: fraction,
-                      semanticsLabel: '播放进度',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
   }
 
   @override
@@ -167,9 +103,6 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                         (positionSnapshot.data ?? Duration.zero).inMilliseconds
                             .toDouble())
                     .clamp(0.0, durationMs);
-            if (widget.mini) {
-              return _miniProgress(positionMs, durationMs);
-            }
             final bufferedMs = (bufferedSnapshot.data ?? Duration.zero)
                 .inMilliseconds
                 .toDouble()
@@ -580,21 +513,14 @@ class _SleepTimerCountdown extends StatelessWidget {
 }
 
 class _MiniPlayerCard extends StatelessWidget {
-  const _MiniPlayerCard({
-    required this.progress,
-    required this.progressHeight,
-    required this.coverUrl,
-    required this.children,
-  });
+  const _MiniPlayerCard({required this.coverUrl, required this.children});
 
-  final Widget progress;
-  final double progressHeight;
   final String? coverUrl;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final card = ValueListenableBuilder(
+    return ValueListenableBuilder(
       valueListenable: GlassSettings.current,
       builder: (_, settings, child) => AppGlass(
         radius: 22,
@@ -615,21 +541,6 @@ class _MiniPlayerCard extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         child: Row(children: children),
       ),
-    );
-    return Stack(
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: progressHeight / 2),
-          child: card,
-        ),
-        Positioned(
-          top: 0,
-          left: 18,
-          right: 18,
-          height: progressHeight,
-          child: progress,
-        ),
-      ],
     );
   }
 }
@@ -913,12 +824,6 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
         onTap: () => _openPlayer(context),
         hoverColor: Colors.transparent,
         child: _MiniPlayerCard(
-          progressHeight: _isDesktop ? 10 : 24,
-          progress: _PlaybackProgress(
-            key: ValueKey((music.player, song.source, song.sourceId, song.id)),
-            music: music,
-            mini: true,
-          ),
           coverUrl: song.cover,
           children: [
             Expanded(

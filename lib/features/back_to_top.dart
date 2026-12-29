@@ -82,7 +82,6 @@ class _BackToTopState extends State<BackToTop> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: Stack(
@@ -96,38 +95,13 @@ class _BackToTopState extends State<BackToTop> {
               child: AnimatedOpacity(
                 opacity: _visible ? 1 : 0,
                 duration: const Duration(milliseconds: 180),
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: Tooltip(
-                    message: '回到顶部',
-                    child: Material(
-                      color: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: InkWell(
-                        customBorder: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        onTap: _scrollToTop,
-                        child: Center(
-                          child: AppGlass(
-                            radius: 12,
-                            tint: colorScheme.primaryContainer,
-                            panel: true,
-                            child: SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: Icon(
-                                SolarIconsOutline.arrowUp,
-                                size: 20,
-                                color: colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InsetGlassIconButton(
+                    diameter: 36,
+                    tooltip: '回到顶部',
+                    onPressed: _scrollToTop,
+                    icon: const Icon(SolarIconsOutline.arrowUp, size: 20),
                   ),
                 ),
               ),

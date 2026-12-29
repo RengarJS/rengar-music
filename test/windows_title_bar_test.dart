@@ -1,3 +1,4 @@
+import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,6 +109,13 @@ void main() {
 
     final buttons = find.byType(IconButton);
     expect(buttons, findsNWidgets(2));
+    expect(find.byIcon(SolarIconsOutline.arrowLeft), findsOneWidget);
+    expect(find.byIcon(SolarIconsOutline.arrowRight), findsOneWidget);
+    for (final button in tester.widgetList<IconButton>(buttons)) {
+      final glass = button.icon as AppGlass;
+      expect(glass.capsules!.single.size, const Size.square(30));
+      expect(glass.clear, isTrue);
+    }
     expect(tester.getTopLeft(buttons.first).dx, 78);
     expect(tester.widget<IconButton>(buttons.first).onPressed, isNull);
 

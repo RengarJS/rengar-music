@@ -209,17 +209,17 @@ class MusicSidebarNavigation extends StatelessWidget {
                               child: Tooltip(
                                 message: option.label,
                                 positionDelegate: _sidebarTooltipPosition,
-                                child: _SidebarDestinationButton(
-                                  width: 56,
-                                  progress: 0,
-                                  showLabel: false,
-                                  iconSize: iconSize,
-                                  label: option.label,
-                                  icon: option.icon,
-                                  selectedIcon: option.icon,
-                                  selected: false,
-                                  indicatorExtension: 0,
-                                  onTap: () => themeController.selectMode(
+                                child: InsetGlassIconButton(
+                                  target: const Size(56, _destinationHeight),
+                                  diameter: 36,
+                                  icon: Icon(
+                                    option.icon,
+                                    size: iconSize,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                  onPressed: () => themeController.selectMode(
                                     _themeModeOptions[(index + 1) %
                                             _themeModeOptions.length]
                                         .mode,
@@ -234,17 +234,17 @@ class MusicSidebarNavigation extends StatelessWidget {
                           child: Tooltip(
                             message: '设置',
                             positionDelegate: _sidebarTooltipPosition,
-                            child: _SidebarDestinationButton(
-                              width: 56,
-                              progress: 0,
-                              showLabel: false,
-                              iconSize: iconSize,
-                              label: '设置',
-                              icon: SolarIconsOutline.settings,
-                              selectedIcon: SolarIconsOutline.settings,
-                              selected: false,
-                              indicatorExtension: 0,
-                              onTap: onSettings,
+                            child: InsetGlassIconButton(
+                              target: const Size(56, _destinationHeight),
+                              diameter: 36,
+                              icon: Icon(
+                                SolarIconsOutline.settings,
+                                size: iconSize,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                              onPressed: onSettings,
                             ),
                           ),
                         ),
@@ -265,7 +265,6 @@ class _SidebarDestinationButton extends StatelessWidget {
   const _SidebarDestinationButton({
     required this.width,
     required this.progress,
-    this.showLabel = true,
     required this.iconSize,
     required this.label,
     required this.icon,
@@ -277,7 +276,6 @@ class _SidebarDestinationButton extends StatelessWidget {
 
   final double width;
   final double progress;
-  final bool showLabel;
   final double iconSize;
   final String label;
   final IconData icon;
@@ -298,16 +296,12 @@ class _SidebarDestinationButton extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: InsetGlassButton(
+          selected: selected,
           onTap: onTap,
-          mouseCursor: SystemMouseCursors.click,
-          customBorder: _SidebarHoverBorder(
+          border: _SidebarHoverBorder(
             rightInset: width - (56 + indicatorExtension),
           ),
-          hoverColor: selected
-              ? Colors.transparent
-              : scheme.primary.withValues(alpha: .08),
-          splashColor: scheme.primary.withValues(alpha: .12),
           child: SizedBox(
             width: width,
             height: _destinationHeight,
@@ -325,26 +319,25 @@ class _SidebarDestinationButton extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (showLabel)
-                  Expanded(
-                    child: ClipRect(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Opacity(
-                          opacity: progress,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textStyle?.copyWith(
-                              fontSize: (textStyle.fontSize ?? 12) + 2,
-                              color: scheme.onSurface,
-                            ),
+                Expanded(
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Opacity(
+                        opacity: progress,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textStyle?.copyWith(
+                            fontSize: (textStyle.fontSize ?? 12) + 2,
+                            color: scheme.onSurface,
                           ),
                         ),
                       ),
                     ),
                   ),
+                ),
               ],
             ),
           ),

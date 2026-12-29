@@ -626,8 +626,8 @@ class RecommendationsState extends State<Recommendations> {
     final scheme = Theme.of(context).colorScheme;
     final chip = Semantics(
       selected: selected,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(28),
+      child: InsetGlassButton(
+        selected: selected,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
@@ -848,7 +848,8 @@ class RecommendationsState extends State<Recommendations> {
                                   ],
                                 ),
                               ),
-                              IconButton(
+                              InsetGlassIconButton(
+                                target: const Size.square(40),
                                 key: _categoryButton,
                                 tooltip: categoriesExpanded ? '收起分类' : '更多分类',
                                 onPressed: () => categoriesExpanded
@@ -904,33 +905,38 @@ class RecommendationsState extends State<Recommendations> {
                                 ),
                               ),
                             ),
-                            TextButton(
-                              onPressed:
-                                  selected == null ||
-                                      playlists.isEmpty ||
-                                      loading
-                                  ? null
-                                  : () {
-                                      final id = providerId!;
-                                      final category = selected!;
-                                      final initial = playlists;
-                                      final nextCursor = cursor;
-                                      final wideLayout = widget.wideLayout;
-                                      Navigator.of(context).push(
-                                        desktopNavbarRoute(
-                                          builder: (_) =>
-                                              _CategoryPlaylistsPage(
-                                                music: music,
-                                                providerId: id,
-                                                category: category,
-                                                initialPlaylists: initial,
-                                                initialCursor: nextCursor,
-                                                wideLayout: wideLayout,
-                                              ),
-                                        ),
-                                      );
-                                    },
-                              child: const Text('查看全部 ›'),
+                            InsetGlassRow(
+                              selectedIndex: 0,
+                              children: [
+                                TextButton(
+                                  onPressed:
+                                      selected == null ||
+                                          playlists.isEmpty ||
+                                          loading
+                                      ? null
+                                      : () {
+                                          final id = providerId!;
+                                          final category = selected!;
+                                          final initial = playlists;
+                                          final nextCursor = cursor;
+                                          final wideLayout = widget.wideLayout;
+                                          Navigator.of(context).push(
+                                            desktopNavbarRoute(
+                                              builder: (_) =>
+                                                  _CategoryPlaylistsPage(
+                                                    music: music,
+                                                    providerId: id,
+                                                    category: category,
+                                                    initialPlaylists: initial,
+                                                    initialCursor: nextCursor,
+                                                    wideLayout: wideLayout,
+                                                  ),
+                                            ),
+                                          );
+                                        },
+                                  child: const Text('查看全部 ›'),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -1125,7 +1131,8 @@ class RecommendationsState extends State<Recommendations> {
                                       ],
                                     ),
                                   ),
-                                  IconButton(
+                                  InsetGlassIconButton(
+                                    target: const Size.square(40),
                                     key: _chartButton,
                                     tooltip: chartsExpanded ? '收起榜单' : '更多榜单',
                                     onPressed: () => chartsExpanded
@@ -1155,22 +1162,17 @@ class RecommendationsState extends State<Recommendations> {
                               Expanded(child: chartHeading(chartTitle!)),
                               if (chartSongs.isNotEmpty &&
                                   music.canPlaySong(chartSongs.first))
-                                AppGlass(
-                                  radius: 20,
-                                  panel: true,
-                                  tint: Theme.of(context)
-                                      .colorScheme
-                                      .primaryContainer,
-                                  child: IconButton(
-                                    tooltip: '播放榜单',
-                                    onPressed: () => music.play(
-                                      chartSongs.first,
-                                      songs: chartSongs,
-                                    ),
-                                    icon: const Icon(
-                                      SolarIconsBold.play,
-                                      size: 20,
-                                    ),
+                                InsetGlassIconButton(
+                                  diameter: 40,
+                                  target: const Size.square(40),
+                                  tooltip: '播放榜单',
+                                  onPressed: () => music.play(
+                                    chartSongs.first,
+                                    songs: chartSongs,
+                                  ),
+                                  icon: const Icon(
+                                    SolarIconsBold.play,
+                                    size: 20,
                                   ),
                                 ),
                             ],
@@ -1859,11 +1861,32 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     final copy = widget.isRank
         ? null
         : widget.music.collectedPlaylist(widget.playlist);
+    final style = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      backgroundBuilder: (context, states, child) => Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => AppGlass(
+                radius: constraints.maxHeight / 2,
+                capsules: [Offset.zero & constraints.biggest],
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          ?child,
+        ],
+      ),
+    );
     return Wrap(
       spacing: 10,
       runSpacing: 10,
       children: [
-        GlassPlayAllButton(
+        TextButton.icon(
+          style: style,
+          icon: const Icon(SolarIconsBold.play, size: 18),
+          label: const Text('播放全部'),
           onPressed: songs.isEmpty || !widget.music.canPlaySong(songs.first)
               ? null
               : () => widget.music.play(
@@ -1874,7 +1897,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                 ),
         ),
         if (!widget.isRank)
-          OutlinedButton.icon(
+          TextButton.icon(
+            style: style,
             onPressed: collecting || copy != null ? null : collect,
             icon: Icon(
               copy == null ? SolarIconsOutline.heart : SolarIconsBold.heart,

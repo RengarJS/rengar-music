@@ -525,10 +525,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
       padding: EdgeInsets.fromLTRB(30, topPadding + 8, 30, 0),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: IconButton(
+        child: InsetGlassIconButton(
           tooltip: '关闭播放页',
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
+          icon: Icon(SolarIconsOutline.altArrowDown, size: 24),
         ),
       ),
     );
@@ -771,10 +771,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         direction: -1,
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: IconButton(
+                          child: InsetGlassIconButton(
                             tooltip: '关闭播放页',
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(
+                            icon: Icon(
                               SolarIconsOutline.altArrowDown,
                               size: 24,
                             ),
