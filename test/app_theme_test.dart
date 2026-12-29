@@ -28,6 +28,21 @@ void main() {
       for (final color in AppThemeColor.values) {
         final theme = buildAppTheme(color, brightness);
         final scheme = theme.colorScheme;
+        expect(theme.cardTheme.color, scheme.surfaceContainerLow);
+        expect(
+          scheme.surfaceContainerLow.computeLuminance(),
+          greaterThan(theme.scaffoldBackgroundColor.computeLuminance()),
+        );
+        if (brightness == Brightness.light) {
+          expect(theme.cardTheme.color, Colors.white);
+        }
+        expect(theme.hoverColor, Colors.transparent);
+        final overlayColor = theme.iconButtonTheme.style!.overlayColor!;
+        expect(overlayColor.resolve({WidgetState.hovered}), theme.hoverColor);
+        expect(
+          overlayColor.resolve({WidgetState.hovered, WidgetState.pressed}),
+          isNull,
+        );
         primaries.add(scheme.primary);
 
         final surfaces = [
@@ -166,7 +181,11 @@ void main() {
             )
             .map((material) => material.color)
             .firstWhere((color) => color == theme.dialogTheme.backgroundColor);
-        return (scaffold: scaffoldColor, sheet: sheetColor, dialog: dialogColor);
+        return (
+          scaffold: scaffoldColor,
+          sheet: sheetColor,
+          dialog: dialogColor,
+        );
       }
 
       final first = await measure(lavender);

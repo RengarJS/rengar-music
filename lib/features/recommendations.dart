@@ -686,7 +686,7 @@ class RecommendationsState extends State<Recommendations> {
                   padding: EdgeInsets.fromLTRB(
                     24,
                     hasTitleBarSearch
-                        ? widget.topInset + 8
+                        ? widget.topInset + 16
                         : widget.topInset + (searchBar == null ? 24 : 105),
                     24,
                     24 + PlayerInset.of(context),
@@ -735,7 +735,7 @@ class RecommendationsState extends State<Recommendations> {
               padding: EdgeInsets.fromLTRB(
                 widget.leftPadding,
                 hasTitleBarSearch
-                    ? widget.topInset + 8
+                    ? widget.topInset + 16
                     : widget.topInset + (searchBar == null ? 16 : 86),
                 rightInset,
                 36,
@@ -1223,8 +1223,8 @@ class RecommendationsState extends State<Recommendations> {
                               child: ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: SizedBox(
-                                  width: 54,
-                                  height: 54,
+                                  width: 52,
+                                  height: 52,
                                   child: Artwork(url: song.cover, radius: 9),
                                 ),
                                 minTileHeight: 72,
@@ -1248,8 +1248,8 @@ class RecommendationsState extends State<Recommendations> {
                                     child: ListTile(
                                       contentPadding: EdgeInsets.zero,
                                       leading: SizedBox(
-                                        width: 54,
-                                        height: 54,
+                                        width: 52,
+                                        height: 52,
                                         child: Artwork(
                                           url: song.cover,
                                           radius: 9,

@@ -68,11 +68,7 @@ void main() {
         )
         .hoverColor;
     expect(hover(0), Colors.transparent);
-    expect(
-      hover(1),
-      Theme.of(tester.element(buttons.first)).colorScheme.primary
-          .withValues(alpha: .08),
-    );
+    expect(hover(1), isNull);
     final start = indicator();
     expect(start.width, 136);
     await show(2, 80);

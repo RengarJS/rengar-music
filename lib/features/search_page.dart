@@ -19,6 +19,9 @@ import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/recommendations.dart';
 
+double _cardImageSize(double width, bool insetArtist) =>
+    math.max(0, insetArtist ? math.min(width * .82, width - 20) : width - 20);
+
 class MusicSearchPage extends ConsumerStatefulWidget {
   const MusicSearchPage({
     super.key,
@@ -71,7 +74,7 @@ class _SearchSkeleton extends StatelessWidget {
       final rows = [
         for (var i = 0; i < (horizontal ? 3 : 7); i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
             child: Row(
               children: [
                 block(52, 52, radius: 12),
@@ -105,7 +108,7 @@ class _SearchSkeleton extends StatelessWidget {
             final width = compact
                 ? 128.0
                 : (constraints.maxWidth - 16 * (columns - 1)) / columns;
-            final imageSize = circle && !compact ? width * .82 : width;
+            final imageSize = _cardImageSize(width, circle && !compact);
             Widget card() => SizedBox(
               width: width,
               child: Column(
@@ -135,7 +138,7 @@ class _SearchSkeleton extends StatelessWidget {
             );
             if (compact) {
               return SizedBox(
-                height: 178,
+                height: 190,
                 child: ClipRect(
                   child: OverflowBox(
                     alignment: Alignment.topLeft,
@@ -389,7 +392,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       builder: (context, constraints) => Material(
         color: Colors.transparent,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(widget.wideLayout ? 12 : 24, 16, 24, 0),
+          padding: EdgeInsets.fromLTRB(widget.wideLayout ? 16 : 24, 16, 24, 0),
           child: Row(
             children: [
               Expanded(
@@ -758,25 +761,29 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
             _cards(items, preview, artist, section, category.fromSongs)
           else
             for (final item in items)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: _artwork(
-                  item['cover'] as String?,
-                  52,
-                  icon: SolarIconsOutline.musicNote2,
+              Card(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                child: ListTile(
+                  minTileHeight: 72,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  leading: _artwork(
+                    item['cover'] as String?,
+                    52,
+                    icon: SolarIconsOutline.musicNote2,
+                  ),
+                  title: Text(
+                    item['title'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: item['subtitle'] == null
+                      ? null
+                      : Text(
+                          item['subtitle'] as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 ),
-                title: Text(
-                  item['title'] as String,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: item['subtitle'] == null
-                    ? null
-                    : Text(
-                        item['subtitle'] as String,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
               ),
         ],
       ),
@@ -846,11 +853,12 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       builder: (context, t, child) {
         final target =
             _returnCard ?? start ?? const Rect.fromLTWH(48, 4, 40, 40);
-        final inset = group.artist && (_returnCard != null || !group.preview)
-            ? target.width * .09
-            : 0.0;
+        final imageSize = _cardImageSize(
+          target.width,
+          group.artist && (_returnCard != null || !group.preview),
+        );
         final avatar = Rect.lerp(
-          target.deflate(inset),
+          target.deflate((target.width - imageSize) / 2),
           const Rect.fromLTWH(48, 4, 40, 40),
           t,
         )!;
@@ -963,8 +971,13 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       final item = items[index];
       final title = item['title'] as String;
       final songs = grouped ? item['songs'] : null;
-      final content = SizedBox(
+      final content = Ink(
         width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Column(
           crossAxisAlignment: artist
               ? CrossAxisAlignment.center
@@ -975,7 +988,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               child: Center(
                 child: _artwork(
                   item['cover'] as String?,
-                  artist && !preview ? width * .82 : width,
+                  _cardImageSize(width, artist && !preview),
                   circle: artist,
                   icon: artist
                       ? SolarIconsOutline.userRounded
@@ -1009,6 +1022,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       ];
       return Builder(
         builder: (cardContext) => InkWell(
+          hoverColor: Colors.transparent,
           onTap: () {
             final box = cardContext.findRenderObject() as RenderBox;
             final offset = scrollController.offset;
@@ -1179,7 +1193,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       coverSpacing: 8,
       subtitleSpacing: 0,
       showEmptySubtitle: true,
-      borderRadius: 0,
       onTap: () => Navigator.of(context).push(
         desktopNavbarRoute(
           builder: (_) => PlaylistDetail(
@@ -1201,7 +1214,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       );
 
   Widget _strip(int count, Widget Function(int, double) card) => SizedBox(
-    height: 178,
+    height: 190,
     child: MouseDraggableScroll(
       child: ListView.separated(
         scrollDirection: Axis.horizontal,

@@ -432,7 +432,7 @@ void main() {
     expect(tester.getCenter(bar), const Offset(320, 24));
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('discovery_empty_state'))).dy,
-      desktopTitleBarHeight + 8,
+      desktopTitleBarHeight + 16,
     );
     music.applySource(version: '2.0.0', discoverable: true);
     await tester.pumpAndSettle();

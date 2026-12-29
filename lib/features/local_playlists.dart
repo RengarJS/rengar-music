@@ -214,6 +214,7 @@ class LocalPlaylists extends StatelessWidget {
           final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
           return Wrap(
             spacing: 12,
+            runSpacing: 4,
             children: music.localPlaylists
                 .map(
                   (playlist) => SizedBox(
@@ -307,7 +308,7 @@ class LocalPlaylistDetail extends StatefulWidget {
 }
 
 class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
-  final _scrollController = AutoScrollController(suggestedRowHeight: 72);
+  final _scrollController = AutoScrollController(suggestedRowHeight: 80);
   bool _focusScheduled = false;
   bool _importing = false;
 
@@ -363,7 +364,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
     });
   }
 
-  Widget _songTile(Song song, int index, {required bool wide}) => AutoScrollTag(
+  Widget _songTile(Song song, int index) => AutoScrollTag(
     key: ValueKey('playlist_${widget.id}_song_$index'),
     controller: _scrollController,
     index: index,
@@ -372,7 +373,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
       song: song,
       localPlaylistId: widget.id,
       child: ListTile(
-        contentPadding: wide ? EdgeInsets.zero : null,
+        contentPadding: EdgeInsets.zero,
         leading: SizedBox(
           width: 52,
           height: 52,
@@ -486,15 +487,13 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                         SongListLayout(
                           children: List.generate(
                             songs.length,
-                            (index) =>
-                                _songTile(songs[index], index, wide: true),
+                            (index) => _songTile(songs[index], index),
                           ),
                         )
                       else
                         ...List.generate(
                           songs.length,
-                          (index) =>
-                              _songTile(songs[index], index, wide: false),
+                          (index) => _songTile(songs[index], index),
                         ),
                     ],
                   ),

@@ -107,10 +107,7 @@ class PlayRankingPage extends StatelessWidget {
                       music: music,
                       song: song,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 9,
-                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Row(
                           children: [
                             SizedBox(
@@ -164,7 +161,7 @@ class PlayRankingPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(child: buildItem(index)),
-                        const SizedBox(width: 24),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: index + 1 < ranking.length
                               ? buildItem(index + 1)

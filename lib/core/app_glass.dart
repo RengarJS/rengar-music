@@ -127,9 +127,6 @@ class InsetGlassIconButton extends StatelessWidget {
         if (states.contains(WidgetState.focused)) {
           return primary.withValues(alpha: .12);
         }
-        if (states.contains(WidgetState.hovered)) {
-          return primary.withValues(alpha: .07);
-        }
         return Colors.transparent;
       }),
     );
@@ -187,9 +184,7 @@ class InsetGlassButton extends StatelessWidget {
       onTap: onTap,
       customBorder: border,
       mouseCursor: SystemMouseCursors.click,
-      hoverColor: selected
-          ? Colors.transparent
-          : primary.withValues(alpha: .08),
+      hoverColor: selected ? Colors.transparent : null,
       splashColor: primary.withValues(alpha: .12),
       child: child,
     );
@@ -307,7 +302,7 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: margin,
     clipBehavior: clipBehavior ?? Clip.antiAlias,
-    color: Colors.transparent,
+    color: color ?? CardTheme.of(context).color,
     elevation: elevation ?? 0,
     shape: shape,
     child: AppGlass(
@@ -330,10 +325,12 @@ class GlassPlayAllButton extends StatelessWidget {
       tint: colors.primaryContainer,
       panel: true,
       child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          foregroundColor: colors.onPrimaryContainer,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+        style: ButtonStyle(
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+          foregroundColor: WidgetStatePropertyAll(colors.onPrimaryContainer),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 12),
+          ),
         ),
         onPressed: onPressed,
         icon: const Icon(SolarIconsBold.play, size: 18),

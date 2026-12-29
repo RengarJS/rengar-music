@@ -150,27 +150,15 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                     ),
                   ),
                 if (!widget.isMacOS && !widget.isPad) ...[
+                  _button('最小化', SolarIconsOutline.minusSquare, 'minimize'),
                   _button(
-                    context,
-                    '最小化',
-                    SolarIconsOutline.minusSquare,
-                    'minimize',
-                  ),
-                  _button(
-                    context,
                     '最大化或还原',
                     maximized
                         ? SolarIconsOutline.minimizeSquareMinimalistic
                         : SolarIconsOutline.maximizeSquareMinimalistic,
                     'toggleMaximize',
                   ),
-                  _button(
-                    context,
-                    '关闭窗口',
-                    SolarIconsOutline.closeSquare,
-                    'close',
-                    close: true,
-                  ),
+                  _button('关闭窗口', SolarIconsOutline.closeSquare, 'close'),
                 ],
               ],
             );
@@ -229,22 +217,13 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
     icon: Icon(icon, size: 18),
   );
 
-  Widget _button(
-    BuildContext context,
-    String tooltip,
-    IconData icon,
-    String action, {
-    bool close = false,
-  }) => Semantics(
+  Widget _button(String tooltip, IconData icon, String action) => Semantics(
     label: tooltip,
     button: true,
     child: Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _invoke(action),
-        hoverColor: close
-            ? Colors.red
-            : Theme.of(context).colorScheme.onSurface.withValues(alpha: .1),
         child: SizedBox(
           width: 46,
           height: desktopTitleBarHeight,

@@ -26,6 +26,7 @@ ThemeData buildAppTheme(AppThemeColor color, Brightness brightness) =>
     ), () => _buildAppTheme(color, brightness));
 
 ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
+  final dark = brightness == Brightness.dark;
   final neutral = ColorScheme.fromSeed(
     seedColor: Colors.grey,
     brightness: brightness,
@@ -34,11 +35,11 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
     seedColor: color.seed,
     brightness: brightness,
-    surface: neutral.surface,
+    surface: dark ? const Color(0xff121212) : const Color(0xfff5f5f5),
     surfaceDim: neutral.surfaceDim,
     surfaceBright: neutral.surfaceBright,
     surfaceContainerLowest: neutral.surfaceContainerLowest,
-    surfaceContainerLow: neutral.surfaceContainerLow,
+    surfaceContainerLow: dark ? const Color(0xff242424) : Colors.white,
     surfaceContainer: neutral.surfaceContainer,
     surfaceContainerHigh: neutral.surfaceContainerHigh,
     surfaceContainerHighest: neutral.surfaceContainerHighest,
@@ -53,14 +54,41 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
   final overlayColor = brightness == Brightness.dark
       ? scheme.surfaceContainerHigh
       : scheme.surfaceContainerLowest;
+  final overlay = WidgetStateProperty.resolveWith<Color?>((states) {
+    if (states.contains(WidgetState.hovered) &&
+        !states.contains(WidgetState.pressed) &&
+        !states.contains(WidgetState.focused)) {
+      return Colors.transparent;
+    }
+    return null;
+  });
+  final buttonStyle = ButtonStyle(overlayColor: overlay);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    hoverColor: Colors.transparent,
+    iconButtonTheme: IconButtonThemeData(style: buttonStyle),
+    textButtonTheme: TextButtonThemeData(style: buttonStyle),
+    filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),
+    menuButtonTheme: MenuButtonThemeData(style: buttonStyle),
+    switchTheme: SwitchThemeData(overlayColor: overlay),
+    checkboxTheme: CheckboxThemeData(overlayColor: overlay),
+    sliderTheme: SliderThemeData(
+      overlayColor: WidgetStateColor.resolveWith(
+        (states) =>
+            states.contains(WidgetState.dragged) ||
+                states.contains(WidgetState.focused)
+            ? scheme.primary.withValues(alpha: .1)
+            : Colors.transparent,
+      ),
+    ),
     inputDecorationTheme: const InputDecorationTheme(
       hoverColor: Colors.transparent,
     ),
     chipTheme: const ChipThemeData(showCheckmark: false),
     scaffoldBackgroundColor: scheme.surface,
+    cardTheme: CardThemeData(color: scheme.surfaceContainerLow, elevation: 0),
     fontFamily: '.AppleSystem',
     navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface),
     actionIconTheme: ActionIconThemeData(

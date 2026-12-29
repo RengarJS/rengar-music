@@ -35,44 +35,56 @@ class PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: InkWell(
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(borderRadius),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                PlaylistCoverHero(tag: heroTag, child: cover),
-                if (coverBadge != null)
-                  Positioned(top: 6, right: 6, child: coverBadge!),
-              ],
-            ),
-          ),
-          SizedBox(height: coverSpacing),
-          Text(
-            playlist.title,
-            maxLines: titleMaxLines,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontWeight: FontWeight.w700, height: titleHeight),
-          ),
-          if ((subtitle ?? playlist.subtitle).isNotEmpty || showEmptySubtitle)
-            Padding(
-              padding: EdgeInsets.only(top: subtitleSpacing),
-              child: Text(
-                subtitle ?? playlist.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
+      child: InkWell(
+        hoverColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(borderRadius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PlaylistCoverHero(tag: heroTag, child: cover),
+                    if (coverBadge != null)
+                      Positioned(top: 6, right: 6, child: coverBadge!),
+                  ],
                 ),
               ),
-            ),
-        ],
+              SizedBox(height: coverSpacing),
+              Text(
+                playlist.title,
+                maxLines: titleMaxLines,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  height: titleHeight,
+                ),
+              ),
+              if ((subtitle ?? playlist.subtitle).isNotEmpty ||
+                  showEmptySubtitle)
+                Padding(
+                  padding: EdgeInsets.only(top: subtitleSpacing),
+                  child: Text(
+                    subtitle ?? playlist.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     ),
   );

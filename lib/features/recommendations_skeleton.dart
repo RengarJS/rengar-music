@@ -237,15 +237,16 @@ class _PlaylistSkeleton extends StatelessWidget {
         padding: const EdgeInsets.only(right: 22),
         itemCount: 4,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, index) => const SizedBox(
+        itemBuilder: (context, index) => Container(
           width: 152,
-          child: Column(
+          padding: const EdgeInsets.all(10),
+          child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _SkeletonBlock(
                 key: ValueKey('discovery_playlist_skeleton_cover'),
-                width: 152,
-                height: 152,
+                width: 132,
+                height: 132,
                 radius: 14,
               ),
               SizedBox(height: 9),
@@ -320,14 +321,14 @@ class _ChartSongsSkeleton extends StatelessWidget {
     final rows = List<Widget>.generate(
       4,
       (index) => const ListTile(
-        contentPadding: EdgeInsets.zero,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10),
         leading: _SkeletonBlock(
           key: ValueKey('discovery_chart_skeleton_cover'),
-          width: 54,
-          height: 54,
+          width: 52,
+          height: 52,
           radius: 9,
         ),
-        minTileHeight: 72,
+        minTileHeight: 80,
         title: _SkeletonSizeReference(
           reference: SongDetails(
             song: Song(id: '', title: ' ', artist: ' ', source: 'fixture'),
@@ -377,9 +378,10 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
   Widget _songRows() {
     final rows = List<Widget>.generate(
       showHeader ? 6 : 3,
-      (index) => SizedBox(
+      (index) => Container(
         key: ValueKey('playlist_song_skeleton_row_$index'),
-        height: 72,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: 80,
         child: const Row(
           children: [
             _SkeletonBlock(

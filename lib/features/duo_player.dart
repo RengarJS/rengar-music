@@ -149,11 +149,16 @@ class _DuoPlayer extends StatelessWidget {
                               tint: const Color(0xff465879),
                               child: IconButtonTheme(
                                 data: IconButtonThemeData(
-                                  style: IconButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    iconSize: 21,
-                                    visualDensity: VisualDensity.compact,
-                                  ),
+                                  style:
+                                      IconButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        iconSize: 21,
+                                        visualDensity: VisualDensity.compact,
+                                      ).copyWith(
+                                        overlayColor: IconButtonTheme.of(
+                                          context,
+                                        ).style?.overlayColor,
+                                      ),
                                 ),
                                 child: Row(
                                   children: [

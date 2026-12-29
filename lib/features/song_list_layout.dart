@@ -12,10 +12,11 @@ class SongListLayout extends StatelessWidget {
       if (constraints.maxWidth < 760) {
         return Column(children: children);
       }
-      final columns = ((constraints.maxWidth + 24) / 380).floor();
-      final width = (constraints.maxWidth - 24 * (columns - 1)) / columns;
+      const spacing = 8.0;
+      final columns = ((constraints.maxWidth + spacing) / 380).floor();
+      final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
       return Wrap(
-        spacing: 24,
+        spacing: spacing,
         children: [
           for (final child in children) SizedBox(width: width, child: child),
         ],

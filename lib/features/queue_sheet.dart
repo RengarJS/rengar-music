@@ -361,32 +361,39 @@ class QueueSongTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => MusicSongItem(
-    tapIdentity: (song.id, song.source, song.sourceId),
-    actionsBuilder: _actions,
-    onTap: () {
-      if (song.sourceId != null && !music.canPlaySong(song)) {
-        AppErrors.report(
-          FormatException(
-            music.enabledSources.isEmpty ? '播放插件未配置' : '当前音源无法播放这首歌曲',
-          ),
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.symmetric(vertical: 4),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    child: MusicSongItem(
+      tapIdentity: (song.id, song.source, song.sourceId),
+      actionsBuilder: _actions,
+      onTap: () {
+        if (song.sourceId != null && !music.canPlaySong(song)) {
+          AppErrors.report(
+            FormatException(
+              music.enabledSources.isEmpty ? '播放插件未配置' : '当前音源无法播放这首歌曲',
+            ),
+          );
+          return;
+        }
+        animateSongToPlayer(
+          context,
+          music,
+          song,
+          destination: SongFlightDestination.playback,
         );
-        return;
-      }
-      animateSongToPlayer(
-        context,
-        music,
-        song,
-        destination: SongFlightDestination.playback,
-      );
-      final index = music.addToQueue(
-        song,
-        playlist: playlist,
-        localPlaylistId: localPlaylistId,
-      );
-      _play(index);
-    },
-    child: child,
+        final index = music.addToQueue(
+          song,
+          playlist: playlist,
+          localPlaylistId: localPlaylistId,
+        );
+        _play(index);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: child,
+      ),
+    ),
   );
 }
 

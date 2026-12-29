@@ -7,6 +7,9 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/features/playlist_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -67,6 +70,76 @@ PlaylistEntry _playlist() => PlaylistEntry.fromPlugin({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<void> expectUnchangedOnHover(
+    WidgetTester tester,
+    Finder boundaryFinder,
+    Finder target,
+  ) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(boundaryFinder);
+    final before = boundary.toImageSync();
+    addTearDown(before.dispose);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(target));
+    await tester.pumpAndSettle();
+    await expectLater(boundaryFinder, matchesReferenceImage(before));
+    await mouse.removePointer();
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('歌曲行在 $brightness 鼠标悬停时保持原色', (tester) async {
+      final music = _Music()..pages[null] = ([_first, _second], null);
+      addTearDown(music.dispose);
+      final key = GlobalKey();
+      await tester.pumpApp(
+        MaterialApp(
+          theme: buildAppTheme(AppThemeColor.lavender, brightness),
+          home: RepaintBoundary(
+            key: key,
+            child: PlaylistDetail(music: music, playlist: _playlist()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectUnchangedOnHover(
+        tester,
+        find.byKey(key),
+        find.byType(QueueSongTile).first,
+      );
+    });
+
+    testWidgets('歌单卡片在 $brightness 鼠标悬停时保持原色', (tester) async {
+      final key = GlobalKey();
+      var opened = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(AppThemeColor.lavender, brightness),
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: SizedBox(
+                  height: 232,
+                  child: PlaylistCard(
+                    width: 152,
+                    playlist: _playlist(),
+                    heroTag: 'cover',
+                    cover: const ColoredBox(color: Colors.blue),
+                    onTap: () => opened = true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final card = find.byKey(key);
+      await expectUnchangedOnHover(tester, card, card);
+      await tester.tap(card);
+      expect(opened, isTrue);
+    });
+  }
 
   test('旧歌单补齐本地歌曲，导入去重且重启后保留', () async {
     final dir = await Directory.systemTemp.createTemp();
@@ -212,6 +285,44 @@ void main() {
     await restored.updateCollectedPlaylistTrackCount(playlist, 0);
     await restored.reloadBackupData();
     expect(restored.collectedPlaylist(playlist)!.remotePlaylist!.trackCount, 0);
+  });
+
+  testWidgets('歌单歌曲卡片留出行距和左右内边距', (tester) async {
+    final music = _Music()..pages[null] = ([_first, _second], null);
+    addTearDown(music.dispose);
+    await tester.pumpApp(
+      MaterialApp(
+        home: PlaylistDetail(music: music, playlist: _playlist()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = find.byType(QueueSongTile);
+    final tiles = find.descendant(of: rows, matching: find.byType(ListTile));
+    final first = tester.getRect(tiles.first);
+    final row = tester.getRect(rows.first);
+    expect(tester.getRect(tiles.last).top - first.bottom, 8);
+    final cover = tester.getRect(
+      find.descendant(of: tiles.first, matching: find.byType(Artwork)),
+    );
+    expect(first.left - row.left, cover.top - first.top);
+    expect(row.right - first.right, first.bottom - cover.bottom);
+
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpApp(
+      MaterialApp(
+        home: PlaylistDetail(
+          music: music,
+          playlist: _playlist(),
+          wideLayout: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(rows.last).left - tester.getRect(rows.first).right,
+      8,
+    );
   });
 
   testWidgets('歌单列表显示已知总数，加载完整后更新未知总数', (tester) async {

@@ -807,7 +807,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     key: _recommendations,
     topInset: inset,
     music: music,
-    leftPadding: sideNavigation ? 12 : 24,
+    leftPadding: sideNavigation ? 16 : 24,
     wideLayout: sideNavigation,
     searchActive: showingSearch,
     onManagePlugins: () => openPage('插件管理', sourcePage, showPlayer: false),
@@ -827,7 +827,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
-            sideNavigation ? 12 : 24,
+            sideNavigation ? 16 : 24,
             16 + inset,
             24,
             32,
@@ -852,7 +852,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
-            sideNavigation ? 12 : 24,
+            sideNavigation ? 16 : 24,
             16 + inset,
             24,
             32,
@@ -957,6 +957,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   ];
                   return Wrap(
                     spacing: 12,
+                    runSpacing: 4,
                     children: [
                       for (final card in cards)
                         SizedBox(width: width, child: card),
@@ -1337,9 +1338,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       final colors = theme.colorScheme;
       final device = ref.read(deviceInfoProvider);
       final wide = device.isPad || device.isPc;
-      final cardColor = theme.brightness == Brightness.dark
-          ? colors.surfaceContainerHigh
-          : colors.surfaceContainerLowest;
+      final cardColor = colors.surfaceContainerLow;
 
       Widget icon(IconData data, Color color) =>
           SettingsIconBadge(icon: data, color: color);
@@ -1654,14 +1653,14 @@ class _SplitSettingsState extends State<_SplitSettings> {
     final activeSection = widget.sections[selected];
     return LayoutBuilder(
       builder: (context, constraints) => ColoredBox(
-        color: colors.surfaceContainerLow,
+        color: colors.surface,
         child: Row(
           children: [
             Container(
               width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
               margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
               child: Material(
-                color: Colors.transparent,
+                color: colors.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(24),
                 clipBehavior: Clip.antiAlias,
                 child: AppGlass(
@@ -1711,7 +1710,7 @@ class _SplitSettingsState extends State<_SplitSettings> {
                   pages: [
                     MaterialPage<void>(
                       child: Scaffold(
-                        backgroundColor: colors.surfaceContainerLow,
+                        backgroundColor: colors.surface,
                         body: selected == 0
                             ? activeSection.page()
                             : _SettingsContent(
@@ -1754,9 +1753,7 @@ class _SettingsContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final cardColor = theme.brightness == Brightness.dark
-        ? colors.surfaceContainerHigh
-        : colors.surfaceContainerLowest;
+    final cardColor = colors.surfaceContainerLow;
     return Theme(
       data: theme.copyWith(
         cardTheme: CardThemeData(
@@ -1769,7 +1766,7 @@ class _SettingsContent extends StatelessWidget {
         ),
       ),
       child: Material(
-        color: colors.surfaceContainerLow,
+        color: colors.surface,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),

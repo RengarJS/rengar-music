@@ -153,15 +153,22 @@ class GlobalNotificationView extends StatelessWidget {
                           const SizedBox(width: 8),
                           TextButton(
                             onPressed: controller.performAction,
-                            style: TextButton.styleFrom(
-                              foregroundColor: scheme.inversePrimary,
-                              minimumSize: Size.zero,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
+                            style:
+                                TextButton.styleFrom(
+                                  foregroundColor: scheme.inversePrimary,
+                                  minimumSize: Size.zero,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ).copyWith(
+                                  overlayColor: Theme.of(context)
+                                      .textButtonTheme
+                                      .style
+                                      ?.overlayColor,
+                                ),
                             child: Text(controller.actionLabel!),
                           ),
                         ],
