@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
@@ -724,6 +725,7 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
       child: song.cover == null
           ? const Icon(SolarIconsOutline.musicNote2, size: 22)
           : Image(
+              frameBuilder: artworkFrame,
               image: artworkImageProvider(song.cover!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>

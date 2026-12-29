@@ -798,10 +798,7 @@ void main() {
         final popup = tester.getRect(
           find.byKey(const ValueKey('volume_popup')),
         );
-        expect(
-          popup.width,
-          wide ? greaterThan(popup.height) : lessThan(popup.height),
-        );
+        expect(popup.width, lessThan(popup.height));
         expect(popup.overlaps(rect), isFalse);
         if (!wide) {
           await tester.tapAt(const Offset(10, 10));
@@ -901,6 +898,9 @@ void main() {
           );
           final like = tester.getCenter(find.byTooltip('喜欢').hitTestable());
           expect(like.dy, tester.getCenter(button).dy);
+          final more = tester.getCenter(find.byTooltip('更多'));
+          expect((like.dx + more.dx) / 2, closeTo(size.width / 2, 1));
+          expect(tester.getCenter(button).dx, closeTo(size.width / 2, 1));
           final previous = find.byTooltip('上一首').hitTestable();
           expect(like.dx, lessThan(tester.getCenter(previous).dx));
           for (final label in ['播放方式', '下载', '调节音量', '添加到歌单', '更多']) {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 
@@ -171,6 +172,7 @@ class _QueueFlight extends StatelessWidget {
                       child: song.cover == null || song.cover!.isEmpty
                           ? null
                           : Image(
+                              frameBuilder: artworkFrame,
                               image: artworkImageProvider(song.cover!),
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) =>

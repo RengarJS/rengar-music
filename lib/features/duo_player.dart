@@ -11,6 +11,7 @@ Widget _duoCover(Song song, double size) {
     child: url == null || url.isEmpty
         ? fallback
         : Image(
+            frameBuilder: artworkFrame,
             image: artworkImageProvider(url),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => fallback,

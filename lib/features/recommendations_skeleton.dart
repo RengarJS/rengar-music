@@ -1,74 +1,5 @@
 part of 'recommendations.dart';
 
-class _Skeleton extends StatefulWidget {
-  const _Skeleton({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  State<_Skeleton> createState() => _SkeletonState();
-}
-
-class _SkeletonState extends State<_Skeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      label: widget.label,
-      child: ExcludeSemantics(
-        child: AnimatedBuilder(
-          animation: _controller,
-          child: widget.child,
-          builder: (context, child) {
-            final value = MediaQuery.disableAnimationsOf(context)
-                ? .45
-                : _controller.value;
-            return _SkeletonColor(
-              color: Color.lerp(
-                scheme.surfaceContainerHighest,
-                scheme.surfaceContainerLow,
-                value * .65,
-              )!,
-              child: child!,
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _SkeletonColor extends InheritedWidget {
-  const _SkeletonColor({required this.color, required super.child});
-  final Color color;
-
-  @override
-  bool updateShouldNotify(_SkeletonColor oldWidget) => color != oldWidget.color;
-}
-
 class _SkeletonBlock extends StatelessWidget {
   const _SkeletonBlock({
     super.key,
@@ -85,9 +16,7 @@ class _SkeletonBlock extends StatelessWidget {
     width: width,
     height: height,
     decoration: BoxDecoration(
-      color: context
-          .dependOnInheritedWidgetOfExactType<_SkeletonColor>()!
-          .color,
+      color: context.dependOnInheritedWidgetOfExactType<SkeletonColor>()!.color,
       borderRadius: BorderRadius.circular(radius),
     ),
   );
@@ -127,7 +56,7 @@ class _SectionHeaderSkeleton extends StatelessWidget {
   final bool showSongCount;
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载标题',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,7 +115,7 @@ class _CategoryChipsSkeleton extends StatelessWidget {
   const _CategoryChipsSkeleton();
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载分类',
     child: _SkeletonSizeReference(
       reference: Row(
@@ -227,7 +156,7 @@ class _PlaylistSkeleton extends StatelessWidget {
   const _PlaylistSkeleton();
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载歌单',
     child: SizedBox(
       height: 190 + MediaQuery.textScalerOf(context).scale(42),
@@ -265,7 +194,7 @@ class _ChartChipsSkeleton extends StatelessWidget {
   const _ChartChipsSkeleton();
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载榜单',
     child: _SkeletonSizeReference(
       reference: Row(
@@ -309,7 +238,7 @@ class _ChartSongsSkeleton extends StatelessWidget {
   final bool twoColumns;
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载榜单歌曲',
     child: Padding(
       padding: const EdgeInsets.only(right: 22),
@@ -359,7 +288,7 @@ class _PlaylistSongsSkeleton extends StatelessWidget {
   final bool wideLayout;
 
   @override
-  Widget build(BuildContext context) => _Skeleton(
+  Widget build(BuildContext context) => SkeletonPulse(
     label: '正在加载歌单歌曲',
     child: Column(
       children: [

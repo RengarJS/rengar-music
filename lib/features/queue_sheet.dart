@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/app_glass.dart';
 
 import 'dart:io';
@@ -590,6 +591,7 @@ class _QueueArtwork extends StatelessWidget {
               child: cover == null || cover!.isEmpty
                   ? fallback
                   : Image(
+                      frameBuilder: artworkFrame,
                       image: artworkImageProvider(cover!),
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => fallback,

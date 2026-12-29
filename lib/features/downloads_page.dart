@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
@@ -448,7 +449,12 @@ class _DownloadArtworkState extends State<_DownloadArtwork> {
     child: FutureBuilder<File?>(
       future: _cover,
       builder: (context, snapshot) =>
-          Artwork(url: snapshot.data?.uri.toString(), radius: 9),
+          snapshot.connectionState == ConnectionState.waiting
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: const SkeletonPulse(),
+            )
+          : Artwork(url: snapshot.data?.uri.toString(), radius: 9),
     ),
   );
 }

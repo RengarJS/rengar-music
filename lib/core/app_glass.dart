@@ -15,6 +15,9 @@ class AppGlass extends ConsumerWidget {
     this.clear = false,
     this.capsules,
   });
+  const AppGlass.inset({Key? key, required Widget child})
+    : this(key: key, child: child, radius: 28, clear: true, capsules: const []);
+
   factory AppGlass.insetIcon(Widget icon, {double diameter = 34}) => AppGlass(
     clear: true,
     radius: diameter / 2,
@@ -200,7 +203,7 @@ class _InsetCapsules extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = Path();
-    for (final rect in shapes) {
+    for (final rect in shapes.isEmpty ? [Offset.zero & size] : shapes) {
       path.addRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
       );

@@ -451,16 +451,16 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   List<Widget> _trackButtons() => [
     IconButton(
       tooltip: '上一首',
-      iconSize: isDesktop ? 24 : 22,
-      padding: isDesktop ? const EdgeInsets.all(8) : null,
+      iconSize: widget.wideLayout ? 24 : 22,
+      padding: widget.wideLayout ? const EdgeInsets.all(8) : null,
       onPressed: music.canSkipTracks ? music.previousTrack : null,
       icon: const Icon(SolarIconsBold.skipPrevious),
     ),
     _PlaybackButton(music, detail: true),
     IconButton(
       tooltip: '下一首',
-      iconSize: isDesktop ? 24 : 22,
-      padding: isDesktop ? const EdgeInsets.all(8) : null,
+      iconSize: widget.wideLayout ? 24 : 22,
+      padding: widget.wideLayout ? const EdgeInsets.all(8) : null,
       onPressed: music.canSkipTracks ? music.nextTrack : null,
       icon: const Icon(SolarIconsBold.skipNext),
     ),
@@ -490,16 +490,13 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               key: ObjectKey(music.current),
               music: music,
               desktopControls: Padding(
-                padding: EdgeInsets.symmetric(horizontal: isDesktop ? 12 : 0),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
-                  spacing: isDesktop ? 6 : 4,
+                  spacing: 6,
                   children: [
                     Expanded(
                       child: Wrap(
-                        spacing: isDesktop ? 0 : 4,
-                        alignment: isDesktop
-                            ? WrapAlignment.spaceBetween
-                            : WrapAlignment.end,
+                        alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _FavoriteButton(
@@ -510,7 +507,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                           _queueButton(),
                           _VolumeButton(
                             player: music.player,
-                            vertical: isDesktop,
+                            vertical: true,
                             iconSize: _actionIconSize,
                           ),
                         ],
@@ -519,10 +516,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                     ..._trackButtons(),
                     Expanded(
                       child: Wrap(
-                        spacing: isDesktop ? 0 : 4,
-                        alignment: isDesktop
-                            ? WrapAlignment.spaceBetween
-                            : WrapAlignment.start,
+                        alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: _actions(),
                       ),

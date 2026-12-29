@@ -175,6 +175,12 @@ void main() {
         ),
       ),
     );
+    final tabs = find.byKey(const ValueKey('search_tabs'));
+    expect(tester.getSize(tabs).width, 560);
+    expect(
+      tester.getCenter(tabs).dx,
+      tester.getCenter(find.byType(MusicSearchPage)).dx,
+    );
     final indicator = find.byKey(const ValueKey('search_tab_indicator'));
     Future<void> checkPlayAll(List<String> titles) async {
       music.played = [];
@@ -496,6 +502,16 @@ void main() {
 
       expect(find.byType(NavbarLayout), findsOneWidget);
       Future<void> openSearch() async {
+        if (device != DeviceType.mobile &&
+            find.byType(MusicSearchBar).evaluate().isEmpty) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MusicSidebarNavigation),
+              matching: find.text("发现"),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         await tester.tap(
           device == DeviceType.mobile
               ? find.text("搜索歌曲或歌手").first

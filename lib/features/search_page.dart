@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 
@@ -407,9 +408,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              AppGlass(
-                radius: 24,
-                panel: true,
+              AppGlass.inset(
                 child: TextButton(
                   onPressed:
                       widget.onCancel ?? () => Navigator.of(context).pop(),
@@ -562,9 +561,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
           ),
-          TextButton(
-            onPressed: music.clearSearchHistory,
-            child: const Text('清空'),
+          AppGlass.inset(
+            child: TextButton(
+              onPressed: music.clearSearchHistory,
+              child: const Text('清空'),
+            ),
           ),
         ],
       ),
@@ -595,84 +596,84 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
     ];
     final scheme = Theme.of(context).colorScheme;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: math.max(constraints.maxWidth, tabs.length * 52.0 + 8),
-          child: AppGlass(
-            key: const ValueKey('search_tabs'),
-            radius: 16,
-            panel: true,
-            tint: scheme.surfaceContainerHighest,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedAlign(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment(
-                          -1 + 2 * selectedTab / (tabs.length - 1),
-                          0,
-                        ),
-                        child: FractionallySizedBox(
-                          widthFactor: 1 / tabs.length,
-                          heightFactor: 1,
-                          child: DecoratedBox(
-                            key: const ValueKey('search_tab_indicator'),
-                            decoration: BoxDecoration(
-                              color: scheme.surface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: math.max(constraints.maxWidth, tabs.length * 52.0 + 8),
+              child: AppGlass(
+                key: const ValueKey('search_tabs'),
+                radius: 24,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Stack(
                     children: [
-                      for (var index = 0; index < tabs.length; index++)
-                        Expanded(
-                          child: Semantics(
-                            label: tabs[index],
-                            button: true,
-                            selected: selectedTab == index,
-                            child: InkWell(
-                              key: ValueKey('search_tab_$index'),
-                              onTap: () => selectTab(index),
-                              borderRadius: BorderRadius.circular(12),
-
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 11,
-                                ),
-                                child: Text(
-                                  tabs[index],
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: selectedTab == index
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: selectedTab == index
-                                        ? scheme.primary
-                                        : scheme.onSurfaceVariant,
-                                  ),
-                                ),
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedAlign(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment(
+                              -1 + 2 * selectedTab / (tabs.length - 1),
+                              0,
+                            ),
+                            child: FractionallySizedBox(
+                              widthFactor: 1 / tabs.length,
+                              heightFactor: 1,
+                              child: const AppGlass.inset(
+                                key: ValueKey('search_tab_indicator'),
+                                child: SizedBox.expand(),
                               ),
                             ),
                           ),
                         ),
+                      ),
+                      Row(
+                        children: [
+                          for (var index = 0; index < tabs.length; index++)
+                            Expanded(
+                              child: Semantics(
+                                label: tabs[index],
+                                button: true,
+                                selected: selectedTab == index,
+                                child: InsetGlassButton(
+                                  selected: selectedTab == index,
+                                  key: ValueKey('search_tab_$index'),
+                                  onTap: () => selectTab(index),
+
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 11,
+                                    ),
+                                    child: Text(
+                                      tabs[index],
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: selectedTab == index
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: selectedTab == index
+                                            ? scheme.primary
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -725,9 +726,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
           alignment: Alignment.center,
           children: [
             Opacity(opacity: 0, child: skeleton),
-            TextButton(
-              onPressed: () => music.loadSearchPage(section),
-              child: const Text('加载失败，重试'),
+            AppGlass.inset(
+              child: TextButton(
+                onPressed: () => music.loadSearchPage(section),
+                child: const Text('加载失败，重试'),
+              ),
             ),
           ],
         ),
@@ -1086,30 +1089,42 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
   Widget _playAll(List<Song> songs) =>
       songs.isEmpty || !music.canPlaySong(songs.first)
       ? const SizedBox.shrink()
-      : GlassPlayAllButton(
-          onPressed: () => music.play(songs.first, songs: songs),
+      : AppGlass.inset(
+          child: TextButton.icon(
+            icon: const Icon(SolarIconsBold.play, size: 18),
+            label: const Text('播放全部'),
+            onPressed: () => music.play(songs.first, songs: songs),
+          ),
         );
 
-  Widget _heading(String title, {VoidCallback? onTap}) => Align(
-    alignment: Alignment.centerLeft,
-    child: InkWell(
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+  Widget _heading(String title, {VoidCallback? onTap}) {
+    final label = Text(
+      title,
+      overflow: TextOverflow.ellipsis,
+      maxLines: 1,
+      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+    );
+    if (onTap == null) return label;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: AppGlass.inset(
+        child: InsetGlassButton(
+          selected: true,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: label),
+                const Icon(SolarIconsOutline.altArrowRight, size: 20),
+              ],
             ),
           ),
-          if (onTap != null)
-            const Icon(SolarIconsOutline.altArrowRight, size: 20),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   List<Widget> _songRows(List<Song> songs) => songs
       .map(
@@ -1245,6 +1260,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             )
           : Image(
+              frameBuilder: artworkFrame,
               image: artworkImageProvider(url),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(icon, size: size * .38),

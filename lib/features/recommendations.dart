@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/inset_glass_row.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
@@ -1564,6 +1565,7 @@ class Artwork extends StatelessWidget {
       child: url == null || url!.isEmpty
           ? const Icon(SolarIconsOutline.musicNote2, size: 32)
           : Image(
+              frameBuilder: artworkFrame,
               image: artworkImageProvider(url!),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>
