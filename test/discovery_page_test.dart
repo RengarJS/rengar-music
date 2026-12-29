@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -285,13 +286,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('热门歌单A'), findsOneWidget);
       expect(find.text('流行指数榜第一首'), findsOneWidget);
-      await tester.tap(find.text('测试平台'));
-      await tester.pumpAndSettle();
+      Future<void> checkFusion(Finder tab) async {
+        final merging = find.byWidgetPredicate(
+          (widget) => widget is AppGlass && widget.capsules?.length == 2,
+        );
+        await tester.tap(tab);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(merging, findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(merging, findsNothing);
+      }
+
+      await checkFusion(find.text('测试平台'));
       expect(find.text('分类歌单B'), findsOneWidget);
       expect(find.text('热门歌单A'), findsNothing);
       music.failNextRank = true;
-      await tester.tap(find.widgetWithText(InkWell, '热歌榜'));
-      await tester.pumpAndSettle();
+      await checkFusion(find.widgetWithText(InkWell, '热歌榜'));
       expect(find.text('热歌榜第一首'), findsOneWidget);
       expect(music.requests, ['aggregate']);
       await tester.tap(find.text('热歌榜第一首'));

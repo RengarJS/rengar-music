@@ -499,10 +499,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ref.watch(musicControllerProvider);
     final device = ref.watch(deviceInfoProvider);
     final wideHome = device.isPad || device.isPc;
-    final inset = device.isPc ? MediaQuery.paddingOf(context).top : 0.0;
-    if (device.isPc &&
-        (device.operatingSystem == 'macos' ||
-            device.operatingSystem == 'windows')) {
+    final inset = wideHome ? MediaQuery.paddingOf(context).top : 0.0;
+    if (device.isPad ||
+        (device.isPc &&
+            (device.operatingSystem == 'macos' ||
+                device.operatingSystem == 'windows'))) {
       _titleBar = DesktopNavigationScope.maybeOf(context);
       _titleBar?.discoverySearch = searchEntry(
         compact: true,
@@ -566,7 +567,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       visible: showPlayer,
                       wideLayout: true,
                       child: SafeArea(
-                        top: !device.isPc,
+                        top: false,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [

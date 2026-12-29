@@ -19,6 +19,7 @@ class DesktopTitleBar extends StatefulWidget {
     required this.controlsVisible,
     required this.onPointerActivity,
     this.isMacOS = false,
+    this.isPad = false,
     this.showNavigation = true,
     this.glass = true,
     this.navigation,
@@ -26,7 +27,7 @@ class DesktopTitleBar extends StatefulWidget {
 
   final ValueListenable<bool> controlsVisible;
   final VoidCallback onPointerActivity;
-  final bool isMacOS, showNavigation, glass;
+  final bool isPad, isMacOS, showNavigation, glass;
   final DesktopNavigation? navigation;
 
   @override
@@ -40,7 +41,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
   @override
   void initState() {
     super.initState();
-    if (widget.isMacOS) return;
+    if (widget.isMacOS || widget.isPad) return;
     _windowChrome.setMethodCallHandler((call) async {
       if (call.method == 'maximizedChanged' &&
           call.arguments is bool &&
@@ -67,7 +68,9 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
 
   @override
   void dispose() {
-    if (!widget.isMacOS) _windowChrome.setMethodCallHandler(null);
+    if (!widget.isMacOS && !widget.isPad) {
+      _windowChrome.setMethodCallHandler(null);
+    }
     super.dispose();
   }
 
@@ -135,15 +138,18 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                       ],
                     ),
                   ),
-                Expanded(
-                  child: GestureDetector(
-                    key: const ValueKey('windows_title_drag_area'),
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (_) => _invoke('startDrag'),
-                    onDoubleTap: () => _invoke('toggleMaximize'),
+                if (widget.isPad)
+                  const Spacer()
+                else
+                  Expanded(
+                    child: GestureDetector(
+                      key: const ValueKey('windows_title_drag_area'),
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) => _invoke('startDrag'),
+                      onDoubleTap: () => _invoke('toggleMaximize'),
+                    ),
                   ),
-                ),
-                if (!widget.isMacOS) ...[
+                if (!widget.isMacOS && !widget.isPad) ...[
                   _button(
                     context,
                     '最小化',
@@ -177,7 +183,14 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                     listenable: widget.navigation!,
                     builder: (context, _) => Center(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 146),
+                        padding: EdgeInsets.only(
+                          left: widget.isPad ? 88 : 146,
+                          right: widget.isPad
+                              ? (MediaQuery.sizeOf(context).width < 480
+                                    ? 12
+                                    : 88)
+                              : 146,
+                        ),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 360),
                           child: _TitleSearch(
@@ -243,7 +256,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
 }
 
 class _TitleSearch extends StatefulWidget {
-  const _TitleSearch({super.key, required this.title, required this.search});
+  const _TitleSearch({required this.title, required this.search});
   final String? title;
   final Widget? search;
   @override

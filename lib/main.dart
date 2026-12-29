@@ -354,12 +354,15 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     final device = _bootstrapReady ? ref.watch(deviceInfoProvider) : null;
     final isDesktop = device != null && (device.isPad || device.isPc);
     final os = device?.operatingSystem ?? Platform.operatingSystem;
+    final isPad = device?.isPad ?? false;
+    final hasTopBar = isPad || os == "windows" || os == "macos";
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) => MaterialApp(
         navigatorKey: navigatorKey,
         navigatorObservers: [
-          if (os == 'macos' || os == 'windows') desktopNavigation,
+          // Register before the initial route is pushed, while device detection runs.
+          if (!_bootstrapReady || hasTopBar) desktopNavigation,
         ],
         title: 'RengarMusic',
         debugShowCheckedModeBanner: false,
@@ -381,18 +384,18 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                       builder: (context, playerVisible, child) {
                         final data = MediaQuery.of(context);
                         final overlay =
-                            !playerVisible &&
-                            _bootstrapReady &&
-                            (os == "windows" || os == "macos");
+                            !playerVisible && _bootstrapReady && hasTopBar;
                         final top = overlay
-                            ? desktopTitleBarHeight
+                            ? desktopTitleBarHeight +
+                                  (isPad ? data.padding.top : 0)
                             : data.padding.top;
                         return MediaQuery(
                           data: data.copyWith(
                             padding: data.padding.copyWith(top: top),
                             viewPadding: data.viewPadding.copyWith(
                               top: overlay
-                                  ? desktopTitleBarHeight
+                                  ? desktopTitleBarHeight +
+                                        (isPad ? data.viewPadding.top : 0)
                                   : data.viewPadding.top,
                             ),
                           ),
@@ -406,14 +409,16 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                         ],
                       ),
                     ),
-                    if (os == 'windows' || os == 'macos')
+                    if (hasTopBar)
                       Positioned.fill(
+                        top: isPad ? MediaQuery.paddingOf(context).top : 0,
                         child: ValueListenableBuilder<bool>(
                           valueListenable: playerSheetVisible,
                           builder: (context, playerVisible, _) =>
-                              os == 'macos' && playerVisible
+                              (isPad || os == 'macos') && playerVisible
                               ? const SizedBox.shrink()
                               : DesktopTitleBar(
+                                  isPad: isPad,
                                   isMacOS: os == 'macos',
                                   controlsVisible: playerWindowControlsVisible,
                                   navigation: desktopNavigation,

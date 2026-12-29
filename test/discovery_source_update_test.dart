@@ -115,7 +115,8 @@ void main() {
                         child: child!,
                       ),
                       DesktopTitleBar(
-                        isMacOS: true,
+                        isMacOS: type == DeviceType.pc,
+                        isPad: type == DeviceType.pad,
                         navigation: navigation,
                         controlsVisible: visible,
                         onPointerActivity: () {},
@@ -368,7 +369,20 @@ void main() {
   testWidgets('平板小窗口保留双栏并切换通用和音源', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await pumpHome(tester, DeviceType.pad);
+    final navigation = DesktopNavigation();
+    addTearDown(navigation.dispose);
+    await pumpHome(
+      tester,
+      DeviceType.pad,
+      navigation: navigation,
+      titleBar: true,
+    );
+    expect(
+      tester.getCenter(find.byType(MusicSearchBar)),
+      const Offset(320, 24),
+    );
+    expect(find.byKey(const ValueKey('windows_title_drag_area')), findsNothing);
+    expect(find.byTooltip('关闭窗口'), findsNothing);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(DefaultLayout), findsOneWidget);

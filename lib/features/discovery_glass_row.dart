@@ -57,23 +57,35 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
     }
   }
 
-  double get _stretch =>
-      math.pow(math.sin(math.pi * _motion.value), 2).toDouble();
+  Rect get _bounds =>
+      Rect.lerp(_from, _to, Curves.easeInOutCubic.transform(_motion.value))!;
 
-  Rect get _bounds {
-    final base = Rect.lerp(
-      _from,
-      _to,
-      Curves.easeInOutCubic.transform(_motion.value),
-    )!;
-    final extra = math.min(
-      (_from!.center.dx - _to!.center.dx).abs() * .72,
-      base.height * 1.6,
-    );
-    return Rect.fromCenter(
-      center: base.center,
-      width: base.width + extra * _stretch,
-      height: base.height,
+  Widget _indicator(BuildContext context, Widget? _) {
+    final moving = _bounds;
+    final target = _to!;
+    final t = _motion.value;
+    final bounds = moving.expandToInclude(target);
+    final offset = -bounds.topLeft;
+    final scale = Curves.easeOut.transform((t * 1.6).clamp(0.0, 1.0));
+    return Positioned.fromRect(
+      rect: bounds,
+      child: IgnorePointer(
+        child: AppGlass(
+          radius: 28,
+          panel: true,
+          tint: Theme.of(context).colorScheme.primaryContainer,
+          capsules: [
+            moving.shift(offset),
+            if (scale > .05 && (moving.center - target.center).distance > 1)
+              Rect.fromCenter(
+                center: target.center + offset,
+                width: target.width * scale,
+                height: target.height * scale,
+              ),
+          ],
+          child: const SizedBox.expand(),
+        ),
+      ),
     );
   }
 
@@ -83,21 +95,7 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
     return Stack(
       children: [
         if (_to != null)
-          AnimatedBuilder(
-            animation: _motion,
-            child: IgnorePointer(
-              child: AppGlass(
-                radius: 28,
-                panel: true,
-                tint: Theme.of(context).colorScheme.primaryContainer,
-                child: const SizedBox.expand(),
-              ),
-            ),
-            builder: (context, child) => Positioned.fromRect(
-              rect: _bounds,
-              child: ClipPath(clipper: _DropletClipper(_stretch), child: child),
-            ),
-          ),
+          AnimatedBuilder(animation: _motion, builder: _indicator),
         NotificationListener<SizeChangedLayoutNotification>(
           onNotification: (_) {
             WidgetsBinding.instance.addPostFrameCallback(_measure);
@@ -110,34 +108,4 @@ class _DiscoveryGlassRowState extends State<_DiscoveryGlassRow>
       ],
     );
   }
-}
-
-// Pull the two lobes together at the waist, then relax into a capsule.
-class _DropletClipper extends CustomClipper<Path> {
-  const _DropletClipper(this.stretch);
-  final double stretch;
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width, h = size.height;
-    final x = w / 2, r = math.min(x, h / 2);
-    final d = h * .24 * stretch;
-    final a = (x - r) * .52;
-    return Path()
-      ..moveTo(0, 0)
-      ..lineTo(r, 0)
-      ..cubicTo(r + a, 0, x - a, d, x, d)
-      ..cubicTo(x + a, d, w - r - a, 0, w - r, 0)
-      ..lineTo(w, 0)
-      ..lineTo(w, h)
-      ..lineTo(w - r, h)
-      ..cubicTo(w - r - a, h, x + a, h - d, x, h - d)
-      ..cubicTo(x - a, h - d, r + a, h, r, h)
-      ..lineTo(0, h)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_DropletClipper oldClipper) =>
-      oldClipper.stretch != stretch;
 }
