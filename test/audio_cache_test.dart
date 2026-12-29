@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/core/data_backup.dart';
@@ -65,10 +66,12 @@ void main() {
     addTearDown(cache.dispose);
     addTearDown(notifications.dispose);
     await tester.pumpWidget(
-      GlobalNotifications(
-        controller: notifications,
-        child: MaterialApp(
-          home: Scaffold(body: AudioCachePage(cache: cache)),
+      ProviderScope(
+        child: GlobalNotifications(
+          controller: notifications,
+          child: MaterialApp(
+            home: Scaffold(body: AudioCachePage(cache: cache)),
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/music_models.dart';
@@ -23,23 +24,25 @@ void main() {
       bool? choice;
       String? url;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(AppThemeColor.lavender, Brightness.dark),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async {
-                  choice = await showDialog<bool>(
-                    context: context,
-                    builder: (_) => const SourceImportChoiceDialog(),
-                  );
-                  if (!context.mounted || choice != true) return;
-                  url = await showDialog<String>(
-                    context: context,
-                    builder: (_) => const RemoteSourceImportDialog(),
-                  );
-                },
-                child: const Text('打开'),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildAppTheme(AppThemeColor.lavender, Brightness.dark),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    choice = await showDialog<bool>(
+                      context: context,
+                      builder: (_) => const SourceImportChoiceDialog(),
+                    );
+                    if (!context.mounted || choice != true) return;
+                    url = await showDialog<String>(
+                      context: context,
+                      builder: (_) => const RemoteSourceImportDialog(),
+                    );
+                  },
+                  child: const Text('打开'),
+                ),
               ),
             ),
           ),
@@ -82,18 +85,20 @@ void main() {
       final adapters = List.generate(12, _adapter);
       MusicSource? selected;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(AppThemeColor.lavender, Brightness.light),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async {
-                  selected = await showDialog<MusicSource>(
-                    context: context,
-                    builder: (_) => AdapterChoiceDialog(adapters: adapters),
-                  );
-                },
-                child: const Text('打开'),
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildAppTheme(AppThemeColor.lavender, Brightness.light),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    selected = await showDialog<MusicSource>(
+                      context: context,
+                      builder: (_) => AdapterChoiceDialog(adapters: adapters),
+                    );
+                  },
+                  child: const Text('打开'),
+                ),
               ),
             ),
           ),
@@ -141,18 +146,21 @@ void main() {
   testWidgets('协议适配器弹窗单个选项与取消正常返回', (tester) async {
     MusicSource? selected = _adapter(0);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(AppThemeColor.lavender, Brightness.dark),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () async {
-                selected = await showDialog<MusicSource>(
-                  context: context,
-                  builder: (_) => AdapterChoiceDialog(adapters: [_adapter(0)]),
-                );
-              },
-              child: const Text('打开'),
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(AppThemeColor.lavender, Brightness.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  selected = await showDialog<MusicSource>(
+                    context: context,
+                    builder: (_) =>
+                        AdapterChoiceDialog(adapters: [_adapter(0)]),
+                  );
+                },
+                child: const Text('打开'),
+              ),
             ),
           ),
         ),
@@ -164,7 +172,10 @@ void main() {
       of: find.byType(AdapterChoiceDialog),
       matching: find.byType(Scrollable),
     );
-    expect(tester.state<ScrollableState>(scrollable).position.maxScrollExtent, 0);
+    expect(
+      tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+      0,
+    );
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(selected, isNull);

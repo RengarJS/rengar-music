@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 
@@ -9,31 +10,33 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                useSafeArea: true,
-                builder: (_) => SheetBody(
-                  child: Column(
-                    children: [
-                      const SheetHeader(title: '更多'),
-                      Expanded(
-                        child: ListView(
-                          children: [
-                            for (var i = 0; i < 30; i++)
-                              ListTile(title: Text('$i')),
-                          ],
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (_) => SheetBody(
+                    child: Column(
+                      children: [
+                        const SheetHeader(title: '更多'),
+                        Expanded(
+                          child: ListView(
+                            children: [
+                              for (var i = 0; i < 30; i++)
+                                ListTile(title: Text('$i')),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+                child: const Text('打开'),
               ),
-              child: const Text('打开'),
             ),
           ),
         ),

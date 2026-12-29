@@ -10,25 +10,27 @@ void main() {
     testWidgets('bubble points to button at y=$top', (tester) async {
       int? selected;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Stack(
-              children: [
-                Positioned(
-                  top: top,
-                  right: 8,
-                  child: BubbleMenuButton<int>(
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 1, child: Text('option')),
-                    ],
-                    onSelected: (value) => selected = value,
-                    child: const SizedBox.square(
-                      dimension: 48,
-                      child: Text('open'),
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  Positioned(
+                    top: top,
+                    right: 8,
+                    child: BubbleMenuButton<int>(
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 1, child: Text('option')),
+                      ],
+                      onSelected: (value) => selected = value,
+                      child: const SizedBox.square(
+                        dimension: 48,
+                        child: Text('open'),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
