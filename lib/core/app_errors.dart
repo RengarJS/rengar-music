@@ -19,7 +19,7 @@ class AppErrors {
       DiagnosticLog.instance.record(
         '应用错误',
         error,
-        stack: stack,
+        stack: stack ?? (error is PluginException ? error.stack : null),
         context: context,
       );
     }

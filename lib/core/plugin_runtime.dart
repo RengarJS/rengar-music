@@ -10,7 +10,20 @@ class PluginOperationCancelled implements Exception {
 }
 
 class PluginException extends FormatException {
-  const PluginException(super.message);
+  const PluginException(
+    super.message, {
+    this.operation,
+    this.providerId,
+    this.stack,
+  });
+  final StackTrace? stack;
+  final String? operation;
+  final String? providerId;
+
+  @override
+  String toString() => operation == null
+      ? super.toString()
+      : '${super.toString()} [$operation / ${providerId ?? "聚合"}]';
 }
 
 class PluginCancellationToken {
@@ -32,6 +45,52 @@ class PluginRuntime {
 
   static final _errors = StreamController<String>.broadcast(sync: true);
   static Stream<String> get errors => _errors.stream;
+
+  static void report(PluginException failure) => _errors.add(failure.message);
+
+  static PluginException _failure(
+    Object error,
+    StackTrace stack,
+    String operation,
+    String? providerId,
+  ) {
+    // Only expose known host messages, never arbitrary plugin or network errors.
+    final message = switch (error) {
+      PluginException() => error.message,
+      TimeoutException() => '插件执行超时',
+      FormatException(:final message)
+          when const {
+            '插件请求失败',
+            '插件脚本执行异常',
+            '插件方法未返回有效对象',
+            '插件超出请求限制',
+            '平台未声明该能力',
+            '搜索分类未声明或不支持分页',
+            'WebView 插件执行超时',
+            'WebView 宿主已重置',
+            'WebView 已关闭',
+            'WebView 插件执行失败或返回值过大',
+            '插件地址须使用 HTTPS 或本机调试地址',
+            '歌曲资源标识无效',
+            '音频处理结果无效',
+            '音频处理器改变了数据长度',
+          }.contains(message) =>
+        message,
+      FormatException() => switch (operation) {
+        'lyrics.get' => '插件返回的歌词格式无效',
+        'music.resolve' => '插件返回的播放信息无效',
+        'audio.transform' => '插件返回的音频数据无效',
+        _ => '插件数据格式无效',
+      },
+      _ => '插件调用失败，请稍后重试',
+    };
+    return PluginException(
+      message,
+      stack: stack,
+      operation: operation,
+      providerId: providerId,
+    );
+  }
 
   Future<Map<String, dynamic>> search({
     PluginCancellationToken? cancellationToken,
@@ -59,12 +118,14 @@ class PluginRuntime {
     required String id,
     Map<String, String> identifiers = const {},
     String? quality,
+    bool silent = false,
     PluginCancellationToken? cancellationToken,
   }) async {
     final result = await _run(
       script: script,
       providerId: providerId,
       operation: 'music.resolve',
+      silent: silent,
       id: id,
       extra: {if (identifiers.isNotEmpty) 'identifiers': identifiers},
       quality: quality,
@@ -391,14 +452,10 @@ class PluginRuntime {
       ]).timeout(const Duration(seconds: 15));
     } on PluginOperationCancelled {
       rethrow;
-    } catch (error) {
-      final failure = error is PluginException
-          ? error
-          : PluginException(
-              error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
-            );
-      if (!silent) _errors.add(failure.message);
-      throw failure;
+    } catch (error, stack) {
+      final failure = _failure(error, stack, operation, providerId);
+      if (!silent) report(failure);
+      Error.throwWithStackTrace(failure, stack);
     } finally {
       stop.complete();
     }
@@ -481,15 +538,19 @@ class PluginAudioTransform {
     } on PluginOperationCancelled {
       await _discardSession();
       rethrow;
-    } catch (error) {
+    } catch (error, stack) {
       await _discardSession();
-      final failure = error is PluginException
-          ? error
-          : PluginException(
-              error is TimeoutException ? '插件执行超时' : '插件调用失败，请检查方法和返回格式',
-            );
-      PluginRuntime._errors.add(failure.message);
-      throw failure;
+      if (_closed || cancellationToken.isCancelled) {
+        throw const PluginOperationCancelled();
+      }
+      final failure = PluginRuntime._failure(
+        error,
+        stack,
+        'audio.transform',
+        _providerId,
+      );
+      PluginRuntime.report(failure);
+      Error.throwWithStackTrace(failure, stack);
     } finally {
       stop.complete();
     }

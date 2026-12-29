@@ -3254,6 +3254,7 @@ class MusicController extends ChangeNotifier {
           if (generation != _playGeneration || _disposed) return;
 
           final result = await runtime.resolve(
+            silent: true,
             script: script,
             providerId: song.source,
             id: song.id,
@@ -3576,7 +3577,11 @@ class MusicController extends ChangeNotifier {
       playbackError = error is FormatException
           ? error.message
           : '播放失败，请检查网络或重试';
-      AppErrors.report(error, fallback: playbackError);
+      if (error is PluginException) {
+        PluginRuntime.report(error);
+      } else {
+        AppErrors.report(error, fallback: playbackError);
+      }
       if (changedSong) unawaited(loadLyrics());
       notifyListeners();
       unawaited(_saveQueue());

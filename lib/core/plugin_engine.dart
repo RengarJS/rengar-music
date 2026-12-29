@@ -355,6 +355,7 @@ class PluginEngine {
         return null;
       }
 
+      var requestFailed = false;
       var count = 0;
       final limit = aggregate ? 128 : 16;
       while (state['requests'] is List) {
@@ -365,10 +366,14 @@ class PluginEngine {
         }
         final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
+        requestFailed |= replies.contains(null);
         state = await browser.send(
           {'type': 'resume', 'replies': replies},
           cancelled: cancelled,
         );
+      }
+      if (state['failed'] == true) {
+        throw FormatException(requestFailed ? '插件请求失败' : '插件脚本执行异常');
       }
       final result = state['result'];
       if (result is! Map<String, dynamic>) {
