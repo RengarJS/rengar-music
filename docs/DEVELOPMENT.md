@@ -152,3 +152,18 @@ python -m tool.build_windows
 Android 使用系统 WebView，iOS 和 macOS 使用 WKWebView，Windows 需要 WebView2 Runtime。系统内核须支持 Worker 内动态导入 ES 模块。Windows 构建需要 NuGet 命令行工具。
 
 Flutter 单元测试通过无头 Chrome 运行插件脚本。请安装 Chrome，非默认路径可通过 `CHROME_EXECUTABLE` 指定。用 `flutter test integration_test/plugin_webview_test.dart -d macos` 检查原生 WebView，其他平台替换设备 ID。
+
+## iOS CarPlay
+
+模拟器构建默认带有 CarPlay Audio 权限。用 `uv run dev -d <iPhone 模拟器 ID>` 启动，在 Simulator 中选择 **I/O → External Displays → CarPlay**。首次使用需在手机端完成使用声明。车机与手机共享播放队列、音源、歌单和下载，车机选曲后进入系统“正在播放”。
+
+真机默认保留普通签名。为 `com.RengarJS.RengarMusic` [向 Apple 申请 CarPlay Audio 权限](https://developer.apple.com/carplay/)，获批后启用对应能力并更新开发和分发描述文件。在 Runner 的 Build Settings 中添加用户自定义设置 `RENGAR_CARPLAY_ENTITLEMENTS`，对需要车载功能的配置设为 `Runner/CarPlay.entitlements`。也可以只为本次归档传入设置：
+
+```bash
+xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath build/ios/archive/Runner.xcarchive \
+  RENGAR_CARPLAY_ENTITLEMENTS=Runner/CarPlay.entitlements archive
+codesign -d --entitlements - build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+```
+
+确认签名中 `com.apple.developer.carplay-audio` 为 true。停车时验证车机先启动、手机先启动、锁屏切歌、来电恢复、断开重连，以及在线歌单翻页和离线下载播放。

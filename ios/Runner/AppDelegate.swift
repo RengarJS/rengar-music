@@ -3,7 +3,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
+  // Either scene can launch first. Both must use the same playback queue.
+  let engine = FlutterEngine(name: "RengarMusic")
   private let audioFolder = AudioFolderPicker()
   private let sourceScenes = SourceSceneHandler()
   private var playbackTasks: [Int: UIBackgroundTaskIdentifier] = [:]
@@ -13,15 +15,18 @@ import UniformTypeIdentifiers
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    engine.run()
+    registerPlugins()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    engineBridge.pluginRegistry.registrar(forPlugin: "RengarSourceFiles")?.addSceneDelegate(sourceScenes)
-    SourceFiles.shared.attach(engineBridge.applicationRegistrar.messenger())
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  private func registerPlugins() {
+    CarPlaySceneDelegate.register(engine.binaryMessenger)
+    engine.registrar(forPlugin: "RengarSourceFiles")?.addSceneDelegate(sourceScenes)
+    SourceFiles.shared.attach(engine.binaryMessenger)
+    GeneratedPluginRegistrant.register(with: engine)
     let localAudio = FlutterMethodChannel(name: "rengar_music/local_audio",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      binaryMessenger: engine.binaryMessenger)
     localAudio.setMethodCallHandler { [weak self] call, result in
       guard let picker = self?.audioFolder else { result(nil); return }
       switch call.method {
@@ -32,7 +37,7 @@ import UniformTypeIdentifiers
     }
     let playbackTaskChannel = FlutterMethodChannel(
       name: "rengar_music/playback_task",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+      binaryMessenger: engine.binaryMessenger
     )
     playbackTaskChannel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else {
@@ -68,7 +73,7 @@ import UniformTypeIdentifiers
     }
     let channel = FlutterMethodChannel(
       name: "rengar_music/device_info",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+      binaryMessenger: engine.binaryMessenger
     )
     channel.setMethodCallHandler { call, result in
       guard call.method == "getInfo" else {
@@ -92,7 +97,7 @@ import UniformTypeIdentifiers
 
     let updateChannel = FlutterMethodChannel(
       name: "rengar_music/app_update",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+      binaryMessenger: engine.binaryMessenger
     )
     updateChannel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
@@ -211,6 +216,22 @@ private final class SourceSceneHandler: NSObject, FlutterSceneLifeCycleDelegate,
         }
       }
     }
+  }
+
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+             options connectionOptions: UIScene.ConnectionOptions?) -> Bool {
+    receive(connectionOptions?.urlContexts ?? [])
+  }
+
+  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) -> Bool {
+    receive(contexts)
+  }
+
+  private func receive(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    let urls = contexts.map(\.url).filter { $0.isFileURL && $0.pathExtension.lowercased() == "js" }
+    guard !urls.isEmpty else { return false }
+    for url in urls { SourceFiles.shared.receiveDrop(url) }
+    return true
   }
 }
 

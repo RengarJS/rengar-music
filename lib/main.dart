@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/ios_audio_handler.dart';
+import 'package:rengar_music/core/carplay.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
@@ -236,6 +237,14 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       _initialUsageAccepted =
           prefs.getBool(UsageStatementGate.preferenceKey) ?? false;
       _activateRuntime();
+      // A CarPlay-only launch may never draw the phone's usage gate.
+      if (Platform.isIOS && _initialUsageAccepted == true) {
+        unawaited(
+          _ensureMusicReady().catchError((Object error, StackTrace stack) {
+            AppErrors.report(error, stack: stack, context: '车载音乐初始化');
+          }),
+        );
+      }
       setState(() {
         _bootstrapReady = true;
         _bootstrapError = null;
@@ -325,6 +334,21 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     super.dispose();
   }
 
+  Future<void> _ensureMusicReady() => initialization ??= _initializeMusic();
+
+  Future<void> _initializeMusic() async {
+    final music = ref.read(musicControllerProvider);
+    try {
+      await music.initialize();
+    } catch (_) {
+      initialization = null;
+      rethrow;
+    }
+    if (Platform.isIOS && mounted) {
+      unawaited(CarPlayLibrary(music).connect());
+    }
+  }
+
   Widget _buildHome() {
     if (_bootstrapError != null) {
       return Scaffold(
@@ -340,8 +364,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     if (!_bootstrapReady) return const StartupScreen();
     return UsageStatementGate(
       initialAccepted: _initialUsageAccepted,
-      onAccepted: () =>
-          initialization = ref.read(musicControllerProvider).initialize(),
+      onAccepted: _ensureMusicReady,
       child: MusicHome(
         themeController: themeController,
         startupInitialization: () => initialization,
