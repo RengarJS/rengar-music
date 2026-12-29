@@ -206,8 +206,8 @@ class MainFlutterWindow: NSWindow {
         let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RengarUpdater.app")
         if url.pathExtension == "dmg", FileManager.default.fileExists(atPath: helper.path) {
           let config = NSWorkspace.OpenConfiguration()
-          config.arguments = [String(ProcessInfo.processInfo.processIdentifier), path]
-          NSWorkspace.shared.openApplication(at: helper, configuration: config) { app, error in
+          config.createsNewApplicationInstance = true
+          NSWorkspace.shared.open([url], withApplicationAt: helper, configuration: config) { app, error in
             DispatchQueue.main.async {
               if app != nil {
                 result(["status": "started"])

@@ -65,12 +65,36 @@ private func swap(_ first: URL, _ second: URL) throws {
 }
 
 @main
-struct Updater {
-  @MainActor static func main() async {
+@MainActor
+final class Updater: NSObject, NSApplicationDelegate {
+  static func main() {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    let delegate = Updater()
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+  }
+
+  private var started = false
+
+  func application(_ application: NSApplication, open urls: [URL]) {
+    guard !started else { return }
+    started = true
+    Task { await start(urls) }
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    if !started { NSApp.terminate(nil) }
+  }
+
+  private func start(_ urls: [URL]) async {
+    let app = NSApplication.shared
+    defer { app.terminate(nil) }
     do {
-      try await install()
+      guard urls.count == 1, let image = urls.first, image.isFileURL,
+            image.pathExtension.lowercased() == "dmg"
+      else { throw Failure("请选择一个 DMG 安装包。") }
+      try await install(image)
     } catch {
       app.activate(ignoringOtherApps: true)
       let alert = NSAlert(error: error)
@@ -80,17 +104,16 @@ struct Updater {
     }
   }
 
-  @MainActor private static func install() async throws {
-    let args = CommandLine.arguments
+  private func install(_ source: URL) async throws {
     let target = Bundle.main.bundleURL.deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
     let identity = try target.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
-    guard let identity, args.count == 3, let pid = Int32(args[1]),
-          let old = NSRunningApplication(processIdentifier: pid),
-          old.bundleIdentifier == appID, old.bundleURL?.path == target.path,
-          target.lastPathComponent == "RengarMusic.app",
-          files.isWritableFile(atPath: target.deletingLastPathComponent().path),
+    guard let identity, target.lastPathComponent == "RengarMusic.app",
+          let old = NSRunningApplication.runningApplications(withBundleIdentifier: appID)
+            .first(where: { $0.bundleURL?.path == target.path }),
           let current = Bundle(url: target)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    else { throw Failure("无法识别当前运行的应用，请从 RengarMusic 内重新启动安装助手。") }
+    guard files.isWritableFile(atPath: target.deletingLastPathComponent().path)
     else { throw Failure("请将应用安装到可写的应用程序目录后重试。") }
 
     // Never trust the invoking process or the download proxy for the expected hash.
@@ -106,7 +129,6 @@ struct Updater {
                                appropriateFor: target, create: true)
     var cleanup = true
     defer { if cleanup { try? files.removeItem(at: folder) } }
-    let source = URL(fileURLWithPath: args[2])
     let image = folder.appendingPathComponent(source.lastPathComponent)
     guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
     else { throw Failure("安装包文件无效。") }
@@ -127,7 +149,8 @@ struct Updater {
     for _ in 0..<150 where !old.isTerminated {
       try await Task.sleep(nanoseconds: 100_000_000)
     }
-    guard old.isTerminated, NSRunningApplication.runningApplications(withBundleIdentifier: appID).isEmpty
+    guard old.isTerminated, !NSRunningApplication.runningApplications(withBundleIdentifier: appID)
+      .contains(where: { $0.bundleURL?.path == target.path })
     else { throw Failure("应用仍在运行，已取消替换。") }
     var swapped = false
     do {

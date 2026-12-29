@@ -95,6 +95,14 @@ class _RecommendationCacheEntry {
   final DateTime expiresAt;
 }
 
+@visibleForTesting
+Duration? connectionRetryDelay(Object error, Duration elapsed) {
+  if (error is! PlayerException || error.code != -1005 || elapsed.inSeconds >= 5) {
+    return null;
+  }
+  return Duration(seconds: elapsed.inSeconds + 1) - elapsed;
+}
+
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
@@ -3092,6 +3100,7 @@ class MusicController extends ChangeNotifier {
     Duration? position,
     String? requestedQuality,
     bool startPlaying = true,
+    Stopwatch? connectionRetryClock,
     bool preserveQualityAttempts = false,
     bool preservePlatformAttempts = false,
     MusicSource? playbackSource,
@@ -3513,14 +3522,30 @@ class MusicController extends ChangeNotifier {
       if (attemptedCachedSource != null) {
         audioCache.discard(attemptedCachedSource);
       }
-      if (error is AudioCacheInvalidated) {
+      // AVFoundation can lose the connection before the first audio frame.
+      final delay = resolvedDirectSource == null
+          ? null
+          : connectionRetryDelay(
+              error,
+              connectionRetryClock?.elapsed ?? Duration.zero,
+            );
+      if (delay != null) {
+        connectionRetryClock ??= Stopwatch()..start();
+        await Future.any([Future<void>.delayed(delay), cancellation.whenCancelled]);
+        if (generation != _playGeneration || _disposed || cancellation.isCancelled) {
+          return;
+        }
+      }
+      if (error is AudioCacheInvalidated || delay != null) {
         await _playSong(
           song,
           index,
           position: position,
           requestedQuality: _currentQuality,
           startPlaying: startPlaying,
+          connectionRetryClock: connectionRetryClock,
           preserveQualityAttempts: true,
+          preservePlatformAttempts: true,
           playbackSource: _resolvedPlaybackSourceFor(song),
         );
         return;

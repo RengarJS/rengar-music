@@ -127,7 +127,12 @@ def embed_updater(app):
             "CFBundleExecutable": binary.name,
             "CFBundleIdentifier": "com.RengarJS.RengarMusic.Updater",
             "CFBundlePackageType": "APPL",
-            "CFBundleVersion": "1",
+            "CFBundleVersion": "2",
+            "CFBundleDocumentTypes": [{
+                "CFBundleTypeRole": "Viewer",
+                "LSHandlerRank": "None",
+                "LSItemContentTypes": ["com.apple.disk-image-udif"],
+            }],
             "LSUIElement": True,
             "LSMinimumSystemVersion": "12.0",
         }, stream)
