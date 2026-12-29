@@ -25,6 +25,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   bool startedAtTop = false;
   int? lyricsPointer;
   final mobilePages = PageController();
+  bool mobileLyricsVisible = false;
   final lyricsSize = ValueNotifier<int>(LyricsSizePreference.defaultSize);
   int lyricsSizeRevision = 0;
   late final bool isDesktop;
@@ -112,6 +113,11 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     }
     final buttons = DuoMode.buttons.value;
     if (!buttons.enabled || pointerDown || !playing) return;
+    if (widget.style == PlayerStyle.classic &&
+        !widget.wideLayout &&
+        !mobileLyricsVisible) {
+      return;
+    }
     controlsTimer = Timer(Duration(seconds: buttons.seconds), () {
       if (mounted && playing) {
         setState(() => controlsVisible = false);
@@ -905,7 +911,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     if (!widget.wideLayout) {
       final pages = PageView(
         controller: mobilePages,
-        onPageChanged: (_) => _resetControlsTimer(),
+        onPageChanged: (page) {
+          mobileLyricsVisible = page == 1;
+          _resetControlsTimer();
+        },
         children: [
           _mobilePlayer(),
           Padding(
