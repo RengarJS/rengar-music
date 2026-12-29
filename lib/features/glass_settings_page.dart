@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/glass_settings.dart';
@@ -67,42 +68,41 @@ class GlassSettingsPage extends StatelessWidget {
                         GlassSettings.current.value = GlassSettings(
                           enabled: enabled,
                           values: settings.values,
+                          intensity: settings.intensity,
                         );
                         save(context);
                       },
                     ),
-                    for (final p in GlassParameter.values) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(p.label)),
-                            Text(p.display(settings[p])),
-                          ],
-                        ),
-                      ),
-                      Slider(
-                        key: ValueKey(p),
-                        min: p.min.toDouble(),
-                        max: p.max.toDouble(),
-                        divisions: p.max - p.min,
-                        value: settings[p].toDouble(),
-                        label: p.display(settings[p]),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: glass.GlassSlider(
+                        activeColor: const Color(0xFF007AFF),
+                        trackHeight: 7,
+                        thumbRadius: 16,
+                        max: 100,
+                        value: settings.intensity.toDouble(),
                         semanticFormatterCallback: (v) =>
-                            '${p.label} ${p.display(v.round())}',
-                        onChanged: !settings.enabled
-                            ? null
-                            : (v) {
-                                GlassSettings.current.value = GlassSettings(
-                                  values: {
-                                    ...GlassSettings.current.value.values,
-                                    p: v.round(),
-                                  },
-                                );
-                              },
+                            '液态玻璃强度 ${v.round()}%',
+                        onChanged: settings.enabled
+                            ? (v) {
+                                final intensity = v.round();
+                                if (intensity !=
+                                    GlassSettings.current.value.intensity) {
+                                  GlassSettings.current.value =
+                                      GlassSettings.fromIntensity(intensity);
+                                }
+                              }
+                            : null,
                         onChangeEnd: (_) => save(context),
                       ),
-                    ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [Text('通透'), Text('磨砂')],
+                      ),
+                    ),
                     Center(
                       child: TextButton(
                         onPressed: () {

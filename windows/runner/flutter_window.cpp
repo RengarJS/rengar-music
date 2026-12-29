@@ -865,9 +865,14 @@ bool FlutterWindow::OnCreate() {
         result->Error("install_failed", "无法启动安装程序");
         return;
       }
+      // The installer waits 15 seconds for all instances. Queue a real quit
+      // even if the Dart dialog was dismissed or close-to-tray is enabled.
+      quit_requested = true;
+      const bool closing = main_window && PostMessageW(main_window, WM_CLOSE, 0, 0);
+      if (!closing) PostQuitMessage(0);
       Map response;
       response[Value("status")] = Value("started");
-      response[Value("shouldExit")] = Value(true);
+      response[Value("shouldExit")] = Value(false);
       result->Success(Value(response));
       return;
     }

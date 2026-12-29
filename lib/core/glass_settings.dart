@@ -4,29 +4,42 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum GlassParameter {
-  blur('模糊强度', 3, 0, 20),
-  transparency('背景透明度', 92, 0, 100),
-  thickness('玻璃厚度', 16, 1, 40),
-  refraction('折射率', 120, 100, 200),
-  light('高光强度', 50, 0, 100);
+  blur(3, 0, 20),
+  transparency(92, 0, 100),
+  thickness(16, 1, 40),
+  refraction(120, 100, 200),
+  light(50, 0, 100);
 
-  const GlassParameter(this.label, this.initial, this.min, this.max);
-  final String label;
+  const GlassParameter(this.initial, this.min, this.max);
   final int initial, min, max;
-
-  String display(int n) => switch (this) {
-    transparency || light => '$n%',
-    refraction => (n / 100).toStringAsFixed(2),
-    _ => '$n',
-  };
 }
 
 class GlassSettings {
-  const GlassSettings({this.enabled = true, this.values = const {}});
+  const GlassSettings({
+    this.enabled = true,
+    this.intensity = 50,
+    this.values = const {},
+  });
   final bool enabled;
   final Map<GlassParameter, int> values;
   int operator [](GlassParameter p) => values[p] ?? p.initial;
 
+  final int intensity;
+
+  factory GlassSettings.fromIntensity(int intensity) {
+    assert(intensity >= 0 && intensity <= 100);
+    final t = intensity / 100;
+    final right = (2 * t - 1).clamp(0.0, 1.0);
+    final opacity = 16 * t + 48 * right * right;
+    // Keep the glass edge visible even at maximum transparency.
+    return GlassSettings(
+      intensity: intensity,
+      values: {
+        GlassParameter.blur: (1 + opacity / 4).round(),
+        GlassParameter.transparency: 100 - opacity.round(),
+      },
+    );
+  }
   static const key = 'glass_settings';
   static const legacyKey = 'mini_player_blur';
   static final current = ValueNotifier(const GlassSettings());
@@ -46,7 +59,17 @@ class GlassSettings {
       if (n is! int || n < p.min || n > p.max) throw const FormatException();
       values[p] = n;
     }
-    return GlassSettings(enabled: data['enabled'], values: values);
+    final intensity = data.containsKey('intensity')
+        ? data['intensity']
+        : values[GlassParameter.light] ?? 50;
+    if (intensity is! int || intensity < 0 || intensity > 100) {
+      throw const FormatException();
+    }
+    return GlassSettings(
+      enabled: data['enabled'],
+      intensity: intensity,
+      values: values,
+    );
   }
 
   static void load(SharedPreferences prefs) {
@@ -62,6 +85,7 @@ class GlassSettings {
 
   String encode() => jsonEncode({
     'enabled': enabled,
+    'intensity': intensity,
     for (final p in GlassParameter.values) p.name: this[p],
   });
 
