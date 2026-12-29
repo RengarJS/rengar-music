@@ -764,7 +764,7 @@ void main() {
         expect(tester.getTopLeft(page).dy, 0);
         expect(
           tester.getCenter(find.byType(Slider)).dy,
-          closeTo(miniY - 16, 1),
+          closeTo(miniY - 20, 1),
         );
       }
       expect(
@@ -877,6 +877,10 @@ void main() {
           matching: find.byType(AppGlass),
         );
         expect(tester.getRect(glass).overlaps(lyrics), isTrue);
+        expect(
+          tester.getRect(glass).contains(tester.getCenter(find.byType(Slider))),
+          isTrue,
+        );
         expect(play.dx, closeTo(320, 1));
         final previous = tester.getCenter(find.byTooltip('上一首'));
         final next = tester.getCenter(find.byTooltip('下一首'));

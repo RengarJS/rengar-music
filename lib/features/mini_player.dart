@@ -9,7 +9,7 @@ import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter, PointerDeviceKind;
+import 'dart:ui' show FontFeature, ImageFilter, PointerDeviceKind;
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -112,6 +112,7 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                 .clamp(0.0, durationMs);
             final increasedPositionMs = (positionMs + accessibilityStepMs)
                 .clamp(0.0, durationMs);
+            final colors = Theme.of(context).colorScheme;
             final slider = Semantics(
               container: Platform.isWindows,
               slider: Platform.isWindows,
@@ -151,8 +152,21 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
               child: ExcludeSemantics(
                 excluding: !Platform.isWindows,
                 child: SliderTheme(
-                  data: SliderTheme.of(context)
-                      .copyWith(showValueIndicator: ShowValueIndicator.onDrag),
+                  data: SliderTheme.of(context).copyWith(
+                    showValueIndicator: ShowValueIndicator.onDrag,
+                    trackHeight: 3,
+                    trackShape: const RoundedRectSliderTrackShape(),
+                    thumbShape: const HandleThumbShape(),
+                    thumbSize: const WidgetStatePropertyAll(Size(8, 18)),
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 14,
+                    ),
+                    activeTrackColor: colors.primary,
+                    secondaryActiveTrackColor: colors.primary.withValues(
+                      alpha: .32,
+                    ),
+                    inactiveTrackColor: colors.onSurface.withValues(alpha: .12),
+                  ),
                   child: Overlay.wrap(
                     alwaysSizeToContent: true,
                     clipBehavior: Clip.none,
@@ -176,22 +190,13 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                 ),
               ),
             );
-            final labels = Stack(
-              alignment: Alignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _formatPlaybackTime(
-                        Duration(milliseconds: positionMs.round()),
-                      ),
-                    ),
-                    Text(_formatPlaybackTime(duration)),
-                  ],
-                ),
-                if (widget.music.currentSongQuality != null)
-                  ClipRect(
+            final elapsed = Text(
+              _formatPlaybackTime(Duration(milliseconds: positionMs.round())),
+            );
+            final total = Text(_formatPlaybackTime(duration));
+            final quality = widget.music.currentSongQuality == null
+                ? null
+                : ClipRect(
                     child: IgnorePointer(
                       ignoring: !widget.qualityVisible,
                       child: ExcludeSemantics(
@@ -210,17 +215,39 @@ class _PlaybackProgressState extends State<_PlaybackProgress> {
                         ),
                       ),
                     ),
-                  ),
-              ],
-            );
+                  );
             if (widget.desktopControls == null) {
-              return Column(children: [slider, labels]);
+              return Column(
+                children: [
+                  slider,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [elapsed, ?quality, total],
+                  ),
+                ],
+              );
             }
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                labels,
-                SizedBox(height: 32, child: slider),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        elapsed,
+                        Expanded(child: SizedBox(height: 40, child: slider)),
+                        total,
+                        ?quality,
+                      ],
+                    ),
+                  ),
+                ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 64),
                   child: widget.desktopControls,

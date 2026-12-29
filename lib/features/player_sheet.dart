@@ -483,16 +483,16 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     collapse: true,
     child: Padding(
       padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
-      child: _PlaybackProgress(
-        key: ObjectKey(music.current),
-        music: music,
-        desktopControls: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 616),
-          child: AppGlass(
-            radius: 32,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 616),
+        child: AppGlass(
+          radius: 32,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _PlaybackProgress(
+              key: ObjectKey(music.current),
+              music: music,
+              desktopControls: Row(
                 spacing: 4,
                 children: [
                   Expanded(
