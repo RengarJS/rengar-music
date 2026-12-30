@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -29,15 +31,21 @@ android {
         versionName = flutter.versionName
     }
 
+    val buildingRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+    val signing = Properties()
+    val localKeys = rootProject.file("key.properties")
+    if (buildingRelease && System.getenv().keys.none { it.startsWith("RENGAR_ANDROID_") } && localKeys.isFile) {
+        localKeys.inputStream().use { signing.load(it) }
+    }
     val releaseStorePath = System.getenv("RENGAR_ANDROID_KEYSTORE")
-    val releaseStorePassword = System.getenv("RENGAR_ANDROID_STORE_PASSWORD")
-    val releaseKeyAlias = System.getenv("RENGAR_ANDROID_KEY_ALIAS")
-    val releaseKeyPassword = System.getenv("RENGAR_ANDROID_KEY_PASSWORD")
+        ?: signing.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { rootProject.file(it).absolutePath }
+    val releaseStorePassword = System.getenv("RENGAR_ANDROID_STORE_PASSWORD") ?: signing.getProperty("storePassword")
+    val releaseKeyAlias = System.getenv("RENGAR_ANDROID_KEY_ALIAS") ?: signing.getProperty("keyAlias")
+    val releaseKeyPassword = System.getenv("RENGAR_ANDROID_KEY_PASSWORD") ?: signing.getProperty("keyPassword")
     val releaseCredentials = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
     val hasReleaseCredentials = releaseCredentials.all { !it.isNullOrBlank() }
-    val buildingRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
     if (buildingRelease && !hasReleaseCredentials) {
-        throw GradleException("Android 发布构建需要配置 RENGAR_ANDROID_* 签名环境变量。")
+        throw GradleException("请完整配置 RENGAR_ANDROID_* 签名环境变量或 android/key.properties。")
     }
     if (buildingRelease) {
         packaging.jniLibs.excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")

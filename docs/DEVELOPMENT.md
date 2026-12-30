@@ -110,7 +110,7 @@ python -m tool.build_windows
 
 工作流将密钥库临时写入 runner 并在构建结束后删除；缺少签名配置时 Android 构建失败，Release 不会发布。更新已有安装时必须使用与已安装版本相同的签名密钥。
 
-本地构建 Android release 时，通过环境变量提供同一密钥：`RENGAR_ANDROID_KEYSTORE`（密钥库绝对路径）、`RENGAR_ANDROID_STORE_PASSWORD`、`RENGAR_ANDROID_KEY_ALIAS`、`RENGAR_ANDROID_KEY_PASSWORD`。运行 `python3 -m tool.build_android`，产物为 `build/installPackages/RengarMusic-<版本>-android-arm64.apk`。脚本检查 APK 的原生库是否均为 ARM64。没有配置签名时 release 构建会停止，不会使用调试密钥代替。
+本地构建 Android release 时，可在 `android/key.properties` 中设置 `storeFile`（相对 android 目录或绝对路径）、`storePassword`、`keyAlias` 和 `keyPassword`。请勿提交密钥库和密码文件。设置任一 `RENGAR_ANDROID_*` 环境变量后，构建会忽略本地文件，需完整提供同一密钥的四项配置：`RENGAR_ANDROID_KEYSTORE`（密钥库绝对路径）、`RENGAR_ANDROID_STORE_PASSWORD`、`RENGAR_ANDROID_KEY_ALIAS`、`RENGAR_ANDROID_KEY_PASSWORD`。运行 `python3 -m tool.build_android`，产物为 `build/installPackages/RengarMusic-<版本>-android-arm64.apk`。脚本检查 APK 的原生库是否均为 ARM64。没有配置签名时 release 构建会停止，不会使用调试密钥代替。
 
 1. 先检查并提交所有希望包含在本次发布中的代码，使工作区干净。脚本不会自动提交其他改动，包含未跟踪文件时也会停止。同步远程分支和标签，避免基于旧版本或旧日志发布：
 

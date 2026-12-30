@@ -92,7 +92,7 @@ uv run build
 
 Windows x64 安装包需要在 Windows 上安装 Flutter、Visual Studio 的 C++ 桌面开发工具和 Inno Setup 6，然后运行 `python -m tool.build_windows`。脚本使用 `pubspec.yaml` 中的当前版本，安装包输出到 `build/installPackages/`。
 
-构建 Android ARM64 签名 APK 需要 Flutter、Android SDK 和正式签名密钥。按[签名说明](docs/DEVELOPMENT.md#发布到-github)设置本地 `RENGAR_ANDROID_*` 环境变量后运行 `python3 -m tool.build_android`，产物输出到 `build/installPackages/`。
+构建 Android ARM64 签名 APK 需要 Flutter、Android SDK 和正式签名密钥。按[签名说明](docs/DEVELOPMENT.md#发布到-github)配置 `android/key.properties` 或签名环境变量后运行 `python3 -m tool.build_android`，产物输出到 `build/installPackages/`。
 
 ## 发布到 GitHub
 
