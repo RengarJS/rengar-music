@@ -12,6 +12,9 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
 
+import 'plugin_runtime.dart';
+import 'request_retry.dart';
+
 enum DownloadStatus { downloading, completed, failed, missing }
 
 String _safeFilePart(String value, String fallback, {int maxBytes = 60}) {
@@ -119,6 +122,7 @@ class DownloadAddress {
 typedef DownloadResolver = Future<DownloadAddress> Function(
   Song song,
   String? quality,
+  PluginCancellationToken cancellation,
 );
 typedef DownloadLyricsResolver = Future<Map<String, dynamic>?> Function(
   Song song,
@@ -172,6 +176,7 @@ class DownloadManager extends ChangeNotifier {
   bool get _androidPublic =>
       androidPublicStorage ?? (_systemStorage && Platform.isAndroid);
   final List<DownloadTask> _tasks = [];
+  final _resolving = <String, PluginCancellationToken>{};
   final Map<String, HttpClient> _clients = {};
   Future<void> _nameReservation = Future.value();
   final Map<String, String> _pendingNames = {};
@@ -671,6 +676,7 @@ class DownloadManager extends ChangeNotifier {
   Future<void> remove(DownloadTask task) async {
     if (!await ensureAccess(task.directory)) return;
     if (!_tasks.remove(task)) return;
+    _resolving.remove(task.id)?.cancel();
     _clients.remove(task.id)?.close(force: true);
     notifyListeners();
     await _save();
@@ -704,32 +710,40 @@ class DownloadManager extends ChangeNotifier {
         cover.userInfo.isEmpty) {
       try {
         client.userAgent = 'Mozilla/5.0';
-        final request = await client
-            .getUrl(cover)
-            .timeout(const Duration(seconds: 12));
-        final response = await request.close().timeout(
-          const Duration(seconds: 12),
-        );
-        if (response.statusCode == HttpStatus.ok) {
-          final bytes = <int>[];
-          await for (final chunk in response.timeout(
+        await retryRequest((_) async {
+          final request = await client
+              .getUrl(cover)
+              .timeout(const Duration(seconds: 12));
+          final response = await request.close().timeout(
             const Duration(seconds: 12),
-          )) {
-            bytes.addAll(chunk);
-            if (bytes.length > 10 * 1024 * 1024) throw const FormatException();
+            onTimeout: () {
+              request.abort();
+              throw TimeoutException('封面下载超时');
+            },
+          );
+          if (response.statusCode == HttpStatus.ok) {
+            final bytes = <int>[];
+            await for (final chunk in response.timeout(
+              const Duration(seconds: 12),
+            )) {
+              bytes.addAll(chunk);
+              if (bytes.length > 10 * 1024 * 1024) {
+                throw const FormatException();
+              }
+            }
+            if (active() && bytes.isNotEmpty) {
+              await _writeMetadata(task, dir, 'cover', bytes, active);
+            }
+          } else {
+            await response.listen(null).cancel();
+            throw HttpException('HTTP ${response.statusCode}');
           }
-          if (active() && bytes.isNotEmpty) {
-            await _writeMetadata(task, dir, 'cover', bytes, active);
-          }
-        } else {
-          await response.drain<void>();
-        }
+        }, cancelled: () => !active());
       } catch (_) {}
     }
     if (!active() || resolveLyrics == null) return;
     try {
-      final document = await resolveLyrics!(task.song)
-          .timeout(const Duration(seconds: 20));
+      final document = await resolveLyrics!(task.song);
       if (active() && document != null) {
         await _writeMetadata(
           task,
@@ -789,12 +803,18 @@ class DownloadManager extends ChangeNotifier {
   Future<void> _run(DownloadTask task) async {
     DownloadAddress? address;
     File? partial;
-    RandomAccessFile? output;
+
     HttpClient? client;
     Object? failure;
     bool active() => !_disposed && _tasks.contains(task);
     try {
-      address = await resolve(task.song, task.quality);
+      if (!active()) return;
+      final cancellation = _resolving[task.id] = PluginCancellationToken();
+      try {
+        address = await resolve(task.song, task.quality, cancellation);
+      } finally {
+        _resolving.remove(task.id);
+      }
       if (!active()) return;
       final uri = Uri.tryParse(address.url);
       if (uri == null ||
@@ -805,35 +825,47 @@ class DownloadManager extends ChangeNotifier {
       }
       final dir = await _downloadDirectory(task);
       if (!active()) return;
-      partial = File('${dir.path}/${task.id}.part');
-      client = HttpClient();
-      _clients[task.id] = client;
-      final request = await client.getUrl(uri);
-      address.headers.forEach(request.headers.set);
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('HTTP ${response.statusCode}');
-      }
-      task.total = response.contentLength > 0 ? response.contentLength : null;
-      output = await partial.open(mode: FileMode.write);
-      var lastUpdate = DateTime.fromMillisecondsSinceEpoch(0);
-      await for (final chunk in response) {
-        if (!active()) return;
-        await output.writeFrom(chunk);
-        task.received += chunk.length;
-        final now = DateTime.now();
-        if (now.difference(lastUpdate).inMilliseconds >= 150) {
-          notifyListeners();
-          lastUpdate = now;
+      final file = partial = File('${dir.path}/${task.id}.part');
+      final headers = address.headers;
+      // 本地代理已在上游按音频分段重试，外层只等待结果。
+      final localStream = address.close != null;
+      final timeout = Duration(seconds: localStream ? 100 : 20);
+      final response = await retryRequest((_) async {
+        client?.close(force: true);
+        final connection = HttpClient()..connectionTimeout = timeout;
+        client = _clients[task.id] = connection;
+        task.received = 0;
+        task.total = null;
+        final request = await connection.getUrl(uri).timeout(timeout);
+        headers.forEach(request.headers.set);
+        final response = await request.close().timeout(timeout);
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('HTTP ${response.statusCode}');
         }
-      }
-      await output.close();
-      output = null;
+        task.total = response.contentLength > 0 ? response.contentLength : null;
+        final output = await file.open(mode: FileMode.write);
+        try {
+          var lastUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+          await for (final chunk in response.timeout(timeout)) {
+            if (!active()) return response;
+            await output.writeFrom(chunk);
+            task.received += chunk.length;
+            final now = DateTime.now();
+            if (now.difference(lastUpdate).inMilliseconds >= 150) {
+              notifyListeners();
+              lastUpdate = now;
+            }
+          }
+        } finally {
+          await output.close();
+        }
+        if (task.received == 0 ||
+            (task.total != null && task.received != task.total)) {
+          throw const HttpException('下载不完整');
+        }
+        return response;
+      }, cancelled: () => !active() || localStream);
       if (!active()) return;
-      if (task.received == 0 ||
-          (task.total != null && task.received != task.total)) {
-        throw const FormatException('下载不完整');
-      }
       final ext = RegExp(r'\.([a-zA-Z0-9]{1,5})$')
           .firstMatch(uri.path)
           ?.group(1)
@@ -887,7 +919,7 @@ class DownloadManager extends ChangeNotifier {
       task.hasCover = false;
       task.hasLyrics = false;
       await _save();
-      await _downloadMetadata(task, dir, client, active);
+      await _downloadMetadata(task, dir, client!, active);
       if (!active()) return;
       task.status = DownloadStatus.completed;
       notifyListeners();
@@ -896,7 +928,7 @@ class DownloadManager extends ChangeNotifier {
       failure = error;
     } finally {
       _pendingNames.remove(task.id);
-      await output?.close();
+
       client?.close(force: true);
       address?.close?.call();
       if (identical(_clients[task.id], client)) _clients.remove(task.id);
@@ -914,6 +946,10 @@ class DownloadManager extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final token in _resolving.values) {
+      token.cancel();
+    }
+    _resolving.clear();
     for (final client in _clients.values) {
       client.close(force: true);
     }

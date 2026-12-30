@@ -8,6 +8,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'plugin_manifest.dart';
 import 'plugin_webview.dart';
 import 'source_download.dart';
+import 'request_retry.dart';
+
+// HTTP failures and plugin-level failures share the same three attempts.
+class PluginAttempts {
+  int current = 1;
+}
 
 class _IdleSession {
   _IdleSession(this.script, this.manifest, this.browser, this.client)
@@ -222,8 +228,9 @@ class PluginEngine {
     String script,
     String operation,
     Map<String, dynamic> params,
-    Future<void> cancelled,
-  ) async {
+    Future<void> cancelled, {
+    required PluginAttempts attempts,
+  }) async {
     _ensureResetHook();
     _validateScript(script);
     var session = _borrowSession(script);
@@ -267,6 +274,7 @@ class PluginEngine {
         params,
         cancelled,
         sharedClient: session.client,
+        attempts: attempts,
       );
       finished = true;
       if (wasCancelled) {
@@ -289,6 +297,7 @@ class PluginEngine {
     Map<String, dynamic> params,
     Future<void> cancelled, {
     HttpClient? sharedClient,
+    PluginAttempts? attempts,
   }) async {
     final ownsClient = sharedClient == null;
     final client = sharedClient ?? _createSessionClient();
@@ -327,30 +336,46 @@ class PluginEngine {
         }
       }
       final method = PluginProvider.methods[operation]!;
-      var state = await browser.send(
-        {'type': 'start', 'name': method, 'params': params},
-        cancelled: cancelled,
-      );
+      var state = await browser.send({
+        'type': 'start',
+        'name': method,
+        'params': params,
+      }, cancelled: cancelled);
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
+      final firstAttempt = attempts?.current ?? 1;
       Future<Map<String, dynamic>?> request(Object? options) async {
-        final connection = aggregate ? _createSessionClient() : client;
-        if (aggregate) aggregateClients.add(connection);
-        try {
-          final response = _request(connection, options);
-          return await (aggregate
-              ? response.timeout(requestTimeout)
-              : response);
-        } on IOException {
-          // Never expose host errors or credentials through diagnostics.
-        } on FormatException {
-          // The plugin may handle a rejected request.
-        } on TimeoutException {
-          // Other platforms can still return data.
-        } finally {
-          if (aggregate) {
-            aggregateClients.remove(connection);
-            connection.close(force: true);
+        for (var attempt = firstAttempt; !stopped; attempt++) {
+          if (attempts != null) {
+            attempts.current = max(attempts.current, attempt);
           }
+          final connection = aggregate ? _createSessionClient() : client;
+          if (aggregate) aggregateClients.add(connection);
+          try {
+            final response = _request(
+              connection,
+              options,
+              refresh: attempt > 1,
+            );
+            final reply = await (aggregate
+                ? response.timeout(requestTimeout)
+                : response);
+            if ((reply['status'] as int) < 400 ||
+                attempt == maxRequestAttempts) {
+              return reply;
+            }
+          } on IOException {
+            // Never expose host errors or credentials through diagnostics.
+          } on FormatException {
+            return null;
+          } on TimeoutException {
+            // Other platforms can still return data.
+          } finally {
+            if (aggregate) {
+              aggregateClients.remove(connection);
+              connection.close(force: true);
+            }
+          }
+          if (attempt >= maxRequestAttempts) break;
         }
         return null;
       }
@@ -365,10 +390,10 @@ class PluginEngine {
         }
         final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
-        state = await browser.send(
-          {'type': 'resume', 'replies': replies},
-          cancelled: cancelled,
-        );
+        state = await browser.send({
+          'type': 'resume',
+          'replies': replies,
+        }, cancelled: cancelled);
       }
       if (state['failed'] == true) {
         throw FormatException(count > 0 ? '音源接口错误' : '插件脚本执行异常');
@@ -414,8 +439,9 @@ class PluginEngine {
 
   static Future<Map<String, dynamic>> _request(
     HttpClient client,
-    Object? options,
-  ) async {
+    Object? options, {
+    required bool refresh,
+  }) async {
     if (options is! Map) throw const FormatException();
     final url = pluginUrl(options['url']);
     final method = options['method'] ?? 'GET';
@@ -460,9 +486,9 @@ class PluginEngine {
       responseType as String,
     );
     if (publicCacheKey != null) {
-      final cached = _readPublicCache(publicCacheKey);
+      final cached = refresh ? null : _readPublicCache(publicCacheKey);
       if (cached != null) return cached;
-      final inFlight = _inFlightPublicGets[publicCacheKey];
+      final inFlight = refresh ? null : _inFlightPublicGets[publicCacheKey];
       if (inFlight != null) {
         try {
           return Map<String, dynamic>.from(await inFlight);

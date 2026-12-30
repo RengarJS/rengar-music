@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'plugin_manifest.dart';
+import 'request_retry.dart';
 
 const maxSourceBytes = 4 * 1024 * 1024;
 
@@ -9,6 +10,16 @@ Future<List<int>> downloadSource(
   String url, {
   bool allowRedirects = true,
 }) async {
+  try {
+    return await retryRequest((_) => _downloadSource(url, allowRedirects));
+  } on TimeoutException {
+    throw const FormatException('插件下载超时，请检查网络后重试');
+  } on IOException {
+    throw const FormatException('插件下载失败，请检查网络后重试');
+  }
+}
+
+Future<List<int>> _downloadSource(String url, bool allowRedirects) async {
   var uri = pluginUrl(url.trim());
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
@@ -28,7 +39,7 @@ Future<List<int>> downloadSource(
       await response.drain<void>().timeout(const Duration(seconds: 12));
     }
     if (response.statusCode != HttpStatus.ok) {
-      throw const FormatException('插件下载失败，请检查地址后重试');
+      throw const HttpException('插件下载失败，请检查地址后重试');
     }
     if (response.contentLength > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
@@ -44,12 +55,6 @@ Future<List<int>> downloadSource(
       throw const FormatException('请选择小于 4 MB 的插件文件');
     }
     return bytes;
-  } on TimeoutException {
-    throw const FormatException('插件下载超时，请检查网络后重试');
-  } on SocketException {
-    throw const FormatException('插件下载失败，请检查网络后重试');
-  } on HttpException {
-    throw const FormatException('插件下载失败，请检查网络后重试');
   } finally {
     client.close(force: true);
   }

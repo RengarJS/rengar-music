@@ -29,6 +29,8 @@ import 'package:rengar_music/core/plugin_stream.dart';
 
 import 'package:amlv/amlv.dart' show LyricLine;
 
+import 'request_retry.dart';
+
 export 'package:rengar_music/core/music_models.dart';
 
 part 'plugin_routing.dart';
@@ -95,14 +97,6 @@ class _RecommendationCacheEntry {
   final DateTime expiresAt;
 }
 
-@visibleForTesting
-Duration? connectionRetryDelay(Object error, Duration elapsed) {
-  if (error is! PlayerException || error.code != -1005 || elapsed.inSeconds >= 5) {
-    return null;
-  }
-  return Duration(seconds: elapsed.inSeconds + 1) - elapsed;
-}
-
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
@@ -153,7 +147,11 @@ class MusicController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<DownloadAddress> _resolveDownload(Song song, String? quality) async {
+  Future<DownloadAddress> _resolveDownload(
+    Song song,
+    String? quality,
+    PluginCancellationToken cancellation,
+  ) async {
     if (song.url != null) return DownloadAddress(song.url!);
     final source = _resolvedPlaybackSourceFor(song);
     if (source == null || song.id.isEmpty || song.source.isEmpty) {
@@ -174,6 +172,7 @@ class MusicController extends ChangeNotifier {
       id: song.id,
       identifiers: song.identifiers,
       quality: quality,
+      cancellationToken: cancellation,
     );
     if (result['ok'] != true || result['url'] is! String) {
       throw const FormatException('获取下载地址失败');
@@ -201,6 +200,7 @@ class MusicController extends ChangeNotifier {
         Uri.parse(url),
         headers,
         stream,
+        cancellationToken: cancellation,
       );
       return DownloadAddress(server.uri.toString(), const {}, server.close);
     }
@@ -885,6 +885,8 @@ class MusicController extends ChangeNotifier {
   MusicSource? _activePlaybackSource;
   bool _qualityStartPlaying = true;
   Duration _loadingPlaybackPosition = Duration.zero;
+  int _playbackAttempt = 1;
+  bool _retryRemoteAudio = false;
   bool _handlingPlayerError = false;
   int? _deferredPlayerFailure;
   AudioSource? _loadedCachedSource;
@@ -1290,6 +1292,21 @@ class MusicController extends ChangeNotifier {
       if (failedSource != null) audioCache.discard(failedSource);
       _loadedCachedSource = null;
       final song = current;
+      if (song != null &&
+          _retryRemoteAudio &&
+          _playbackAttempt < maxRequestAttempts) {
+        await _playSong(
+          song,
+          _detachedCurrent ? -1 : queueIndex,
+          requestedQuality: _currentQuality,
+          position: player.position,
+          playbackAttempt: _playbackAttempt + 1,
+          preserveQualityAttempts: true,
+          preservePlatformAttempts: true,
+          playbackSource: _activePlaybackSource,
+        );
+        return;
+      }
       if (song != null &&
           await _retryNextQuality(
             song,
@@ -3100,7 +3117,7 @@ class MusicController extends ChangeNotifier {
     Duration? position,
     String? requestedQuality,
     bool startPlaying = true,
-    Stopwatch? connectionRetryClock,
+    int playbackAttempt = 1,
     bool preserveQualityAttempts = false,
     bool preservePlatformAttempts = false,
     MusicSource? playbackSource,
@@ -3129,6 +3146,8 @@ class MusicController extends ChangeNotifier {
             _localDownloads.containsKey(_songKey(song)))
         ? null
         : (playbackSource ?? _playbackSourceFor(song));
+    _playbackAttempt = playbackAttempt;
+    _retryRemoteAudio = false;
     _qualityStartPlaying = startPlaying;
     _loadingPlaybackPosition = position ?? Duration.zero;
     final generation = ++_playGeneration;
@@ -3423,11 +3442,17 @@ class MusicController extends ChangeNotifier {
           );
         }
         if (generation != _playGeneration || _disposed) return;
+        _retryRemoteAudio =
+            localFile == null && !cached && streamServer == null;
         final loadingPlayer = player;
         try {
           await loadingPlayer
               .setAudioSource(audioSource, initialPosition: position)
-              .timeout(sourceLoadTimeout);
+              .timeout(
+                streamServer == null
+                    ? sourceLoadTimeout
+                    : sourceLoadTimeout * maxRequestAttempts,
+              );
         } on TimeoutException {
           if (generation == _playGeneration && !_disposed) {
             await _interruptSourceLoad();
@@ -3522,28 +3547,19 @@ class MusicController extends ChangeNotifier {
       if (attemptedCachedSource != null) {
         audioCache.discard(attemptedCachedSource);
       }
-      // AVFoundation can lose the connection before the first audio frame.
-      final delay = resolvedDirectSource == null
-          ? null
-          : connectionRetryDelay(
-              error,
-              connectionRetryClock?.elapsed ?? Duration.zero,
-            );
-      if (delay != null) {
-        connectionRetryClock ??= Stopwatch()..start();
-        await Future.any([Future<void>.delayed(delay), cancellation.whenCancelled]);
-        if (generation != _playGeneration || _disposed || cancellation.isCancelled) {
-          return;
-        }
-      }
-      if (error is AudioCacheInvalidated || delay != null) {
+      if (error is AudioCacheInvalidated ||
+          (_retryRemoteAudio &&
+              playbackAttempt < maxRequestAttempts &&
+              (error is PlayerException || isRequestFailure(error)))) {
         await _playSong(
           song,
           index,
           position: position,
           requestedQuality: _currentQuality,
           startPlaying: startPlaying,
-          connectionRetryClock: connectionRetryClock,
+          playbackAttempt: error is AudioCacheInvalidated
+              ? playbackAttempt
+              : playbackAttempt + 1,
           preserveQualityAttempts: true,
           preservePlatformAttempts: true,
           playbackSource: _resolvedPlaybackSourceFor(song),

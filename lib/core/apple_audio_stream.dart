@@ -8,6 +8,7 @@ import 'apple_audio_native.dart';
 import 'plugin_manifest.dart';
 import 'plugin_runtime.dart';
 import 'plugin_stream.dart';
+import 'request_retry.dart';
 
 typedef TemariFactory = TemariDecryptor Function(Object template);
 typedef AlacDecoderFactory =
@@ -23,7 +24,7 @@ const _connectTimeout = Duration(seconds: 15);
 const _keyTimeout = Duration(seconds: 20);
 const _initialHeaderProbe = 16 * 1024;
 const _segmentConcurrency = 10;
-const _maxFetchAttempts = 3;
+
 const _appleUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
     '(KHTML, like Gecko) Version/17.0 Safari/605.1.15';
@@ -739,7 +740,7 @@ class AppleAudioStream implements LocalAudioStreamSource {
 
   Future<TemariDecryptor> _fetchDecryptor(String keyUri) async {
     Object? lastError;
-    for (var attempt = 0; attempt < _maxFetchAttempts; attempt++) {
+    for (var attempt = 0; attempt < maxRequestAttempts; attempt++) {
       if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
       final client = HttpClient()..connectionTimeout = _keyTimeout;
       _keyClients.add(client);
@@ -769,7 +770,7 @@ class AppleAudioStream implements LocalAudioStreamSource {
         );
         if (_cancelled) throw const FormatException('Apple Music 音轨已关闭');
         if (response.statusCode >= 400) {
-          throw FormatException('解密模板接口返回 ${response.statusCode}');
+          throw HttpException('解密模板接口返回 ${response.statusCode}');
         }
         final decoded = jsonDecode(utf8.decode(raw));
         final template = decoded is Map ? (decoded['data'] ?? decoded) : null;
@@ -793,8 +794,8 @@ class AppleAudioStream implements LocalAudioStreamSource {
         return decryptor;
       } catch (error) {
         if (_cancelled ||
-            !_isRetryableNetworkError(error) ||
-            attempt + 1 >= _maxFetchAttempts) {
+            !isRequestFailure(error) ||
+            attempt + 1 >= maxRequestAttempts) {
           rethrow;
         }
         lastError = error;
@@ -816,12 +817,6 @@ class _HttpBytes {
   final String text;
 }
 
-bool _isRetryableNetworkError(Object error) =>
-    error is HttpException ||
-    error is SocketException ||
-    error is HandshakeException ||
-    error is TimeoutException;
-
 Future<_HttpBytes> _fetchApple(
   Uri initialUrl, {
   required HttpClient client,
@@ -830,7 +825,7 @@ Future<_HttpBytes> _fetchApple(
   required bool Function() isCancelled,
 }) async {
   Object? lastError;
-  for (var attempt = 0; attempt < _maxFetchAttempts; attempt++) {
+  for (var attempt = 0; attempt < maxRequestAttempts; attempt++) {
     if (isCancelled()) {
       throw const FormatException('Apple Music 请求已取消');
     }
@@ -845,8 +840,8 @@ Future<_HttpBytes> _fetchApple(
       );
     } catch (error) {
       if (isCancelled() ||
-          !_isRetryableNetworkError(error) ||
-          attempt + 1 >= _maxFetchAttempts) {
+          !isRequestFailure(error) ||
+          attempt + 1 >= maxRequestAttempts) {
         rethrow;
       }
       lastError = error;
@@ -909,7 +904,7 @@ Future<_HttpBytes> _fetchAppleOnce(
       throw const FormatException('Apple Music 请求已取消');
     }
     if (response.statusCode >= 400) {
-      throw FormatException('Apple CDN 读取失败 (${response.statusCode})');
+      throw HttpException('Apple CDN 读取失败 (${response.statusCode})');
     }
     final headers = <String, String>{};
     response.headers.forEach((name, values) {

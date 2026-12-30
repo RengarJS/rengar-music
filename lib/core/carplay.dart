@@ -59,9 +59,10 @@ class CarPlayLibrary {
     if (remote != null) {
       while (_tracks.length < offset + limit &&
           (_tracks.isEmpty || _cursor != null)) {
-        final (songs, next) = await music
-            .playlistSongs(remote, cursor: _cursor)
-            .timeout(const Duration(seconds: 15));
+        final (songs, next) = await music.playlistSongs(
+          remote,
+          cursor: _cursor,
+        );
         if (request != _request) return [];
         _tracks.addAll(songs);
         _cursor = next == _cursor || songs.isEmpty ? null : next;

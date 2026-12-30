@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'music_models.dart';
 import 'plugin_manifest.dart';
 import 'plugin_engine.dart';
+import 'request_retry.dart';
 
 class PluginOperationCancelled implements Exception {
   const PluginOperationCancelled();
@@ -343,17 +345,26 @@ class PluginRuntime {
     if (cancellationToken?.isCancelled == true) {
       throw const PluginOperationCancelled();
     }
-    final stop = Completer<void>();
-    Future<Map<String, dynamic>> send() async {
-      final (manifest, data) = await PluginEngine.invoke(script, operation, {
-        'provider': ?providerId,
-        'query': ?query,
-        'type': ?type,
-        'id': ?id,
-        'cursor': ?cursor,
-        ...extra,
-        'quality': ?quality,
-      }, stop.future);
+    final attempts = PluginAttempts();
+    Future<Map<String, dynamic>> send(Completer<void> stop) async {
+      final (manifest, data) = await PluginEngine.invoke(
+        script,
+        operation,
+        {
+          'provider': ?providerId,
+          'query': ?query,
+          'type': ?type,
+          'id': ?id,
+          'cursor': ?cursor,
+          ...extra,
+          'quality': ?quality,
+        },
+        stop.future,
+        attempts: attempts,
+      );
+      if (data['error'] is Map && attempts.current < maxRequestAttempts) {
+        throw const HttpException('音源接口错误');
+      }
       if (operation == 'music.resolve') {
         if (data['error'] is Map) return {'ok': false, 'error': data['error']};
         final stream = data['stream'];
@@ -443,21 +454,35 @@ class PluginRuntime {
     }
 
     try {
-      return await Future.any<Map<String, dynamic>>([
-        send(),
-        if (cancellationToken != null)
-          cancellationToken.whenCancelled.then<Map<String, dynamic>>(
-            (_) => throw const PluginOperationCancelled(),
-          ),
-      ]).timeout(const Duration(seconds: 15));
+      for (; ; attempts.current++) {
+        if (cancellationToken?.isCancelled == true) {
+          throw const PluginOperationCancelled();
+        }
+        final stop = Completer<void>();
+        try {
+          return await Future.any<Map<String, dynamic>>([
+            send(stop),
+            if (cancellationToken != null)
+              cancellationToken.whenCancelled.then<Map<String, dynamic>>(
+                (_) => throw const PluginOperationCancelled(),
+              ),
+          ]).timeout(const Duration(seconds: 15));
+        } catch (error) {
+          if (attempts.current >= maxRequestAttempts ||
+              !(isRequestFailure(error) ||
+                  error is FormatException && error.message == '音源接口错误')) {
+            rethrow;
+          }
+        } finally {
+          stop.complete();
+        }
+      }
     } on PluginOperationCancelled {
       rethrow;
     } catch (error, stack) {
       final failure = _failure(error, stack, operation, providerId);
       if (!silent) report(failure);
       Error.throwWithStackTrace(failure, stack);
-    } finally {
-      stop.complete();
     }
   }
 }

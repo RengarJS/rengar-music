@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:just_audio/just_audio.dart';
 
 import 'plugin_runtime.dart';
+import 'request_retry.dart';
 
 typedef PluginTransform = Future<List<int>> Function(
   int offset,
@@ -79,64 +80,75 @@ class PluginStream extends StreamAudioSource implements LocalAudioStreamSource {
 
   @override
   Stream<List<int>> readRange(int start, int end) async* {
+    var offset = start;
+    for (var attempt = 1; !_cancelled && offset < end; attempt++) {
+      try {
+        await for (final bytes in _readRange(offset, end)) {
+          offset += bytes.length;
+          yield bytes;
+        }
+        return;
+      } catch (error) {
+        if (_cancelled) return;
+        if (attempt >= maxRequestAttempts || !isRequestFailure(error)) rethrow;
+      }
+    }
+  }
+
+  Stream<List<int>> _readRange(int start, int end) async* {
+    final request = await _client.getUrl(uri);
+    request.followRedirects = false;
+    headers.forEach(request.headers.set);
+    request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-${end - 1}');
+    final response = await request.close().timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        request.abort();
+        throw TimeoutException('音频范围请求超时');
+      },
+    );
+    final range = response.headers.value(HttpHeaders.contentRangeHeader);
+    if (response.statusCode != HttpStatus.partialContent ||
+        range != 'bytes $start-${end - 1}/$length') {
+      await response.listen(null).cancel();
+      throw const HttpException('音源没有返回有效的音频范围');
+    }
     if (_cancelled) return;
-    try {
-      final request = await _client.getUrl(uri);
-      request.followRedirects = false;
-      headers.forEach(request.headers.set);
-      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-${end - 1}');
-      final response = await request.close().timeout(
-        const Duration(seconds: 20),
-        onTimeout: () {
-          request.abort();
-          throw TimeoutException('音频范围请求超时');
-        },
-      );
-      final range = response.headers.value(HttpHeaders.contentRangeHeader);
-      if (response.statusCode != HttpStatus.partialContent ||
-          range != 'bytes $start-${end - 1}/$length') {
-        await response.listen(null).cancel();
-        throw const FormatException('音源没有返回有效的音频范围');
-      }
+    var processed = 0;
+    final pending = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(const Duration(seconds: 20))) {
+      pending.add(chunk);
+      // Deliver the header and first frames without waiting for a full batch.
+      final target = switch (processed) {
+        0 => min(batchSize, 8 * 1024),
+        < 64 * 1024 => min(batchSize, 32 * 1024),
+        _ => batchSize,
+      };
+      if (pending.length < target) continue;
+      final input = pending.takeBytes();
+      final bytes = await transform(start + processed, input, _cancellation);
       if (_cancelled) return;
-      var processed = 0;
-      final pending = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-        pending.add(chunk);
-        // Deliver the header and first frames without waiting for a full batch.
-        final target = switch (processed) {
-          0 => min(batchSize, 8 * 1024),
-          < 64 * 1024 => min(batchSize, 32 * 1024),
-          _ => batchSize,
-        };
-        if (pending.length < target) continue;
-        final input = pending.takeBytes();
-        final bytes = await transform(start + processed, input, _cancellation);
-        if (_cancelled) return;
-        if (bytes.length != input.length) {
-          throw const FormatException('音频处理器改变了数据长度');
-        }
-        processed += bytes.length;
-        if (processed > end - start) throw const FormatException('音频数据过长');
-        yield bytes;
+      if (bytes.length != input.length) {
+        throw const FormatException('音频处理器改变了数据长度');
       }
-      if (pending.isNotEmpty) {
-        final input = pending.takeBytes();
-        final bytes = await transform(start + processed, input, _cancellation);
-        if (_cancelled) return;
-        if (bytes.length != input.length) {
-          throw const FormatException('音频处理器改变了数据长度');
-        }
-        processed += bytes.length;
-        if (processed > end - start) throw const FormatException('音频数据过长');
-        yield bytes;
+      processed += bytes.length;
+      if (processed > end - start) throw const FormatException('音频数据过长');
+      yield bytes;
+    }
+    if (pending.isNotEmpty) {
+      final input = pending.takeBytes();
+      final bytes = await transform(start + processed, input, _cancellation);
+      if (_cancelled) return;
+      if (bytes.length != input.length) {
+        throw const FormatException('音频处理器改变了数据长度');
       }
-      if (processed != end - start) {
-        throw const FormatException('音频处理结果不完整');
-      }
-    } catch (_) {
-      if (!_cancelled) rethrow;
+      processed += bytes.length;
+      if (processed > end - start) throw const FormatException('音频数据过长');
+      yield bytes;
+    }
+    if (processed != end - start) {
+      throw const HttpException('音频处理结果不完整');
     }
   }
 }

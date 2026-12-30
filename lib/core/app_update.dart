@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:rengar_music/core/file_location.dart';
 import 'package:rengar_music/core/music.dart';
 
+import 'request_retry.dart';
+
 enum UpdatePlatform { android, ios, macos, windows, linux, other }
 
 enum UpdateInstallMode {
@@ -332,6 +334,18 @@ class AppUpdateService {
   }
 
   Future<AppRelease> fetchLatestRelease(AppVersionInfo current) async {
+    try {
+      return await retryRequest((attempt) => _fetchRelease(current, attempt));
+    } on TimeoutException {
+      throw const AppUpdateException('连接 GitHub 超时，请检查网络后重试');
+    } on SocketException {
+      throw const AppUpdateException('无法连接 GitHub，请检查网络后重试');
+    } on HttpException {
+      throw const AppUpdateException('检查更新失败，请稍后重试');
+    }
+  }
+
+  Future<AppRelease> _fetchRelease(AppVersionInfo current, int attempt) async {
     final client = _httpClientFactory()
       ..connectionTimeout = const Duration(seconds: 15);
     try {
@@ -353,6 +367,9 @@ class AppUpdateService {
           .bind(response)
           .join()
           .timeout(const Duration(seconds: 20));
+      if (response.statusCode >= 400 && attempt < maxRequestAttempts) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
       if (response.statusCode == 404) {
         throw const AppUpdateException('无法获取发布信息，请确认仓库已公开且存在正式版本');
       }
@@ -368,14 +385,6 @@ class AppUpdateService {
         throw const AppUpdateException('无法解析 GitHub 版本信息');
       }
       return AppRelease.fromGitHubJson(Map<String, dynamic>.from(decoded));
-    } on AppUpdateException {
-      rethrow;
-    } on TimeoutException {
-      throw const AppUpdateException('连接 GitHub 超时，请检查网络后重试');
-    } on SocketException {
-      throw const AppUpdateException('无法连接 GitHub，请检查网络后重试');
-    } on HttpException {
-      throw const AppUpdateException('检查更新失败，请稍后重试');
     } on FormatException {
       throw const AppUpdateException('无法解析 GitHub 版本信息');
     } finally {
@@ -451,33 +460,37 @@ class AppUpdateService {
     // the installer and the value used to verify it.
     final checksumAsset = release.checksumsAsset;
     if (checksumAsset == null) return null;
-    final client = _httpClientFactory()
-      ..connectionTimeout = const Duration(seconds: 15);
-    cancelToken?.addListener(() => client.close(force: true));
     try {
-      final request = await client
-          .getUrl(checksumAsset.downloadUrl)
-          .timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
-      final response = await request.close().timeout(
-        const Duration(seconds: 15),
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return null;
-      }
-      final body = await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 15));
-      final sums = parseSha256Sums(body);
-      return sums[asset.name];
+      return await retryRequest((_) async {
+        final client = _httpClientFactory()
+          ..connectionTimeout = const Duration(seconds: 15);
+        cancelToken?.addListener(() => client.close(force: true));
+        try {
+          final request = await client
+              .getUrl(checksumAsset.downloadUrl)
+              .timeout(const Duration(seconds: 15));
+          request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
+          final response = await request.close().timeout(
+            const Duration(seconds: 15),
+          );
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            throw HttpException('HTTP ${response.statusCode}');
+          }
+          final body = await utf8.decoder
+              .bind(response)
+              .join()
+              .timeout(const Duration(seconds: 15));
+          final sums = parseSha256Sums(body);
+          return sums[asset.name];
+        } finally {
+          client.close(force: true);
+        }
+      }, cancelled: () => cancelToken?.isCancelled == true);
     } catch (_) {
       if (cancelToken?.isCancelled == true) {
         throw const UpdateCancelledException();
       }
       return null;
-    } finally {
-      client.close(force: true);
     }
   }
 
@@ -489,35 +502,6 @@ class AppUpdateService {
     }
     input.close();
     return sink.value.toString().toLowerCase();
-  }
-
-  Future<HttpClientResponse> _openUpdateDownloadResponse(
-    HttpClient client,
-    Uri originalUrl,
-  ) async {
-    final proxiedUrl = _proxyGitHubDownloadUrl(originalUrl);
-    final urls = [proxiedUrl, if (proxiedUrl != originalUrl) originalUrl];
-    for (var index = 0; index < urls.length; index++) {
-      try {
-        final request = await client
-            .getUrl(urls[index])
-            .timeout(const Duration(seconds: 20));
-        request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
-        final response = await request.close().timeout(
-          const Duration(seconds: 30),
-        );
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return response;
-        }
-        await response.drain<void>();
-        if (index == urls.length - 1) {
-          throw AppUpdateException('下载更新失败（HTTP ${response.statusCode}）');
-        }
-      } catch (_) {
-        if (index == urls.length - 1) rethrow;
-      }
-    }
-    throw const AppUpdateException('下载更新失败，请重试');
   }
 
   static Uri _proxyGitHubDownloadUrl(Uri originalUrl) {
@@ -597,78 +581,97 @@ class AppUpdateService {
       await part.delete();
     }
 
-    final client = _httpClientFactory()
-      ..connectionTimeout = const Duration(seconds: 20);
-    cancelToken?.addListener(() => client.close(force: true));
-
-    IOSink? fileSink;
+    final proxied = _proxyGitHubDownloadUrl(asset.downloadUrl);
     try {
-      final response = await _openUpdateDownloadResponse(
-        client,
-        asset.downloadUrl,
-      );
-
-      final totalBytes = response.contentLength > 0
-          ? response.contentLength
-          : asset.size;
-      var receivedBytes = 0;
-      onProgress?.call(
-        UpdateDownloadProgress(receivedBytes: 0, totalBytes: totalBytes),
-      );
-
-      final digestSink = _SingleDigestSink();
-      final hashInput = sha256.startChunkedConversion(digestSink);
-      fileSink = part.openWrite();
-
-      await for (final chunk in response.timeout(const Duration(seconds: 45))) {
+      return await retryRequest((attempt) async {
         if (cancelToken?.isCancelled == true) {
           throw const UpdateCancelledException();
         }
-        fileSink.add(chunk);
-        hashInput.add(chunk);
-        receivedBytes += chunk.length;
-        onProgress?.call(
-          UpdateDownloadProgress(
-            receivedBytes: receivedBytes,
-            totalBytes: totalBytes,
-          ),
-        );
-      }
+        final client = _httpClientFactory()
+          ..connectionTimeout = const Duration(seconds: 20);
+        cancelToken?.addListener(() => client.close(force: true));
 
-      await fileSink.flush();
-      await fileSink.close();
-      fileSink = null;
-      hashInput.close();
+        IOSink? fileSink;
+        try {
+          final request = await client
+              .getUrl(attempt == 1 ? proxied : asset.downloadUrl)
+              .timeout(const Duration(seconds: 20));
+          request.headers.set(HttpHeaders.userAgentHeader, 'RengarMusic');
+          final response = await request.close().timeout(
+            const Duration(seconds: 30),
+          );
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            if (attempt == maxRequestAttempts) {
+              throw AppUpdateException('下载更新失败（HTTP ${response.statusCode}）');
+            }
+            throw HttpException('HTTP ${response.statusCode}');
+          }
+          final totalBytes = response.contentLength > 0
+              ? response.contentLength
+              : asset.size;
+          var receivedBytes = 0;
+          onProgress?.call(
+            UpdateDownloadProgress(receivedBytes: 0, totalBytes: totalBytes),
+          );
 
-      if (cancelToken?.isCancelled == true) {
-        throw const UpdateCancelledException();
-      }
-      if (receivedBytes == 0) {
-        throw const AppUpdateException('下载的安装包为空，请重试');
-      }
-      if (expectedSha256 != null) {
-        final actualHash = digestSink.value.toString().toLowerCase();
-        if (actualHash != expectedSha256) {
-          throw const AppUpdateException('安装包校验失败，请重新下载');
+          final digestSink = _SingleDigestSink();
+          final hashInput = sha256.startChunkedConversion(digestSink);
+          fileSink = part.openWrite();
+
+          await for (final chunk in response.timeout(
+            const Duration(seconds: 45),
+          )) {
+            if (cancelToken?.isCancelled == true) {
+              throw const UpdateCancelledException();
+            }
+            fileSink.add(chunk);
+            hashInput.add(chunk);
+            receivedBytes += chunk.length;
+            onProgress?.call(
+              UpdateDownloadProgress(
+                receivedBytes: receivedBytes,
+                totalBytes: totalBytes,
+              ),
+            );
+          }
+
+          await fileSink.flush();
+          await fileSink.close();
+          fileSink = null;
+          hashInput.close();
+
+          if (cancelToken?.isCancelled == true) {
+            throw const UpdateCancelledException();
+          }
+          if (receivedBytes == 0) {
+            throw const AppUpdateException('下载的安装包为空，请重试');
+          }
+          if (expectedSha256 != null) {
+            final actualHash = digestSink.value.toString().toLowerCase();
+            if (actualHash != expectedSha256) {
+              throw const AppUpdateException('安装包校验失败，请重新下载');
+            }
+          }
+
+          if (await target.exists()) {
+            await target.delete();
+          }
+          await part.rename(target.path);
+          onProgress?.call(
+            UpdateDownloadProgress(
+              receivedBytes: receivedBytes,
+              totalBytes: totalBytes ?? receivedBytes,
+            ),
+          );
+          return target;
+        } catch (_) {
+          await _cleanupPartial(fileSink, part);
+          rethrow;
+        } finally {
+          client.close(force: true);
         }
-      }
-
-      if (await target.exists()) {
-        await target.delete();
-      }
-      await part.rename(target.path);
-      onProgress?.call(
-        UpdateDownloadProgress(
-          receivedBytes: receivedBytes,
-          totalBytes: totalBytes ?? receivedBytes,
-        ),
-      );
-      return target;
-    } on UpdateCancelledException {
-      await _cleanupPartial(fileSink, part);
-      rethrow;
+      }, cancelled: () => cancelToken?.isCancelled == true);
     } catch (error) {
-      await _cleanupPartial(fileSink, part);
       if (cancelToken?.isCancelled == true) {
         throw const UpdateCancelledException();
       }
@@ -680,8 +683,6 @@ class AppUpdateService {
         throw const AppUpdateException('网络连接中断，请重试');
       }
       throw const AppUpdateException('下载更新失败，请重试');
-    } finally {
-      client.close(force: true);
     }
   }
 

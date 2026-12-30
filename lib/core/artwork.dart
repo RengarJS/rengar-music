@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'request_retry.dart';
+
 /// Uses a dedicated client because NetworkImage appends its headers to Dart's
 /// default User-Agent, which causes NetEase's CDN to reject the request.
 ImageProvider artworkImageProvider(String url) {
@@ -14,29 +16,25 @@ ImageProvider artworkImageProvider(String url) {
       (uri.host.isEmpty || uri.host.toLowerCase() == 'localhost')) {
     return FileImage(File.fromUri(uri.replace(host: '')));
   }
-  final host = uri?.host.toLowerCase();
-  if (uri != null &&
-      (uri.scheme == 'http' || uri.scheme == 'https') &&
-      host != null &&
-      (host == 'music.126.net' || host.endsWith('.music.126.net'))) {
-    return NeteaseArtworkImage(url);
+  if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+    return RemoteArtworkImage(url);
   }
   return NetworkImage(url);
 }
 
 @immutable
-class NeteaseArtworkImage extends ImageProvider<NeteaseArtworkImage> {
-  const NeteaseArtworkImage(this.url);
+class RemoteArtworkImage extends ImageProvider<RemoteArtworkImage> {
+  const RemoteArtworkImage(this.url);
 
   final String url;
 
   @override
-  Future<NeteaseArtworkImage> obtainKey(ImageConfiguration configuration) =>
+  Future<RemoteArtworkImage> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
 
   @override
   ImageStreamCompleter loadImage(
-    NeteaseArtworkImage key,
+    RemoteArtworkImage key,
     ImageDecoderCallback decode,
   ) => MultiFrameImageStreamCompleter(
     codec: _load(key, decode),
@@ -45,34 +43,49 @@ class NeteaseArtworkImage extends ImageProvider<NeteaseArtworkImage> {
   );
 
   Future<ui.Codec> _load(
-    NeteaseArtworkImage key,
+    RemoteArtworkImage key,
     ImageDecoderCallback decode,
   ) async {
-    final client = HttpClient()..userAgent = 'Mozilla/5.0';
     try {
-      final uri = Uri.base.resolve(url);
-      final response = await (await client.getUrl(uri)).close();
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw NetworkImageLoadException(
-          statusCode: response.statusCode,
-          uri: uri,
-        );
-      }
-      final bytes = await consolidateHttpClientResponseBytes(response);
-      if (bytes.isEmpty) throw StateError('Artwork is empty: $uri');
-      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      return await retryRequest((attempt) async {
+        const timeout = Duration(seconds: 15);
+        final client = HttpClient()..connectionTimeout = timeout;
+        try {
+          final uri = Uri.base.resolve(url);
+          if (uri.host == 'music.126.net' ||
+              uri.host.endsWith('.music.126.net')) {
+            client.userAgent = 'Mozilla/5.0';
+          }
+          final response = await (await client.getUrl(uri).timeout(timeout))
+              .close()
+              .timeout(timeout);
+          if (response.statusCode != HttpStatus.ok) {
+            await response.listen(null).cancel();
+            if (attempt < maxRequestAttempts) {
+              throw HttpException("HTTP ${response.statusCode}");
+            }
+            throw NetworkImageLoadException(
+              statusCode: response.statusCode,
+              uri: uri,
+            );
+          }
+          final bytes = await consolidateHttpClientResponseBytes(response)
+              .timeout(timeout);
+          if (bytes.isEmpty) throw StateError('Artwork is empty: $uri');
+          return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+        } finally {
+          client.close(force: true);
+        }
+      });
     } catch (_) {
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
       rethrow;
-    } finally {
-      client.close();
     }
   }
 
   @override
   bool operator ==(Object other) =>
-      other is NeteaseArtworkImage && other.url == url;
+      other is RemoteArtworkImage && other.url == url;
 
   @override
   int get hashCode => url.hashCode;
