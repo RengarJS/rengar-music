@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from tool import build
+from tool import build, remote_windows
 
 PROJECT = build.PROJECT
 NOTES_DIR = Path(".github/release-notes")
@@ -103,24 +103,42 @@ PACKAGES = {
 }
 
 
-def choose_local():
+def windows_host():
+    host = git("config", "--local", "--get", "rengar.windowsHost", check=False).stdout.strip()
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:@[a-zA-Z0-9_][a-zA-Z0-9_.-]*)?", host):
+        raise ValueError("请先配置 Windows SSH 主机：git config --local rengar.windowsHost 用户名@主机")
+    return host
+
+
+def check_local(local):
+    if sys.platform != "darwin" and any(key in local for key in ("ios", "macos")):
+        raise ValueError("本地 Apple 构建需要 macOS。")
+    if "windows" in local and sys.platform != "win32":
+        build.run(["ssh", *remote_windows.OPTIONS, windows_host(), "hostname"])
+
+
+def select_platforms():
     local = []
     for platform in PACKAGES:
+        location = "局域网 SSH" if platform == "windows" and sys.platform != "win32" else "本地"
         while True:
-            choice = input(f"{platform} 构建位置 [1] GitHub 云端（默认） / [2] 本地：").strip()
+            choice = input(f"{platform} 构建位置 [1] GitHub 云端（默认） / [2] {location}：").strip()
             if choice in ("", "1"):
                 break
             if choice == "2":
                 if platform in ("ios", "macos") and sys.platform != "darwin":
                     print("本地 Apple 构建需要 macOS。")
                     continue
-                if platform == "windows" and sys.platform != "win32":
-                    print("本地 Windows 构建需要 Windows x64。")
-                    continue
                 local.append(platform)
                 break
             print("请输入 1 或 2。")
+    return local
+
+
+def choose_local(all_local=False):
+    local = list(PACKAGES) if all_local else select_platforms()
     if local:
+        check_local(local)
         print("确认发版后，本地安装包会上传至 GitHub Release 草稿，推送标签后才会公开发布。")
         if not shutil.which("gh"):
             raise ValueError("本地发版需要 GitHub CLI，请安装 gh 并运行 gh auth login。")
@@ -143,13 +161,18 @@ def checksum(path):
 
 
 def build_local(version, local):
-    build.run(["flutter", "pub", "get", "--enforce-lockfile"])
+    remote = "windows" in local and sys.platform != "win32"
+    if not remote or len(local) > 1:
+        build.run(["flutter", "pub", "get", "--enforce-lockfile"])
     packages = {}
     for platform in local:
-        args = (["tool.build", "--ci", "--platform", platform] if platform in ("ios", "macos")
-                else [f"tool.build_{platform}"])
-        build.run([sys.executable, "-m", *args])
         path = PROJECT / "build/installPackages" / package_name(version, platform)
+        if remote and platform == "windows":
+            remote_windows.build_installer(windows_host(), path, checksum)
+        else:
+            args = (["tool.build", "--ci", "--platform", platform] if platform in ("ios", "macos")
+                    else [f"tool.build_{platform}"])
+            build.run([sys.executable, "-m", *args])
         packages[platform] = checksum(path)
     return packages
 
@@ -202,7 +225,7 @@ def finish_release(version, local):
     print(f"已创建发布提交和附注标签 {tag}。请运行 git push --follow-tags 触发自动发布。")
 
 
-def prepare():
+def prepare(all_local=False):
     if git("status", "--porcelain", "--untracked-files=normal").stdout:
         raise ValueError("工作区有未提交或未跟踪的文件，请先检查并提交或暂存到其他位置，再运行 publish。")
     branch = git("branch", "--show-current").stdout.strip()
@@ -228,7 +251,7 @@ def prepare():
     notes = PROJECT / NOTES_DIR / f"{tag}.md"
     if notes.exists():
         raise ValueError(f"更新日志 {notes} 已存在，无法覆盖。")
-    local = choose_local()
+    local = choose_local(all_local)
     notes_text = review_notes(make_notes(version))
     updated = contents[:match.start()] + match.group(1) + f"{version}+{number + 1}" + match.group(6) + contents[match.end():]
     notes.parent.mkdir(parents=True, exist_ok=True)
@@ -247,6 +270,8 @@ def prepare():
 def main():
     parser = argparse.ArgumentParser(description="准备 GitHub 发布提交")
     commands = parser.add_mutually_exclusive_group()
+    commands.add_argument("--all-local", action="store_true", help="四端本地发版，Windows 通过 SSH 构建")
+    commands.add_argument("--build-only", action="store_true", help="只构建当前版本四端安装包，不提交或上传")
     commands.add_argument("--resume", nargs="+", choices=PACKAGES, help="从未打标签的发布提交重试本地构建")
     commands.add_argument("--collect", metavar="TAG", help="收集和校验四端安装包（CI）")
     commands.add_argument("--check-release", metavar="TAG", help="验证发布标签和当前提交并输出版本（供 CI 使用）")
@@ -259,6 +284,12 @@ def main():
                     print("local=" + ",".join(local_hashes(args.check_release)), file=output)
         elif args.collect:
             collect_packages(args.collect, PROJECT / "packages")
+        elif args.build_only:
+            if git("status", "--porcelain", "--", *remote_windows.SOURCES).stdout:
+                raise ValueError("Windows 使用当前提交，请先提交或收起 Windows 构建输入的改动。")
+            check_local(PACKAGES)
+            build_local(release_version(), list(PACKAGES))
+            print(f"四端打包完成：{PROJECT / 'build/installPackages'}")
         elif args.resume:
             version = release_version()
             if (git("status", "--porcelain").stdout or
@@ -267,7 +298,7 @@ def main():
                 raise ValueError("重试需要干净的工作区和未打标签的发布提交。")
             finish_release(version, args.resume)
         else:
-            prepare()
+            prepare(args.all_local)
         return 0
     except (EOFError, KeyboardInterrupt):
         print("\n已取消发布。", file=sys.stderr)

@@ -94,11 +94,13 @@ Windows x64 安装包需要在 Windows 上安装 Flutter、Visual Studio 的 C++
 
 构建 Android ARM64 签名 APK 需要 Flutter、Android SDK 和正式签名密钥。按[签名说明](docs/DEVELOPMENT.md#发布到-github)配置 `android/key.properties` 或签名环境变量后运行 `python3 -m tool.build_android`，产物输出到 `build/installPackages/`。
 
+在 Mac [配置 Windows SSH 构建机](docs/DEVELOPMENT.md#mac-一键打包四端) 后，运行 `uv run publish --build-only` 即可打包当前版本的四端安装包，无需 GitHub。
+
 ## 发布到 GitHub
 
-1. 在 GitHub Actions 中配置 [Android 签名所需的四个 Secrets](docs/DEVELOPMENT.md#发布到-github)。缺少任一项都会阻止发布。
+1. 如果 Android 由云端构建，在 GitHub Actions 中配置 [Android 签名所需的四个 Secrets](docs/DEVELOPMENT.md#发布到-github)。缺少任一项都会阻止发布。
 2. 确认发布分支已配置上游，提交所有改动，运行 `git fetch --tags` 同步标签。工作区必须干净。
-3. 运行 `uv run publish`，选择尚未使用的版本，逐个平台选择 GitHub 云端（默认，回车）或本地（输入 `2`），再确认更新日志。选择本地需要安装并登录 GitHub CLI，脚本会将本地安装包上传到未公开的 Release 草稿。脚本会递增构建号、创建发布提交和附注标签 `v<版本>`，不会自动推送。
+3. 运行 `uv run publish --all-local` 在 Mac 和局域网 Windows 构建四端，或运行 `uv run publish` 为每个平台选择 GitHub 云端（默认，回车）或本地（输入 `2`，Mac 上的 Windows 走 SSH）。选择版本并确认更新日志后，脚本递增构建号，创建发布提交和附注标签。包含本地构建时需登录 GitHub CLI，脚本会将本地包上传到 Release 草稿。
 4. 核对待推送的标签后执行 `git push --follow-tags`。这也可能推送其他尚未同步的附注标签。
 
 本地构建和草稿上传成功后再推送标签。标签推送触发[发布工作流](.github/workflows/release.yml)。校验、测试和四端构建全部成功后，GitHub Release 会提供 iOS ARM64 IPA、macOS Apple 芯片 DMG、Windows x64 安装包、Android ARM64 签名 APK 和 `SHA256SUMS.txt`。手动运行工作流只校验和构建，不发布 Release。

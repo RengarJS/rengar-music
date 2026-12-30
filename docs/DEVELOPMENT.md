@@ -81,6 +81,19 @@ python -m tool.build_windows
 
 脚本使用 `pubspec.yaml` 的当前版本构建并检查 x64 主程序，然后生成 `build/installPackages/RengarMusic-<版本>-windows-x64-setup.exe`。安装包未签名，Windows 可能显示安全提示。
 
+### Mac 一键打包四端
+
+在 Mac 上配置好 Apple 和 Android 构建环境。Windows x64 机器除上述工具外还需要 Python 3、NuGet CLI、tar、PowerShell 和 OpenSSH Server，SSH 默认 shell 使用 cmd.exe。确认 SSH 会话能运行 Flutter、Python 和 NuGet。先核对 Windows 主机指纹并配置密钥登录，建议使用专用的普通构建账号。每个 Mac 仓库只需设置一次 SSH 目标，可使用 SSH 别名或 `用户名@主机`。
+
+```bash
+git config --local rengar.windowsHost builder@windows-host
+uv run publish --build-only
+```
+
+`--build-only` 要求 Windows 构建输入与当前提交一致，其他三端使用 Mac 工作区，依次生成 IPA、DMG、APK 和 EXE，写入 `build/installPackages/`，会替换同名产物。无需 gh，不改版本、不提交、不打标签、不上传。Windows 离线或主机指纹未受信时会在编译前停止。
+
+脚本只将 HEAD 中的 Windows 构建输入传到独立目录，包括共享的 `native/` 源码。不会传送整个工作区、Git 历史或 Android 签名文件。Windows 使用锁文件安装依赖，运行 `python -m tool.build_windows`，Mac 通过 SCP 取回安装包，核对两端 SHA-256 后替换文件。脚本最后清理远端临时目录。连接中断时请根据输出的目录名检查残留文件。
+
 ### Windows 应用内更新
 
 本地和 Actions 共用 Inno Setup 脚本。应用内更新只接受当前正式版本对应的 x64 安装包，下载后和启动前均核对 GitHub 返回的 SHA-256。选择“安装并重启”后，安装器等待所有实例退出（最多 15 秒），静默覆盖当前目录并重新打开应用。不会重启 Windows。若更新失败，可从“打开文件位置”手动运行安装包。双击安装包仍显示正常向导。
@@ -125,13 +138,15 @@ python -m tool.build_windows
    uv run publish
    ```
 
-   选择递增补丁版本、次版本或主版本。依次为 iOS、macOS、Android、Windows 选择构建位置。按回车或输入 `1` 选择 GitHub 云端，输入 `2` 选择本地。例如，在 Mac 上依次输入 `2`、`2`、回车、回车，即可本地打包 Apple 两端，云端打包 Android 和 Windows。
+   使用 `uv run publish --all-local` 可跳过四次平台选择，在 Mac 构建 Apple 和 Android，Windows 通过上述 SSH 主机构建。仍需选择版本并确认日志。
 
-   全云端无需本机安装 GitHub CLI。选择本地时，先安装 GitHub CLI（macOS 可用 `brew install gh`），运行 `gh auth login`，确保有仓库写权限。本地 Apple 构建需要 macOS 和 Xcode，Windows 需要 x64 Windows、Visual Studio C++ 和 Inno Setup 6，Android 需要 SDK 和上面的签名环境变量。
+   使用默认命令时，选择递增补丁版本、次版本或主版本。依次为 iOS、macOS、Android、Windows 选择构建位置。按回车或输入 `1` 选择 GitHub 云端，输入 `2` 选择本地（在 Mac 上为 Windows 选 `2` 使用局域网 SSH，在 Windows 上仍使用本机）。例如，在 Mac 上依次输入 `2`、`2`、回车、回车，即可本地打包 Apple 两端，云端打包 Android 和 Windows。
+
+   全云端无需本机安装 GitHub CLI。选择本地时，先安装 GitHub CLI（macOS 可用 `brew install gh`），运行 `gh auth login`，确保有仓库写权限。本地 Apple 构建需要 macOS 和 Xcode，Windows 需要 x64 Windows、Visual Studio C++ 和 Inno Setup 6，Android 需要 SDK 和上面的签名配置。
 
    脚本展示更新日志初稿，输入 `e` 使用 `VISUAL`、`EDITOR` 或 Git 配置的编辑器修改，输入 `y` 确认，输入 `n` 取消。确认后脚本按选择更新版本并递增构建号，写入 `.github/release-notes/v<版本>.md`，仅提交该日志和 `pubspec.yaml`，然后使用当前版本构建选中的本地平台，在附注标签 `v<版本>` 中记录本地安装包的 SHA-256，并将这些包上传到 GitHub Release 草稿。全云端只创建本地提交和标签。已有本地标签或日志时会停止，避免覆盖。
 
-   如果本地构建失败，保留发布提交，修复环境并确保工作区干净后按提示重试，例如 `uv run publish --resume ios macos`。如果已打标签但草稿上传失败，先检查 GitHub 草稿。已有草稿时用 `gh release upload v<版本> <本地安装包路径> --clobber` 补传原文件；没有草稿时先在 GitHub 创建同名标签的草稿并填入对应更新日志。不要手动公开草稿或重新生成已记录校验值的文件。
+   如果本地构建失败，保留发布提交，修复环境并确保工作区干净后按提示重试，例如四端重试使用 `uv run publish --resume ios macos android windows`。如果已打标签但草稿上传失败，先检查 GitHub 草稿。已有草稿时用 `gh release upload v<版本> <本地安装包路径> --clobber` 补传原文件；没有草稿时先在 GitHub 创建同名标签的草稿并填入对应更新日志。不要手动公开草稿或重新生成已记录校验值的文件。
 
 3. 全云端准备完成或所有本地包上传成功后，推送提交和标签：
 
