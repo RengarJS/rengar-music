@@ -228,18 +228,10 @@ class LocalPlaylists extends StatelessWidget {
             ),
         ],
       ),
-      if (!Portal.isLoggedIn) ...[
-        const SizedBox(height: 12),
-        const PortalLoginPrompt(
-          compact: true,
-          icon: SolarIconsOutline.cloud,
-          title: '登录后同步我的歌单',
-          subtitle: '「我喜欢的音乐」、自建歌单与收藏歌单保存在云端',
-        ),
-      ] else if (music.cloudLoading) ...[
+      if (Portal.isLoggedIn && music.cloudLoading) ...[
         const SizedBox(height: 8),
         const LinearProgressIndicator(),
-      ] else if (music.cloudError != null) ...[
+      ] else if (Portal.isLoggedIn && music.cloudError != null) ...[
         const SizedBox(height: 12),
         Card(
           child: ListTile(
@@ -265,13 +257,15 @@ class LocalPlaylists extends StatelessWidget {
               .where((p) => p.isLocal || p.isFavorites)
               .toList(),
         ),
-        (
-          '自建歌单',
-          music.cloudPlaylists
-              .where((p) => !p.isFavorites && !p.isCollected)
-              .toList(),
-        ),
-        ('收藏歌单', music.cloudPlaylists.where((p) => p.isCollected).toList()),
+        if (Portal.isLoggedIn) ...[
+          (
+            '自建歌单',
+            music.cloudPlaylists
+                .where((p) => !p.isFavorites && !p.isCollected)
+                .toList(),
+          ),
+          ('收藏歌单', music.cloudPlaylists.where((p) => p.isCollected).toList()),
+        ],
       ]) ...[
         if (title.isNotEmpty) ...[
           const SizedBox(height: 20),
@@ -319,9 +313,7 @@ class LocalPlaylists extends StatelessWidget {
                 ? SolarIconsOutline.playlistMinimalistic2
                 : SolarIconsOutline.heart,
             title: title == '自建歌单' ? '暂无自建歌单' : '暂无收藏歌单',
-            subtitle: title == '自建歌单'
-                ? '点击上方「新建歌单」整理你喜欢的音乐'
-                : '在发现或搜索页收藏喜欢的歌单',
+            subtitle: title == '自建歌单' ? '点击上方「新建歌单」整理你喜欢的音乐' : '在发现或搜索页收藏喜欢的歌单',
           )
         else
           LayoutBuilder(
@@ -497,6 +489,24 @@ class LocalPlaylists extends StatelessWidget {
               return Wrap(spacing: 12, runSpacing: 4, children: cards);
             },
           ),
+      ],
+      if (!Portal.isLoggedIn) ...[
+        const SizedBox(height: 24),
+        Text(
+          '云端歌单',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        EmptyStateView(
+          framed: true,
+          icon: SolarIconsOutline.cloud,
+          title: '登录后同步我的歌单',
+          subtitle: '登录后即可使用「我喜欢的音乐」、自建歌单和收藏歌单',
+          action: FilledButton(
+            onPressed: () => showPortalLoginDialog(context),
+            child: const Text('立即登录'),
+          ),
+        ),
       ],
     ],
   );

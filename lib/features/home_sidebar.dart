@@ -9,6 +9,7 @@ class MusicSidebarNavigation extends StatelessWidget {
     required this.onDestinationSelected,
     required this.themeController,
     required this.onSettings,
+    required this.onProfile,
     required this.extended,
     required this.width,
     required this.indicatorExtension,
@@ -18,6 +19,7 @@ class MusicSidebarNavigation extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final AppThemeController themeController;
   final VoidCallback onSettings;
+  final VoidCallback onProfile;
   final bool extended;
   final double width;
   final double indicatorExtension;
@@ -228,6 +230,51 @@ class MusicSidebarNavigation extends StatelessWidget {
                               ),
                             );
                           },
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Builder(
+                            builder: (context) => Tooltip(
+                              message: '用户',
+                              positionDelegate: _sidebarTooltipPosition,
+                              child: InsetGlassIconButton(
+                                target: const Size(56, _destinationHeight),
+                                diameter: 36,
+                                icon: Icon(
+                                  SolarIconsOutline.userRounded,
+                                  size: iconSize,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                onPressed: () async {
+                                  if (!Portal.isLoggedIn) {
+                                    await showPortalLoginDialog(context);
+                                    return;
+                                  }
+                                  final action = await showBubbleMenu<String>(
+                                    context: context,
+                                    items: const [
+                                      PopupMenuItem(
+                                        value: 'profile',
+                                        child: Text('个人中心'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'logout',
+                                        child: Text('退出登录'),
+                                      ),
+                                    ],
+                                  );
+                                  if (!context.mounted) return;
+                                  if (action == 'profile') {
+                                    onProfile();
+                                  } else if (action == 'logout') {
+                                    await Portal.logout();
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
                         ),
                         Align(
                           alignment: Alignment.centerLeft,

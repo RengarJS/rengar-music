@@ -104,9 +104,7 @@ void main() {
     GlassSettings.current.value = const GlassSettings();
   });
 
-  testWidgets('RetryRefreshButton 渲染刷新图标并触发回调（兼容液态玻璃开关与深浅主题）', (
-    tester,
-  ) async {
+  testWidgets('RetryRefreshButton 渲染刷新图标并触发回调（兼容液态玻璃开关与深浅主题）', (tester) async {
     var tapped = 0;
     for (final enabled in [true, false]) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
@@ -191,9 +189,7 @@ void main() {
           loading: false,
           failed: true,
           onLoadMore: () async => loadCalls++,
-          slivers: const [
-            SliverToBoxAdapter(child: SizedBox(height: 120)),
-          ],
+          slivers: const [SliverToBoxAdapter(child: SizedBox(height: 120))],
         ),
       ),
     );
@@ -203,6 +199,45 @@ void main() {
     await tester.tap(find.byType(RetryRefreshButton));
     await tester.pumpAndSettle();
     expect(loadCalls, 1);
+  });
+
+  testWidgets('未登录歌单页保留本地歌曲并提供云端登录入口', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Portal.resetForTest();
+    addTearDown(Portal.resetForTest);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+
+    for (final width in [320.0, 1200.0]) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpWidget(
+          _wrap(
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: LocalPlaylists(
+                music: _FakeMusic(),
+                wideLayout: width > 600,
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('本地歌曲'), findsOneWidget);
+        expect(find.text('云端歌单'), findsOneWidget);
+        expect(find.text('自建歌单'), findsNothing);
+        expect(find.text('收藏歌单'), findsNothing);
+        expect(find.text('新建歌单'), findsNothing);
+        expect(find.text('立即登录'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.tap(find.text('立即登录'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('LocalPlaylists 空歌单使用紧凑空状态，同步失败使用刷新图标重试', (tester) async {

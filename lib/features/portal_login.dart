@@ -127,12 +127,23 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
     valueListenable: Portal.session,
     builder: (context, session, _) {
       final scheme = Theme.of(context).colorScheme;
+      if (session == null) {
+        return EmptyStateView(
+          framed: true,
+          icon: Icons.person_outline,
+          title: '登录后同步音乐记录',
+          subtitle: '登录后同步歌单与听歌记录',
+          action: FilledButton(
+            onPressed: () => showPortalLoginDialog(context),
+            child: const Text('立即登录'),
+          ),
+        );
+      }
       return AppGlass(
         radius: 24,
         tint: scheme.primaryContainer,
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
-          onTap: session != null ? null : () => showPortalLoginDialog(context),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Row(
@@ -156,9 +167,7 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        session == null
-                            ? '登录'
-                            : session.nickname.trim().isEmpty
+                        session.nickname.trim().isEmpty
                             ? '未设置昵称'
                             : session.nickname,
                         maxLines: 1,
@@ -168,7 +177,7 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        session == null ? '登录后同步歌单与听歌记录' : '云端数据已同步',
+                        '云端数据已同步',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
@@ -178,13 +187,10 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (session == null)
-                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
-                else
-                  TextButton(
-                    onPressed: _loggingOut ? null : _logout,
-                    child: const Text('退出登录'),
-                  ),
+                TextButton(
+                  onPressed: _loggingOut ? null : _logout,
+                  child: const Text('退出登录'),
+                ),
               ],
             ),
           ),

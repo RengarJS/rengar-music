@@ -1,0 +1,94 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/api_client.dart';
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/features/home.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Api extends ApiClient {
+  @override
+  Future<bool> postBool(
+    String path, [
+    Map<String, Object?> body = const {},
+    bool auth = true,
+    String? token,
+  ]) async => true;
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    Portal.resetForTest();
+    Portal.configureApi(_Api());
+  });
+  tearDown(Portal.resetForTest);
+
+  for (final device in [DeviceType.pc, DeviceType.pad]) {
+    testWidgets('$device 侧栏账号入口支持登录、个人中心和退出', (tester) async {
+      var profileOpened = false;
+      final theme = AppThemeController();
+      addTearDown(theme.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: device,
+                operatingSystem: 'test',
+                operatingSystemVersion: '',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MusicSidebarNavigation(
+                selectedIndex: 0,
+                onDestinationSelected: (_) {},
+                themeController: theme,
+                onSettings: () {},
+                onProfile: () => profileOpened = true,
+                extended: device == DeviceType.pc,
+                width: device == DeviceType.pc ? 144 : 56,
+                indicatorExtension: device == DeviceType.pc ? 80 : 0,
+              ),
+            ),
+          ),
+        ),
+      );
+      final account = find.byTooltip('用户');
+      expect(
+        tester.getCenter(find.byTooltip('跟随系统')).dy,
+        lessThan(tester.getCenter(account).dy),
+      );
+      expect(
+        tester.getCenter(account).dy,
+        lessThan(tester.getCenter(find.byTooltip('设置')).dy),
+      );
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(find.text('邮箱登录'), findsOneWidget);
+      Navigator.of(tester.element(find.text('邮箱登录'))).pop();
+      await tester.pumpAndSettle();
+      await Portal.acceptLogin({
+        'email': 'test@example.com',
+        'nickname': '测试',
+        'token': 'token',
+      });
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(find.text('个人中心'), findsOneWidget);
+      expect(find.text('退出登录'), findsOneWidget);
+      await tester.tap(find.text('个人中心'));
+      await tester.pumpAndSettle();
+      expect(profileOpened, isTrue);
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('退出登录'));
+      await tester.pumpAndSettle();
+      expect(Portal.isLoggedIn, isFalse);
+    });
+  }
+}

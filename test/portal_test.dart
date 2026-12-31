@@ -9,6 +9,7 @@ import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -21,15 +22,51 @@ void main() {
     Portal.resetForTest();
   });
 
+  testWidgets('未登录卡片在宽窄布局中展示登录入口', (tester) async {
+    for (final width in [320.0, 700.0]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(width: width, child: const PortalAccountCard()),
+              ),
+            ),
+          ),
+        ),
+      );
+      final title = find.text('登录后同步音乐记录');
+      final button = find.widgetWithText(FilledButton, '立即登录');
+      expect(title, findsOneWidget);
+      expect(find.text('登录后同步歌单与听歌记录'), findsOneWidget);
+      expect(button, findsOneWidget);
+      expect(
+        tester.widget<EmptyStateView>(find.byType(EmptyStateView)).framed,
+        isTrue,
+      );
+      expect(
+        tester.getTopLeft(button).dy,
+        greaterThan(tester.getBottomLeft(title).dy),
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('我的页面校验登录表单', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: Scaffold(body: PortalAccountCard())),
       ),
     );
-    await tester.tap(find.text('登录'));
+    await tester.tap(find.text('立即登录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(GlassAlertDialog),
+        matching: find.widgetWithText(FilledButton, '登录'),
+      ),
+    );
     await tester.pump();
     expect(find.text('请输入有效邮箱和密码'), findsOneWidget);
     expect(Portal.session.value, isNull);
@@ -41,7 +78,7 @@ void main() {
         child: MaterialApp(home: Scaffold(body: PortalAccountCard())),
       ),
     );
-    await tester.tap(find.text('登录'));
+    await tester.tap(find.text('立即登录'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('去注册'));
     await tester.pumpAndSettle();
@@ -82,7 +119,7 @@ void main() {
         child: const MaterialApp(home: Scaffold(body: PortalAccountCard())),
       ),
     );
-    await tester.tap(find.text('登录'));
+    await tester.tap(find.text('立即登录'));
     await tester.pumpAndSettle();
     expect(find.byType(GlassAlertDialog), findsNothing);
     expect(find.text('邮箱登录'), findsOneWidget);
@@ -94,7 +131,7 @@ void main() {
     expect(find.text('请输入有效邮箱'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('立即登录'), findsOneWidget);
   });
 
   for (final type in [DeviceType.pad, DeviceType.pc]) {
@@ -114,7 +151,7 @@ void main() {
           child: const MaterialApp(home: Scaffold(body: PortalAccountCard())),
         ),
       );
-      await tester.tap(find.text('登录'));
+      await tester.tap(find.text('立即登录'));
       await tester.pumpAndSettle();
       expect(find.byType(GlassAlertDialog), findsOneWidget);
       await tester.tap(find.text('去注册'));
@@ -164,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(Portal.session.value, isNull);
     expect(prefs.getString(Portal.storageKey), isNull);
-    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('立即登录'), findsOneWidget);
   });
 
   test('持久化登录态在重启后通过 /portal/auth/me 校验续期，退出调用服务端注销，401 自动清理', () async {

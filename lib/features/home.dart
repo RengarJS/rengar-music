@@ -565,6 +565,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               extendBody: true,
               themeController: widget.themeController,
               onSettings: () => openPage("设置", settingsPage, showPlayer: false),
+              onProfile: openProfile,
               child: wideHome
                   ? FloatingPlayer(
                       music: music,
@@ -649,6 +650,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           showingSearch = false;
         });
       },
+      onProfile: openProfile,
       onSettings: () {
         if (!splitSettings) {
           openPage("设置", settingsPage, showPlayer: false);
@@ -657,6 +659,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       child: page,
     );
   }
+
+  void openProfile() => openPage(
+    '个人中心',
+    () => const PortalProfilePage(),
+    layout: PageLayout.navbar,
+    showPlayer: false,
+  );
 
   /// [layout] accepts default, navbar, a bool or per-device [DeviceLayout] values.
   Future<void> openPage(
@@ -856,8 +865,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     ),
   );
 
-  Widget profilePage(bool sideNavigation, double inset) => LayoutBuilder(
-    builder: (context, constraints) => CustomScrollView(
+  Widget profilePage(
+    bool sideNavigation,
+    double inset,
+  ) => ValueListenableBuilder(
+    valueListenable: Portal.session,
+    builder: (context, session, _) => CustomScrollView(
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -887,12 +900,14 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               ],
               const PortalAccountCard(),
               const SizedBox(height: 28),
-              Text(
-                '音乐记录',
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
+              if (session != null) ...[
+                Text(
+                  '音乐记录',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final columns = sideNavigation && constraints.maxWidth >= 900
@@ -903,55 +918,57 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
                   final cards = <Widget>[
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(SolarIconsOutline.history, size: 22),
+                    if (session != null) ...[
+                      Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(SolarIconsOutline.history, size: 22),
+                          ),
+                          title: const Text('最近播放'),
+                          subtitle: const Text('找回最近听过的歌曲'),
+                          trailing: const Icon(
+                            SolarIconsOutline.altArrowRight,
+                            size: 20,
+                          ),
+                          onTap: () {
+                            music.loadRecentPlays(force: true);
+                            openPage(
+                              '最近播放',
+                              recentPlaysPage,
+                              layout: const DeviceLayout(pc: PageLayout.navbar),
+                              showAppBar: false,
+                              immersiveHeader: true,
+                            );
+                          },
                         ),
-                        title: const Text('最近播放'),
-                        subtitle: const Text('找回最近听过的歌曲'),
-                        trailing: const Icon(
-                          SolarIconsOutline.altArrowRight,
-                          size: 20,
-                        ),
-                        onTap: () {
-                          music.loadRecentPlays(force: true);
-                          openPage(
-                            '最近播放',
-                            recentPlaysPage,
-                            layout: const DeviceLayout(pc: PageLayout.navbar),
-                            showAppBar: false,
-                            immersiveHeader: true,
-                          );
-                        },
                       ),
-                    ),
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(SolarIconsOutline.ranking, size: 22),
+                      Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(SolarIconsOutline.ranking, size: 22),
+                          ),
+                          title: const Text('听歌排行'),
+                          subtitle: const Text('查看常听的歌曲'),
+                          trailing: const Icon(
+                            SolarIconsOutline.altArrowRight,
+                            size: 20,
+                          ),
+                          onTap: () {
+                            music.loadPlayCounts(force: true);
+                            openPage(
+                              '听歌排行',
+                              () => PlayRankingPage(
+                                music: music,
+                                wideLayout: sideNavigation,
+                              ),
+                              layout: const DeviceLayout(pc: PageLayout.navbar),
+                              showAppBar: false,
+                              immersiveHeader: true,
+                            );
+                          },
                         ),
-                        title: const Text('听歌排行'),
-                        subtitle: const Text('查看常听的歌曲'),
-                        trailing: const Icon(
-                          SolarIconsOutline.altArrowRight,
-                          size: 20,
-                        ),
-                        onTap: () {
-                          music.loadPlayCounts(force: true);
-                          openPage(
-                            '听歌排行',
-                            () => PlayRankingPage(
-                              music: music,
-                              wideLayout: sideNavigation,
-                            ),
-                            layout: const DeviceLayout(pc: PageLayout.navbar),
-                            showAppBar: false,
-                            immersiveHeader: true,
-                          );
-                        },
                       ),
-                    ),
+                    ],
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
