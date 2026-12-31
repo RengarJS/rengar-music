@@ -54,6 +54,17 @@ class DeviceSelectionTest(unittest.TestCase):
         with patch("builtins.input", side_effect=EOFError):
             self.assertIsNone(self.select(devices, "ios"))
 
+    def test_start_commands_select_environment(self):
+        for entry, environment in ((dev.main, 'dev'), (dev.production, 'prod')):
+            with patch('sys.argv', ['dev', '-d', 'device-id']), \
+                    patch.object(dev, 'dart_defines', return_value=['define']) as defines, \
+                    patch.object(dev.subprocess, 'Popen', side_effect=FileNotFoundError) as launch, \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(entry(), 1)
+                defines.assert_called_once_with(environment)
+                self.assertEqual(launch.call_args.args[0],
+                                 [dev.FLUTTER, 'run', '--machine', '-d', 'device-id', 'define'])
+
 
 if __name__ == "__main__":
     unittest.main()

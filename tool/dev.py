@@ -188,7 +188,11 @@ def forward_input(session, quit_requested):
                 print("Flutter 还未准备好，请稍后重试。", flush=True)
 
 
-def main():
+def production():
+    return main("prod")
+
+
+def main(environment="dev"):
     parser = argparse.ArgumentParser(description="Run Flutter with automatic hot reload")
     parser.add_argument("-d", "--device", help="Flutter device ID, ios or ipad")
     args = parser.parse_args()
@@ -200,7 +204,8 @@ def main():
         device = args.device or select_device()
     if not device:
         return 1
-    command = [FLUTTER, "run", "--machine", "-d", device, *dart_defines("dev")]
+    command = [FLUTTER, "run", "--machine", "-d", device, *dart_defines(environment)]
+    print(f"使用环境：{environment}", flush=True)
     try:
         process = subprocess.Popen(
             command, cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

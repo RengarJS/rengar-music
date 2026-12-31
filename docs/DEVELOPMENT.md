@@ -32,6 +32,9 @@ uv run dev
 uv run dev -d <设备 ID>
 ```
 
+使用生产配置调试时运行 `uv run dev:prod -d <设备 ID>`，会加载 `env/.env.prod`，并保留热重载。
+Windows 的可执行文件名不能包含冒号，请使用 `uv run dev-prod -d <设备 ID>`。
+
 也可以使用 `uv run dev -d ios` 选择已连接的 iOS 真机或已启动的 iOS 模拟器；如果有多个 iOS 设备，脚本会提示选择，非交互式环境请指定设备 ID。
 
 在 macOS 上运行 `uv run dev -d ipad` 可自动启动 iPad 模拟器并运行应用。优先复用已启动的 iPad，其次选择最新的可用 iOS 版本，同版本优先选择 11 英寸 iPad Pro。

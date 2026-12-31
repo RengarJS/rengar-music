@@ -6,12 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "rengar-music-dev"
 version = "0.1.0"
 requires-python = ">=3.9"
-
-[project.scripts]
-dev = "tool.dev:main"
-build = "tool.build:main"
-publish = "tool.publish:main"
-test = "tool.test:main"
+dynamic = ["scripts"]
 
 [tool.setuptools]
 packages = ["tool"]
