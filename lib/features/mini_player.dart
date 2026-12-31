@@ -637,7 +637,9 @@ class _PlaybackButton extends StatelessWidget {
             state?.playing == true &&
             state?.processingState != ProcessingState.completed;
         final colors = Theme.of(context).colorScheme;
-        final icon = loading
+        final buffering =
+            playing && state?.processingState == ProcessingState.buffering;
+        final icon = loading || buffering
             ? RepaintBoundary(
                 child: Builder(
                   builder: (context) => SizedBox.square(
@@ -648,7 +650,7 @@ class _PlaybackButton extends StatelessWidget {
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
                           color: detail ? colors.onSurfaceVariant : null,
-                          semanticsLabel: 'Loading',
+                          semanticsLabel: buffering ? '缓冲中' : '加载中',
                         ),
                       ),
                     ),

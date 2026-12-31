@@ -662,15 +662,30 @@ class _DuoFlowState extends State<_DuoFlow> with TickerProviderStateMixin {
                             direction: 0,
                             child: StreamBuilder<PlayerState>(
                               stream: music.player.playerStateStream,
-                              builder: (_, state) => Icon(
-                                current &&
-                                        (state.data?.playing ??
-                                            music.player.playing)
-                                    ? SolarIconsBold.pauseCircle
-                                    : SolarIconsBold.playCircle,
-                                color: Colors.white,
-                                size: size * .18,
-                              ),
+                              initialData: music.player.playerState,
+                              builder: (_, snapshot) {
+                                final state = snapshot.requireData;
+                                final playing = current && state.playing;
+                                if (playing &&
+                                    state.processingState ==
+                                        ProcessingState.buffering) {
+                                  return SizedBox.square(
+                                    dimension: size * .18,
+                                    child: const CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                      semanticsLabel: '缓冲中',
+                                    ),
+                                  );
+                                }
+                                return Icon(
+                                  playing
+                                      ? SolarIconsBold.pauseCircle
+                                      : SolarIconsBold.playCircle,
+                                  color: Colors.white,
+                                  size: size * .18,
+                                );
+                              },
                             ),
                           ),
                         ),

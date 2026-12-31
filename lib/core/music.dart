@@ -1356,7 +1356,8 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  StreamSubscription<ProcessingState>? _processingSubscription;
+  Timer? _bufferingTimer;
+  StreamSubscription<PlayerState>? _processingSubscription;
   StreamSubscription<PlayerException>? _errorSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   PlaybackMode playbackMode = PlaybackMode.sequential;
@@ -1383,6 +1384,7 @@ class MusicController extends ChangeNotifier {
       _navigationIndex >= 0 || (_detachedCurrent && queue.isNotEmpty);
 
   void _cancelPlayRequest() {
+    _bufferingTimer?.cancel();
     _playCancellation?.cancel();
     _playCancellation = null;
     _pluginStreamServer?.close();
@@ -1567,8 +1569,33 @@ class MusicController extends ChangeNotifier {
     _processingSubscription?.cancel();
     _positionSubscription?.cancel();
     _errorSubscription?.cancel();
-    _processingSubscription = player.processingStateStream.listen((state) {
-      if (state == ProcessingState.completed &&
+    _bufferingTimer?.cancel();
+    ProcessingState? previous;
+    _processingSubscription = player.playerStateStream.listen((state) {
+      _bufferingTimer?.cancel();
+      if (state.playing && state.processingState == ProcessingState.buffering) {
+        final generation = _playGeneration;
+        _bufferingTimer = Timer(sourceLoadTimeout, () {
+          if (_disposed ||
+              generation != _playGeneration ||
+              !player.playing ||
+              player.processingState != ProcessingState.buffering ||
+              resolvingSong != null ||
+              _restoredPlayback) {
+            return;
+          }
+          DiagnosticLog.instance.record(
+            '播放缓冲超时',
+            TimeoutException('持续缓冲', sourceLoadTimeout),
+            context: _playbackLogContext(current),
+          );
+          unawaited(_handlePlayerFailure(generation));
+        });
+      }
+      final changed = previous != state.processingState;
+      previous = state.processingState;
+      if (changed &&
+          state.processingState == ProcessingState.completed &&
           resolvingSong == null &&
           current != null) {
         unawaited(nextTrack(automatic: true));
@@ -2958,7 +2985,6 @@ class MusicController extends ChangeNotifier {
             !_disposed &&
             skipGeneration == _manualSkipGeneration) {
           while (_navigationIndex >= queue.length - 1 && queueCursor != null) {
-            if (queueLoadError != null) return;
             await retryQueueLoading();
             if (_disposed ||
                 skipGeneration != _manualSkipGeneration ||
@@ -3019,8 +3045,8 @@ class MusicController extends ChangeNotifier {
     }
     if (navigationIndex >= queue.length - 1 && queueCursor != null) {
       if (automatic) _waitingForNext = true;
-      if (queueLoadError != null) return;
       if (!automatic) return _queueManualPageSkips();
+      if (queueLoadError != null) return;
       final generation = _queueGeneration;
       final playGeneration = _playGeneration;
       await retryQueueLoading();
