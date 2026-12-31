@@ -2,11 +2,8 @@
 module.exports = {
   id: 'example.tone.source',
   name: 'Tone 示例音源',
-  version: '1.0.0',
-  lookup(query) {
-    return [{ key: 'a4', label: query }]
-  },
+  version: '2.0.0',
   url(key) {
-    return 'https://example.org/' + key + '.wav'
+    return 'https://example.org/' + encodeURIComponent(key) + '.wav'
   }
 }

@@ -1153,8 +1153,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       if (music.sources.isEmpty)
         const EmptyStateView(
           icon: SolarIconsOutline.widgetAdd,
-          title: '还没有插件',
-          subtitle: '导入音源插件即可搜索、发现和播放音乐',
+          title: '还没有播放插件',
+          subtitle: '导入完整插件或播放插件即可播放音乐',
           framed: true,
         ),
       ...music.sources.map((source) {

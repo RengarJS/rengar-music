@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -37,6 +38,7 @@ import 'request_retry.dart';
 export 'package:rengar_music/core/music_models.dart';
 
 part 'plugin_routing.dart';
+part 'catalog_plugin.dart';
 
 ProgressiveAudioSource _preciseDarwinSource(
   Uri uri, {
@@ -105,6 +107,7 @@ class MusicController extends ChangeNotifier {
     AudioPlayer? player,
     PluginRuntime? runtime,
     MusicStorage? storage,
+    this.catalogStore = const CatalogStore(),
     PortalMusicApi? portalApi,
     AudioCache? audioCache,
     DownloadManager? downloadManager,
@@ -267,7 +270,7 @@ class MusicController extends ChangeNotifier {
   }) async {
     final candidates = [
       ?source,
-      ...dataPlugins,
+      ?_catalog?.source,
     ].where((s) => _platform(s, song.source)?.canGetLyrics == true).toList();
     Future<Map<String, dynamic>> read(MusicSource origin, bool quiet) async {
       final script =
@@ -298,17 +301,37 @@ class MusicController extends ChangeNotifier {
     return null;
   }
 
+  final CatalogStore catalogStore;
+  CatalogPlugin? _catalog;
+
+  Future<void> _refreshCatalog() async {
+    try {
+      final next = await catalogStore.update(_catalog);
+      if (next == null || _disposed) return;
+      _catalog = next;
+      if (selectedSource?.platforms.every(_hasCatalogFeatures) == true) {
+        // Keep the user's current search and page intact on independent plugins.
+        _lyricsCache.clear();
+        _rebindCloudSources();
+        if (!_disposed) notifyListeners();
+      } else {
+        await _dataChanged();
+      }
+    } catch (error, stack) {
+      DiagnosticLog.instance.record('平台数据更新失败', error, stack: stack);
+    }
+  }
+
   bool _storageInitialized = false;
   List<MusicSource> sources = [];
   final _disabledSources = <String>{};
   bool pluginEnabled(MusicSource source) =>
       !_disabledSources.contains(source.id);
   Iterable<MusicSource> get enabledSources =>
-      sources.where((s) => !s.isAdapter && !s.isData && pluginEnabled(s));
+      sources.where((s) => !s.isAdapter && pluginEnabled(s));
 
-  MusicSource? _adapter(String? id) => sources
-      .where((s) => s.isAdapter && s.pluginId == id)
-      .firstOrNull;
+  MusicSource? _adapter(String? id) =>
+      sources.where((s) => s.isAdapter && s.pluginId == id).firstOrNull;
 
   void _checkAdapterUse(MusicSource source) {
     if (!source.isAdapter) return;
@@ -320,6 +343,11 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<String> _pluginScript(String id) async {
+    if (id == CatalogPlugin.id) {
+      final catalog = _catalog;
+      if (catalog == null) throw const FormatException('平台数据尚未就绪');
+      return catalog.script;
+    }
     final dir = await getApplicationSupportDirectory();
     final raw = await File('${dir.path}/plugins/$id.js').readAsString();
     final adapterId = sources.where((s) => s.id == id).firstOrNull?.adapterId;
@@ -343,12 +371,9 @@ class MusicController extends ChangeNotifier {
       if (error != null) throw FormatException(error);
       _disabledSources.remove(source.id);
     } else {
-      _checkDependencies(source);
       _disabledSources.add(source.id);
     }
-    if (!source.isData) {
-      _selectedSourceId = enabled ? source.id : selectedSource?.id;
-    }
+    _selectedSourceId = enabled ? source.id : selectedSource?.id;
     await Future.wait([_dataChanged(), _saveSources(), _saveSelectedSource()]);
   }
 
@@ -503,7 +528,8 @@ class MusicController extends ChangeNotifier {
         ?.id;
     resolvedId ??= sources
         .where(
-          (source) => !source.isAdapter && _platform(source, song.source) != null,
+          (source) =>
+              !source.isAdapter && _platform(source, song.source) != null,
         )
         .firstOrNull
         ?.id;
@@ -531,43 +557,33 @@ class MusicController extends ChangeNotifier {
     if (playlist.remotePlaylist case final remote?) {
       String resolvedSourceId = remote.sourceId;
       if (resolvedSourceId.isEmpty || dataSource(resolvedSourceId) == null) {
-        final byPlugin = remote.sourcePluginId == null
-            ? null
-            : sources
-                  .where(
-                    (s) =>
-                        !s.isAdapter &&
-                        pluginEnabled(s) &&
-                        s.pluginId == remote.sourcePluginId,
-                  )
-                  .firstOrNull;
-        final byProvider = sources
-            .where(
-              (s) =>
-                  !s.isAdapter &&
-                  pluginEnabled(s) &&
-                  _platform(
-                        s,
-                        remote.provider,
-                      )?.capabilities.contains('playlist.detail') ==
-                      true,
-            )
-            .firstOrNull;
-        resolvedSourceId =
-            byPlugin?.id ?? byProvider?.id ?? remote.sourceId;
+        final candidates = [...enabledSources, ?_catalog?.source].where(
+          (s) =>
+              _platform(
+                s,
+                remote.provider,
+              )?.capabilities.contains('playlist.detail') ==
+              true,
+        );
+        final match =
+            candidates
+                .where((s) => s.pluginId == remote.sourcePluginId)
+                .firstOrNull ??
+            candidates.firstOrNull;
+        resolvedSourceId = match?.id ?? remote.sourceId;
       }
       if (resolvedSourceId == remote.sourceId) return playlist;
       return playlist.copyWith(
         remotePlaylist: remote.withSource(sourceId: resolvedSourceId),
       );
     }
-    return playlist.copyWith(
-      songs: playlist.songs.map(_rebindSong).toList(),
-    );
+    return playlist.copyWith(songs: playlist.songs.map(_rebindSong).toList());
   }
 
   void _rebindCloudSources() {
-    if (_cloudPlaylists.isEmpty && _recentPlays.isEmpty && _playCounts.isEmpty) {
+    if (_cloudPlaylists.isEmpty &&
+        _recentPlays.isEmpty &&
+        _playCounts.isEmpty) {
       return;
     }
     _cloudPlaylists = _cloudPlaylists.map(_rebindPlaylist).toList();
@@ -766,8 +782,8 @@ class MusicController extends ChangeNotifier {
     await _saveSearchHistory();
   }
 
-  Future<void> _loadLocalAudio({bool notify = true}) => _localAudioLoading ??=
-      () async {
+  Future<void> _loadLocalAudio({bool notify = true}) =>
+      _localAudioLoading ??= () async {
         final stored = await storage.readLocalAudio();
         if (stored != null) {
           try {
@@ -821,8 +837,7 @@ class MusicController extends ChangeNotifier {
     return _cloudPlaylists
         .where(
           (item) =>
-              item.originKey == key ||
-              item.remotePlaylist?.originKey == key,
+              item.originKey == key || item.remotePlaylist?.originKey == key,
         )
         .firstOrNull;
   }
@@ -850,11 +865,7 @@ class MusicController extends ChangeNotifier {
     if (existing != null) return existing.id;
 
     final sourcePluginId =
-        playlist.sourcePluginId ??
-        sources
-            .where((source) => source.id == playlist.sourceId)
-            .firstOrNull
-            ?.pluginId;
+        playlist.sourcePluginId ?? dataSource(playlist.sourceId)?.pluginId;
     final created = _rebindPlaylist(
       await portalApi.collectPlaylist(
         playlist,
@@ -974,6 +985,7 @@ class MusicController extends ChangeNotifier {
   Song _songForLocalLibrary(Song song) {
     final pluginId =
         song.sourcePluginId ??
+        (isDataSource(song.sourceId) ? CatalogPlugin.id : null) ??
         sources
             .where((source) => source.id == song.sourceId)
             .firstOrNull
@@ -1781,16 +1793,27 @@ class MusicController extends ChangeNotifier {
     ]);
     if (_disposed) return;
     try {
-      sources = (await storage.readSources()).map((value) {
+      _catalog = await catalogStore.read();
+    } catch (error, stack) {
+      DiagnosticLog.instance.record('读取平台数据失败', error, stack: stack);
+    }
+    if (_disposed) return;
+    sources = [];
+    final savedSources = await storage.readSources().catchError(
+      (_) => <String>[],
+    );
+    for (final value in savedSources) {
+      try {
         final json = jsonDecode(value) as Map<String, dynamic>;
         final source = MusicSource.fromJson(json);
+        if (!_supportedUserPlugin(source)) continue;
         if (!source.isAdapter && json['disabled'] == true) {
           _disabledSources.add(source.id);
         }
-        return source;
-      }).toList();
-    } catch (_) {
-      sources = [];
+        sources.add(source);
+      } catch (_) {
+        // A malformed entry must not hide the remaining plugins.
+      }
     }
     try {
       final saved = await storage.readPlatformQualities();
@@ -1822,14 +1845,12 @@ class MusicController extends ChangeNotifier {
       if (activationError(source) != null) _disabledSources.add(source.id);
     }
     _selectedSourceId = selectedSource?.id;
-    await Future.wait([
-      _loadProviders(),
-      _restoreQueue(),
-    ]);
+    await Future.wait([_loadProviders(), _restoreQueue()]);
     if (_disposed) return;
     _prepareRestoredSongQualities();
     if (_disposed) return;
     _bindPlayerListeners();
+    unawaited(_refreshCatalog());
     if (Portal.session.value case final session?) {
       _syncedSessionToken = session.token;
       unawaited(syncCloudData(force: true));
@@ -2204,7 +2225,7 @@ class MusicController extends ChangeNotifier {
         .map(
           (t) => SearchSection(
             t,
-            _searchOrigin(source, provider.id, t.type),
+            _catalogOrigin(source, provider.id)!.id,
             provider.id == PluginProvider.aggregateId ? null : provider.id,
           ),
         )
@@ -2289,7 +2310,7 @@ class MusicController extends ChangeNotifier {
     return file.readAsBytes();
   }
 
-  MusicSource _sourceFromManifest(
+  static MusicSource _sourceFromManifest(
     String id,
     PluginManifest manifest, [
     String? adapterId,
@@ -2347,6 +2368,7 @@ class MusicController extends ChangeNotifier {
         await _bindAdapter(adapter.pluginId, raw),
       );
     }
+    _validateUserPlugin(manifest, adapter?.pluginId);
     final existing = sources
         .where((source) => source.pluginId == manifest.id)
         .firstOrNull;
@@ -2399,7 +2421,7 @@ class MusicController extends ChangeNotifier {
     await Future.wait([
       _saveSources(),
       if (selected) _saveSelectedSource(),
-      if (selected || added.isData) _dataChanged(),
+      if (selected) _dataChanged(),
     ]);
     if (!_disposed) notifyListeners();
     return SourceImportResult.imported;
@@ -2435,9 +2457,7 @@ class MusicController extends ChangeNotifier {
       manifest.version,
       installed.version,
     );
-    if (installed.isData && comparison == null) {
-      throw const FormatException('数据插件版本无效');
-    }
+    _validateUserPlugin(manifest, installed.adapterId);
     if (manifest.version == installed.version ||
         (comparison != null && comparison <= 0)) {
       return SourceUpdateResult.upToDate;
@@ -2452,6 +2472,7 @@ class MusicController extends ChangeNotifier {
     PluginManifest manifest,
     Future<bool> Function(PluginManifest manifest) confirm,
   ) async {
+    _validateUserPlugin(manifest, source.adapterId);
     if (manifest.id != source.pluginId ||
         manifest.isAdapter != source.isAdapter) {
       throw const FormatException('所选文件与当前音源不匹配');
@@ -2478,10 +2499,9 @@ class MusicController extends ChangeNotifier {
         final result = await PluginEngine.inspect(
           PluginEngine.bind(script, raw),
         );
+        _validateUserPlugin(result, source.pluginId);
         final next = _sourceFromManifest(item.id, result, source.pluginId);
-        if (result.id != item.pluginId ||
-            result.isAdapter ||
-            next.isData != item.isData) {
+        if (result.id != item.pluginId || result.isAdapter) {
           throw FormatException('新版适配器与「${item.name}」不兼容');
         }
         replacements[item] = next;
@@ -2495,14 +2515,11 @@ class MusicController extends ChangeNotifier {
       if (_disposed || !sources.contains(source)) {
         return false;
       }
-      if (snapshot != sources ||
-          enabled != pluginEnabled(source) ||
-          updated.isData != source.isData) {
+      if (snapshot != sources || enabled != pluginEnabled(source)) {
         throw const FormatException('插件状态或类型已变化，请重新导入');
       }
-      final data = dataPlugins.map((s) => replacements[s] ?? s).toList();
       for (final item in sources.where(pluginEnabled)) {
-        final error = activationError(replacements[item] ?? item, data);
+        final error = activationError(replacements[item] ?? item);
         if (error != null) {
           throw FormatException('更新后「${item.name}」无法启用：$error');
         }
@@ -2528,9 +2545,7 @@ class MusicController extends ChangeNotifier {
       saveQualities = _storageInitialized;
     }
     Future<void>? loadingProviders;
-    if (selectedSource?.id == source.id ||
-        source.isData ||
-        replacements.length > 1) {
+    if (selectedSource?.id == source.id || replacements.length > 1) {
       loadingProviders = _dataChanged();
     }
     if (!_disposed) notifyListeners();
@@ -2546,7 +2561,6 @@ class MusicController extends ChangeNotifier {
   Future<void> removeSource(MusicSource source) async {
     if (!sources.contains(source)) throw const FormatException('插件已变化，请重试');
     _checkAdapterUse(source);
-    _checkDependencies(source);
     final wasSelected = selectedSource?.id == source.id;
     final dir = await getApplicationSupportDirectory();
     final file = File('${dir.path}/plugins/${source.id}.js');
@@ -2556,7 +2570,7 @@ class MusicController extends ChangeNotifier {
     _platformQualities.remove(source.id);
     _selectedProviders.remove(source.id);
     Future<void>? loadingProviders;
-    if (wasSelected || source.isData) {
+    if (wasSelected) {
       _selectedSourceId = selectedSource?.id;
       loadingProviders = _dataChanged();
     }
@@ -2568,7 +2582,7 @@ class MusicController extends ChangeNotifier {
         storage.saveSelectedProviders(_selectedProviders),
       ]);
     }
-    if (wasSelected || source.isData) {
+    if (wasSelected) {
       await Future.wait([_saveSelectedSource(), ?loadingProviders]);
     }
     if (!_disposed) notifyListeners();
@@ -4006,7 +4020,7 @@ class MusicController extends ChangeNotifier {
       final type = provider.searchTypes
           .firstWhere((t) => t.kind == 'song')
           .type;
-      final origin = _searchOrigin(source, provider.id, type);
+      final origin = _catalogOrigin(source, provider.id)!.id;
       final page = await runtime.search(
         script: origin == source.id ? script : await _pluginScript(origin),
         providerId: provider.id == PluginProvider.aggregateId
@@ -4023,7 +4037,7 @@ class MusicController extends ChangeNotifier {
         final candidate = Song.fromPlugin(
           item,
           sourceId: source.id,
-          fromData: source.isData || origin != source.id,
+          fromData: isDataSource(origin),
         );
         final title = normalize(candidate.title);
         final artist = normalize(candidate.artist);
@@ -4114,9 +4128,7 @@ class MusicController extends ChangeNotifier {
         if (song.cover != enriched.cover) {
           _localAudioSongs = [
             for (final item in _localAudioSongs)
-              sameSong(item, enriched)
-                  ? item.withCover(enriched.cover)
-                  : item,
+              sameSong(item, enriched) ? item.withCover(enriched.cover) : item,
           ];
           _cloudPlaylists = _cloudPlaylists.map((list) {
             if (!list.songs.any((item) => sameSong(item, enriched))) {
@@ -4147,9 +4159,8 @@ class MusicController extends ChangeNotifier {
                           _platform(item, providerId)?.canGetLyrics == true,
                     )
                     .firstOrNull);
-      final hasDataLyrics = dataPlugins.any(
-        (s) => _platform(s, providerId)?.canGetLyrics == true,
-      );
+      final hasDataLyrics =
+          _platform(_catalog?.source, providerId)?.canGetLyrics == true;
       if ((source == null && !hasDataLyrics) ||
           target.id.isEmpty ||
           providerId.isEmpty) {

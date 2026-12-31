@@ -5,66 +5,67 @@ PluginProvider? _platform(MusicSource? source, String? id) =>
     ? source?.aggregate
     : source?.platforms.where((p) => p.id == id).firstOrNull;
 
-bool _canFindSongs(PluginProvider p) =>
-    p.canDiscover ||
-    (p.canSearch && p.searchTypes.any((t) => t.kind == 'song'));
+const _catalogFeatures = {
+  'search',
+  'discover',
+  'playlist.list',
+  'playlist.detail',
+  'rank.detail',
+  'lyrics.get',
+};
 
-bool _canUsePlatform(PluginProvider p, Iterable<MusicSource> data) =>
-    p.canResolve &&
-    (_canFindSongs(p) ||
-        data.any(
-          (s) => s.platforms.any(
-            (extra) => extra.id == p.id && _canFindSongs(extra),
-          ),
-        ));
+bool _hasCatalogFeatures(PluginProvider p) =>
+    p.capabilities.toSet().containsAll(_catalogFeatures) &&
+    p.searchTypes.any((t) => t.kind == 'song' && !t.fromSongs);
 
 String pluginType(List<PluginProvider> platforms) =>
-    !platforms.any((p) => p.canResolve)
-    ? '数据插件'
-    : platforms.every((p) => p.canResolve && _canFindSongs(p)) &&
-          platforms.any((p) => p.canSearch) &&
-          platforms.any((p) => p.canDiscover) &&
-          platforms.any((p) => p.canGetLyrics)
-    ? '完整插件'
-    : '功能插件';
+    platforms.every(_hasCatalogFeatures) ? '完整插件' : '播放插件';
+
+bool _supportedUserPlugin(MusicSource source) {
+  if (source.pluginId == CatalogPlugin.id || source.id == CatalogPlugin.id) {
+    return false;
+  }
+  if (source.isAdapter) {
+    return source.platforms.isEmpty && source.adapterId == null;
+  }
+  final platforms = source.platforms;
+  if (platforms.isEmpty || !platforms.every((p) => p.canResolve)) return false;
+  if (platforms.every(_hasCatalogFeatures)) return true;
+  return source.aggregate == null &&
+      platforms.every(
+        (p) => p.capabilities.every(
+          (name) => name == 'music.resolve' || name == 'audio.transform',
+        ),
+      );
+}
+
+void _validateUserPlugin(PluginManifest manifest, String? adapterId) {
+  if (manifest.id == CatalogPlugin.id) {
+    throw const FormatException('平台数据由应用自动管理，无需导入');
+  }
+  final source = MusicController._sourceFromManifest('', manifest, adapterId);
+  if (!_supportedUserPlugin(source)) {
+    throw const FormatException('仅支持完整插件、纯播放插件或协议适配器，请移除混合声明或补齐全部功能');
+  }
+}
 
 extension PluginRouting on MusicController {
-  Iterable<MusicSource> get dataPlugins =>
-      sources.where((s) => s.isData && pluginEnabled(s));
-  MusicSource? get browsingSource => selectedSource ?? dataPlugins.firstOrNull;
+  MusicSource? get browsingSource => selectedSource ?? _catalog?.source;
 
-  MusicSource? dataSource(String id) => sources
-      .where((s) => s.id == id && !s.isAdapter && pluginEnabled(s))
-      .firstOrNull;
+  MusicSource? dataSource(String id) => isDataSource(id)
+      ? _catalog?.source
+      : sources
+            .where((s) => s.id == id && !s.isAdapter && pluginEnabled(s))
+            .firstOrNull;
 
-  bool isDataSource(String? id) => sources.any((s) => s.id == id && s.isData);
+  bool isDataSource(String? id) => id == CatalogPlugin.id;
 
-  String? activationError(MusicSource source, [Iterable<MusicSource>? data]) {
-    if (source.isAdapter) return null;
+  String? activationError(MusicSource source) {
+    if (!_supportedUserPlugin(source)) return '不支持此插件类型';
     if (source.adapterId != null && _adapter(source.adapterId) == null) {
       return '请先导入适配器 ${source.adapterId}';
     }
-    if (source.isData) {
-      return source.platforms.any(
-            (p) => p.canSearch || p.canDiscover || p.canGetLyrics,
-          )
-          ? null
-          : '缺少搜索、发现或歌词功能';
-    }
-    if (source.platforms.any((p) => _canUsePlatform(p, data ?? dataPlugins))) {
-      return null;
-    }
-    return '请启用支持同平台单曲搜索或发现的数据插件';
-  }
-
-  void _checkDependencies(MusicSource removed) {
-    if (!removed.isData || !pluginEnabled(removed)) return;
-    final remaining = dataPlugins.where((s) => s != removed);
-    for (final source in enabledSources) {
-      if (activationError(source, remaining) != null) {
-        throw FormatException('「${source.name}」依赖此插件，请先禁用「${source.name}」');
-      }
-    }
+    return null;
   }
 
   bool get canSearchCurrentPlatform =>
@@ -153,7 +154,8 @@ extension PluginRouting on MusicController {
     for (final source in ordered) {
       for (final provider in source.platforms) {
         if (!provider.canResolve) continue;
-        for (final origin in _origins(source, provider.id)) {
+        final origin = _catalogOrigin(source, provider.id);
+        if (origin != null) {
           final platform = _platform(origin, provider.id)!;
           if (!platform.canSearch) continue;
           final song = platform.searchTypes
@@ -166,7 +168,6 @@ extension PluginRouting on MusicController {
             searchSourceId: origin.id,
             searchType: song.type,
           ));
-          break;
         }
       }
     }
@@ -182,73 +183,56 @@ extension PluginRouting on MusicController {
     );
   }
 
-  Iterable<PluginProvider> _availablePlatforms(MusicSource active) =>
-      active.isData
-      ? dataPlugins.expand((s) => s.platforms)
-      : active.platforms.where((p) => _canUsePlatform(p, dataPlugins));
-
-  // Aggregate requests omit provider, so every upstream platform must be usable.
-  Iterable<MusicSource> _origins(MusicSource active, String? id) sync* {
-    final usable = id == PluginProvider.aggregateId
-        ? _availablePlatforms(active).map((p) => p.id).toSet()
-        : null;
-    for (final s in [if (!active.isData) active, ...dataPlugins]) {
-      if (usable != null && s.platforms.any((p) => !usable.contains(p.id))) {
-        continue;
-      }
-      if (_platform(s, id) != null) yield s;
+  // A complete source owns its whole catalog. Playback-only sources expose
+  // only matching platforms, never another user plugin's data.
+  MusicSource? _catalogOrigin(MusicSource active, String? id) {
+    final data = _catalog?.source;
+    if (active == data || active.platforms.every(_hasCatalogFeatures)) {
+      return _platform(active, id) == null ? null : active;
     }
+    if (data == null || _platform(data, id) == null) return null;
+    if (id == PluginProvider.aggregateId) {
+      return data.platforms.every(
+            (p) => _platform(active, p.id)?.canResolve == true,
+          )
+          ? data
+          : null;
+    }
+    return _platform(active, id)?.canResolve == true ? data : null;
   }
 
   MusicSource? discoverySource(String? provider) {
     final active = browsingSource;
     if (active == null) return null;
-    return _origins(
-      active,
-      provider,
-    ).where((s) => _platform(s, provider)!.canDiscover).firstOrNull;
+    final origin = _catalogOrigin(active, provider);
+    return _platform(origin, provider)?.canDiscover == true ? origin : null;
   }
 
-  String _searchOrigin(MusicSource active, String provider, String type) =>
-      _origins(active, provider).firstWhere((s) {
-        final p = _platform(s, provider)!;
-        return p.canSearch && p.searchTypes.any((t) => t.type == type);
-      }).id;
-
   List<PluginProvider> _browsePlatforms(MusicSource active) {
-    final ids = {
-      PluginProvider.aggregateId,
-      ..._availablePlatforms(active).map((p) => p.id),
-    };
     final result = <PluginProvider>[];
-    for (final id in ids) {
-      final entries = _origins(
-        active,
-        id,
-      ).map((s) => _platform(s, id)!).toList();
-      if (entries.isEmpty) continue;
-      final p = entries.first;
-      final types = <String, SearchType>{};
-      for (final provider in entries.where((p) => p.canSearch)) {
-        for (final type in provider.searchTypes) {
-          types.putIfAbsent(type.type, () => type);
-        }
+    for (final id in [
+      PluginProvider.aggregateId,
+      ...active.platforms.map((p) => p.id),
+    ]) {
+      final origin = _catalogOrigin(active, id);
+      final data = _platform(origin, id);
+      if (data == null) continue;
+      final playback = _platform(active, id);
+      if (origin == active || playback == null) {
+        result.add(data);
+      } else {
+        result.add(
+          PluginProvider(
+            id: id,
+            name: playback.name,
+            capabilities: [...playback.capabilities, ...data.capabilities],
+            searchTypes: data.searchTypes,
+            qualities: playback.qualities,
+            qualityNames: playback.qualityNames,
+            qualitySourceIds: playback.qualitySourceIds,
+          ),
+        );
       }
-      result.add(
-        PluginProvider(
-          id: id,
-          name: p.name,
-          capabilities: [
-            ...p.capabilities,
-            if (!p.canSearch && types.isNotEmpty) 'search',
-            if (!p.canDiscover && entries.any((e) => e.canDiscover)) 'discover',
-          ],
-          searchTypes: types.values.toList(),
-          qualities: p.qualities,
-          qualityNames: p.qualityNames,
-          qualitySourceIds: p.qualitySourceIds,
-        ),
-      );
     }
     return result;
   }

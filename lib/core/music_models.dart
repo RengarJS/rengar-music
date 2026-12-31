@@ -143,8 +143,6 @@ class MusicSource {
   final String id, name, version, author;
   final String pluginId;
   final bool isAdapter;
-  bool get isData =>
-      !isAdapter && platforms.isNotEmpty && !platforms.any((p) => p.canResolve);
   final String? adapterId;
   final List<String> providers;
   final List<String> qualities;

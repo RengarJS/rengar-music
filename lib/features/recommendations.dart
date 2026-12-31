@@ -37,6 +37,7 @@ const _platformNames = {
   'kw': '酷我音乐',
   'mg': '咪咕音乐',
   'qs': '汽水音乐',
+  'am': 'Apple Music',
 };
 
 String? _platformId(Map<String, dynamic> ref) {
