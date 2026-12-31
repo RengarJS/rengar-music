@@ -24,6 +24,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/recommendations.dart'
     show Artwork, PlaylistDetail;
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
@@ -242,14 +243,16 @@ class LocalPlaylists extends StatelessWidget {
         const SizedBox(height: 12),
         Card(
           child: ListTile(
-            leading: const CircleAvatar(
-              child: Icon(SolarIconsOutline.dangerCircle, size: 21),
+            leading: CircleAvatar(
+              backgroundColor: Theme.of(context).colorScheme.errorContainer,
+              foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
+              child: const Icon(SolarIconsOutline.dangerCircle, size: 21),
             ),
             title: const Text('云端歌单同步失败'),
             subtitle: Text(music.cloudError!),
-            trailing: TextButton(
+            trailing: RetryRefreshButton.compact(
+              tooltip: '重新同步',
               onPressed: () => music.syncCloudData(force: true),
-              child: const Text('重试'),
             ),
           ),
         ),
@@ -311,9 +314,14 @@ class LocalPlaylists extends StatelessWidget {
             Portal.isLoggedIn &&
             !music.cloudLoading &&
             music.cloudError == null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(title == '自建歌单' ? '暂无自建歌单' : '暂无收藏歌单'),
+          EmptyStateView.compact(
+            icon: title == '自建歌单'
+                ? SolarIconsOutline.playlistMinimalistic2
+                : SolarIconsOutline.heart,
+            title: title == '自建歌单' ? '暂无自建歌单' : '暂无收藏歌单',
+            subtitle: title == '自建歌单'
+                ? '点击上方「新建歌单」整理你喜欢的音乐'
+                : '在发现或搜索页收藏喜欢的歌单',
           )
         else
           LayoutBuilder(
@@ -356,7 +364,51 @@ class LocalPlaylists extends StatelessWidget {
                           ? PlaylistCard(
                               playlist: remote,
                               heroTag: heroTag,
-                              cover: Artwork(url: remote.artwork),
+                              cover: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Artwork(url: remote.artwork),
+                                  if (remote.trackCount case final count?)
+                                    Positioned(
+                                      top: 6,
+                                      left: 6,
+                                      right: 36,
+                                      child: Align(
+                                        alignment: Alignment.topLeft,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(
+                                              alpha: .6,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 3,
+                                            ),
+                                            child: Semantics(
+                                              label: '$count 首歌曲',
+                                              excludeSemantics: true,
+                                              child: Text(
+                                                '$count',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                               coverBadge: SongPlatformBadge(
                                 id: remote.provider,
                               ),
@@ -429,6 +481,7 @@ class LocalPlaylists extends StatelessWidget {
               if (collected) {
                 return GridView.builder(
                   shrinkWrap: true,
+                  padding: EdgeInsets.zero,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: cards.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -633,16 +686,22 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                         ],
                       ),
                       if (songs.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 48),
-                          child: Center(
-                            child: Text(
-                              playlist?.isLocal == true
-                                  ? '请选择歌曲或文件夹导入本地音乐'
-                                  : '还没有歌曲，去搜索并添加喜欢的音乐吧。',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                        EmptyStateView(
+                          icon: playlist?.isLocal == true
+                              ? SolarIconsOutline.folderOpen
+                              : playlist?.isFavorites == true
+                              ? SolarIconsOutline.heart
+                              : SolarIconsOutline.musicNotes,
+                          title: playlist?.isLocal == true
+                              ? '还没有本地歌曲'
+                              : playlist?.isFavorites == true
+                              ? '还没有喜欢的歌曲'
+                              : '歌单里还没有歌曲',
+                          subtitle: playlist?.isLocal == true
+                              ? '选择歌曲或文件夹即可导入本地音乐'
+                              : playlist?.isFavorites == true
+                              ? '点亮歌曲旁的爱心，收藏你喜欢的旋律'
+                              : '去发现或搜索页添加喜欢的音乐吧',
                         )
                       else if (widget.wideLayout)
                         SongListLayout(

@@ -13,6 +13,7 @@ import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/local_playlists.dart' as playlist_views;
 import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/sheet_header.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   try {
@@ -202,14 +203,28 @@ Future<void> choosePlaylistForSong(
             ),
           ),
           Expanded(
-            child: ListView(
-              children: [
-                ...music.localPlaylists
+            child: Builder(
+              builder: (context) {
+                final playlists = music.localPlaylists
                     .where(
                       (playlist) =>
                           !playlist.isLocal && playlist.remotePlaylist == null,
                     )
-                    .map(
+                    .toList();
+                if (playlists.isEmpty) {
+                  return const Center(
+                    child: SingleChildScrollView(
+                      child: EmptyStateView(
+                        icon: SolarIconsOutline.playlistMinimalistic2,
+                        title: '暂无可选歌单',
+                        subtitle: '点击右上角「新建歌单」创建一个歌单',
+                      ),
+                    ),
+                  );
+                }
+                return ListView(
+                  children: [
+                    ...playlists.map(
                       (playlist) => ListTile(
                         leading: Icon(
                           playlist.isFavorites
@@ -228,7 +243,9 @@ Future<void> choosePlaylistForSong(
                         onTap: () => Navigator.pop(sheetContext, playlist.id),
                       ),
                     ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ],

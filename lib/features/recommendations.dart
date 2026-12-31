@@ -27,6 +27,7 @@ import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
 import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 part 'recommendations_skeleton.dart';
 
@@ -884,11 +885,11 @@ class RecommendationsState extends State<Recommendations> {
                                 const _DiscoveryMoodSection(),
                               ],
                             )
-                          : _status(
-                              context,
-                              SolarIconsOutline.widgetAdd,
-                              '发现插件未配置',
-                              '请切换平台，或启用支持发现的插件。',
+                          : const EmptyStateView(
+                              icon: SolarIconsOutline.widgetAdd,
+                              title: '发现插件未配置',
+                              subtitle: '请切换平台，或启用支持发现的插件',
+                              framed: true,
                             ),
                     )
                   else ...[
@@ -950,24 +951,24 @@ class RecommendationsState extends State<Recommendations> {
                     else if (error != null && playlists.isEmpty)
                       _skeletonRetry(
                         const _PlaylistSkeleton(),
-                        TextButton(
+                        RetryRefreshButton(
+                          tooltip: '重新加载歌单',
                           onPressed: selected == null
                               ? () => loadProvider(
                                   providerId!,
                                   forceRefresh: true,
                                 )
                               : () => loadCategory(selected!),
-                          child: const Text('加载歌单失败，点击重试'),
                         ),
                       )
                     else if (playlists.isEmpty && playlistSectionTitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 22),
-                        child: _status(
-                          context,
-                          SolarIconsOutline.playlistMinimalistic2,
-                          '这里暂时没有歌单',
-                          '换一个分类或平台试试看。',
+                      const Padding(
+                        padding: EdgeInsets.only(right: 22),
+                        child: EmptyStateView(
+                          icon: SolarIconsOutline.playlistMinimalistic2,
+                          title: '这里暂时没有歌单',
+                          subtitle: '换一个分类或平台试试看',
+                          framed: true,
                         ),
                       )
                     else if (playlists.isNotEmpty) ...[
@@ -1199,21 +1200,23 @@ class RecommendationsState extends State<Recommendations> {
                       else if (chartError != null && chartSongs.isEmpty)
                         _skeletonRetry(
                           _ChartSongsSkeleton(twoColumns: twoColumns),
-                          TextButton(
+                          RetryRefreshButton(
+                            tooltip: '重新加载榜单',
                             onPressed: selectedChart == null
                                 ? () => loadCharts(providerRequest!)
                                 : () => selectChart(selectedChart!),
-                            child: const Text('榜单加载失败，点击重试'),
                           ),
                         )
                       else if (chartSongs.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
-                          child: _status(
-                            context,
-                            SolarIconsOutline.ranking,
-                            charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
-                            charts.isEmpty ? '可以切换其他平台试试。' : '点击上方榜单加载歌曲。',
+                          child: EmptyStateView(
+                            icon: SolarIconsOutline.ranking,
+                            title: charts.isEmpty ? '暂无榜单' : '选择榜单查看歌曲',
+                            subtitle: charts.isEmpty
+                                ? '可以切换其他平台试试'
+                                : '点击上方榜单加载歌曲',
+                            framed: true,
                           ),
                         )
                       else if (!twoColumns)
@@ -1269,7 +1272,21 @@ class RecommendationsState extends State<Recommendations> {
                                 .toList(),
                           ),
                         ),
-                    ],
+                    ] else if (!loading &&
+                        !categoriesLoading &&
+                        error == null &&
+                        chartError == null &&
+                        playlists.isEmpty &&
+                        playlistSectionTitle == null)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 22),
+                        child: EmptyStateView(
+                          icon: SolarIconsOutline.compass,
+                          title: '暂无发现内容',
+                          subtitle: '换一个平台试试，或下拉刷新',
+                          framed: true,
+                        ),
+                      ),
                   ],
                 ],
               ),
@@ -1512,47 +1529,6 @@ class _DiscoveryMoodCard extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _status(
-  BuildContext context,
-  IconData icon,
-  String title,
-  String detail, {
-  VoidCallback? action,
-  String? label,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-    decoration: BoxDecoration(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: Column(
-      children: [
-        Icon(icon, color: scheme.primary, size: 36),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          detail,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
-        ),
-        if (action != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TextButton(onPressed: action, child: Text(label!)),
-          ),
-      ],
-    ),
-  );
 }
 
 class Artwork extends StatelessWidget {
@@ -2033,16 +2009,9 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                             showHeader: true,
                             wideLayout: widget.wideLayout,
                           ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (error!.isNotEmpty)
-                                Text(error!, textAlign: TextAlign.center),
-                              TextButton(
-                                onPressed: load,
-                                child: const Text('重试'),
-                              ),
-                            ],
+                          RetryRefreshButton(
+                            tooltip: widget.isRank ? '重新加载榜单' : '重新加载歌单',
+                            onPressed: load,
                           ),
                         )
                       else ...[
@@ -2055,11 +2024,11 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                         ),
                         const SizedBox(height: 12),
                         if (songs.isEmpty)
-                          _status(
-                            context,
-                            SolarIconsOutline.musicNote2,
-                            widget.isRank ? '榜单里暂时没有歌曲' : '歌单里暂时没有歌曲',
-                            '试试其他内容吧。',
+                          EmptyStateView(
+                            icon: SolarIconsOutline.musicNotes,
+                            title: widget.isRank ? '榜单里暂时没有歌曲' : '歌单里暂时没有歌曲',
+                            subtitle: '去看看其他内容吧',
+                            framed: true,
                           )
                         else if (widget.wideLayout)
                           SongListLayout(

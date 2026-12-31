@@ -13,6 +13,7 @@ import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 import 'package:rengar_music/features/widgets/paged_scroll_view.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
@@ -506,17 +507,28 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                   music.searchHistory.isNotEmpty)
                                 _history()
                               else if (!hasSource || !music.hasSearched)
-                                _empty(
-                                  SolarIconsOutline.magnifier,
-                                  '发现喜欢的音乐',
-                                  '输入关键词，探索歌曲与歌单。',
+                                const EmptyStateView(
+                                  icon: SolarIconsOutline.magnifier,
+                                  title: '发现喜欢的音乐',
+                                  subtitle: '输入关键词，探索歌曲、歌手与歌单',
                                 )
                               else if (music.error != null)
-                                _smallEmpty(music.error!)
+                                EmptyStateView(
+                                  icon: SolarIconsOutline.widgetAdd,
+                                  title: music.error!,
+                                  subtitle: '请切换搜索平台，或启用支持搜索的插件',
+                                  framed: true,
+                                )
                               else if (showGroup)
                                 _groupDetail(wideLayout)
                               else if (section != null)
                                 _section(section, wideLayout)
+                              else if (music.searchSections.isEmpty)
+                                const EmptyStateView(
+                                  icon: SolarIconsOutline.magnifier,
+                                  title: '暂无搜索结果',
+                                  subtitle: '换个关键词或平台试试看',
+                                )
                               else
                                 for (final (index, item)
                                     in music.searchSections.indexed) ...[
@@ -726,12 +738,12 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         Stack(
           alignment: Alignment.center,
           children: [
-            Opacity(opacity: 0, child: skeleton),
-            AppGlass.inset(
-              child: TextButton(
-                onPressed: () => music.loadSearchPage(section),
-                child: const Text('加载失败，重试'),
-              ),
+            ExcludeSemantics(
+              child: IgnorePointer(child: Opacity(opacity: 0, child: skeleton)),
+            ),
+            RetryRefreshButton(
+              tooltip: '重新加载${category.name}',
+              onPressed: () => music.loadSearchPage(section),
             ),
           ],
         ),
@@ -745,7 +757,28 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         ? section.pages.first
         : all;
     final items = (preview ? results.take(6) : results).toList();
-    if (items.isEmpty) return withHeading(_smallEmpty('暂无${category.name}结果'));
+    if (items.isEmpty) {
+      final icon = switch (category.kind) {
+        'song' => SolarIconsOutline.musicNote2,
+        'artist' => SolarIconsOutline.userRounded,
+        'album' => SolarIconsOutline.vinyl,
+        'playlist' => SolarIconsOutline.playlistMinimalistic2,
+        _ => SolarIconsOutline.magnifier,
+      };
+      return withHeading(
+        preview
+            ? EmptyStateView.compact(
+                icon: icon,
+                title: '暂无${category.name}结果',
+                subtitle: '换个关键词或平台试试',
+              )
+            : EmptyStateView(
+                icon: icon,
+                title: '暂无${category.name}结果',
+                subtitle: '换个关键词或切换平台试试看',
+              ),
+      );
+    }
     if (category.kind == 'song') {
       final songs = [
         for (final item in items) music.dataSong(item, section.sourceId),
@@ -1266,39 +1299,6 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(icon, size: size * .38),
             ),
-    ),
-  );
-
-  Widget _smallEmpty(String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 24),
-    child: Text(
-      text,
-      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-    ),
-  );
-  Widget _empty(IconData icon, String title, String detail) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 40),
-    child: Column(
-      children: [
-        Icon(
-          icon,
-          size: 44,
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: .8),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          detail,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
     ),
   );
 }

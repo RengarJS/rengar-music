@@ -1,4 +1,5 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/core/app_glass.dart';
 
 import 'dart:io';
@@ -509,15 +510,25 @@ class _QueueSheetState extends State<_QueueSheet> {
             ),
           ),
           if (music.queueLoadError != null)
-            IconButton(
-              onPressed: music.recoverQueueLoading,
-              icon: const Icon(SolarIconsOutline.refresh, size: 22),
-              tooltip: '重新加载',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: RetryRefreshButton.compact(
+                onPressed: music.recoverQueueLoading,
+                tooltip: '重新加载',
+              ),
             ),
           if (music.queueLoading) const LinearProgressIndicator(),
           Expanded(
             child: music.queue.isEmpty
-                ? const Center(child: Text('播放列表为空'))
+                ? const Center(
+                    child: SingleChildScrollView(
+                      child: EmptyStateView(
+                        icon: SolarIconsOutline.playlistMinimalistic2,
+                        title: '播放列表为空',
+                        subtitle: '选择任意歌曲即可开始播放',
+                      ),
+                    ),
+                  )
                 : ListView.builder(
                     controller: scroll,
                     itemCount: music.queue.length,

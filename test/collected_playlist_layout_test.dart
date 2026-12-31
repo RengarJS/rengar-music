@@ -21,6 +21,8 @@ class _Music extends Fake implements MusicController {
               'id': id,
               'provider': provider,
               'title': '歌单$id',
+              if (id == '1') 'trackCount': 12,
+              if (id == '2') 'trackCount': 0,
             }, 'source'),
           ),
       ];
@@ -59,12 +61,19 @@ void main() {
           child: MaterialApp(
             key: ValueKey(width),
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: LocalPlaylists(
-                    music: _Music(),
-                    wideLayout: width > 600,
+              body: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    padding: const EdgeInsets.only(top: 60, bottom: 20),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: LocalPlaylists(
+                        music: _Music(),
+                        wideLayout: width > 600,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -74,6 +83,24 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(PlaylistCard), findsNWidgets(3));
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+      expect(
+        tester.getTopRight(find.text('12')).dx,
+        lessThan(tester.getTopLeft(find.byType(SongPlatformBadge).first).dx),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(PlaylistCard).at(2),
+          matching: find.text('0'),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(find.byType(PlaylistCard).first).dy -
+            tester.getBottomLeft(find.text('收藏歌单')).dy,
+        8,
+      );
       final columns = width == 320
           ? 2
           : width == 768

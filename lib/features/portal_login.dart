@@ -8,6 +8,7 @@ import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 Future<bool> showPortalLoginDialog(BuildContext context) async {
   final device = ProviderScope.containerOf(context).read(deviceInfoProvider);
@@ -517,11 +518,20 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
         children: [
           if (challenge case final data?) _Puzzle(data, verify),
           if (busy) const LinearProgressIndicator(),
-          if (error != null)
+          if (error != null) ...[
             Text(
               error!,
+              textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+            if (challenge == null && !busy) ...[
+              const SizedBox(height: 12),
+              RetryRefreshButton.compact(
+                tooltip: '重新获取验证',
+                onPressed: load,
+              ),
+            ],
+          ],
         ],
       ),
     ),

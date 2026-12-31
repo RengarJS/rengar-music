@@ -10,7 +10,6 @@ import 'package:rengar_music/core/app_errors.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +34,7 @@ import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/usage_statement.dart';
 import 'package:rengar_music/features/startup_screen.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 const _windowChromeChannel = MethodChannel('rengar_music/window_chrome');
 
@@ -356,9 +356,11 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
     if (_bootstrapError != null) {
       return Scaffold(
         body: Center(
-          child: IconButton(
+          child: RetryRefreshButton(
             tooltip: '重新启动',
-            icon: const Icon(SolarIconsOutline.refresh, size: 24),
+            diameter: 48,
+            iconSize: 24,
+            target: const Size.square(54),
             onPressed: _runBootstrap,
           ),
         ),

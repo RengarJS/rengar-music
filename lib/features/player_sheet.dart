@@ -671,9 +671,49 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     if (music.lyrics.isEmpty) {
       final error = music.lyricsError;
       if (error != null && error != '暂无歌词' && error != '未配置歌词来源') {
-        return const SizedBox.shrink();
+        return Center(
+          child: preview
+              ? RetryRefreshButton.compact(
+                  tooltip: '重新获取歌词',
+                  onPressed: () => music.loadLyrics(forceRefresh: true),
+                )
+              : RetryRefreshButton(
+                  tooltip: '重新获取歌词',
+                  onPressed: () => music.loadLyrics(forceRefresh: true),
+                ),
+        );
       }
-      return Center(child: Text(error ?? '暂无歌词'));
+      final label = error ?? '暂无歌词';
+      if (preview) {
+        final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+        return Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(SolarIconsOutline.subtitles, size: 18, color: muted),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyStateView(
+            icon: SolarIconsOutline.subtitles,
+            title: label,
+            subtitle: error == '未配置歌词来源' ? '启用支持歌词的插件后即可查看' : null,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          ),
+        ),
+      );
     }
     final size = lyricsSize.value.toDouble();
     if (preview) {

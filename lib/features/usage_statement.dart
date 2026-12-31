@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/features/startup_screen.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 /// Blocks access to the app until the user has accepted the statement.
 class UsageStatementGate extends StatefulWidget {
@@ -126,10 +127,12 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
       if (_error == 'initialize') {
         return Scaffold(
           body: Center(
-            child: IconButton(
+            child: RetryRefreshButton(
               onPressed: _initialize,
-              icon: const Icon(SolarIconsOutline.refresh, size: 24),
               tooltip: '重新加载',
+              diameter: 48,
+              iconSize: 24,
+              target: const Size.square(54),
             ),
           ),
         );
@@ -140,10 +143,12 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
       if (_error == null) return const StartupScreen();
       return Scaffold(
         body: Center(
-          child: IconButton(
+          child: RetryRefreshButton(
             onPressed: _load,
-            icon: const Icon(SolarIconsOutline.refresh, size: 24),
             tooltip: '重新加载',
+            diameter: 48,
+            iconSize: 24,
+            target: const Size.square(54),
           ),
         ),
       );

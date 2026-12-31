@@ -5,6 +5,7 @@ import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 class DiagnosticLogPage extends StatefulWidget {
   const DiagnosticLogPage({super.key, this.log});
@@ -176,16 +177,30 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                                   ),
                                 )
                               else if (snapshot.hasError)
-                                _LogStatus(
+                                EmptyStateView(
                                   icon: SolarIconsOutline.dangerCircle,
+                                  accentColor: colors.error,
                                   title: '读取日志失败',
-                                  detail: '请点击刷新重试',
+                                  action: RetryRefreshButton(
+                                    tooltip: '重新读取',
+                                    onPressed: loading || clearing
+                                        ? null
+                                        : refresh,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 28,
+                                    horizontal: 16,
+                                  ),
                                 )
                               else if (log.isEmpty)
-                                _LogStatus(
+                                const EmptyStateView(
                                   icon: SolarIconsOutline.checkCircle,
                                   title: '暂无日志',
-                                  detail: '应用或播放出现错误时会记录在这里',
+                                  subtitle: '应用或播放出现错误时会记录在这里',
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: 28,
+                                    horizontal: 16,
+                                  ),
                                 )
                               else
                                 _LogEntries(contents: log),
@@ -201,41 +216,6 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
           ),
         );
       },
-    );
-  }
-}
-
-class _LogStatus extends StatelessWidget {
-  const _LogStatus({
-    required this.icon,
-    required this.title,
-    required this.detail,
-  });
-  final IconData icon;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 32),
-        child: Column(
-          children: [
-            Icon(icon, size: 38, color: theme.colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(title, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-            Text(
-              detail,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: color),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

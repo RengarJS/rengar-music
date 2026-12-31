@@ -1,4 +1,5 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
@@ -800,7 +801,15 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
                               ),
                             ),
                             const Expanded(
-                              child: Center(child: Text('播放列表为空或歌曲尚未开始播放')),
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  child: EmptyStateView(
+                                    icon: SolarIconsOutline.musicNotes,
+                                    title: '暂无播放中的歌曲',
+                                    subtitle: '选择一首喜欢的音乐开始播放',
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),

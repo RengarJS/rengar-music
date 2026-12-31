@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/player_inset.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 class PagedScrollView extends StatefulWidget {
   const PagedScrollView({
@@ -92,9 +93,9 @@ class _PagedScrollViewState extends State<PagedScrollView> {
                             dimension: 24,
                             child: CircularProgressIndicator(strokeWidth: 2.5),
                           )
-                        : TextButton(
+                        : RetryRefreshButton(
                             onPressed: () => _load(retry: true),
-                            child: const Text('加载失败，点击重试'),
+                            tooltip: '重新加载',
                           ),
                   ),
                 ),

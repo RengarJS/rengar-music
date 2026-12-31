@@ -1,4 +1,5 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
@@ -160,7 +161,16 @@ class _DownloadsViewState extends State<DownloadsView> {
           });
         }
         final list = tasks.isEmpty
-            ? const Center(child: Text('暂无下载任务'))
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.only(bottom: PlayerInset.of(context)),
+                  child: const EmptyStateView(
+                    icon: SolarIconsOutline.downloadMinimalistic,
+                    title: '暂无下载任务',
+                    subtitle: '下载喜欢的歌曲后，离线也能随时播放',
+                  ),
+                ),
+              )
             : ListView.builder(
                 controller: _scrollController,
                 padding: EdgeInsets.fromLTRB(
@@ -305,90 +315,96 @@ class _DownloadTile extends StatelessWidget {
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              child: Opacity(
-                opacity: missing ? 0.55 : 1,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _DownloadArtwork(downloads: downloads, task: task),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Opacity(
+                      opacity: missing ? 0.55 : 1,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  task.song.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (qualityName.isNotEmpty) ...[
-                                _DownloadTag(label: qualityName),
-                                const SizedBox(width: 6),
-                              ],
-                              PlatformIcon(id: task.song.source, size: 16),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  task.song.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              if (detail != null) ...[
-                                const SizedBox(width: 8),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 120,
-                                  ),
-                                  child: Tooltip(
-                                    message: detail,
-                                    child: Text(
-                                      detail,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.end,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: failed
-                                                ? colors.error
-                                                : colors.onSurfaceVariant,
-                                          ),
+                          _DownloadArtwork(downloads: downloads, task: task),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        task.song.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleMedium,
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 8),
+                                    if (qualityName.isNotEmpty) ...[
+                                      _DownloadTag(label: qualityName),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    PlatformIcon(
+                                      id: task.song.source,
+                                      size: 16,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        task.song.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                    if (detail != null) ...[
+                                      const SizedBox(width: 8),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 120,
+                                        ),
+                                        child: Tooltip(
+                                          message: detail,
+                                          child: Text(
+                                            detail,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.end,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: failed
+                                                      ? colors.error
+                                                      : colors.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ],
-                            ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    if (failed)
-                      IconButton(
-                        tooltip: '重试下载',
-                        onPressed: onRetry,
-                        icon: const Icon(SolarIconsOutline.refresh, size: 19),
-                        constraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 36,
-                        ),
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                      ),
+                  ),
+                  if (failed || missing) ...[
+                    const SizedBox(width: 6),
+                    RetryRefreshButton.compact(
+                      tooltip: missing ? '重新下载' : '重试下载',
+                      onPressed: onRetry,
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),

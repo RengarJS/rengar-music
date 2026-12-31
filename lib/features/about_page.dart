@@ -10,6 +10,7 @@ import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/settings_action.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 /// Displays the release changelog and lets the user choose whether to download
 /// and install the update with a circular progress dialog.
@@ -571,7 +572,10 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             child: const Text('关闭'),
           ),
           TextButton(onPressed: _openReleasePage, child: const Text('前往发布页')),
-          FilledButton(onPressed: _startDownload, child: const Text('重试')),
+          RetryRefreshButton.compact(
+            tooltip: '重新下载',
+            onPressed: _startDownload,
+          ),
         ];
       case _UpdateDialogPhase.completed:
         return [
@@ -690,6 +694,20 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium,
                 ),
+              ],
+              if (_phase == _UpdateDialogPhase.failed) ...[
+                const SizedBox(height: 8),
+                Center(child: _buildCircularIndicator(theme)),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ],
           ),

@@ -50,6 +50,7 @@ import 'package:rengar_music/features/audio_cache_page.dart';
 import 'package:rengar_music/features/back_to_top.dart';
 import 'package:rengar_music/features/search_page.dart';
 import 'package:rengar_music/features/source_import_dialogs.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 part 'home_sidebar.dart';
 part 'default_layout.dart';
@@ -1074,9 +1075,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   ],
                 ),
                 if (songs.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
+                  const EmptyStateView(
+                    icon: SolarIconsOutline.history,
+                    title: '还没有播放记录',
+                    subtitle: '听过的歌曲会自动记录在这里',
                   )
                 else if (device.isPad || device.isPc)
                   SongListLayout(children: songs.map(songTile).toList())
@@ -1108,7 +1110,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ),
       const SizedBox(height: 24),
 
-      if (music.sources.isEmpty) empty(SolarIconsOutline.widgetAdd, '还没有插件'),
+      if (music.sources.isEmpty)
+        const EmptyStateView(
+          icon: SolarIconsOutline.widgetAdd,
+          title: '还没有插件',
+          subtitle: '导入音源插件即可搜索、发现和播放音乐',
+          framed: true,
+        ),
       ...music.sources.map((source) {
         final adapter = source.adapterId == null
             ? null
@@ -1684,32 +1692,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   );
 
   Widget aboutPage() => const AboutPage();
-
-  Widget empty(
-    IconData icon,
-    String title, {
-    VoidCallback? action,
-    String? actionLabel,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 12),
-    child: Column(
-      children: [
-        Icon(
-          icon,
-          size: 44,
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: .7),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        if (action != null)
-          TextButton(onPressed: action, child: Text(actionLabel!)),
-      ],
-    ),
-  );
 }
 
 typedef _SettingsSection = ({

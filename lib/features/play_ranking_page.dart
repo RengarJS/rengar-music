@@ -9,6 +9,7 @@ import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/recommendations.dart';
 import 'package:rengar_music/features/song_item.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 /// A personal chart based on locally recorded playback starts.
 class PlayRankingPage extends StatelessWidget {
@@ -59,47 +60,11 @@ class PlayRankingPage extends StatelessWidget {
             ),
           ),
           if (ranking.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 54, 32, 42),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(
-                          alpha: .65,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        SolarIconsOutline.ranking,
-                        size: 34,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      '你的排行还在等待第一首歌',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '播放喜欢的音乐，慢慢留下你的聆听足迹。',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                ),
+            const SliverToBoxAdapter(
+              child: EmptyStateView(
+                icon: SolarIconsOutline.ranking,
+                title: '你的排行还在等待第一首歌',
+                subtitle: '播放喜欢的音乐，慢慢留下你的聆听足迹',
               ),
             )
           else

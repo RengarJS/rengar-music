@@ -87,16 +87,35 @@ class _DuoPlayer extends StatelessWidget {
                                     child: CircularProgressIndicator(),
                                   )
                                 : music.lyrics.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      music.lyricsError == '未配置歌词来源'
-                                          ? '未配置歌词来源'
-                                          : '暂无歌词',
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                      ),
-                                    ),
-                                  )
+                                ? (music.lyricsError != null &&
+                                          music.lyricsError != '暂无歌词' &&
+                                          music.lyricsError != '未配置歌词来源'
+                                      ? Center(
+                                          child: RetryRefreshButton(
+                                            tooltip: '重新获取歌词',
+                                            color: Colors.white,
+                                            onPressed: () => music.loadLyrics(
+                                              forceRefresh: true,
+                                            ),
+                                          ),
+                                        )
+                                      : Center(
+                                          child: SingleChildScrollView(
+                                            child: EmptyStateView(
+                                              icon: SolarIconsOutline.subtitles,
+                                              title:
+                                                  music.lyricsError == '未配置歌词来源'
+                                                  ? '未配置歌词来源'
+                                                  : '暂无歌词',
+                                              foregroundColor: Colors.white,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 16,
+                                                    vertical: 16,
+                                                  ),
+                                            ),
+                                          ),
+                                        ))
                                 : LyricsView(
                                     key: ObjectKey(music.lyrics),
                                     player: music.player,

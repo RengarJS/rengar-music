@@ -5,6 +5,7 @@ import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/widgets/state_views.dart';
 
 class AudioCachePage extends StatefulWidget {
   const AudioCachePage({super.key, required this.cache});
@@ -38,6 +39,13 @@ class _AudioCachePageState extends State<AudioCachePage> {
   }
 
   Future<void> load() async {
+    if (loadFailed && mounted) {
+      setState(() {
+        loading = true;
+        loadFailed = false;
+        error = null;
+      });
+    }
     try {
       await widget.cache.loadLimit();
       await refreshUsage();
@@ -46,7 +54,7 @@ class _AudioCachePageState extends State<AudioCachePage> {
     } catch (_) {
       if (!mounted) return;
       loadFailed = true;
-      error = '读取缓存设置失败，请返回后重试';
+      error = '读取缓存设置失败';
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -125,7 +133,21 @@ class _AudioCachePageState extends State<AudioCachePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('缓存容量上限', style: Theme.of(context).textTheme.titleMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '缓存容量上限',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (loadFailed)
+                    RetryRefreshButton.compact(
+                      tooltip: '重新读取',
+                      onPressed: loading ? null : load,
+                    ),
+                ],
+              ),
               const SizedBox(height: 8),
               const Text('超过上限时，较久未使用的音乐缓存会被清理。'),
               const SizedBox(height: 16),
