@@ -58,7 +58,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: buildAppTheme(AppThemeColor.lavender, brightness),
+              theme: buildAppTheme(AppThemeColor.springGreen, brightness),
               home: StatefulBuilder(
                 builder: (context, setState) => Scaffold(
                   body: ListView(
@@ -203,7 +203,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: buildAppTheme(AppThemeColor.lavender, Brightness.light),
+          theme: buildAppTheme(AppThemeColor.springGreen, Brightness.light),
           navigatorObservers: [navigation],
           home: DesktopNavigationScope(
             navigation: navigation,
@@ -314,7 +314,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: buildAppTheme(AppThemeColor.lavender, Brightness.dark),
+          theme: buildAppTheme(AppThemeColor.springGreen, Brightness.dark),
           home: MusicHome(themeController: theme),
         ),
       ),
@@ -349,7 +349,7 @@ void main() {
         GlassSettings.current.value = GlassSettings(enabled: enabled);
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(AppThemeColor.lavender, brightness),
+            theme: buildAppTheme(AppThemeColor.springGreen, brightness),
             home: Scaffold(
               body: Column(
                 children: [

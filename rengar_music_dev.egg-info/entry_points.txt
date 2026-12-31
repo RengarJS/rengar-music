@@ -1,5 +1,6 @@
 [console_scripts]
 build = tool.build:main
 dev = tool.dev:main
+dev:prod = tool.dev:production
 publish = tool.publish:main
 test = tool.test:main

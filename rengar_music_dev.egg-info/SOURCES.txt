@@ -1,6 +1,7 @@
 LICENSE
 README.md
 pyproject.toml
+setup.py
 rengar_music_dev.egg-info/PKG-INFO
 rengar_music_dev.egg-info/SOURCES.txt
 rengar_music_dev.egg-info/dependency_links.txt
@@ -11,5 +12,7 @@ tool/build.py
 tool/build_android.py
 tool/build_windows.py
 tool/dev.py
+tool/environment.py
 tool/publish.py
+tool/remote_windows.py
 tool/test.py

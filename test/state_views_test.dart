@@ -104,7 +104,7 @@ class _StaticLog extends DiagnosticLog {
 Widget _wrap(Widget child, {Brightness brightness = Brightness.light}) =>
     ProviderScope(
       child: MaterialApp(
-        theme: buildAppTheme(AppThemeColor.lavender, brightness),
+        theme: buildAppTheme(AppThemeColor.springGreen, brightness),
         home: Scaffold(body: child),
       ),
     );

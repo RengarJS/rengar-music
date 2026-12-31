@@ -4,12 +4,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 enum AppThemeColor {
-  lavender('薰衣草', Color(0xff7563b8)),
-  ocean('海洋蓝', Color(0xff3979b9)),
-  mint('薄荷绿', Color(0xff388b78)),
-  coral('珊瑚橙', Color(0xffc96b50)),
-  rose('玫瑰粉', Color(0xffb85f83)),
-  amber('琥珀金', Color(0xffa77a32));
+  springGreen('春叶绿', Color(0xff6fba2c)),
+  blue('洒蓝', Color(0xff182876)),
+  rouge('胭脂红', Color(0xff9d1f2f)),
+  starGreen('星灰绿', Color(0xff003d37)),
+  marsOrange('火星橙', Color(0xffeb6127)),
+  crystalPurple('晶石紫', Color(0xff690dad)),
+  mapleOrange('枫叶橙', Color(0xfff6ab00)),
+  neonPink('霓虹粉', Color(0xffea6097));
 
   const AppThemeColor(this.label, this.seed);
   final String label;
@@ -320,7 +322,7 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
 class AppThemeController extends ChangeNotifier {
   static const preferenceKey = 'theme_color';
   static const modePreferenceKey = 'theme_mode';
-  AppThemeColor _color = AppThemeColor.lavender;
+  AppThemeColor _color = AppThemeColor.springGreen;
   ThemeMode _mode = ThemeMode.system;
   bool _colorChanged = false;
   bool _modeChanged = false;
@@ -336,10 +338,18 @@ class AppThemeController extends ChangeNotifier {
     final previousMode = _mode;
     if (!_colorChanged) {
       final saved = prefs.getString(preferenceKey);
-      _color = AppThemeColor.values.firstWhere(
-        (color) => color.name == saved,
-        orElse: () => AppThemeColor.lavender,
-      );
+      _color = switch (saved) {
+        'lavender' => AppThemeColor.crystalPurple,
+        'ocean' => AppThemeColor.blue,
+        'mint' => AppThemeColor.springGreen,
+        'coral' => AppThemeColor.marsOrange,
+        'rose' => AppThemeColor.neonPink,
+        'amber' => AppThemeColor.mapleOrange,
+        _ => AppThemeColor.values.firstWhere(
+          (color) => color.name == saved,
+          orElse: () => AppThemeColor.springGreen,
+        ),
+      };
     }
     if (!_modeChanged) {
       final saved = prefs.getString(modePreferenceKey);
