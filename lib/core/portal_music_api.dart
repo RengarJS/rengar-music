@@ -8,13 +8,11 @@ class PortalLibrarySummary {
     required this.playlists,
     required this.recentPlays,
     required this.playCounts,
-    required this.searchHistory,
   });
 
   final List<LocalPlaylist> playlists;
   final List<Song> recentPlays;
   final List<SongPlayCount> playCounts;
-  final List<String> searchHistory;
 }
 
 /// Typed client for the portal cloud database APIs (new remote standard).
@@ -124,12 +122,10 @@ class PortalMusicApi {
         .whereType<Map>()
         .map((item) => playCountFromJson(Map<String, dynamic>.from(item)))
         .toList();
-    final searchHistory = _stringList(data['searchHistory']);
     return PortalLibrarySummary(
       playlists: playlists,
       recentPlays: recentPlays,
       playCounts: playCounts,
-      searchHistory: searchHistory,
     );
   }
 
@@ -264,29 +260,6 @@ class PortalMusicApi {
         .whereType<Map>()
         .map((item) => playCountFromJson(Map<String, dynamic>.from(item)))
         .toList();
-  }
-
-  Future<List<String>> listSearchHistory() async {
-    final data = await _api.post('portal/search-history/list', const {});
-    return _stringList(data['items']);
-  }
-
-  Future<List<String>> addSearchHistory(String keyword) async {
-    final data = await _api.post('portal/search-history/add', {
-      'keyword': keyword,
-    });
-    return _stringList(data['items']);
-  }
-
-  Future<List<String>> removeSearchHistory(String keyword) async {
-    final data = await _api.post('portal/search-history/remove', {
-      'keyword': keyword,
-    });
-    return _stringList(data['items']);
-  }
-
-  Future<void> clearSearchHistory() async {
-    await _api.postBool('portal/search-history/clear', const {});
   }
 
   static String? _nonEmpty(String? value) =>

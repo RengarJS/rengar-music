@@ -25,6 +25,16 @@ class MusicStorage {
         }
       });
 
+  Future<List<String>> readSearchHistory() async =>
+      (await _prefs).getStringList('music.search_history') ?? [];
+
+  Future<void> saveSearchHistory(List<String> value) {
+    final snapshot = List<String>.of(value);
+    return _write('music.search_history', (prefs) async {
+      await prefs.setStringList('music.search_history', snapshot);
+    });
+  }
+
   Future<List<String>> readSources() async =>
       (await _prefs).getStringList('js_plugins_v1') ?? [];
 

@@ -467,14 +467,12 @@ class MusicController extends ChangeNotifier {
       _cloudPlaylists = [];
       _recentPlays = [];
       _playCounts = [];
-      _searchHistory = [];
       _cloudLoaded = false;
       cloudLoading = false;
       cloudError = null;
       _cloudSyncing = null;
       _recentPlaysLoading = null;
       _playCountsLoading = null;
-      _historyLoading = null;
       notifyListeners();
       return;
     }
@@ -483,7 +481,6 @@ class MusicController extends ChangeNotifier {
       _cloudLoaded = false;
       _recentPlaysLoading = null;
       _playCountsLoading = null;
-      _historyLoading = null;
       unawaited(syncCloudData(force: true));
     }
   }
@@ -612,7 +609,6 @@ class MusicController extends ChangeNotifier {
               ),
             )
             .toList();
-        _searchHistory = List<String>.of(summary.searchHistory);
         _cloudLoaded = true;
         cloudError = null;
       } catch (error) {
@@ -735,71 +731,39 @@ class MusicController extends ChangeNotifier {
     );
   }
 
-  Future<void> loadSearchHistory({bool force = false}) {
-    if (!Portal.isLoggedIn) {
-      if (_searchHistory.isNotEmpty) {
-        _searchHistory = [];
-        if (!_disposed) notifyListeners();
-      }
-      return Future.value();
-    }
-    if (!force && _historyLoading != null) return _historyLoading!;
-    final generation = _cloudGeneration;
-    final token = Portal.session.value?.token;
-    final task = () async {
-      try {
-        final items = await portalApi.listSearchHistory();
-        if (_disposed ||
-            generation != _cloudGeneration ||
-            Portal.session.value?.token != token) {
-          return;
-        }
-        _searchHistory = List<String>.of(items);
-        notifyListeners();
-      } catch (_) {}
-    }();
-    _historyLoading = task;
-    return task;
-  }
+  Future<void> loadSearchHistory() => _historyLoading ??= () async {
+    _searchHistory = await storage.readSearchHistory();
+    if (!_disposed) notifyListeners();
+  }();
+
+  Future<void> _saveSearchHistory() =>
+      storage.saveSearchHistory(_searchHistory);
 
   Future<void> addSearchHistory(String keyword) async {
     final query = keyword.trim();
-    if (query.isEmpty || !Portal.isLoggedIn) return;
+    if (query.isEmpty) return;
+    await loadSearchHistory();
     _searchHistory.remove(query);
     _searchHistory.insert(0, query);
     if (_searchHistory.length > 20) {
       _searchHistory = _searchHistory.sublist(0, 20);
     }
     if (!_disposed) notifyListeners();
-    try {
-      final items = await portalApi.addSearchHistory(query);
-      if (!_disposed && Portal.isLoggedIn) {
-        _searchHistory = List<String>.of(items);
-        notifyListeners();
-      }
-    } catch (_) {}
+    await _saveSearchHistory();
   }
 
   Future<void> removeSearchHistory(String keyword) async {
-    if (!Portal.isLoggedIn) return;
+    await loadSearchHistory();
     _searchHistory.remove(keyword);
     if (!_disposed) notifyListeners();
-    try {
-      final items = await portalApi.removeSearchHistory(keyword);
-      if (!_disposed && Portal.isLoggedIn) {
-        _searchHistory = List<String>.of(items);
-        notifyListeners();
-      }
-    } catch (_) {}
+    await _saveSearchHistory();
   }
 
   Future<void> clearSearchHistory() async {
-    if (!Portal.isLoggedIn) return;
+    await loadSearchHistory();
     _searchHistory.clear();
     if (!_disposed) notifyListeners();
-    try {
-      await portalApi.clearSearchHistory();
-    } catch (_) {}
+    await _saveSearchHistory();
   }
 
   Future<void> _loadLocalAudio({bool notify = true}) => _localAudioLoading ??=

@@ -144,7 +144,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            '备份仅包含本地应用设置（外观、播放管理、液态玻璃、桌面歌词与缓存上限）。歌单、最近播放、听歌排行和搜索历史已随账号云端同步；不包含插件文件、本地歌曲、播放队列、下载的歌曲或音乐缓存。',
+            '备份仅包含本地应用设置（外观、播放管理、液态玻璃、桌面歌词与缓存上限）。歌单、最近播放和听歌排行已随账号云端同步；不包含插件文件、本地歌曲、搜索历史、播放队列、下载的歌曲或音乐缓存。',
           ),
         ),
       ),

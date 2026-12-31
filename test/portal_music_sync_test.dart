@@ -27,7 +27,7 @@ void main() {
     Portal.resetForTest();
   });
 
-  test('未登录仅保留本地歌曲，登录后同步并读写云端歌单/播放记录/搜索历史，退出后清空云端状态', () async {
+  test('未登录仅保留本地歌曲与本地搜索历史，登录后同步并读写云端歌单/播放记录，退出后清空云端状态', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
 
@@ -43,7 +43,6 @@ void main() {
         'updatedAt': '2026-12-31T00:00:00Z',
       },
     ];
-    final searchHistory = <String>['周杰伦'];
     final recentPlays = <Map<String, dynamic>>[];
     final playCounts = <Map<String, dynamic>>[];
     var nextId = 2;
@@ -73,7 +72,6 @@ void main() {
             'playlists': playlists,
             'recentPlays': recentPlays,
             'playCounts': playCounts,
-            'searchHistory': searchHistory,
           };
         case '/portal/playlists/create':
           final pl = <String, dynamic>{
@@ -150,17 +148,6 @@ void main() {
             'removed': true,
             'trackCount': tracks.length,
           };
-        case '/portal/search-history/add':
-          final kw = body['keyword'] as String;
-          searchHistory.remove(kw);
-          searchHistory.insert(0, kw);
-          data = {'items': searchHistory};
-        case '/portal/search-history/remove':
-          searchHistory.remove(body['keyword']);
-          data = {'items': searchHistory};
-        case '/portal/search-history/clear':
-          searchHistory.clear();
-          data = true;
         case '/portal/history/recent/clear':
           recentPlays.clear();
           data = true;
@@ -193,7 +180,7 @@ void main() {
       music.createLocalPlaylist('未登录歌单'),
       throwsA(isA<PortalAuthRequiredException>()),
     );
-    // Local audio still works without login
+    // Local audio and local search history still work without login
     const localSong = Song(
       id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3',
       title: 'Local Track',
@@ -202,6 +189,8 @@ void main() {
     );
     expect(await music.addLocalAudio([localSong]), 1);
     expect(music.localPlaylists.single.songs.length, 1);
+    await music.addSearchHistory('周杰伦');
+    expect(music.searchHistory, ['周杰伦']);
 
     // 2. Login automatically triggers cloud sync
     await Portal.acceptLogin({'id': 1, 'email': 'u@example.com', 'token': 'valid-tok'});
@@ -267,17 +256,17 @@ void main() {
     await music.deleteLocalPlaylist(customId);
     expect(music.cloudPlaylists.any((p) => p.id == customId), isFalse);
 
-    // 4. Search history cloud operations
+    // 4. Search history stays local across login/logout
     await music.addSearchHistory('林俊杰');
     expect(music.searchHistory, ['林俊杰', '周杰伦']);
     await music.removeSearchHistory('周杰伦');
     expect(music.searchHistory, ['林俊杰']);
-    await music.clearSearchHistory();
-    expect(music.searchHistory, isEmpty);
 
-    // 5. Logout clears cloud data but keeps device-local audio
+    // 5. Logout clears cloud data but keeps device-local audio and search history
     await Portal.logout();
     expect(music.cloudPlaylists, isEmpty);
+    expect(music.searchHistory, ['林俊杰']);
+    await music.clearSearchHistory();
     expect(music.searchHistory, isEmpty);
     expect(music.localPlaylists.map((p) => p.id), [LocalPlaylist.localId]);
     expect(music.localPlaylists.single.songs.length, 1);
