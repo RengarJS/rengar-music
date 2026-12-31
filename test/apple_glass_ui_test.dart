@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/music.dart';
@@ -164,14 +165,14 @@ void main() {
     }
   });
 
-  testWidgets('歌单、我的与桌面分栏设置页不使用 CircleAvatar，且桌面设置具备液态玻璃选中胶囊', (
-    tester,
-  ) async {
+  Future<void> checkWideSettings(WidgetTester tester, DeviceType device) async {
     final music = MusicController(player: _FakePlayer());
     final theme = AppThemeController();
+    final navigation = DesktopNavigation();
     addTearDown(() {
       music.dispose();
       theme.dispose();
+      navigation.dispose();
     });
 
     await Portal.acceptLogin({
@@ -193,8 +194,8 @@ void main() {
         overrides: [
           musicControllerOverrideProvider.overrideWithValue(music),
           deviceInfoProvider.overrideWithValue(
-            const AppDeviceInfo(
-              type: DeviceType.pc,
+            AppDeviceInfo(
+              type: device,
               operatingSystem: 'macos',
               operatingSystemVersion: '',
               isSimulator: true,
@@ -203,7 +204,11 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildAppTheme(AppThemeColor.lavender, Brightness.light),
-          home: MusicHome(themeController: theme),
+          navigatorObservers: [navigation],
+          home: DesktopNavigationScope(
+            navigation: navigation,
+            child: MusicHome(themeController: theme),
+          ),
         ),
       ),
     );
@@ -226,7 +231,10 @@ void main() {
     // 进入桌面分栏设置页
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settings_sidebar_indicator')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings_sidebar_indicator')),
+      findsOneWidget,
+    );
     expect(find.byType(CircleAvatar), findsNothing);
     expect(find.byType(RaisedGlass), findsWidgets);
     expect(find.text('外观与显示'), findsOneWidget);
@@ -241,9 +249,41 @@ void main() {
     await tester.tap(find.text('液态玻璃'));
     await tester.pumpAndSettle();
     expect(find.text('启用液态玻璃'), findsOneWidget);
+    await tester.tap(find.text('播放管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('液态玻璃'));
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.text('启用液态玻璃'))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('设置子页面')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('设置子页面'), findsOneWidget);
+    navigation.back();
+    await tester.pumpAndSettle();
+    expect(find.text('启用液态玻璃'), findsOneWidget);
+    navigation.back();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings_sidebar_indicator')),
+      findsNothing,
+    );
+    expect(navigation.canGoForward, isTrue);
+    navigation.forward();
+    await tester.pumpAndSettle();
+    expect(find.text('外观与显示'), findsOneWidget);
     expect(tester.takeException(), isNull);
     Portal.resetForTest();
-  });
+  }
+
+  for (final device in [DeviceType.pc, DeviceType.pad]) {
+    testWidgets(
+      '$device 歌单、我的与分栏设置页及返回导航',
+      (tester) => checkWideSettings(tester, device),
+    );
+  }
 
   testWidgets('手机设置页按 Apple 分组呈现并保留逐页跳转', (tester) async {
     final music = MusicController(player: _FakePlayer());

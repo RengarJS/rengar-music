@@ -689,8 +689,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     bool showPlayer = true,
     bool immersiveHeader = false,
   }) async {
-    final navigation = DesktopNavigationScope.maybeOf(context);
-    late final splitSettingsHandle = _SplitSettingsHandle();
     Widget buildPage(BuildContext routeContext) => Consumer(
       builder: (routeContext, ref, _) {
         final music = ref.watch(musicControllerProvider);
@@ -703,16 +701,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           showPlayer: showPlayer,
           wideLayout: wideLayout,
           appBar: showAppBar ? musicAppBar(routeContext, title: title) : null,
-          body: SafeArea(
-            top: !immersiveHeader,
-            child: body is _SplitSettings
-                ? _SplitSettings(
-                    body.sections,
-                    handle: splitSettingsHandle,
-                    navigation: navigation,
-                  )
-                : body,
-          ),
+          body: SafeArea(top: !immersiveHeader, child: body),
         );
         return switch (DeviceLayout.resolve(layout, device.type)) {
           PageLayout.none => page,
@@ -1760,15 +1749,9 @@ typedef _SettingsSection = ({
   Widget Function() page,
 });
 
-class _SplitSettingsHandle {
-  _SplitSettingsState? current;
-}
-
 class _SplitSettings extends StatefulWidget {
-  const _SplitSettings(this.sections, {this.navigation, this.handle});
+  const _SplitSettings(this.sections);
   final List<_SettingsSection> sections;
-  final DesktopNavigation? navigation;
-  final _SplitSettingsHandle? handle;
 
   @override
   State<_SplitSettings> createState() => _SplitSettingsState();
@@ -1779,30 +1762,10 @@ class _SplitSettingsState extends State<_SplitSettings> {
   int selected = 0;
   var navigator = GlobalKey<NavigatorState>();
 
-  @override
-  void initState() {
-    super.initState();
-    widget.handle?.current = this;
-  }
-
-  @override
-  void dispose() {
-    if (widget.handle?.current == this) widget.handle?.current = null;
-    super.dispose();
-  }
-
-  void select(int index, {bool record = true}) {
+  void select(int index) {
     if (selected == index) {
       navigator.currentState?.popUntil((route) => route.isFirst);
       return;
-    }
-    if (record) {
-      final handle = widget.handle;
-      final previous = selected;
-      widget.navigation?.visitWithinPage(
-        () => handle?.current?.select(previous, record: false),
-        () => handle?.current?.select(index, record: false),
-      );
     }
     setState(() {
       selected = index;

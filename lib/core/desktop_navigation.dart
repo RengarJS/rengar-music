@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 class _Visit {
-  _Visit({this.restore, this.createRoute, this.route, this.owner});
+  _Visit({this.restore, this.createRoute, this.route});
 
   VoidCallback? restore;
   final Route<dynamic> Function()? createRoute;
   Route<dynamic>? route;
-  final _Visit? owner;
 }
 
 /// Tracks desktop page routes and the home sections that share a route.
@@ -57,9 +56,7 @@ class DesktopNavigation extends NavigatorObserver with ChangeNotifier {
 
   bool get _available =>
       _routes.isNotEmpty &&
-      (_routes.last == _routes.first ||
-          (_visits[_index].route ?? _visits[_index].owner?.route) ==
-              _routes.last);
+      (_routes.last == _routes.first || _visits[_index].route == _routes.last);
   bool get canGoBack => _available && _index > 0;
   bool get canGoForward => _available && _index + 1 < _visits.length;
 
@@ -83,15 +80,6 @@ class DesktopNavigation extends NavigatorObserver with ChangeNotifier {
     if (!_available || _routes.length != 1) return;
     _visits[_index].restore ??= previous;
     _append(_Visit(restore: next));
-  }
-
-  void visitWithinPage(VoidCallback previous, VoidCallback next) {
-    if (!_available || _routes.length < 2) return;
-    final current = _visits[_index];
-    final owner = current.route != null ? current : current.owner;
-    if (owner == null) return;
-    current.restore ??= previous;
-    _append(_Visit(restore: next, owner: owner));
   }
 
   Route<dynamic> Function() _recreate(MaterialPageRoute<dynamic> route) {
