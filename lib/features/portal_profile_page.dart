@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/core/portal_validation.dart';
 import 'package:rengar_music/features/portal_login.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -106,19 +106,14 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
     }
     if (currentPassword.text.isEmpty) return '请输入当前密码';
     if (widget.field == _ProfileField.email) {
-      if (input.length > 254 ||
-          input.codeUnits.any((c) => c > 127) ||
-          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(input)) {
+      if (!validPortalEmail(input)) {
         return '请输入有效邮箱';
       }
       if (input.toLowerCase() == Portal.session.value?.email.toLowerCase()) {
         return '新邮箱与当前邮箱相同';
       }
-    } else if (!RegExp('[A-Z]').hasMatch(value.text) ||
-        !RegExp('[a-z]').hasMatch(value.text) ||
-        !RegExp('[0-9]').hasMatch(value.text) ||
-        utf8.encode(value.text).length > 72) {
-      return '密码须包含大小写英文字母和数字，最长 72 字节';
+    } else if (!validPortalPassword(value.text)) {
+      return portalPasswordHint;
     }
     return null;
   }

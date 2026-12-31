@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/core/portal_validation.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -223,11 +223,12 @@ class _LoginDialogState extends State<_LoginDialog> {
   }) async {
     if (busy) return;
     final address = email.text.trim();
-    if (address.length > 254 ||
-        address.codeUnits.any((c) => c > 127) ||
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(address) ||
-        (!registering && password.text.isEmpty)) {
-      setState(() => error = registering ? '请输入有效邮箱' : '请输入有效邮箱和密码');
+    if (!validPortalEmail(address)) {
+      setState(() => error = '请输入有效邮箱');
+      return;
+    }
+    if (registering && !validPortalPassword(password.text)) {
+      setState(() => error = portalPasswordHint);
       return;
     }
     setState(() {
@@ -244,13 +245,6 @@ class _LoginDialogState extends State<_LoginDialog> {
           return;
         }
         final secret = password.text;
-        if (!RegExp('[A-Z]').hasMatch(secret) ||
-            !RegExp('[a-z]').hasMatch(secret) ||
-            !RegExp('[0-9]').hasMatch(secret) ||
-            utf8.encode(secret).length > 72) {
-          error = '密码须包含大小写英文字母和数字，最长 72 字节';
-          return;
-        }
         if (!RegExp(r'^[0-9]{6}$').hasMatch(code.text.trim())) {
           error = '请输入 6 位邮箱验证码';
           return;
@@ -339,7 +333,11 @@ class _LoginDialogState extends State<_LoginDialog> {
                 ? TextInputAction.next
                 : TextInputAction.done,
             onSubmitted: registering ? null : (_) => submit(),
-            decoration: const InputDecoration(labelText: '密码'),
+            decoration: InputDecoration(
+              labelText: '密码',
+              helperText: registering ? portalPasswordHint : null,
+              helperMaxLines: 2,
+            ),
           ),
           if (registering) ...[
             const SizedBox(height: 12),
@@ -441,9 +439,9 @@ class _LoginDialogState extends State<_LoginDialog> {
                         child: Text(
                           '登录后同步歌单与听歌记录',
                           style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -627,9 +625,8 @@ class _PuzzleState extends State<_Puzzle> {
         const SizedBox(height: 10),
         Text(
           '拖动滑块完成拼图',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         Slider(
           value: x,

@@ -8,9 +8,24 @@ import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/core/portal_validation.dart';
 import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _CaptchaApi extends ApiClient {
+  final calls = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, [
+    Map<String, Object?> body = const {},
+    bool auth = true,
+  ]) async {
+    calls.add(path);
+    throw Exception('test');
+  }
+}
 
 void main() {
   setUp(() {
@@ -68,7 +83,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('请输入有效邮箱和密码'), findsOneWidget);
+    expect(find.text('请输入有效邮箱'), findsOneWidget);
     expect(Portal.session.value, isNull);
   });
 
@@ -82,6 +97,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('去注册'));
     await tester.pumpAndSettle();
+    expect(find.text(portalPasswordHint), findsOneWidget);
     await tester.tap(find.text('发送验证码'));
     await tester.pump();
     expect(find.text('请输入有效邮箱'), findsOneWidget);
@@ -89,9 +105,10 @@ void main() {
     await tester.enterText(fields.first, '小猫');
     await tester.enterText(fields.at(1), 'me@example.com');
     await tester.enterText(fields.at(2), 'abc123');
-    await tester.tap(find.text('注册'));
+    await tester.tap(find.text('发送验证码'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('密码须包含'), findsOneWidget);
+    expect(find.text(portalPasswordHint), findsNWidgets(2));
+    expect(find.text('滑动验证'), findsNothing);
     await tester.enterText(fields.at(2), 'Abc123');
     await tester.enterText(fields.last, '01234');
     await tester.tap(find.text('注册'));
@@ -101,6 +118,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('me@example.com'), findsOneWidget);
     expect(fields, findsNWidgets(2));
+  });
+
+  test('邮箱和密码格式边界', () {
+    for (final email in ['a@example.com', 'a.b+tag@sub.example.com']) {
+      expect(validPortalEmail(email), isTrue, reason: email);
+    }
+    for (final email in [
+      'a..b@example.com',
+      'a@-example.com',
+      'a@example.123',
+      'a@例子.com',
+      '${'a' * 243}@example.com',
+    ]) {
+      expect(validPortalEmail(email), isFalse, reason: email);
+    }
+    for (final password in ['Ab1', 'Ab1${'界' * 23}']) {
+      expect(validPortalPassword(password), isTrue, reason: password);
+    }
+    for (final password in ['abc1', 'ABC1', 'Abc', 'Ab1${'界' * 24}']) {
+      expect(validPortalPassword(password), isFalse, reason: password);
+    }
+  });
+
+  testWidgets('登录只校验邮箱，空密码也会进入验证流程', (tester) async {
+    final api = _CaptchaApi();
+    Portal.configureApi(api);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: PortalAccountCard())),
+      ),
+    );
+    await tester.tap(find.text('立即登录'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'me@example.com');
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['portal/captcha/generate']);
   });
 
   testWidgets('手机登录和注册使用二级页面并支持返回', (tester) async {
