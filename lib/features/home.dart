@@ -1,5 +1,6 @@
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
+import 'package:rengar_music/features/portal_profile_page.dart';
 import 'package:rengar_music/features/mini_player.dart' show PlayerGlassCard;
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
@@ -1375,6 +1376,12 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
     final sections = <_SettingsSection>[
+      (
+        title: '我的资料',
+        icon: Icons.person,
+        color: const Color(0xff8b68d8),
+        page: () => const PortalProfilePage(),
+      ),
       (
         title: '播放管理',
         icon: SolarIconsBold.musicNoteSlider,

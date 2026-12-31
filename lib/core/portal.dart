@@ -8,6 +8,7 @@ import 'api_client.dart';
 
 typedef PortalSession = ({
   String email,
+  String nickname,
   String token,
   int? userId,
   DateTime? expiresAt,
@@ -69,10 +70,8 @@ class Portal {
   static Future<void> initialize({
     SharedPreferences? prefs,
     bool verifyRemote = true,
-  }) => _initFuture ??= _restoreSession(
-    prefs: prefs,
-    verifyRemote: verifyRemote,
-  );
+  }) =>
+      _initFuture ??= _restoreSession(prefs: prefs, verifyRemote: verifyRemote);
 
   static Future<void> _restoreSession({
     SharedPreferences? prefs,
@@ -108,6 +107,9 @@ class Portal {
           : null;
       _setSession((
         email: email,
+        nickname: decoded['nickname'] is String
+            ? decoded['nickname'] as String
+            : '',
         token: token,
         userId: userId,
         expiresAt: expiresAt,
@@ -126,7 +128,8 @@ class Portal {
     try {
       final data = await _api.post('portal/auth/me', const {});
       if (session.value?.token != current.token) return false;
-      final email = data['email'] is String && (data['email'] as String).isNotEmpty
+      final email =
+          data['email'] is String && (data['email'] as String).isNotEmpty
           ? data['email'] as String
           : current.email;
       final userId = data['id'] is num
@@ -137,6 +140,9 @@ class Portal {
           : current.expiresAt;
       final updated = (
         email: email,
+        nickname: data['nickname'] is String
+            ? data['nickname'] as String
+            : current.nickname,
         token: current.token,
         userId: userId,
         expiresAt: expiresAt,
@@ -211,12 +217,14 @@ class Portal {
   static Future<void> register(
     String email,
     String password,
-    String code,
-  ) async {
+    String code, {
+    String nickname = '',
+  }) async {
     await _api.post('portal/auth/register', {
       'email': email,
       'password': password,
       'code': code,
+      'nickname': nickname,
     }, false);
   }
 
@@ -244,6 +252,7 @@ class Portal {
           parsedExpiry ?? DateTime.now().toUtc().add(defaultSessionDuration);
       final next = (
         email: email,
+        nickname: data['nickname'] is String ? data['nickname'] as String : '',
         token: token,
         userId: userId,
         expiresAt: expiresAt,
@@ -253,6 +262,72 @@ class Portal {
     } else {
       throw const FormatException('登录信息不完整');
     }
+  }
+
+  static Future<void> updateNickname(String nickname) async {
+    final current = session.value;
+    if (current == null) throw const PortalAuthRequiredException();
+    await _api.post('portal/auth/nickname', {'nickname': nickname});
+    final latest = session.value;
+    if (latest == null || latest.token != current.token) return;
+    final updated = (
+      email: latest.email,
+      nickname: nickname.trim(),
+      token: latest.token,
+      userId: latest.userId,
+      expiresAt: latest.expiresAt,
+    );
+    _setSession(updated);
+    await _persistSession(updated);
+  }
+
+  static Future<void> sendChangeEmailCode(
+    String email,
+    String password,
+    String captchaToken,
+  ) async {
+    await _api.post('portal/auth/email/send-code', {
+      'email': email,
+      'password': password,
+      'captchaToken': captchaToken,
+    });
+  }
+
+  static Future<void> changeEmail(
+    String email,
+    String password,
+    String code,
+  ) async {
+    final current = session.value;
+    if (current == null) throw const PortalAuthRequiredException();
+    final data = await _api.post('portal/auth/email', {
+      'email': email,
+      'password': password,
+      'code': code,
+    });
+    final latest = session.value;
+    if (latest == null || latest.token != current.token) return;
+    final updated = (
+      email: data['email'] as String,
+      nickname: latest.nickname,
+      token: latest.token,
+      userId: latest.userId,
+      expiresAt: latest.expiresAt,
+    );
+    _setSession(updated);
+    await _persistSession(updated);
+  }
+
+  static Future<void> changePassword(
+    String password,
+    String newPassword,
+    String captchaToken,
+  ) async {
+    await _api.post('portal/auth/password', {
+      'password': password,
+      'newPassword': newPassword,
+      'captchaToken': captchaToken,
+    });
   }
 
   static void _setSession(PortalSession next) {
@@ -282,6 +357,7 @@ class Portal {
         storageKey,
         jsonEncode({
           'email': value.email,
+          'nickname': value.nickname,
           'token': value.token,
           if (value.userId != null) 'userId': value.userId,
           if (value.expiresAt != null)

@@ -155,7 +155,11 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        session?.email ?? '登录',
+                        session == null
+                            ? '登录'
+                            : session.nickname.isEmpty
+                            ? session.email
+                            : session.nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium
@@ -163,7 +167,11 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        session == null ? '登录后同步歌单与听歌记录' : '云端数据已同步',
+                        session == null
+                            ? '登录后同步歌单与听歌记录'
+                            : session.nickname.isEmpty
+                            ? '云端数据已同步'
+                            : session.email,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
@@ -198,6 +206,7 @@ class _LoginDialog extends StatefulWidget {
 
 class _LoginDialogState extends State<_LoginDialog> {
   final email = TextEditingController();
+  final nickname = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
   bool registering = false;
@@ -213,6 +222,7 @@ class _LoginDialogState extends State<_LoginDialog> {
     resendTimer?.cancel();
     code.dispose();
     email.dispose();
+    nickname.dispose();
     password.dispose();
     super.dispose();
   }
@@ -238,6 +248,11 @@ class _LoginDialogState extends State<_LoginDialog> {
     });
     try {
       if (register) {
+        if (nickname.text.trim().isEmpty ||
+            nickname.text.trim().runes.length > 32) {
+          error = '昵称须为 1 至 32 个字符';
+          return;
+        }
         final secret = password.text;
         if (!RegExp('[A-Z]').hasMatch(secret) ||
             !RegExp('[a-z]').hasMatch(secret) ||
@@ -250,7 +265,12 @@ class _LoginDialogState extends State<_LoginDialog> {
           error = '请输入 6 位邮箱验证码';
           return;
         }
-        await Portal.register(address, secret, code.text.trim());
+        await Portal.register(
+          address,
+          secret,
+          code.text.trim(),
+          nickname: nickname.text.trim(),
+        );
         if (!mounted) return;
         registering = false;
         code.clear();
@@ -301,6 +321,14 @@ class _LoginDialogState extends State<_LoginDialog> {
         if (challenge case final data?)
           _Puzzle(data, (answer) => submit(answer: answer))
         else ...[
+          if (registering)
+            TextField(
+              controller: nickname,
+              enabled: !busy,
+              maxLength: 32,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: '昵称'),
+            ),
           TextField(
             controller: email,
             enabled: !busy,
@@ -420,6 +448,95 @@ class _LoginDialogState extends State<_LoginDialog> {
       ),
     );
   }
+}
+
+Future<String?> showPortalCaptcha(BuildContext context) => showDialog<String>(
+  context: context,
+  builder: (_) => const _CaptchaDialog(),
+);
+
+class _CaptchaDialog extends StatefulWidget {
+  const _CaptchaDialog();
+  @override
+  State<_CaptchaDialog> createState() => _CaptchaDialogState();
+}
+
+class _CaptchaDialogState extends State<_CaptchaDialog> {
+  Map<String, dynamic>? challenge;
+  String? error;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    setState(() {
+      busy = true;
+      error = null;
+      challenge = null;
+    });
+    try {
+      final data = await Portal.generateCaptcha();
+      if (mounted) setState(() => challenge = data);
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = e is ApiException ? e.message : '获取滑块失败，请重试');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> verify(Map<String, Object> answer) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final token = await Portal.verifyCaptcha(answer);
+      if (mounted) Navigator.pop(context, token);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e is ApiException ? e.message : '验证失败，请重试';
+          challenge = null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassAlertDialog(
+    title: const Text('滑动验证'),
+    content: SizedBox(
+      width: 320,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (challenge case final data?) _Puzzle(data, verify),
+          if (busy) const LinearProgressIndicator(),
+          if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      TextButton(onPressed: busy ? null : load, child: const Text('换一张')),
+    ],
+  );
 }
 
 class _Puzzle extends StatefulWidget {

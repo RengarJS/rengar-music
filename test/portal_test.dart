@@ -49,12 +49,13 @@ void main() {
     await tester.pump();
     expect(find.text('请输入有效邮箱'), findsOneWidget);
     final fields = find.byType(TextField);
-    await tester.enterText(fields.first, 'me@example.com');
-    await tester.enterText(fields.at(1), 'abc123');
+    await tester.enterText(fields.first, '小猫');
+    await tester.enterText(fields.at(1), 'me@example.com');
+    await tester.enterText(fields.at(2), 'abc123');
     await tester.tap(find.text('注册'));
     await tester.pumpAndSettle();
     expect(find.textContaining('密码须包含'), findsOneWidget);
-    await tester.enterText(fields.at(1), 'Abc123');
+    await tester.enterText(fields.at(2), 'Abc123');
     await tester.enterText(fields.last, '01234');
     await tester.tap(find.text('注册'));
     await tester.pumpAndSettle();
