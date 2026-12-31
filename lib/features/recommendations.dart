@@ -1320,95 +1320,75 @@ class _DiscoveryEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return Container(
+    return GlassCard(
       key: const ValueKey('discovery_empty_state'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.primaryContainer.withValues(alpha: .55),
-            scheme.surfaceContainerLow,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.primary.withValues(alpha: .08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surface.withValues(alpha: .65),
-                    borderRadius: BorderRadius.circular(100),
-                  ),
-                  child: Text(
-                    '发现音乐',
-                    style: textTheme.labelMedium?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w700,
+      radius: 22,
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: AppGlass.inset(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        '发现音乐',
+                        style: textTheme.labelMedium?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 16),
+                ExcludeSemantics(
+                  child: AppGlass.insetIcon(
+                    Icon(
+                      SolarIconsOutline.musicNotes,
+                      size: 24,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    diameter: 52,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(
+              '让音乐，陪伴此刻',
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                height: 1.3,
               ),
-              const SizedBox(width: 16),
-              ExcludeSemantics(
-                child: Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.primary.withValues(alpha: .1),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: .12),
-                      width: 8,
-                    ),
-                  ),
-                  child: Icon(
-                    SolarIconsOutline.musicNotes,
-                    size: 32,
-                    color: scheme.primary,
-                  ),
-                ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '留一点时间，给喜欢的旋律。',
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.5,
+              ),
+            ),
+            if (onManagePlugins != null) ...[
+              const SizedBox(height: 18),
+              GlassButton.primary(
+                compact: true,
+                onPressed: onManagePlugins,
+                icon: const Icon(SolarIconsOutline.widgetAdd, size: 17),
+                label: const Text('管理插件'),
               ),
             ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            '让音乐，陪伴此刻',
-            style: textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '留一点时间，给喜欢的旋律。',
-            style: textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-              height: 1.5,
-            ),
-          ),
-          if (onManagePlugins != null) ...[
-            const SizedBox(height: 16),
-            GlassButton.secondary(
-              compact: true,
-              onPressed: onManagePlugins,
-              icon: const Icon(SolarIconsOutline.widgetAdd, size: 18),
-              label: const Text('管理插件'),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
