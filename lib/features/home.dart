@@ -1,3 +1,4 @@
+import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/mini_player.dart' show PlayerGlassCard;
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
@@ -885,6 +886,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
                   final cards = <Widget>[
+                    const PortalAccountCard(),
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
