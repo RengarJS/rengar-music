@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 
@@ -23,6 +24,8 @@ import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/music_models.dart';
+import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/core/portal_music_api.dart';
 import 'package:rengar_music/core/source_download.dart';
 import 'package:rengar_music/core/apple_audio_stream.dart';
 import 'package:rengar_music/core/plugin_stream.dart';
@@ -102,6 +105,7 @@ class MusicController extends ChangeNotifier {
     AudioPlayer? player,
     PluginRuntime? runtime,
     MusicStorage? storage,
+    PortalMusicApi? portalApi,
     AudioCache? audioCache,
     DownloadManager? downloadManager,
     AudioPlayer Function()? recoveryPlayerFactory,
@@ -112,7 +116,8 @@ class MusicController extends ChangeNotifier {
        _recoveryPlayerFactory =
            recoveryPlayerFactory ?? (player == null ? _createPlayer : null),
        runtime = runtime ?? PluginRuntime(),
-       storage = storage ?? MusicStorage() {
+       storage = storage ?? MusicStorage(),
+       portalApi = portalApi ?? PortalMusicApi() {
     downloads =
         downloadManager ??
         DownloadManager(
@@ -121,6 +126,10 @@ class MusicController extends ChangeNotifier {
           resolveLyrics: _resolveDownloadLyrics,
         );
     downloads.addListener(_downloadsChanged);
+    Portal.session.addListener(_onPortalSessionChanged);
+    if (Portal.session.value != null) {
+      _syncedSessionToken = Portal.session.value!.token;
+    }
   }
 
   AudioPlayer _player;
@@ -134,6 +143,7 @@ class MusicController extends ChangeNotifier {
   final Duration sourceStopTimeout;
   final PluginRuntime runtime;
   final MusicStorage storage;
+  final PortalMusicApi portalApi;
   static const _recommendationCacheDuration = Duration(minutes: 5);
   final Map<String, _RecommendationCacheEntry> _recommendationCache = {};
   final Map<(String, PluginCancellationToken?), Future<Object>>
@@ -397,28 +407,46 @@ class MusicController extends ChangeNotifier {
           .where((source) => source.id == _selectedSourceId)
           .firstOrNull ??
       enabledSources.firstOrNull;
-  List<LocalPlaylist> _localPlaylists = [
-    LocalPlaylist.favorites,
-    LocalPlaylist.local,
-  ];
-  List<LocalPlaylist> get localPlaylists => List.unmodifiable(_localPlaylists);
-  Future<void>? _libraryLoading;
-  bool _libraryReadable = true;
+
+  List<Song> _localAudioSongs = [];
+  Future<void>? _localAudioLoading;
+  bool _localAudioReadable = true;
+
+  List<LocalPlaylist> _cloudPlaylists = [];
+  List<LocalPlaylist> get cloudPlaylists => List.unmodifiable(_cloudPlaylists);
+  bool cloudLoading = false;
+  String? cloudError;
+  bool _cloudLoaded = false;
+  Future<void>? _cloudSyncing;
+  String? _syncedSessionToken;
+  int _cloudGeneration = 0;
+
+  bool get isCloudLoggedIn => Portal.isLoggedIn;
+
+  List<LocalPlaylist> get localPlaylists {
+    final local = LocalPlaylist.local.copyWith(songs: _localAudioSongs);
+    if (_cloudPlaylists.isEmpty) return List.unmodifiable([local]);
+    final result = List<LocalPlaylist>.of(_cloudPlaylists);
+    final favIndex = result.indexWhere((item) => item.isFavorites);
+    final insertAt = favIndex >= 0 ? favIndex + 1 : 0;
+    result.insert(insertAt, local);
+    return List.unmodifiable(result);
+  }
+
   List<String> _searchHistory = [];
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   Future<void>? _historyLoading;
+
   List<Song> _recentPlays = [];
   List<Song> get recentPlays => List.unmodifiable(_recentPlays);
   Future<void>? _recentPlaysLoading;
-  bool _recentPlaysReadable = true;
 
   List<SongPlayCount> _playCounts = [];
   Future<void>? _playCountsLoading;
-  bool _playCountsReadable = true;
 
   List<SongPlayCount> get playRanking {
     final ranking = _playCounts.asMap().entries.toList();
-    // The underlying list is ordered by most recent play, including ties.
+    // Server orders by play_count DESC, last_played_at DESC; local optimistic updates keep most recent first.
     ranking.sort((a, b) {
       final count = b.value.count.compareTo(a.value.count);
       return count != 0 ? count : a.key.compareTo(b.key);
@@ -426,181 +454,374 @@ class MusicController extends ChangeNotifier {
     return List.unmodifiable(ranking.map((entry) => entry.value));
   }
 
-  Future<void> loadPlayCounts() => _playCountsLoading ??= () async {
-    try {
-      final data = await storage.readPlayCounts();
-      if (data != null) {
-        if (data['version'] != 1 || data['entries'] is! List) {
-          throw const FormatException();
-        }
-        final entries = <SongPlayCount>[];
-        for (final item in data['entries'] as List) {
-          final entry = Map<String, dynamic>.from(item as Map);
-          final count = entry['count'];
-          if (count is! int || count < 1) throw const FormatException();
-          final song = LocalPlaylist.fromJson({
-            'id': 'ranking',
-            'name': '',
-            'songs': [entry['song']],
-          }).songs.single;
-          if (entries.any((existing) => sameSong(existing.song, song))) {
-            throw const FormatException();
-          }
-          entries.add(SongPlayCount(song: song, count: count));
-        }
-        _playCounts = entries;
-      }
-    } catch (_) {
-      _playCountsReadable = false;
-    }
-    if (!_disposed) notifyListeners();
-  }();
-
-  /// Refreshes the portable data after a backup has been restored.
-  Future<void> reloadBackupData() async {
-    _localPlaylists = [LocalPlaylist.favorites, LocalPlaylist.local];
-    _libraryLoading = null;
-    _libraryReadable = true;
-    _recentPlays = [];
-    _recentPlaysLoading = null;
-    _recentPlaysReadable = true;
-    _playCounts = [];
-    _playCountsLoading = null;
-    _playCountsReadable = true;
-    _searchHistory = [];
-    _historyLoading = null;
-    await Future.wait([
-      _loadLocalLibrary(),
-      loadRecentPlays(),
-      loadPlayCounts(),
-      loadSearchHistory(),
-    ]);
-    if (!_disposed) notifyListeners();
+  void _requireCloudLogin() {
+    if (!Portal.isLoggedIn) throw const PortalAuthRequiredException();
   }
 
-  Future<void> _recordPlayCount(Song song) async {
-    await loadPlayCounts();
+  void _onPortalSessionChanged() {
     if (_disposed) return;
-    final index = _playCounts.indexWhere((entry) => sameSong(entry.song, song));
-    final count = index < 0 ? 1 : _playCounts.removeAt(index).count + 1;
-    _playCounts.insert(
-      0,
-      SongPlayCount(song: _songForLocalLibrary(song), count: count),
+    final next = Portal.session.value;
+    if (next == null) {
+      _cloudGeneration++;
+      _syncedSessionToken = null;
+      _cloudPlaylists = [];
+      _recentPlays = [];
+      _playCounts = [];
+      _searchHistory = [];
+      _cloudLoaded = false;
+      cloudLoading = false;
+      cloudError = null;
+      _cloudSyncing = null;
+      _recentPlaysLoading = null;
+      _playCountsLoading = null;
+      _historyLoading = null;
+      notifyListeners();
+      return;
+    }
+    if (next.token != _syncedSessionToken) {
+      _syncedSessionToken = next.token;
+      _cloudLoaded = false;
+      _recentPlaysLoading = null;
+      _playCountsLoading = null;
+      _historyLoading = null;
+      unawaited(syncCloudData(force: true));
+    }
+  }
+
+  Song _rebindSong(Song song) {
+    if (song.isLocalAudio) return song;
+    String? resolvedId;
+    if (song.sourceId != null &&
+        sources.any((source) => source.id == song.sourceId)) {
+      resolvedId = song.sourceId;
+    } else if (song.sourcePluginId != null) {
+      resolvedId = sources
+          .where((source) => source.pluginId == song.sourcePluginId)
+          .firstOrNull
+          ?.id;
+    }
+    resolvedId ??= enabledSources
+        .where((source) => _platform(source, song.source) != null)
+        .firstOrNull
+        ?.id;
+    resolvedId ??= sources
+        .where(
+          (source) => !source.isAdapter && _platform(source, song.source) != null,
+        )
+        .firstOrNull
+        ?.id;
+    resolvedId ??= song.sourceId;
+    if (resolvedId == song.sourceId) return song;
+    return Song(
+      id: song.id,
+      title: song.title,
+      artist: song.artist,
+      source: song.source,
+      album: song.album,
+      cover: song.cover,
+      playbackInfo: song.playbackInfo,
+      url: song.url,
+      duration: song.duration,
+      identifiers: song.identifiers,
+      qualities: song.qualities,
+      dataQualities: song.dataQualities,
+      sourceId: resolvedId,
+      sourcePluginId: song.sourcePluginId,
     );
-    notifyListeners();
-    if (!_playCountsReadable) return;
-    final songs =
-        LocalPlaylist(
-              id: 'ranking',
-              name: '',
-              songs: _playCounts.map((entry) => entry.song).toList(),
-            ).toJson()['songs']
-            as List;
-    await storage.savePlayCounts({
-      'version': 1,
-      'entries': [
-        for (var i = 0; i < _playCounts.length; i++)
-          {'song': songs[i], 'count': _playCounts[i].count},
-      ],
-    });
   }
 
-  Future<void> loadRecentPlays() => _recentPlaysLoading ??= () async {
-    try {
-      final data = await storage.readRecentPlays();
-      if (data != null) {
-        if (data['version'] != 1) throw const FormatException();
-        _recentPlays = _uniqueSongs(
-          LocalPlaylist.fromJson({
-            'id': 'recent',
-            'name': '',
-            'songs': data['songs'],
-          }).songs,
-        ).take(100).toList();
+  LocalPlaylist _rebindPlaylist(LocalPlaylist playlist) {
+    if (playlist.remotePlaylist case final remote?) {
+      String resolvedSourceId = remote.sourceId;
+      if (resolvedSourceId.isEmpty || dataSource(resolvedSourceId) == null) {
+        final byPlugin = remote.sourcePluginId == null
+            ? null
+            : sources
+                  .where(
+                    (s) =>
+                        !s.isAdapter &&
+                        pluginEnabled(s) &&
+                        s.pluginId == remote.sourcePluginId,
+                  )
+                  .firstOrNull;
+        final byProvider = sources
+            .where(
+              (s) =>
+                  !s.isAdapter &&
+                  pluginEnabled(s) &&
+                  _platform(
+                        s,
+                        remote.provider,
+                      )?.capabilities.contains('playlist.detail') ==
+                      true,
+            )
+            .firstOrNull;
+        resolvedSourceId =
+            byPlugin?.id ?? byProvider?.id ?? remote.sourceId;
       }
-    } catch (_) {
-      _recentPlaysReadable = false;
+      if (resolvedSourceId == remote.sourceId) return playlist;
+      return playlist.copyWith(
+        remotePlaylist: remote.withSource(sourceId: resolvedSourceId),
+      );
     }
-    if (!_disposed) notifyListeners();
-  }();
-
-  Future<void> _recordRecentPlay(Song song) async {
-    await loadRecentPlays();
-    if (_disposed) return;
-    _recentPlays.removeWhere((item) => sameSong(item, song));
-    _recentPlays.insert(0, _songForLocalLibrary(song));
-    if (_recentPlays.length > 100) _recentPlays = _recentPlays.sublist(0, 100);
-    notifyListeners();
-    if (!_recentPlaysReadable) return;
-    final snapshot = {
-      'version': 1,
-      'songs': LocalPlaylist(
-        id: 'recent',
-        name: '',
-        songs: _recentPlays,
-      ).toJson()['songs'],
-    };
-    await storage.saveRecentPlays(snapshot);
+    return playlist.copyWith(
+      songs: playlist.songs.map(_rebindSong).toList(),
+    );
   }
 
-  Future<void> loadSearchHistory() => _historyLoading ??= () async {
-    _searchHistory = await storage.readSearchHistory();
-    if (!_disposed) notifyListeners();
-  }();
+  void _rebindCloudSources() {
+    if (_cloudPlaylists.isEmpty && _recentPlays.isEmpty && _playCounts.isEmpty) {
+      return;
+    }
+    _cloudPlaylists = _cloudPlaylists.map(_rebindPlaylist).toList();
+    _recentPlays = _recentPlays.map(_rebindSong).toList();
+    _playCounts = _playCounts
+        .map(
+          (entry) =>
+              SongPlayCount(song: _rebindSong(entry.song), count: entry.count),
+        )
+        .toList();
+  }
 
-  Future<void> _saveSearchHistory() {
-    return storage.saveSearchHistory(_searchHistory);
+  Future<void> syncCloudData({bool force = false}) {
+    final session = Portal.session.value;
+    if (session == null) return Future.value();
+    if (!force && _cloudLoaded) return Future.value();
+    if (!force && _cloudSyncing != null) return _cloudSyncing!;
+    final generation = ++_cloudGeneration;
+    final token = session.token;
+    cloudLoading = true;
+    cloudError = null;
+    if (!_disposed) notifyListeners();
+    late final Future<void> task;
+    task = (() async {
+      try {
+        final summary = await portalApi.fetchSummary();
+        if (_disposed ||
+            generation != _cloudGeneration ||
+            Portal.session.value?.token != token) {
+          return;
+        }
+        _cloudPlaylists = summary.playlists.map(_rebindPlaylist).toList();
+        _recentPlays = summary.recentPlays.map(_rebindSong).toList();
+        _playCounts = summary.playCounts
+            .map(
+              (entry) => SongPlayCount(
+                song: _rebindSong(entry.song),
+                count: entry.count,
+              ),
+            )
+            .toList();
+        _searchHistory = List<String>.of(summary.searchHistory);
+        _cloudLoaded = true;
+        cloudError = null;
+      } catch (error) {
+        if (_disposed ||
+            generation != _cloudGeneration ||
+            Portal.session.value?.token != token) {
+          return;
+        }
+        cloudError = error is ApiException ? error.message : '加载云端数据失败，请重试';
+      } finally {
+        if (identical(_cloudSyncing, task)) _cloudSyncing = null;
+        if (!_disposed && generation == _cloudGeneration) {
+          cloudLoading = false;
+          notifyListeners();
+        }
+      }
+    })();
+    _cloudSyncing = task;
+    return task;
+  }
+
+  Future<void> loadPlayCounts({bool force = false}) {
+    if (!Portal.isLoggedIn) {
+      if (_playCounts.isNotEmpty) {
+        _playCounts = [];
+        if (!_disposed) notifyListeners();
+      }
+      return Future.value();
+    }
+    if (!force && _playCountsLoading != null) return _playCountsLoading!;
+    final generation = _cloudGeneration;
+    final token = Portal.session.value?.token;
+    final task = () async {
+      try {
+        final items = await portalApi.listPlayRanking();
+        if (_disposed ||
+            generation != _cloudGeneration ||
+            Portal.session.value?.token != token) {
+          return;
+        }
+        _playCounts = items
+            .map(
+              (entry) => SongPlayCount(
+                song: _rebindSong(entry.song),
+                count: entry.count,
+              ),
+            )
+            .toList();
+        notifyListeners();
+      } catch (_) {
+        // Keep previously loaded ranking if refresh fails temporarily.
+      }
+    }();
+    _playCountsLoading = task;
+    return task;
+  }
+
+  Future<void> loadRecentPlays({bool force = false}) {
+    if (!Portal.isLoggedIn) {
+      if (_recentPlays.isNotEmpty) {
+        _recentPlays = [];
+        if (!_disposed) notifyListeners();
+      }
+      return Future.value();
+    }
+    if (!force && _recentPlaysLoading != null) return _recentPlaysLoading!;
+    final generation = _cloudGeneration;
+    final token = Portal.session.value?.token;
+    final task = () async {
+      try {
+        final items = await portalApi.listRecentPlays();
+        if (_disposed ||
+            generation != _cloudGeneration ||
+            Portal.session.value?.token != token) {
+          return;
+        }
+        _recentPlays = items.map(_rebindSong).toList();
+        notifyListeners();
+      } catch (_) {
+        // Keep previously loaded recent plays if refresh fails temporarily.
+      }
+    }();
+    _recentPlaysLoading = task;
+    return task;
+  }
+
+  Future<void> clearRecentPlays() async {
+    _requireCloudLogin();
+    await portalApi.clearRecentPlays();
+    _recentPlays = [];
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _recordPlay(
+    Song song, {
+    bool recordRecent = true,
+    bool incrementCount = true,
+  }) async {
+    if (!Portal.isLoggedIn || _disposed) return;
+    final storedSong = _songForLocalLibrary(song);
+    if (recordRecent) {
+      _recentPlays.removeWhere((item) => sameTrackIdentity(item, storedSong));
+      _recentPlays.insert(0, storedSong);
+      if (_recentPlays.length > 100) {
+        _recentPlays = _recentPlays.sublist(0, 100);
+      }
+    }
+    if (incrementCount) {
+      final index = _playCounts.indexWhere(
+        (entry) => sameTrackIdentity(entry.song, storedSong),
+      );
+      final count = index < 0 ? 1 : _playCounts.removeAt(index).count + 1;
+      _playCounts.insert(0, SongPlayCount(song: storedSong, count: count));
+    }
+    notifyListeners();
+    await portalApi.recordPlay(
+      storedSong,
+      recordRecent: recordRecent,
+      incrementCount: incrementCount,
+    );
+  }
+
+  Future<void> loadSearchHistory({bool force = false}) {
+    if (!Portal.isLoggedIn) {
+      if (_searchHistory.isNotEmpty) {
+        _searchHistory = [];
+        if (!_disposed) notifyListeners();
+      }
+      return Future.value();
+    }
+    if (!force && _historyLoading != null) return _historyLoading!;
+    final generation = _cloudGeneration;
+    final token = Portal.session.value?.token;
+    final task = () async {
+      try {
+        final items = await portalApi.listSearchHistory();
+        if (_disposed ||
+            generation != _cloudGeneration ||
+            Portal.session.value?.token != token) {
+          return;
+        }
+        _searchHistory = List<String>.of(items);
+        notifyListeners();
+      } catch (_) {}
+    }();
+    _historyLoading = task;
+    return task;
   }
 
   Future<void> addSearchHistory(String keyword) async {
     final query = keyword.trim();
-    if (query.isEmpty) return;
-    await loadSearchHistory();
+    if (query.isEmpty || !Portal.isLoggedIn) return;
     _searchHistory.remove(query);
     _searchHistory.insert(0, query);
     if (_searchHistory.length > 20) {
       _searchHistory = _searchHistory.sublist(0, 20);
     }
     if (!_disposed) notifyListeners();
-    await _saveSearchHistory();
+    try {
+      final items = await portalApi.addSearchHistory(query);
+      if (!_disposed && Portal.isLoggedIn) {
+        _searchHistory = List<String>.of(items);
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   Future<void> removeSearchHistory(String keyword) async {
-    await loadSearchHistory();
+    if (!Portal.isLoggedIn) return;
     _searchHistory.remove(keyword);
     if (!_disposed) notifyListeners();
-    await _saveSearchHistory();
+    try {
+      final items = await portalApi.removeSearchHistory(keyword);
+      if (!_disposed && Portal.isLoggedIn) {
+        _searchHistory = List<String>.of(items);
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   Future<void> clearSearchHistory() async {
-    await loadSearchHistory();
+    if (!Portal.isLoggedIn) return;
     _searchHistory.clear();
     if (!_disposed) notifyListeners();
-    await _saveSearchHistory();
+    try {
+      await portalApi.clearSearchHistory();
+    } catch (_) {}
   }
 
-  Future<void> _loadLocalLibrary({bool notify = true}) => _libraryLoading ??=
+  Future<void> _loadLocalAudio({bool notify = true}) => _localAudioLoading ??=
       () async {
-        final stored = await storage.readLibrary();
+        final stored = await storage.readLocalAudio();
         if (stored != null) {
           try {
-            _localPlaylists = decodeLocalLibrary(stored);
+            _localAudioSongs = List<Song>.of(decodeLocalAudioSongs(stored));
           } catch (_) {
-            // Never overwrite a library we cannot read, including future versions.
-            _libraryReadable = false;
+            _localAudioReadable = false;
           }
         }
         if (notify && !_disposed) notifyListeners();
       }();
 
-  Future<void> _ensureLocalLibraryWritable() async {
-    await _loadLocalLibrary();
-    if (!_libraryReadable) throw const FormatException('无法读取歌单数据');
+  Future<void> _ensureLocalAudioWritable() async {
+    await _loadLocalAudio();
+    if (!_localAudioReadable) throw const FormatException('无法读取本地歌曲数据');
   }
 
-  Future<void> _saveLocalLibrary() {
-    return storage.saveLibrary(encodeLocalLibrary(_localPlaylists));
-  }
+  Future<void> _saveLocalAudio() =>
+      storage.saveLocalAudio(encodeLocalAudioSongs(_localAudioSongs));
 
   Future<void> createLocalPlaylist(String name, {Song? initialSong}) async {
     await createLocalPlaylistAndGetId(name, initialSong: initialSong);
@@ -610,36 +831,41 @@ class MusicController extends ChangeNotifier {
     String name, {
     Song? initialSong,
   }) async {
-    await _ensureLocalLibraryWritable();
+    _requireCloudLogin();
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
-    var id = DateTime.now().microsecondsSinceEpoch.toString();
-    while (_localPlaylists.any((item) => item.id == id)) {
-      id += '0';
-    }
-    _localPlaylists = [
-      ..._localPlaylists,
-      LocalPlaylist(
-        id: id,
-        name: trimmed,
-        songs: initialSong == null ? [] : [_songForLocalLibrary(initialSong)],
+    final created = _rebindPlaylist(
+      await portalApi.createPlaylist(
+        trimmed,
+        initialTrack: initialSong == null
+            ? null
+            : _songForLocalLibrary(initialSong),
       ),
+    );
+    _cloudPlaylists = [
+      ..._cloudPlaylists.where((item) => item.id != created.id),
+      created,
     ];
-    notifyListeners();
-    await _saveLocalLibrary();
-    return id;
+    if (!_disposed) notifyListeners();
+    return created.id;
   }
 
-  String _playlistOriginKey(PlaylistEntry playlist) =>
-      jsonEncode([playlist.sourceId, playlist.provider, playlist.id]);
+  String _playlistOriginKey(PlaylistEntry playlist) => playlist.originKey;
 
-  LocalPlaylist? collectedPlaylist(PlaylistEntry playlist) => _localPlaylists
-      .where((item) => item.originKey == _playlistOriginKey(playlist))
-      .firstOrNull;
+  LocalPlaylist? collectedPlaylist(PlaylistEntry playlist) {
+    final key = _playlistOriginKey(playlist);
+    return _cloudPlaylists
+        .where(
+          (item) =>
+              item.originKey == key ||
+              item.remotePlaylist?.originKey == key,
+        )
+        .firstOrNull;
+  }
 
   final Map<String, Future<String>> _playlistCollections = {};
 
-  /// Saves playlist metadata without fetching or storing the remote songs.
+  /// Saves external playlist metadata to the cloud database without storing its tracks.
   Future<String> collectPlaylist(PlaylistEntry playlist, {int? trackCount}) {
     final key = _playlistOriginKey(playlist);
     return _playlistCollections.putIfAbsent(key, () async {
@@ -655,94 +881,109 @@ class MusicController extends ChangeNotifier {
     PlaylistEntry playlist, {
     int? trackCount,
   }) async {
-    await _ensureLocalLibraryWritable();
+    _requireCloudLogin();
     final existing = collectedPlaylist(playlist);
     if (existing != null) return existing.id;
 
-    var id = DateTime.now().microsecondsSinceEpoch.toString();
-    while (_localPlaylists.any((item) => item.id == id)) {
-      id += '0';
-    }
-    final copy = LocalPlaylist(
-      id: id,
-      name: playlist.title.trim().isEmpty ? '未命名歌单' : playlist.title.trim(),
-      originKey: _playlistOriginKey(playlist),
-      remotePlaylist: trackCount == null
-          ? playlist
-          : playlist.withTrackCount(trackCount),
+    final sourcePluginId =
+        playlist.sourcePluginId ??
+        sources
+            .where((source) => source.id == playlist.sourceId)
+            .firstOrNull
+            ?.pluginId;
+    final created = _rebindPlaylist(
+      await portalApi.collectPlaylist(
+        playlist,
+        sourcePluginId: sourcePluginId,
+        trackCount: trackCount,
+      ),
     );
-    _localPlaylists = [..._localPlaylists, copy];
-    try {
-      await _saveLocalLibrary();
-    } catch (_) {
-      _localPlaylists = _localPlaylists.where((item) => item.id != id).toList();
-      if (!_disposed) notifyListeners();
-      rethrow;
-    }
+    _cloudPlaylists = [
+      ..._cloudPlaylists.where((item) => item.id != created.id),
+      created,
+    ];
     if (!_disposed) notifyListeners();
-    return id;
+    return created.id;
   }
 
   Future<void> updateCollectedPlaylistTrackCount(
     PlaylistEntry playlist,
     int count,
   ) async {
-    await _ensureLocalLibraryWritable();
+    if (!Portal.isLoggedIn) return;
     final existing = collectedPlaylist(playlist);
     if (existing?.remotePlaylist == null ||
+        existing?.remoteId == null ||
         existing!.remotePlaylist!.trackCount == count) {
       return;
     }
-    _localPlaylists = _localPlaylists
-        .map(
-          (item) => item.id == existing.id
-              ? item.copyWith(
-                  remotePlaylist: item.remotePlaylist!.withTrackCount(count),
-                )
-              : item,
-        )
+    final updated = _rebindPlaylist(
+      await portalApi.updatePlaylist(existing.remoteId!, trackCount: count),
+    );
+    _cloudPlaylists = _cloudPlaylists
+        .map((item) => item.id == existing.id ? updated : item)
         .toList();
     if (!_disposed) notifyListeners();
-    await _saveLocalLibrary();
   }
 
   Future<void> renameLocalPlaylist(String id, String name) async {
-    await _ensureLocalLibraryWritable();
+    _requireCloudLogin();
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw const FormatException('请输入歌单名称');
     if (id == LocalPlaylist.favoritesId || id == LocalPlaylist.localId) return;
-    _localPlaylists = _localPlaylists
-        .map((item) => item.id == id ? item.copyWith(name: trimmed) : item)
+    final existing = _cloudPlaylists.where((item) => item.id == id).firstOrNull;
+    final remoteId = existing?.remoteId ?? int.tryParse(id);
+    if (remoteId == null) throw const FormatException('歌单不存在');
+    final updated = _rebindPlaylist(
+      await portalApi.updatePlaylist(remoteId, name: trimmed),
+    );
+    _cloudPlaylists = _cloudPlaylists
+        .map((item) => item.id == id ? updated : item)
         .toList();
-    notifyListeners();
-    await _saveLocalLibrary();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> deleteLocalPlaylist(String id) async {
-    await _ensureLocalLibraryWritable();
+    _requireCloudLogin();
     if (id == LocalPlaylist.favoritesId || id == LocalPlaylist.localId) return;
-    _localPlaylists = _localPlaylists.where((item) => item.id != id).toList();
-    notifyListeners();
-    await _saveLocalLibrary();
+    final existing = _cloudPlaylists.where((item) => item.id == id).firstOrNull;
+    final remoteId = existing?.remoteId ?? int.tryParse(id);
+    if (remoteId == null) return;
+    await portalApi.deletePlaylist(remoteId);
+    _cloudPlaylists = _cloudPlaylists.where((item) => item.id != id).toList();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> moveLocalPlaylist(String id, PlaylistMove move) async {
-    await _ensureLocalLibraryWritable();
-    final index = _localPlaylists.indexWhere((item) => item.id == id);
+    _requireCloudLogin();
+    if (id == LocalPlaylist.localId) return;
+    final index = _cloudPlaylists.indexWhere((item) => item.id == id);
     if (index < 0) return;
     final destination = switch (move) {
       PlaylistMove.first => 0,
-      PlaylistMove.up => (index - 1).clamp(0, _localPlaylists.length - 1),
-      PlaylistMove.down => (index + 1).clamp(0, _localPlaylists.length - 1),
-      PlaylistMove.last => _localPlaylists.length - 1,
+      PlaylistMove.up => (index - 1).clamp(0, _cloudPlaylists.length - 1),
+      PlaylistMove.down => (index + 1).clamp(0, _cloudPlaylists.length - 1),
+      PlaylistMove.last => _cloudPlaylists.length - 1,
     };
     if (destination == index) return;
-    final reordered = List<LocalPlaylist>.of(_localPlaylists);
+    final previous = List<LocalPlaylist>.of(_cloudPlaylists);
+    final reordered = List<LocalPlaylist>.of(_cloudPlaylists);
     final playlist = reordered.removeAt(index);
     reordered.insert(destination, playlist);
-    _localPlaylists = reordered;
-    notifyListeners();
-    await _saveLocalLibrary();
+    final ids = reordered
+        .map((item) => item.remoteId)
+        .whereType<int>()
+        .toList();
+    if (ids.length != reordered.length) return;
+    _cloudPlaylists = reordered;
+    if (!_disposed) notifyListeners();
+    try {
+      await portalApi.reorderPlaylists(ids);
+    } catch (_) {
+      _cloudPlaylists = previous;
+      if (!_disposed) notifyListeners();
+      rethrow;
+    }
   }
 
   Song _songForLocalLibrary(Song song) {
@@ -756,21 +997,19 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<int> addLocalAudio(List<Song> songs) async {
-    await _ensureLocalLibraryWritable();
-    final index = _localPlaylists.indexWhere((item) => item.isLocal);
-    final playlist = _localPlaylists[index];
-    final ids = playlist.songs.map((song) => song.id).toSet();
+    await _ensureLocalAudioWritable();
+    final ids = _localAudioSongs.map((song) => song.id).toSet();
     final added = songs
         .where((song) => song.isLocalAudio && ids.add(song.id))
         .toList();
     if (added.isEmpty) return 0;
-    final updated = playlist.copyWith(songs: [...playlist.songs, ...added]);
-    _localPlaylists[index] = updated;
+    final previous = List<Song>.of(_localAudioSongs);
+    _localAudioSongs = [..._localAudioSongs, ...added];
     try {
-      await _saveLocalLibrary();
+      await _saveLocalAudio();
     } catch (_) {
-      final current = _localPlaylists.indexOf(updated);
-      if (current >= 0) _localPlaylists[current] = playlist;
+      _localAudioSongs = previous;
+      if (!_disposed) notifyListeners();
       rethrow;
     }
     if (!_disposed) notifyListeners();
@@ -779,52 +1018,102 @@ class MusicController extends ChangeNotifier {
 
   Future<void> addSongToPlaylist(String id, Song song) async {
     if (id == LocalPlaylist.localId) throw const FormatException('请从本地歌曲页面导入');
-    await _ensureLocalLibraryWritable();
-    if (_localPlaylists.any(
-      (item) => item.id == id && item.remotePlaylist != null,
-    )) {
+    _requireCloudLogin();
+    final isFav = id == LocalPlaylist.favoritesId;
+    final target = _cloudPlaylists
+        .where((item) => isFav ? item.isFavorites : item.id == id)
+        .firstOrNull;
+    if (target?.remotePlaylist != null) {
       throw const FormatException('收藏的歌单不能编辑歌曲');
     }
+    final remoteId = target?.remoteId ?? (isFav ? null : int.tryParse(id));
+    if (!isFav && remoteId == null) {
+      throw const FormatException('歌单不存在');
+    }
     final storedSong = _songForLocalLibrary(song);
-    _localPlaylists = _localPlaylists
-        .map(
-          (item) =>
-              item.id == id &&
-                  !item.songs.any((existing) => sameSong(existing, song))
-              ? item.copyWith(songs: [...item.songs, storedSong])
-              : item,
-        )
-        .toList();
-    notifyListeners();
-    await _saveLocalLibrary();
+    final res = await portalApi.addTrack(
+      playlistId: remoteId,
+      favorites: isFav,
+      track: storedSong,
+    );
+    if (target != null) {
+      _cloudPlaylists = _cloudPlaylists
+          .map(
+            (item) =>
+                item.id == target.id &&
+                    !item.songs.any(
+                      (existing) => sameTrackIdentity(existing, storedSong),
+                    )
+                ? item.copyWith(songs: [...item.songs, storedSong])
+                : item,
+          )
+          .toList();
+    } else if (isFav) {
+      _cloudPlaylists = [
+        LocalPlaylist.favorites.copyWith(
+          remoteId: res.playlistId,
+          songs: [storedSong],
+        ),
+        ..._cloudPlaylists,
+      ];
+    }
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> removeSongFromPlaylist(String id, Song song) async {
-    await _ensureLocalLibraryWritable();
-    if (_localPlaylists.any(
-      (item) => item.id == id && item.remotePlaylist != null,
-    )) {
+    if (id == LocalPlaylist.localId) {
+      await _ensureLocalAudioWritable();
+      final previous = List<Song>.of(_localAudioSongs);
+      _localAudioSongs = _localAudioSongs
+          .where((existing) => !sameTrackIdentity(existing, song))
+          .toList();
+      if (_localAudioSongs.length == previous.length) return;
+      try {
+        await _saveLocalAudio();
+      } catch (_) {
+        _localAudioSongs = previous;
+        if (!_disposed) notifyListeners();
+        rethrow;
+      }
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    _requireCloudLogin();
+    final isFav = id == LocalPlaylist.favoritesId;
+    final target = _cloudPlaylists
+        .where((item) => isFav ? item.isFavorites : item.id == id)
+        .firstOrNull;
+    if (target?.remotePlaylist != null) {
       throw const FormatException('收藏的歌单不能编辑歌曲');
     }
-    _localPlaylists = _localPlaylists
+    final remoteId = target?.remoteId ?? (isFav ? null : int.tryParse(id));
+    if (!isFav && remoteId == null) return;
+    await portalApi.removeTrack(
+      playlistId: remoteId,
+      favorites: isFav,
+      track: song,
+    );
+    _cloudPlaylists = _cloudPlaylists
         .map(
-          (item) => item.id == id
+          (item) => (isFav ? item.isFavorites : item.id == id)
               ? item.copyWith(
                   songs: item.songs
-                      .where((existing) => !sameSong(existing, song))
+                      .where((existing) => !sameTrackIdentity(existing, song))
                       .toList(),
                 )
               : item,
         )
         .toList();
-    notifyListeners();
-    await _saveLocalLibrary();
+    if (!_disposed) notifyListeners();
   }
 
-  bool isFavorite(Song song) => _localPlaylists
-      .firstWhere((item) => item.isFavorites)
-      .songs
-      .any((item) => sameSong(item, song));
+  bool isFavorite(Song song) =>
+      _cloudPlaylists
+          .where((item) => item.isFavorites)
+          .firstOrNull
+          ?.songs
+          .any((item) => sameTrackIdentity(item, song)) ??
+      false;
 
   List<Song> queue = [];
   List<SearchSection> searchSections = [];
@@ -1502,13 +1791,10 @@ class MusicController extends ChangeNotifier {
     if (_disposed) return;
     await Future.wait([
       downloads.load(),
-      _loadLocalLibrary(notify: false),
+      _loadLocalAudio(notify: false),
+      Portal.initialize(verifyRemote: false),
     ]);
     if (_disposed) return;
-    // Secondary pages (recent plays & play ranking) load in background without
-    // delaying the first home frame; their loaders deduplicate on demand.
-    unawaited(loadRecentPlays());
-    unawaited(loadPlayCounts());
     try {
       sources = (await storage.readSources()).map((value) {
         final json = jsonDecode(value) as Map<String, dynamic>;
@@ -1559,6 +1845,10 @@ class MusicController extends ChangeNotifier {
     _prepareRestoredSongQualities();
     if (_disposed) return;
     _bindPlayerListeners();
+    if (Portal.session.value case final session?) {
+      _syncedSessionToken = session.token;
+      unawaited(syncCloudData(force: true));
+    }
     notifyListeners();
   }
 
@@ -1623,6 +1913,7 @@ class MusicController extends ChangeNotifier {
     _clearSearch();
     clearRecommendationCache();
     _lyricsCache.clear();
+    _rebindCloudSources();
     await _loadProviders();
     if (!_disposed) notifyListeners();
   }
@@ -3030,13 +3321,25 @@ class MusicController extends ChangeNotifier {
       await player.seek(Duration.zero);
       unawaited(_saveQueue());
       unawaited(player.play());
-      unawaited(_recordPlayCount(current!).catchError((Object _) {}));
+      unawaited(
+        _recordPlay(
+          current!,
+          recordRecent: false,
+          incrementCount: true,
+        ).catchError((Object _) {}),
+      );
       return;
     }
     if (automatic && playbackMode == PlaybackMode.repeatOne) {
       await player.seek(Duration.zero);
       unawaited(player.play());
-      unawaited(_recordPlayCount(current!).catchError((Object _) {}));
+      unawaited(
+        _recordPlay(
+          current!,
+          recordRecent: false,
+          incrementCount: true,
+        ).catchError((Object _) {}),
+      );
       return;
     }
     if (_detachedCurrent && navigationIndex < 0) {
@@ -3555,10 +3858,13 @@ class MusicController extends ChangeNotifier {
           await report;
         }
       }
-      unawaited(_recordRecentPlay(song).catchError((Object _) {}));
-      if (startPlaying && position == null) {
-        unawaited(_recordPlayCount(song).catchError((Object _) {}));
-      }
+      unawaited(
+        _recordPlay(
+          song,
+          recordRecent: true,
+          incrementCount: startPlaying && position == null,
+        ).catchError((Object _) {}),
+      );
     } catch (error, stack) {
       if (generation != _playGeneration || _disposed) return;
       if (error is! AudioCacheInvalidated &&
@@ -3821,7 +4127,13 @@ class MusicController extends ChangeNotifier {
           queue[queueIndex] = enriched;
         }
         if (song.cover != enriched.cover) {
-          _localPlaylists = _localPlaylists.map((list) {
+          _localAudioSongs = [
+            for (final item in _localAudioSongs)
+              sameSong(item, enriched)
+                  ? item.withCover(enriched.cover)
+                  : item,
+          ];
+          _cloudPlaylists = _cloudPlaylists.map((list) {
             if (!list.songs.any((item) => sameSong(item, enriched))) {
               return list;
             }
@@ -3954,7 +4266,13 @@ class MusicController extends ChangeNotifier {
     if (player.processingState == ProcessingState.completed) {
       await player.seek(Duration.zero);
       if (current != null) {
-        unawaited(_recordPlayCount(current!).catchError((Object _) {}));
+        unawaited(
+          _recordPlay(
+            current!,
+            recordRecent: false,
+            incrementCount: true,
+          ).catchError((Object _) {}),
+        );
       }
       _qualityStartPlaying = true;
       final generation = _playGeneration;
@@ -3982,6 +4300,7 @@ class MusicController extends ChangeNotifier {
   void dispose() {
     if (_positionSaveTimer != null) unawaited(_saveQueue());
     _disposed = true;
+    Portal.session.removeListener(_onPortalSessionChanged);
     downloads.removeListener(_downloadsChanged);
     downloads.dispose();
     _cancelSearchRequests();

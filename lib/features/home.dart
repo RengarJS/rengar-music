@@ -1,3 +1,4 @@
+import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/mini_player.dart' show PlayerGlassCard;
 import 'package:rengar_music/features/page_navigation.dart';
@@ -898,7 +899,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           size: 20,
                         ),
                         onTap: () {
-                          music.loadRecentPlays();
+                          music.loadRecentPlays(force: true);
                           openPage(
                             '最近播放',
                             recentPlaysPage,
@@ -920,7 +921,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           size: 20,
                         ),
                         onTap: () {
-                          music.loadPlayCounts();
+                          music.loadPlayCounts(force: true);
                           openPage(
                             '听歌排行',
                             () => PlayRankingPage(
@@ -977,6 +978,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   );
 
   Widget recentPlaysPage() {
+    final loggedIn = Portal.isLoggedIn;
     final songs = music.recentPlays;
     final device = ref.read(deviceInfoProvider);
     Widget songTile(Song song) => QueueSongTile(
@@ -1000,33 +1002,70 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
           sliver: SliverList.list(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '歌曲  ${songs.length}',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+              if (!loggedIn)
+                const PortalLoginPrompt(
+                  icon: SolarIconsOutline.history,
+                  title: '登录后查看最近播放',
+                  subtitle: '播放记录会自动同步到云端，跨设备随时续听。',
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '歌曲  ${songs.length}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                  GlassPlayAllButton(
-                    onPressed: songs.isEmpty
-                        ? null
-                        : () => music.play(songs.first, songs: songs),
-                  ),
-                ],
-              ),
-              if (songs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
-                )
-              else if (device.isPad || device.isPc)
-                SongListLayout(children: songs.map(songTile).toList())
-              else
-                ...songs.map(songTile),
+                    if (songs.isNotEmpty)
+                      TextButton(
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => GlassAlertDialog(
+                              title: const Text('清空最近播放？'),
+                              content: const Text('将清空云端最近播放记录，不会影响听歌排行。'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('取消'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('清空'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !mounted) return;
+                          try {
+                            await music.clearRecentPlays();
+                          } catch (_) {
+                            message('清空最近播放失败，请重试');
+                          }
+                        },
+                        child: const Text('清空'),
+                      ),
+                    GlassPlayAllButton(
+                      onPressed: songs.isEmpty
+                          ? null
+                          : () => music.play(songs.first, songs: songs),
+                    ),
+                  ],
+                ),
+                if (songs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(child: Text('还没有播放记录，去听听喜欢的音乐吧。')),
+                  )
+                else if (device.isPad || device.isPc)
+                  SongListLayout(children: songs.map(songTile).toList())
+                else
+                  ...songs.map(songTile),
+              ],
             ],
           ),
         ),

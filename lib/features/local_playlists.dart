@@ -3,7 +3,10 @@ import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/features/portal_login.dart';
 
 import 'dart:math' as math;
 
@@ -26,6 +29,16 @@ Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   try {
     await action();
     return true;
+  } on PortalAuthRequiredException {
+    if (context.mounted) {
+      await showPortalLoginDialog(context);
+    }
+    return false;
+  } on ApiException catch (e) {
+    if (context.mounted) {
+      AppErrors.report(e, fallback: e.message);
+    }
+    return false;
   } catch (_) {
     if (context.mounted) {
       AppErrors.report(Exception('保存失败，请重试'));
@@ -81,12 +94,12 @@ class LocalPlaylists extends StatelessWidget {
     LocalPlaylist playlist,
     Offset globalPosition,
   ) async {
-    final index = music.localPlaylists.indexWhere(
-      (item) => item.id == playlist.id,
-    );
+    if (playlist.isLocal) return;
+    final cloud = music.cloudPlaylists;
+    final index = cloud.indexWhere((item) => item.id == playlist.id);
     if (index < 0) return;
     final isFirst = index == 0;
-    final isLast = index == music.localPlaylists.length - 1;
+    final isLast = index == cloud.length - 1;
     final action = await showContextMenu<_PlaylistAction>(
       context: context,
       globalPosition: globalPosition,
@@ -198,6 +211,14 @@ class LocalPlaylists extends StatelessWidget {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
           ),
+          if (Portal.isLoggedIn)
+            IconButton(
+              tooltip: '刷新云端歌单',
+              onPressed: music.cloudLoading
+                  ? null
+                  : () => music.syncCloudData(force: true),
+              icon: const Icon(SolarIconsOutline.refresh, size: 20),
+            ),
           FilledButton.tonalIcon(
             onPressed: () => editPlaylistName(context, music),
             icon: const Icon(SolarIconsOutline.addCircle, size: 19),
@@ -205,6 +226,33 @@ class LocalPlaylists extends StatelessWidget {
           ),
         ],
       ),
+      if (!Portal.isLoggedIn) ...[
+        const SizedBox(height: 12),
+        const PortalLoginPrompt(
+          compact: true,
+          icon: SolarIconsOutline.cloud,
+          title: '登录后同步我的歌单',
+          subtitle: '「我喜欢的音乐」、自建歌单与收藏歌单保存在云端',
+        ),
+      ] else if (music.cloudLoading) ...[
+        const SizedBox(height: 8),
+        const LinearProgressIndicator(),
+      ] else if (music.cloudError != null) ...[
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              child: Icon(SolarIconsOutline.dangerCircle, size: 21),
+            ),
+            title: const Text('云端歌单同步失败'),
+            subtitle: Text(music.cloudError!),
+            trailing: TextButton(
+              onPressed: () => music.syncCloudData(force: true),
+              child: const Text('重试'),
+            ),
+          ),
+        ),
+      ],
       const SizedBox(height: 14),
       LayoutBuilder(
         builder: (context, constraints) {
@@ -343,7 +391,9 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
   void _scheduleFocus(List<Song> songs) {
     final focusSong = widget.focusSong;
     if (_focusScheduled || focusSong == null) return;
-    final focusIndex = songs.indexWhere((song) => sameSong(song, focusSong));
+    final focusIndex = songs.indexWhere(
+      (song) => sameTrackIdentity(song, focusSong),
+    );
     if (focusIndex < 0) return;
     _focusScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -353,7 +403,7 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
           .firstOrNull;
       final currentSongs = currentPlaylist?.songs ?? <Song>[];
       final currentIndex = currentSongs.indexWhere(
-        (song) => sameSong(song, focusSong),
+        (song) => sameTrackIdentity(song, focusSong),
       );
       if (currentIndex >= 0) {
         _scrollController.scrollToIndex(

@@ -232,18 +232,38 @@ class MusicSource {
 }
 
 class PlaylistEntry {
-  PlaylistEntry.fromPlugin(Map<String, dynamic> json, this.sourceId)
-    : id = json['id'] as String,
-      provider = json['provider'] as String,
-      title = json['title'] as String,
-      subtitle = json['subtitle'] as String? ?? '',
-      artwork = json['cover'] as String?,
-      trackCount = json['trackCount'] as int?;
+  PlaylistEntry.fromPlugin(
+    Map<String, dynamic> json,
+    this.sourceId, {
+    String? sourcePluginId,
+  }) : id = json['id'] as String,
+       provider = json['provider'] as String,
+       title = json['title'] as String,
+       subtitle = json['subtitle'] as String? ?? '',
+       artwork = json['cover'] as String?,
+       trackCount = json['trackCount'] as int?,
+       sourcePluginId = sourcePluginId ?? json['sourcePluginId'] as String?;
+
   final String id, provider, sourceId, title, subtitle;
   final String? artwork;
   final int? trackCount;
-  PlaylistEntry withTrackCount(int count) =>
-      PlaylistEntry.fromPlugin({...toJson(), 'trackCount': count}, sourceId);
+  final String? sourcePluginId;
+
+  String get originKey => '$provider:$id';
+
+  PlaylistEntry withTrackCount(int count) => PlaylistEntry.fromPlugin(
+    {...toJson(), 'trackCount': count},
+    sourceId,
+    sourcePluginId: sourcePluginId,
+  );
+
+  PlaylistEntry withSource({String? sourceId, String? sourcePluginId}) =>
+      PlaylistEntry.fromPlugin(
+        toJson(),
+        sourceId ?? this.sourceId,
+        sourcePluginId: sourcePluginId ?? this.sourcePluginId,
+      );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'provider': provider,
@@ -252,6 +272,7 @@ class PlaylistEntry {
     'cover': artwork,
     'trackCount': ?trackCount,
     'sourceId': sourceId,
+    'sourcePluginId': ?sourcePluginId,
   };
 }
 

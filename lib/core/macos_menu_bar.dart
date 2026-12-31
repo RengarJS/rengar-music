@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/portal.dart';
 
 /// Bridges desktop status menus to the same controller as the app UI.
 class MacosMenuBar {
@@ -83,7 +84,7 @@ class MacosMenuBar {
       case 'nextTrack':
         await music.nextTrack();
       case 'addFavorite':
-        if (!music.isFavorite(song)) {
+        if (Portal.isLoggedIn && !music.isFavorite(song)) {
           await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
         }
       default:

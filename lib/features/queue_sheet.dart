@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:rengar_music/core/file_location.dart';
 import 'package:rengar_music/core/local_audio.dart' show importedFile;
 import 'package:rengar_music/core/bubble_menu.dart';
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/queue_add_animation.dart';
@@ -281,6 +284,10 @@ class QueueSongTile extends StatelessWidget {
             );
           }
         case _SongAction.favorite:
+          if (!Portal.isLoggedIn) {
+            final ok = await showPortalLoginDialog(context);
+            if (!ok || !context.mounted) return;
+          }
           final existed = music.isFavorite(song);
           await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
           if (context.mounted) {
@@ -299,6 +306,14 @@ class QueueSongTile extends StatelessWidget {
           await revealFileLocation(file);
         case _SongAction.remove:
           await music.removeSongFromPlaylist(localPlaylistId!, song);
+      }
+    } on PortalAuthRequiredException {
+      if (context.mounted) {
+        await showPortalLoginDialog(context);
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        AppErrors.report(e, fallback: e.message);
       }
     } catch (_) {
       if (context.mounted) {

@@ -22,6 +22,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/plugin_webview.dart';
 import 'package:rengar_music/core/music_provider.dart';
+import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/desktop_close.dart';
@@ -232,6 +233,8 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       final deviceInfo = results[0] as AppDeviceInfo;
       final prefs = results[4] as SharedPreferences;
       GlassSettings.load(prefs);
+      await Portal.initialize(prefs: prefs, verifyRemote: false);
+      unawaited(Portal.refreshSession(prefs: prefs));
       widget.onDeviceInfoResolved(deviceInfo);
       ref.invalidate(deviceInfoProvider);
       _initialUsageAccepted =

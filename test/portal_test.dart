@@ -1,10 +1,24 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    Portal.resetForTest();
+  });
+
+  tearDown(() {
+    Portal.resetForTest();
+  });
+
   testWidgets('我的页面校验登录表单', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -49,29 +63,120 @@ void main() {
     expect(fields, findsNWidgets(2));
   });
 
-  testWidgets('登录后显示邮箱，退出或到期后清除令牌', (tester) async {
-    addTearDown(Portal.logout);
+  testWidgets('登录后显示邮箱并支持退出与到期清理', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: Scaffold(body: PortalAccountCard())),
       ),
     );
-    const login = {'email': 'me@example.com', 'token': 'test'};
-    expect(
-      () => Portal.acceptLogin({'email': 'me@example.com'}),
+    await expectLater(
+      Portal.acceptLogin({'email': 'me@example.com'}),
       throwsFormatException,
     );
-    Portal.acceptLogin(login);
+    final prefs = await SharedPreferences.getInstance();
+    final expiry = DateTime.now().toUtc().add(const Duration(hours: 2));
+    await Portal.acceptLogin(
+      {
+        'id': 7,
+        'email': 'me@example.com',
+        'token': 'test-token',
+        'expiresAt': expiry.toIso8601String(),
+      },
+      prefs: prefs,
+    );
     await tester.pump();
     expect(find.text('me@example.com'), findsOneWidget);
-    await tester.tap(find.text('退出登录'));
+    expect(prefs.getString(Portal.storageKey), contains('test-token'));
+
+    await Portal.logout(remote: false, prefs: prefs);
     await tester.pumpAndSettle();
     expect(Portal.session.value, isNull);
-    Portal.acceptLogin(login);
-    await tester.pump(const Duration(hours: 23));
-    expect(Portal.session.value?.token, 'test');
-    await tester.pump(const Duration(hours: 1));
-    expect(Portal.session.value, isNull);
+    expect(prefs.getString(Portal.storageKey), isNull);
     expect(find.text('登录'), findsOneWidget);
+  });
+
+  test('持久化登录态在重启后通过 /portal/auth/me 校验续期，退出调用服务端注销，401 自动清理', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousOverrides);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var meStatus = 200;
+    final logoutTokens = <String?>[];
+    server.listen((request) async {
+      final auth = request.headers.value(HttpHeaders.authorizationHeader);
+      if (request.uri.path == '/portal/auth/logout') {
+        logoutTokens.add(auth);
+        request.response.statusCode = 200;
+        request.response.add(utf8.encode('{"code":"000000","data":true}'));
+      } else if (request.uri.path == '/portal/auth/me') {
+        request.response.statusCode = meStatus;
+        if (meStatus == 200) {
+          final renewed = DateTime.now().toUtc().add(const Duration(days: 30));
+          request.response.add(
+            utf8.encode(
+              jsonEncode({
+                'code': '000000',
+                'data': {
+                  'id': 9,
+                  'email': 'synced@example.com',
+                  'expiresAt': renewed.toIso8601String(),
+                },
+              }),
+            ),
+          );
+        } else {
+          request.response.add(
+            utf8.encode('{"code":"401","message":"unauthorized","data":null}'),
+          );
+        }
+      }
+      await request.response.close();
+    });
+    Portal.configureApi(
+      ApiClient(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        tokenProvider: () => Portal.session.value?.token,
+        onUnauthorized: () => Portal.logout(remote: false),
+      ),
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      Portal.storageKey,
+      jsonEncode({
+        'email': 'old@example.com',
+        'token': 'saved-tok',
+        'expiresAt': DateTime.now()
+            .toUtc()
+            .add(const Duration(days: 1))
+            .toIso8601String(),
+      }),
+    );
+
+    await Portal.initialize(prefs: prefs, verifyRemote: true);
+    expect(Portal.session.value?.email, 'synced@example.com');
+    expect(Portal.session.value?.userId, 9);
+
+    await Portal.logout(prefs: prefs);
+    expect(Portal.session.value, isNull);
+    expect(prefs.getString(Portal.storageKey), isNull);
+    expect(logoutTokens, ['Bearer saved-tok']);
+
+    await Portal.acceptLogin({
+      'id': 9,
+      'email': 'synced@example.com',
+      'token': 'expired-tok',
+      'expiresAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 1))
+          .toIso8601String(),
+    }, prefs: prefs);
+    meStatus = 401;
+    final ok = await Portal.refreshSession(prefs: prefs);
+    expect(ok, isFalse);
+    expect(Portal.session.value, isNull);
+    expect(prefs.getString(Portal.storageKey), isNull);
   });
 }

@@ -18,13 +18,16 @@ import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/desktop_lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/lyrics_size_preference.dart';
+import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/playlist_picker.dart';
+import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/lyrics_view.dart';
 import 'package:rengar_music/features/record_artwork.dart';
 import 'package:rengar_music/features/player_background.dart';
@@ -381,10 +384,22 @@ class _FavoriteButton extends StatelessWidget {
       ),
       onPressed: () async {
         try {
-          if (favorite) {
+          if (!Portal.isLoggedIn) {
+            final ok = await showPortalLoginDialog(context);
+            if (!ok || !context.mounted) return;
+          }
+          if (music.isFavorite(song)) {
             await music.removeSongFromPlaylist(LocalPlaylist.favoritesId, song);
           } else {
             await music.addSongToPlaylist(LocalPlaylist.favoritesId, song);
+          }
+        } on PortalAuthRequiredException {
+          if (context.mounted) {
+            await showPortalLoginDialog(context);
+          }
+        } on ApiException catch (e) {
+          if (context.mounted) {
+            AppErrors.report(e, fallback: e.message);
           }
         } catch (_) {
           if (context.mounted) {

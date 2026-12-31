@@ -6,8 +6,112 @@ import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/portal.dart';
 
-class PortalAccountCard extends StatelessWidget {
+Future<bool> showPortalLoginDialog(BuildContext context) async {
+  final loggedIn = await showDialog<bool>(
+    context: context,
+    builder: (_) => const _LoginDialog(),
+  );
+  return loggedIn == true || Portal.isLoggedIn;
+}
+
+class PortalLoginPrompt extends StatelessWidget {
+  const PortalLoginPrompt({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (compact) {
+      return Card(
+        child: ListTile(
+          leading: CircleAvatar(child: Icon(icon, size: 21)),
+          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: FilledButton.tonal(
+            onPressed: () => showPortalLoginDialog(context),
+            child: const Text('登录'),
+          ),
+          onTap: () => showPortalLoginDialog(context),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 54, 32, 42),
+      child: Column(
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: .65),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 34, color: scheme.primary),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () => showPortalLoginDialog(context),
+            child: const Text('立即登录'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PortalAccountCard extends StatefulWidget {
   const PortalAccountCard({super.key});
+
+  @override
+  State<PortalAccountCard> createState() => _PortalAccountCardState();
+}
+
+class _PortalAccountCardState extends State<PortalAccountCard> {
+  bool _loggingOut = false;
+
+  Future<void> _logout() async {
+    if (_loggingOut) return;
+    setState(() => _loggingOut = true);
+    try {
+      await Portal.logout();
+    } finally {
+      if (mounted) setState(() => _loggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -20,15 +124,18 @@ class PortalAccountCard extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        subtitle: Text(
+          session == null ? '登录后云端同步歌单、播放记录与听歌排行' : '云端数据已同步',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         trailing: session == null
             ? const Icon(Icons.chevron_right)
-            : TextButton(onPressed: Portal.logout, child: const Text('退出登录')),
-        onTap: session != null
-            ? null
-            : () => showDialog<void>(
-                context: context,
-                builder: (_) => const _LoginDialog(),
+            : TextButton(
+                onPressed: _loggingOut ? null : _logout,
+                child: const Text('退出登录'),
               ),
+        onTap: session != null ? null : () => showPortalLoginDialog(context),
       ),
     ),
   );
@@ -121,8 +228,9 @@ class _LoginDialogState extends State<_LoginDialog> {
       }
       final login = await Portal.login(address, password.text, verified);
       if (!mounted) return;
-      Portal.acceptLogin(login);
-      Navigator.pop(context);
+      await Portal.acceptLogin(login);
+      if (!mounted) return;
+      Navigator.pop(context, true);
     } on ApiException catch (e) {
       error = e.message;
     } on FormatException catch (e) {
@@ -205,7 +313,7 @@ class _LoginDialogState extends State<_LoginDialog> {
           child: Text(registering ? '去登录' : '去注册'),
         ),
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: () => Navigator.pop(context, false),
         child: const Text('取消'),
       ),
       FilledButton(

@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Stores music data for the JavaScript plugin model.
+/// Stores device-local music data (imported local audio index, plugins,
+/// playback queue, downloads, and local settings backup helpers).
 class MusicStorage {
   Future<SharedPreferences>? _preferences;
   final Map<String, Future<void>> _writes = {};
@@ -14,17 +15,15 @@ class MusicStorage {
     await _prefs;
   }
 
-  Future<String?> readLibrary() async =>
-      (await _prefs).getString('music.local_library');
+  Future<String?> readLocalAudio() async =>
+      (await _prefs).getString('music.local_audio');
 
-  Future<Map<String, dynamic>?> readRecentPlays() =>
-      _readJson('music.recent_plays');
-
-  Future<Map<String, dynamic>?> readPlayCounts() =>
-      _readJson('music.play_counts');
-
-  Future<List<String>> readSearchHistory() async =>
-      (await _prefs).getStringList('music.search_history') ?? [];
+  Future<void> saveLocalAudio(String value) =>
+      _write('music.local_audio', (prefs) async {
+        if (!await prefs.setString('music.local_audio', value)) {
+          throw StateError('保存本地歌曲失败');
+        }
+      });
 
   Future<List<String>> readSources() async =>
       (await _prefs).getStringList('js_plugins_v1') ?? [];
@@ -55,26 +54,6 @@ class MusicStorage {
   Future<Map<String, dynamic>?> _readJson(String key) async {
     final value = (await _prefs).getString(key);
     return value == null ? null : jsonDecode(value) as Map<String, dynamic>;
-  }
-
-  Future<void> saveLibrary(String value) =>
-      _write('music.local_library', (prefs) async {
-        if (!await prefs.setString('music.local_library', value)) {
-          throw StateError('保存歌单失败');
-        }
-      });
-
-  Future<void> saveRecentPlays(Map<String, dynamic> value) =>
-      _saveJson('music.recent_plays', value);
-
-  Future<void> savePlayCounts(Map<String, dynamic> value) =>
-      _saveJson('music.play_counts', value, checkResult: true);
-
-  Future<void> saveSearchHistory(List<String> value) {
-    final snapshot = List<String>.of(value);
-    return _write('music.search_history', (prefs) async {
-      await prefs.setStringList('music.search_history', snapshot);
-    });
   }
 
   Future<void> saveSources(List<String> value) {

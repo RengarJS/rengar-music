@@ -17,6 +17,8 @@ import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/artwork.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
+import 'package:rengar_music/core/portal.dart';
+import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/music_page_scaffold.dart';
 import 'package:rengar_music/features/mouse_draggable_scroll.dart';
 import 'package:rengar_music/features/playlist_card.dart';
@@ -1839,6 +1841,10 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
 
   Future<void> collect() async {
     if (collecting) return;
+    if (!Portal.isLoggedIn) {
+      final ok = await showPortalLoginDialog(context);
+      if (!ok || !mounted) return;
+    }
     setState(() => collecting = true);
     String? id;
     try {
@@ -1848,6 +1854,8 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
             ? songs.length
             : null,
       );
+    } on PortalAuthRequiredException {
+      if (mounted) await showPortalLoginDialog(context);
     } catch (failure) {
       if (mounted) AppErrors.report(failure, fallback: '收藏歌单失败，请重试');
     } finally {

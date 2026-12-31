@@ -3,18 +3,31 @@ import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/local_playlists.dart' as playlist_views;
+import 'package:rengar_music/features/portal_login.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 
 Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   try {
     await action();
     return true;
+  } on PortalAuthRequiredException {
+    if (context.mounted) {
+      await showPortalLoginDialog(context);
+    }
+    return false;
+  } on ApiException catch (e) {
+    if (context.mounted) {
+      AppErrors.report(e, fallback: e.message);
+    }
+    return false;
   } catch (_) {
     if (context.mounted) {
       AppErrors.report(Exception('保存失败，请重试'));
@@ -80,6 +93,10 @@ Future<void> editPlaylistName(
   MusicController music, {
   LocalPlaylist? playlist,
 }) async {
+  if (!Portal.isLoggedIn) {
+    final ok = await showPortalLoginDialog(context);
+    if (!ok || !context.mounted) return;
+  }
   final name = await showPlaylistNameDialog(context, playlist: playlist);
   if (name == null || !context.mounted) return;
   await _run(
@@ -140,6 +157,12 @@ Future<void> choosePlaylistForSong(
   MusicController music,
   Song song,
 ) async {
+  if (!Portal.isLoggedIn) {
+    final ok = await showPortalLoginDialog(context);
+    if (!ok || !context.mounted) return;
+    await music.syncCloudData();
+    if (!context.mounted) return;
+  }
   final id = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -196,7 +219,9 @@ Future<void> choosePlaylistForSong(
                         ),
                         title: Text(playlist.name),
                         subtitle: Text(
-                          playlist.songs.any((item) => sameSong(item, song))
+                          playlist.songs.any(
+                                (item) => sameTrackIdentity(item, song),
+                              )
                               ? '已添加'
                               : '${playlist.songs.length} 首歌曲',
                         ),
