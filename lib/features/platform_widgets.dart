@@ -206,11 +206,18 @@ class MusicSearchBar extends StatelessWidget {
                                   style: DefaultTextStyle.of(context).style,
                                   textInputAction: TextInputAction.search,
                                   onSubmitted: onSubmitted,
-                                  decoration: InputDecoration(
-                                    hintText: hintText,
+                                  decoration: const InputDecoration(
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
+                                    errorBorder: InputBorder.none,
+                                    focusedErrorBorder: InputBorder.none,
+                                    filled: false,
+                                    fillColor: Colors.transparent,
+                                    contentPadding: EdgeInsets.zero,
                                     isCollapsed: true,
-                                  ),
+                                  ).copyWith(hintText: hintText),
                                 ),
                               ),
                               ValueListenableBuilder<TextEditingValue>(

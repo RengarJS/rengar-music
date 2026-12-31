@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rengar_music/core/api_client.dart';
-import 'package:rengar_music/core/data_backup.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
@@ -389,17 +388,4 @@ void main() {
     expect(music.localPlaylists.single.songs.length, 1);
   });
 
-  test('设置备份 v3 仅包含本地应用设置，不包含云端歌单与记录', () async {
-    final backup = DataBackup(MusicStorage());
-    final raw = await backup.export();
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    expect(decoded['version'], 3);
-    final data = decoded['data'] as Map<String, dynamic>;
-    expect(data.containsKey('music.local_library'), isFalse);
-    expect(data.containsKey('music.recent_plays'), isFalse);
-    expect(data.containsKey('music.play_counts'), isFalse);
-    expect(data.containsKey('music.search_history'), isFalse);
-    expect(data.containsKey('theme_color'), isTrue);
-    expect(backup.parse(raw).keys, containsAll(DataBackup.keys));
-  });
 }

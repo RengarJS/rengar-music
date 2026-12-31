@@ -19,9 +19,6 @@ class LyricsSizePreference {
     return value != null && valid(value) ? int.parse(value) : defaultSize;
   }
 
-  static Future<void> waitForPendingWrites() =>
-      _pendingWrite.catchError((Object _) {});
-
   static Future<void> save(int size) {
     if (!valid('$size')) throw ArgumentError.value(size, 'size');
     final write = _pendingWrite.catchError((Object _) {}).then((_) async {

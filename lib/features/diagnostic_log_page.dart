@@ -247,12 +247,13 @@ class _LogEntryTileState extends State<_LogEntryTile> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
+              InsetGlassIconButton(
                 tooltip: '复制此条日志',
-                visualDensity: VisualDensity.compact,
+                diameter: 32,
+                target: const Size.square(36),
                 icon: const Icon(
                   SolarIconsOutline.documentsMinimalistic,
-                  size: 18,
+                  size: 16,
                 ),
                 onPressed: () async {
                   await Clipboard.setData(
@@ -263,13 +264,20 @@ class _LogEntryTileState extends State<_LogEntryTile> {
                   }
                 },
               ),
-              AnimatedRotation(
-                turns: _expanded ? 0.5 : 0,
-                duration: const Duration(milliseconds: 180),
-                child: Icon(
-                  SolarIconsOutline.altArrowDown,
-                  size: 16,
-                  color: colors.onSurfaceVariant.withValues(alpha: .65),
+              const SizedBox(width: 4),
+              InsetGlassIconButton(
+                tooltip: _expanded ? '收起日志详情' : '展开日志详情',
+                diameter: 32,
+                target: const Size.square(36),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                icon: AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(
+                    SolarIconsOutline.altArrowDown,
+                    size: 16,
+                    color: colors.onSurfaceVariant.withValues(alpha: .78),
+                  ),
                 ),
               ),
             ],

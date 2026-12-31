@@ -462,9 +462,8 @@ class AudioCache {
         mb <= 9007199254740991 ~/ bytesPerMegabyte;
   }
 
-  Future<void> loadLimit({bool reload = false}) {
+  Future<void> loadLimit() {
     if (_customLimit) return Future.value();
-    if (reload) _settingsLoading = null;
     return _settingsLoading ??= () async {
       final prefs = await SharedPreferences.getInstance();
       final value = prefs.getString(preferenceKey);
@@ -482,11 +481,6 @@ class AudioCache {
       throw StateError('保存缓存上限失败');
     }
     _maxBytes = megabytes * bytesPerMegabyte;
-    await _pruneIfAvailable();
-  }
-
-  Future<void> reloadLimit() async {
-    await loadLimit(reload: true);
     await _pruneIfAvailable();
   }
 

@@ -30,7 +30,6 @@ import 'package:rengar_music/features/desktop_lyrics_settings.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/device_layout.dart';
 import 'package:rengar_music/features/downloads_page.dart';
-import 'package:rengar_music/features/data_management_page.dart';
 import 'package:rengar_music/features/diagnostic_log_page.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
@@ -1522,15 +1521,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       color: const Color(0xffc98746),
       page: () => const DiagnosticLogPage(),
     );
-    final dataSection = (
-      title: '数据管理',
-      icon: SolarIconsBold.database,
-      color: const Color(0xff4a9a79),
-      page: () => DataManagementPage(
-        music: music,
-        themeController: widget.themeController,
-      ),
-    );
     final cacheSection = (
       title: '音乐缓存管理',
       icon: SolarIconsBold.broom,
@@ -1551,7 +1541,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       ?lyricsSection,
       sourceSection,
       logSection,
-      dataSection,
       cacheSection,
       aboutSection,
     ];
@@ -1601,7 +1590,6 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             title: '数据与诊断',
             dividerIndent: 64,
             children: [
-              sectionRow(dataSection),
               sectionRow(cacheSection),
               sectionRow(logSection),
             ],

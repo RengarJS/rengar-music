@@ -25,7 +25,7 @@ export default {
 
 ## 协议适配器
 
-[适配器示例](../examples/adapter.js) 和 [第三方脚本示例](../examples/tone-source.js) 演示虚构的 Tone 协议。先导入适配器，再导入第三方文件。原生检查未通过时，用户可以选择一个已安装的适配器。App 将关联的适配器 ID 与插件元数据一起保存在本机，原文件分开存储。备份不包含插件文件，换机后需要重新导入并选择适配器。
+[适配器示例](../examples/adapter.js) 和 [第三方脚本示例](../examples/tone-source.js) 演示虚构的 Tone 协议。先导入适配器，再导入第三方文件。原生检查未通过时，用户可以选择一个已安装的适配器。App 将关联的适配器 ID 与插件元数据一起保存在本机，原文件分开存储。换机后需要重新导入插件文件并选择适配器。
 
 - 适配器默认导出 `{ manifest, adapt }`。声明 `apiVersion: 1`、`kind: 'adapter'`、`id`、`name`、`version`，可选 `author`、`updateUrl`，省略 `providers` 和 `aggregate`。
 - `adapt(source)` 同步接收原始 UTF-8 脚本文本，返回包含独立 manifest 和业务方法的标准插件对象。不得返回另一个适配器。平台、音质、调用方式和数据结构由适配器转换。初始化时没有网络上下文，业务方法通过 `ctx.request` 发起请求。

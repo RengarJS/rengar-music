@@ -228,7 +228,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings_sidebar_indicator')), findsOneWidget);
     expect(find.byType(CircleAvatar), findsNothing);
+    expect(find.byType(RaisedGlass), findsWidgets);
     expect(find.text('外观与显示'), findsOneWidget);
+    expect(find.text('数据管理'), findsNothing);
+    expect(find.text('音乐缓存管理'), findsOneWidget);
 
     // 切换设置分栏
     await tester.tap(find.text('播放管理'));
@@ -287,10 +290,67 @@ void main() {
     expect(find.text('外观与显示'), findsOneWidget);
     expect(find.text('播放'), findsOneWidget);
     expect(find.byType(CircleAvatar), findsNothing);
+    await tester.ensureVisible(find.text('音乐缓存管理'));
+    await tester.pumpAndSettle();
+    expect(find.text('音乐缓存管理'), findsOneWidget);
+    expect(find.text('数据管理'), findsNothing);
+    await tester.ensureVisible(find.text('播放管理'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('播放管理'));
     await tester.pumpAndSettle();
     expect(find.text('播放页样式'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('RaisedGlass 在深浅主题、玻璃开关及自定义参数下正常渲染', (tester) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      for (final enabled in [true, false]) {
+        GlassSettings.current.value = GlassSettings(enabled: enabled);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(AppThemeColor.lavender, brightness),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  RaisedGlass.icon(
+                    const Icon(SolarIconsBold.settings, size: 15),
+                    size: 28,
+                    radius: 8,
+                    accent: const Color(0xff4a88c7),
+                  ),
+                  const RaisedGlass(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    radius: 14,
+                    elevation: 1.2,
+                    child: Text('凸出玻璃标签'),
+                  ),
+                  const SettingsIconBadge(
+                    icon: SolarIconsBold.layers,
+                    color: Color(0xff4ba0b8),
+                    size: 28,
+                    iconSize: 15,
+                    radius: 8,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(RaisedGlass), findsNWidgets(3));
+        expect(find.text('凸出玻璃标签'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+
+    // 动态调整光照参数应触发重绘且不报错
+    GlassSettings.current.value = const GlassSettings(
+      enabled: true,
+      values: {GlassParameter.light: 85},
+    );
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }

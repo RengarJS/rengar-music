@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:solar_icons/solar_icons.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +66,8 @@ class AppGlass extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
-    final drawRim = showRim ?? (capsules == null && !clear && radius > 0);
+    final drawRim =
+        showRim ?? (capsules == null && !clear && panel && radius > 0);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -114,7 +117,7 @@ class AppGlass extends ConsumerWidget {
                 final alpha = clear
                     ? 0.0
                     : panel
-                    ? (dark ? .68 : .74) + (dark ? .32 : .26) * opacity
+                    ? .60 + .40 * opacity
                     : opacity;
                 final optics = glass.LiquidGlassSettings(
                   blur: settings[GlassParameter.blur].toDouble(),
@@ -167,7 +170,7 @@ class InsetGlassIconButton extends StatelessWidget {
     this.target = const Size.square(48),
   });
 
-  final Icon icon;
+  final Widget icon;
   final VoidCallback? onPressed;
   final String? tooltip;
   final double diameter;
@@ -322,6 +325,356 @@ class _InsetCapsules extends CustomPainter {
   @override
   bool shouldRepaint(_InsetCapsules old) =>
       shapes != old.shapes || dark != old.dark || light != old.light;
+}
+
+/// Reusable convex / raised glass surface matching the top-down lighting used
+/// by recessed [AppGlass.inset] capsules.
+///
+/// Draws layered outer drop shadows, a translucent dome sheen, inner bevel
+/// highlights, and a directional specular rim without stacking backdrop
+/// shaders, so it stays crisp and lightweight inside lists and [GlassCard]s.
+class RaisedGlass extends StatelessWidget {
+  const RaisedGlass({
+    super.key,
+    required this.child,
+    this.width,
+    this.height,
+    this.padding,
+    this.radius = 12,
+    this.tint,
+    this.accent,
+    this.elevation = 1.0,
+    this.borderWidth = 0.85,
+  });
+
+  /// Convenience constructor for square/squircle or circular raised glass icons.
+  factory RaisedGlass.icon(
+    Widget icon, {
+    Key? key,
+    double size = 34,
+    double radius = 10,
+    Color? tint,
+    Color? accent,
+    double elevation = 1.0,
+    double borderWidth = 0.85,
+  }) => RaisedGlass(
+    key: key,
+    width: size,
+    height: size,
+    radius: radius,
+    tint: tint,
+    accent: accent,
+    elevation: elevation,
+    borderWidth: borderWidth,
+    child: Center(child: icon),
+  );
+
+  final Widget child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry? padding;
+  final double radius;
+  final Color? tint;
+  final Color? accent;
+
+  /// Scales outer drop shadow and inner bevel depth (typically 0.5–1.5).
+  final double elevation;
+  final double borderWidth;
+
+  List<BoxShadow> _shadows(bool dark, double light, double elev) {
+    if (elev <= 0) return const [];
+    if (dark) {
+      return [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: (.46 * elev).clamp(0, 1)),
+          blurRadius: 6.5 * elev,
+          offset: Offset(0, 2.8 * elev),
+        ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: (.34 * elev).clamp(0, 1)),
+          blurRadius: 2.0 * elev,
+          offset: Offset(0, 1.0 * elev),
+        ),
+        if (accent != null)
+          BoxShadow(
+            color: accent!.withValues(alpha: (.18 * elev).clamp(0, 1)),
+            blurRadius: 5.5 * elev,
+            offset: Offset(0, 2.2 * elev),
+          ),
+      ];
+    }
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (.10 * elev).clamp(0, 1)),
+        blurRadius: 5.5 * elev,
+        offset: Offset(0, 2.2 * elev),
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (.08 * elev).clamp(0, 1)),
+        blurRadius: 1.8 * elev,
+        offset: Offset(0, .9 * elev),
+      ),
+      if (accent != null)
+        BoxShadow(
+          color: accent!.withValues(alpha: (.16 * elev).clamp(0, 1)),
+          blurRadius: 6.0 * elev,
+          offset: Offset(0, 2.4 * elev),
+        ),
+      BoxShadow(
+        color: Colors.white.withValues(alpha: (.85 * light).clamp(0, 1)),
+        blurRadius: 1.5 * elev,
+        offset: Offset(0, -.8 * elev),
+      ),
+    ];
+  }
+
+  Color _resolveBaseColor(bool dark, bool glassEnabled) {
+    if (tint != null) return tint!;
+    if (accent != null) {
+      if (!glassEnabled) return accent!.withValues(alpha: dark ? .16 : .11);
+      return dark
+          ? Color.alphaBlend(
+              accent!.withValues(alpha: .20),
+              const Color(0xff2c2c30).withValues(alpha: .84),
+            )
+          : Color.alphaBlend(
+              accent!.withValues(alpha: .10),
+              Colors.white.withValues(alpha: .92),
+            );
+    }
+    if (!glassEnabled) {
+      return dark
+          ? Colors.white.withValues(alpha: .075)
+          : Colors.black.withValues(alpha: .048);
+    }
+    return dark
+        ? Colors.white.withValues(alpha: .12)
+        : Colors.white.withValues(alpha: .88);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<GlassSettings>(
+      valueListenable: GlassSettings.current,
+      builder: (context, settings, _) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final light = (settings[GlassParameter.light] / 100).clamp(0.0, 1.0);
+        final elev = elevation.clamp(0.0, 2.0);
+        final borderRadius = BorderRadius.circular(radius);
+        final baseColor = _resolveBaseColor(dark, settings.enabled);
+        final content = padding != null
+            ? Padding(padding: padding!, child: child)
+            : child;
+
+        final body = settings.enabled
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: baseColor,
+                  borderRadius: borderRadius,
+                  boxShadow: _shadows(dark, light, elev),
+                ),
+                child: CustomPaint(
+                  painter: _RaisedGlassPainter(
+                    radius: radius,
+                    dark: dark,
+                    light: light,
+                    elevation: elev,
+                    borderWidth: borderWidth,
+                    accent: accent,
+                  ),
+                  child: content,
+                ),
+              )
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  color: baseColor,
+                  borderRadius: borderRadius,
+                  border: borderWidth > 0
+                      ? Border.all(
+                          color: accent != null
+                              ? accent!.withValues(alpha: dark ? .26 : .18)
+                              : (dark
+                                    ? Colors.white.withValues(alpha: .11)
+                                    : Colors.black.withValues(alpha: .075)),
+                          width: borderWidth,
+                        )
+                      : null,
+                ),
+                child: content,
+              );
+
+        if (width != null || height != null) {
+          return SizedBox(width: width, height: height, child: body);
+        }
+        return body;
+      },
+    );
+  }
+}
+
+class _RaisedGlassPainter extends CustomPainter {
+  const _RaisedGlassPainter({
+    required this.radius,
+    required this.dark,
+    required this.light,
+    required this.elevation,
+    required this.borderWidth,
+    this.accent,
+  });
+
+  final double radius;
+  final bool dark;
+  final double light;
+  final double elevation;
+  final double borderWidth;
+  final Color? accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final effectiveRadius = math.min(radius, size.shortestSide / 2);
+    final shapePath = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(effectiveRadius)),
+      );
+
+    canvas.save();
+    canvas.clipPath(shapePath);
+
+    // 1. Vertical convex dome gradient (bright top catchlight -> subtle bottom shade).
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(
+              alpha: (light * (dark ? .26 : .92)).clamp(0, 1),
+            ),
+            Colors.white.withValues(
+              alpha: (light * (dark ? .07 : .28)).clamp(0, 1),
+            ),
+            Colors.transparent,
+            Colors.black.withValues(
+              alpha: ((dark ? .28 : .08) * elevation).clamp(0, 1),
+            ),
+          ],
+          stops: const [0, .38, .62, 1],
+        ).createShader(rect),
+    );
+
+    // 2. Curved upper liquid-lens gloss near the top face of the dome.
+    final glossRect = Rect.fromLTWH(
+      size.width * .12,
+      size.height * .05,
+      size.width * .76,
+      size.height * .44,
+    );
+    canvas.drawOval(
+      glossRect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.5),
+          radius: 0.9,
+          colors: [
+            Colors.white.withValues(
+              alpha: (light * (dark ? .20 : .62)).clamp(0, 1),
+            ),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(glossRect),
+    );
+
+    // 3. Inner bevel (inverse of _InsetCapsules: bright top edge, shaded bottom edge).
+    final outside = Path.combine(
+      PathOperation.difference,
+      Path()..addRect(rect.inflate(16)),
+      shapePath,
+    );
+    void innerBevel(double dy, double sigma, Color color) {
+      canvas.drawPath(
+        outside.shift(Offset(0, dy)),
+        Paint()
+          ..color = color
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
+      );
+    }
+
+    innerBevel(
+      1.2,
+      0.9,
+      Colors.white.withValues(alpha: (light * (dark ? .55 : 1.0)).clamp(0, 1)),
+    );
+    innerBevel(
+      -1.3,
+      1.5,
+      Colors.black.withValues(
+        alpha: ((dark ? .48 : .14) * elevation).clamp(0, 1),
+      ),
+    );
+    // Subtle lower-lip internal refraction bounce.
+    innerBevel(
+      -0.5,
+      0.45,
+      (accent ?? Colors.white).withValues(
+        alpha: (light * (dark ? .16 : .20)).clamp(0, 1),
+      ),
+    );
+
+    canvas.restore();
+
+    // 4. Directional specular rim stroke (bright top lip -> deeper lower lip).
+    if (borderWidth > 0) {
+      final strokeRect = rect.deflate(borderWidth / 2);
+      final strokeRadius = math.max(0.0, effectiveRadius - borderWidth / 2);
+      final strokeRRect = RRect.fromRectAndRadius(
+        strokeRect,
+        Radius.circular(strokeRadius),
+      );
+      final bottomEdgeColor = accent != null
+          ? Color.lerp(
+              accent!,
+              Colors.black,
+              dark ? .15 : .25,
+            )!.withValues(alpha: dark ? .40 : .28)
+          : Colors.black.withValues(alpha: dark ? .38 : .16);
+      final midEdgeColor = accent != null
+          ? accent!.withValues(alpha: dark ? .28 : .20)
+          : (dark
+                ? Colors.white.withValues(alpha: .14)
+                : Colors.black.withValues(alpha: .08));
+
+      canvas.drawRRect(
+        strokeRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = borderWidth
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.white.withValues(
+                alpha: (light * (dark ? .48 : .95)).clamp(0, 1),
+              ),
+              midEdgeColor,
+              bottomEdgeColor,
+            ],
+            stops: const [0, .48, 1],
+          ).createShader(rect),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RaisedGlassPainter old) =>
+      radius != old.radius ||
+      dark != old.dark ||
+      light != old.light ||
+      elevation != old.elevation ||
+      borderWidth != old.borderWidth ||
+      accent != old.accent;
 }
 
 /// Unified Apple Liquid Glass alert dialog used everywhere across the app.

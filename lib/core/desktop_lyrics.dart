@@ -153,28 +153,6 @@ class DesktopLyrics extends ChangeNotifier {
     }
   }
 
-  Future<void> reloadStyle() async {
-    _saveTimer?.cancel();
-    _saveTimer = null;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (_disposed) return;
-      final saved = prefs.getString(preferenceKey);
-      var style = const DesktopLyricsStyle();
-      if (saved != null) {
-        final data = jsonDecode(saved);
-        if (data is! Map<String, dynamic>) return;
-        style = DesktopLyricsStyle.fromJson(data);
-      }
-      _styleChanged = true;
-      _style = style;
-      notifyListeners();
-      if (_visible || _changing) unawaited(_sendStyle());
-    } catch (error) {
-      debugPrint('Desktop lyrics style: $error');
-    }
-  }
-
   void updateStyle(DesktopLyricsStyle style) {
     _styleChanged = true;
     _style = style;

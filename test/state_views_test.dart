@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -89,6 +90,15 @@ class _RecoveringLog extends DiagnosticLog {
     if (reads == 1) throw StateError('read failed');
     return '';
   }
+}
+
+class _StaticLog extends DiagnosticLog {
+  _StaticLog(this.content) : super(directory: () async => throw StateError('unused'));
+
+  final String content;
+
+  @override
+  Future<String> read() async => content;
 }
 
 Widget _wrap(Widget child, {Brightness brightness = Brightness.light}) =>
@@ -318,6 +328,24 @@ void main() {
     expect(log.reads, 2);
     expect(find.byType(EmptyStateView), findsOneWidget);
     expect(find.text('暂无日志'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DiagnosticLogPage 日志条目操作按钮使用玻璃图标按钮并支持展开收起', (tester) async {
+    final log = _StaticLog('[2026-12-31T16:42:38] 应用错误\n详细堆栈内容');
+    await tester.pumpWidget(_wrap(DiagnosticLogPage(log: log)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InsetGlassIconButton), findsNWidgets(2));
+    expect(find.byTooltip('复制此条日志'), findsOneWidget);
+    expect(find.byTooltip('展开日志详情'), findsOneWidget);
+    expect(find.text('详细堆栈内容'), findsNothing);
+
+    await tester.tap(find.byTooltip('展开日志详情'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('收起日志详情'), findsOneWidget);
+    expect(find.text('详细堆栈内容'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
