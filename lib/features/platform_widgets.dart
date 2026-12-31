@@ -384,10 +384,19 @@ class _SearchHistoryDropdownState extends State<_SearchHistoryDropdown> {
                               ),
                               child: Row(
                                 children: [
-                                  const Expanded(child: Text('历史搜索')),
-                                  TextButton(
+                                  const Expanded(
+                                    child: Text(
+                                      '历史搜索',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  GlassButton.ghost(
+                                    compact: true,
                                     onPressed: widget.onClear,
-                                    child: const Text('清空'),
+                                    label: const Text('清空'),
                                   ),
                                 ],
                               ),

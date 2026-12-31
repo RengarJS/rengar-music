@@ -1,4 +1,6 @@
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/downloads.dart';
@@ -96,14 +98,18 @@ Future<void> showSongDownload(
             Widget qualityOption(String? quality) {
               final task = music.downloads.taskFor(song, quality);
               final isSelected = quality == selected && task == null;
-              return ListTile(
+              return AppListRow(
                 title: Text(
                   quality == null ? '默认音质' : music.qualityName(song, quality),
                 ),
                 subtitle: task == null ? null : Text(status(quality)!),
                 selected: isSelected,
                 trailing: task != null
-                    ? TextButton(
+                    ? GlassButton.ghost(
+                        compact: true,
+                        foregroundColor: Theme.of(
+                          dialogBodyContext,
+                        ).colorScheme.primary,
                         onPressed: () {
                           Navigator.pop(dialogContext, false);
                           if (context.mounted) {
@@ -114,10 +120,14 @@ Future<void> showSongDownload(
                             );
                           }
                         },
-                        child: const Text('查看'),
+                        label: const Text('查看'),
                       )
                     : isSelected
-                    ? const Icon(SolarIconsOutline.unread, size: 20)
+                    ? Icon(
+                        SolarIconsOutline.unread,
+                        size: 20,
+                        color: Theme.of(dialogBodyContext).colorScheme.primary,
+                      )
                     : null,
                 onTap: task == null
                     ? () => setDialogState(() => selected = quality)
@@ -151,16 +161,16 @@ Future<void> showSongDownload(
                       child: Text('正在读取下载任务…'),
                     ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        TextButton(
+                        GlassButton.ghost(
                           onPressed: () => Navigator.pop(dialogContext, false),
-                          child: const Text('取消'),
+                          label: const Text('取消'),
                         ),
                         const SizedBox(width: 8),
-                        FilledButton(
+                        GlassButton.primary(
                           onPressed:
                               snapshot.connectionState ==
                                       ConnectionState.done &&
@@ -168,7 +178,7 @@ Future<void> showSongDownload(
                                   status(selected) == null
                               ? () => Navigator.pop(dialogContext, true)
                               : null,
-                          child: const Text('下载'),
+                          label: const Text('下载'),
                         ),
                       ],
                     ),

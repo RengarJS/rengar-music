@@ -1,5 +1,7 @@
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/features/global_notifications.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
@@ -75,13 +77,13 @@ class LocalPlaylists extends StatelessWidget {
         title: const Text('删除歌单？'),
         content: Text('将删除「${playlist.name}」及其中的歌曲记录。'),
         actions: [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            label: const Text('取消'),
           ),
-          TextButton(
+          GlassButton.destructive(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
+            label: const Text('删除'),
           ),
         ],
       ),
@@ -233,12 +235,15 @@ class LocalPlaylists extends StatelessWidget {
         const LinearProgressIndicator(),
       ] else if (Portal.isLoggedIn && music.cloudError != null) ...[
         const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.errorContainer,
-              foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
-              child: const Icon(SolarIconsOutline.dangerCircle, size: 21),
+        GlassCard(
+          radius: 16,
+          child: AppListRow(
+            leading: SettingsIconBadge(
+              icon: SolarIconsOutline.dangerCircle,
+              color: Theme.of(context).colorScheme.error,
+              size: 38,
+              iconSize: 19,
+              radius: 11,
             ),
             title: const Text('云端歌单同步失败'),
             subtitle: Text(music.cloudError!),
@@ -281,23 +286,11 @@ class LocalPlaylists extends StatelessWidget {
                 ),
               ),
               if (title == '自建歌单')
-                AppGlass.inset(
-                  child: FilledButton.icon(
-                    style: ButtonStyle(
-                      backgroundColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
-                      ),
-                      foregroundColor: WidgetStatePropertyAll(
-                        Theme.of(context).colorScheme.onSurface,
-                      ),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                    ),
-                    onPressed: () => editPlaylistName(context, music),
-                    icon: const Icon(SolarIconsOutline.addCircle, size: 19),
-                    label: const Text('新建歌单'),
-                  ),
+                GlassButton.secondary(
+                  compact: true,
+                  onPressed: () => editPlaylistName(context, music),
+                  icon: const Icon(SolarIconsOutline.addCircle, size: 17),
+                  label: const Text('新建歌单'),
                 ),
             ],
           ),
@@ -335,6 +328,107 @@ class LocalPlaylists extends StatelessWidget {
                   : 1;
               final width =
                   (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+              Widget buildPlaylistLeading(LocalPlaylist playlist) {
+                final cover = !playlist.isLocal && !playlist.isFavorites
+                    ? (playlist.remotePlaylist?.artwork ??
+                          playlist.songs
+                              .map((s) => s.cover)
+                              .whereType<String>()
+                              .where((u) => u.isNotEmpty)
+                              .firstOrNull)
+                    : null;
+                if (cover != null && cover.isNotEmpty) {
+                  return SizedBox.square(
+                    dimension: 44,
+                    child: Artwork(url: cover, radius: 11),
+                  );
+                }
+                return SettingsIconBadge(
+                  icon: playlist.isLocal
+                      ? SolarIconsBold.folder
+                      : playlist.isFavorites
+                      ? SolarIconsBold.heart
+                      : SolarIconsOutline.playlistMinimalistic2,
+                  color: playlist.isFavorites
+                      ? const Color(0xffd96b7b)
+                      : playlist.isLocal
+                      ? const Color(0xff6b7a90)
+                      : null,
+                  size: 44,
+                  iconSize: 20,
+                  radius: 12,
+                );
+              }
+
+              String playlistSubtitle(LocalPlaylist playlist) =>
+                  playlist.remotePlaylist == null
+                  ? '${playlist.songs.length} 首歌曲'
+                  : playlist.remotePlaylist!.trackCount == null
+                  ? '歌曲数量未知'
+                  : '${playlist.remotePlaylist!.trackCount} 首歌曲';
+
+              VoidCallback openPlaylist(
+                BuildContext tapContext,
+                LocalPlaylist playlist,
+              ) =>
+                  () => Navigator.of(tapContext).push(
+                    desktopNavbarRoute(
+                      builder: (_) => playlist.remotePlaylist == null
+                          ? LocalPlaylistDetail(
+                              music: music,
+                              id: playlist.id,
+                              wideLayout: wideLayout,
+                            )
+                          : PlaylistDetail(
+                              music: music,
+                              playlist: playlist.remotePlaylist!,
+                              displayTitle: playlist.name,
+                              wideLayout: wideLayout,
+                            ),
+                    ),
+                  );
+
+              if (!collected && columns == 1) {
+                if (playlists.isEmpty) return const SizedBox.shrink();
+                return AppSection(
+                  dividerIndent: 72,
+                  children: [
+                    for (final playlist in playlists)
+                      Builder(
+                        builder: (rowContext) => GestureDetector(
+                          onLongPressStart: (details) => showActions(
+                            rowContext,
+                            playlist,
+                            details.globalPosition,
+                          ),
+                          onSecondaryTapDown: (details) => showActions(
+                            rowContext,
+                            playlist,
+                            details.globalPosition,
+                          ),
+                          child: AppListRow(
+                            leading: buildPlaylistLeading(playlist),
+                            title: Text(
+                              playlist.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(playlistSubtitle(playlist)),
+                            showChevron: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            minHeight: 64,
+                            onTap: openPlaylist(rowContext, playlist),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              }
+
               final cards = playlists.map((playlist) {
                 final remote = playlist.remotePlaylist;
                 final heroTag = (LocalPlaylists, playlist.id);
@@ -416,55 +510,11 @@ class LocalPlaylists extends StatelessWidget {
                                 ),
                               ),
                             )
-                          : Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  child: Icon(
-                                    playlist.isLocal
-                                        ? SolarIconsBold.folder
-                                        : playlist.isFavorites
-                                        ? SolarIconsBold.heart
-                                        : SolarIconsOutline
-                                              .playlistMinimalistic2,
-                                    size: 21,
-                                  ),
-                                ),
-                                title: Text(
-                                  playlist.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: playlist.remotePlaylist == null
-                                    ? Text('${playlist.songs.length} 首歌曲')
-                                    : Text(
-                                        playlist.remotePlaylist!.trackCount ==
-                                                null
-                                            ? '歌曲数量未知'
-                                            : '${playlist.remotePlaylist!.trackCount} 首歌曲',
-                                      ),
-                                trailing: const Icon(
-                                  SolarIconsOutline.altArrowRight,
-                                  size: 20,
-                                ),
-                                onTap: () => Navigator.of(context).push(
-                                  desktopNavbarRoute(
-                                    builder: (_) =>
-                                        playlist.remotePlaylist == null
-                                        ? LocalPlaylistDetail(
-                                            music: music,
-                                            id: playlist.id,
-                                            wideLayout: wideLayout,
-                                          )
-                                        : PlaylistDetail(
-                                            music: music,
-                                            playlist: playlist.remotePlaylist!,
-                                            displayTitle: playlist.name,
-                                            wideLayout: wideLayout,
-                                          ),
-                                  ),
-                                ),
-                              ),
+                          : AppEntryCard(
+                              leading: buildPlaylistLeading(playlist),
+                              title: playlist.name,
+                              subtitle: playlistSubtitle(playlist),
+                              onTap: openPlaylist(cardContext, playlist),
                             ),
                     ),
                   ),
@@ -486,7 +536,7 @@ class LocalPlaylists extends StatelessWidget {
                   itemBuilder: (_, index) => cards[index],
                 );
               }
-              return Wrap(spacing: 12, runSpacing: 4, children: cards);
+              return Wrap(spacing: 12, runSpacing: 10, children: cards);
             },
           ),
       ],
@@ -502,9 +552,9 @@ class LocalPlaylists extends StatelessWidget {
           icon: SolarIconsOutline.cloud,
           title: '登录后同步我的歌单',
           subtitle: '登录后即可使用「我喜欢的音乐」、自建歌单和收藏歌单',
-          action: FilledButton(
+          action: GlassButton.primary(
             onPressed: () => showPortalLoginDialog(context),
-            child: const Text('立即登录'),
+            label: const Text('立即登录'),
           ),
         ),
       ],
@@ -643,34 +693,47 @@ class _LocalPlaylistDetailState extends State<LocalPlaylistDetail> {
                     children: [
                       if (playlist?.isLocal == true) ...[
                         Wrap(
-                          spacing: 12,
+                          spacing: 10,
                           runSpacing: 8,
                           children: [
-                            OutlinedButton.icon(
+                            GlassButton.secondary(
+                              compact: true,
                               onPressed: _importing
                                   ? null
                                   : () => _import(false),
                               icon: const Icon(
                                 SolarIconsOutline.musicNote2,
-                                size: 19,
+                                size: 17,
                               ),
                               label: const Text('选择歌曲'),
                             ),
-                            OutlinedButton.icon(
+                            GlassButton.secondary(
+                              compact: true,
                               onPressed: _importing
                                   ? null
                                   : () => _import(true),
                               icon: const Icon(
                                 SolarIconsOutline.folderOpen,
-                                size: 19,
+                                size: 17,
                               ),
                               label: const Text('选择文件夹'),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        const Text('歌曲会复制到应用内，占用本机空间。导入文件夹时包含子文件夹。'),
-                        if (_importing) const LinearProgressIndicator(),
+                        Text(
+                          '歌曲会复制到应用内，占用本机空间。导入文件夹时包含子文件夹。',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                        if (_importing) ...[
+                          const SizedBox(height: 8),
+                          const LinearProgressIndicator(),
+                        ],
                         const SizedBox(height: 16),
                       ],
                       Row(

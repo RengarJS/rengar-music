@@ -1,6 +1,7 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 
 import 'dart:io';
 
@@ -74,11 +75,11 @@ class PlaybackModeMenu extends StatelessWidget {
               ),
             ),
             actions: [
-              TextButton(
+              GlassButton.ghost(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('取消'),
+                label: const Text('取消'),
               ),
-              TextButton(
+              GlassButton.primary(
                 onPressed: () {
                   final value = int.tryParse(input.trim());
                   if (value == null || value < 2 || value > 999) {
@@ -87,7 +88,7 @@ class PlaybackModeMenu extends StatelessWidget {
                   }
                   Navigator.pop(dialogContext, value);
                 },
-                child: const Text('确定'),
+                label: const Text('确定'),
               ),
             ],
           ),
@@ -447,24 +448,19 @@ class _QueueSheetState extends State<_QueueSheet> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => GlassAlertDialog(
           title: const Text('清空播放列表？'),
-          content: CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            horizontalTitleGap: 0,
-            minLeadingWidth: 0,
-            title: const Text('同时清除当前播放的歌曲'),
+          content: AppCheckRow(
+            label: '同时清除当前播放的歌曲',
             value: clearCurrent,
-            onChanged: (value) =>
-                setDialogState(() => clearCurrent = value ?? false),
-            controlAffinity: ListTileControlAffinity.leading,
+            onChanged: (value) => setDialogState(() => clearCurrent = value),
           ),
           actions: [
-            TextButton(
+            GlassButton.ghost(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('取消'),
+              label: const Text('取消'),
             ),
-            TextButton(
+            GlassButton.destructive(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('清空'),
+              label: const Text('清空'),
             ),
           ],
         ),
@@ -497,14 +493,16 @@ class _QueueSheetState extends State<_QueueSheet> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextButton.icon(
+                GlassButton.ghost(
+                  compact: true,
                   onPressed: music.queue.length < 2 ? null : _shuffleQueue,
-                  icon: const Icon(SolarIconsOutline.shuffle, size: 19),
+                  icon: const Icon(SolarIconsOutline.shuffle, size: 17),
                   label: const Text('随机排序'),
                 ),
-                TextButton(
+                GlassButton.ghost(
+                  compact: true,
                   onPressed: music.queue.isEmpty ? null : _confirmClearQueue,
-                  child: const Text('清空'),
+                  label: const Text('清空'),
                 ),
               ],
             ),

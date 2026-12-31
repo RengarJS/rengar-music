@@ -1,7 +1,7 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/features/global_notifications.dart';
@@ -34,13 +34,13 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
         title: const Text('清空日志？'),
         content: const Text('清空后将无法恢复已记录的错误信息。'),
         actions: [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            label: const Text('取消'),
           ),
-          FilledButton(
+          GlassButton.destructive(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('清空'),
+            label: const Text('清空'),
           ),
         ],
       ),
@@ -70,9 +70,9 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
         return LayoutBuilder(
           builder: (context, constraints) => ListView(
             padding: EdgeInsets.fromLTRB(
-              constraints.maxWidth < 500 ? 16 : 24,
-              16,
-              constraints.maxWidth < 500 ? 16 : 24,
+              constraints.maxWidth < 500 ? 16 : 20,
+              12,
+              constraints.maxWidth < 500 ? 16 : 20,
               32,
             ),
             children: [
@@ -83,130 +83,65 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      GlassCard(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const SettingsIconBadge(
-                                    icon: SolarIconsBold.dangerCircle,
-                                    color: Color(0xffe58530),
-                                    size: 42,
-                                    iconSize: 22,
-                                    radius: 12,
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '应用诊断',
-                                          style: theme.textTheme.titleMedium,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '记录应用和播放错误',
-                                          style: theme.textTheme.bodyMedium
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                      AppSection(
+                        title: '日志内容',
+                        footer: '日志保存在本机。复制前请检查内容，其中可能包含歌曲、音源和设备信息。',
+                        trailing: Wrap(
+                          spacing: 8,
+                          children: [
+                            GlassButton.secondary(
+                              compact: true,
+                              onPressed: loading || clearing ? null : refresh,
+                              icon: const Icon(
+                                SolarIconsOutline.refresh,
+                                size: 16,
                               ),
-                              const SizedBox(height: 16),
-                              Text(
-                                '日志保存在本机。复制前请检查内容，其中可能包含歌曲、音源和设备信息。',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
+                              label: const Text('刷新'),
+                            ),
+                            GlassButton.secondary(
+                              compact: true,
+                              onPressed: hasLog && !clearing ? clear : null,
+                              icon: const Icon(
+                                SolarIconsOutline.trashBinMinimalistic,
+                                size: 16,
                               ),
-                              const SizedBox(height: 16),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: loading || clearing
-                                        ? null
-                                        : refresh,
-                                    icon: const Icon(
-                                      SolarIconsOutline.refresh,
-                                      size: 19,
-                                    ),
-                                    label: const Text('刷新'),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: hasLog && !clearing
-                                        ? clear
-                                        : null,
-                                    icon: const Icon(
-                                      SolarIconsOutline.trashBinMinimalistic,
-                                      size: 19,
-                                    ),
-                                    label: const Text('清空日志'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                              label: const Text('清空日志'),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      GlassCard(
-                        clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('日志内容', style: theme.textTheme.titleMedium),
-                              const SizedBox(height: 16),
-                              if (loading)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 36),
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                )
-                              else if (snapshot.hasError)
-                                EmptyStateView(
-                                  icon: SolarIconsOutline.dangerCircle,
-                                  accentColor: colors.error,
-                                  title: '读取日志失败',
-                                  action: RetryRefreshButton(
-                                    tooltip: '重新读取',
-                                    onPressed: loading || clearing
-                                        ? null
-                                        : refresh,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 28,
-                                    horizontal: 16,
-                                  ),
-                                )
-                              else if (log.isEmpty)
-                                const EmptyStateView(
-                                  icon: SolarIconsOutline.checkCircle,
-                                  title: '暂无日志',
-                                  subtitle: '应用或播放出现错误时会记录在这里',
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: 28,
-                                    horizontal: 16,
-                                  ),
-                                )
-                              else
-                                _LogEntries(contents: log),
-                            ],
-                          ),
-                        ),
+                        children: [
+                          if (loading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 40),
+                              child: Center(child: CircularProgressIndicator()),
+                            )
+                          else if (snapshot.hasError)
+                            EmptyStateView(
+                              icon: SolarIconsOutline.dangerCircle,
+                              accentColor: colors.error,
+                              title: '读取日志失败',
+                              action: RetryRefreshButton(
+                                tooltip: '重新读取',
+                                onPressed: loading || clearing ? null : refresh,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 28,
+                                horizontal: 16,
+                              ),
+                            )
+                          else if (log.isEmpty)
+                            const EmptyStateView(
+                              icon: SolarIconsOutline.checkCircle,
+                              title: '暂无日志',
+                              subtitle: '应用或播放出现错误时会记录在这里',
+                              padding: EdgeInsets.symmetric(
+                                vertical: 28,
+                                horizontal: 16,
+                              ),
+                            )
+                          else
+                            _LogEntries(contents: log),
+                        ],
                       ),
                     ],
                   ),
@@ -267,59 +202,99 @@ class _LogEntries extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final entries = _parseEntries(contents);
     return Column(
       children: [
         for (var i = entries.length - 1; i >= 0; i--) ...[
-          if (i < entries.length - 1) const Divider(height: 1),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          if (i < entries.length - 1)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Divider(height: 0.5, thickness: 0.5),
+            ),
+          _LogEntryTile(
+            key: ValueKey('$i:${entries[i].title}:${entries[i].time}'),
+            entry: entries[i],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LogEntryTile extends StatefulWidget {
+  const _LogEntryTile({super.key, required this.entry});
+  final _LogEntry entry;
+
+  @override
+  State<_LogEntryTile> createState() => _LogEntryTileState();
+}
+
+class _LogEntryTileState extends State<_LogEntryTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppListRow(
+          title: Text(widget.entry.title),
+          subtitle: widget.entry.time == null ? null : Text(widget.entry.time!),
+          onTap: () => setState(() => _expanded = !_expanded),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: ExpansionTile(
-                  key: ValueKey('$i:${entries[i].title}:${entries[i].time}'),
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 16),
-                  title: Text(
-                    entries[i].title,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  subtitle: entries[i].time == null
-                      ? null
-                      : Text(entries[i].time!),
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: SelectableText(
-                        entries[i].details,
-                        style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
-                      ),
-                    ),
-                  ],
+              IconButton(
+                tooltip: '复制此条日志',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  SolarIconsOutline.documentsMinimalistic,
+                  size: 18,
                 ),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: widget.entry.raw),
+                  );
+                  if (context.mounted) {
+                    GlobalNotifications.of(context).showMessage('日志已复制');
+                  }
+                },
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: IconButton(
-                  tooltip: '复制此条日志',
-                  icon: const Icon(
-                    SolarIconsOutline.documentsMinimalistic,
-                    size: 20,
-                  ),
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(text: entries[i].raw),
-                    );
-                    if (context.mounted) {
-                      GlobalNotifications.of(context).showMessage('日志已复制');
-                    }
-                  },
+              AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: Icon(
+                  SolarIconsOutline.altArrowDown,
+                  size: 16,
+                  color: colors.onSurfaceVariant.withValues(alpha: .65),
                 ),
               ),
             ],
           ),
-        ],
+        ),
+        if (_expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: dark
+                    ? Colors.white.withValues(alpha: .045)
+                    : Colors.black.withValues(alpha: .035),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SelectableText(
+                widget.entry.details,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  height: 1.5,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

@@ -303,9 +303,11 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _SleepTimerCountdown(end: music.sleepTimerEnd!),
-                          TextButton(
+                          const SizedBox(width: 4),
+                          GlassButton.ghost(
+                            compact: true,
                             onPressed: () => Navigator.pop(sheetContext, -1),
-                            child: const Text('取消定时'),
+                            label: const Text('取消定时'),
                           ),
                         ],
                       ),
@@ -314,19 +316,19 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             Expanded(
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 10,
+                    runSpacing: 10,
                     children: [
                       for (final minutes in [10, 20, 30, 60, 90, 120])
-                        ActionChip(
-                          label: Text('$minutes 分钟'),
-                          onPressed: () => Navigator.pop(sheetContext, minutes),
+                        AppGlassChip(
+                          label: '$minutes 分钟',
+                          onTap: () => Navigator.pop(sheetContext, minutes),
                         ),
-                      ActionChip(
-                        label: const Text('自定义'),
-                        onPressed: () => Navigator.pop(sheetContext, 0),
+                      AppGlassChip(
+                        label: '自定义',
+                        onTap: () => Navigator.pop(sheetContext, 0),
                       ),
                     ],
                   ),
@@ -365,11 +367,11 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             ),
           ),
           actions: [
-            TextButton(
+            GlassButton.ghost(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
+              label: const Text('取消'),
             ),
-            TextButton(
+            GlassButton.primary(
               onPressed: () {
                 final minutes = int.tryParse(input.trim());
                 if (minutes == null || minutes < 1 || minutes > 1440) {
@@ -378,7 +380,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                 }
                 Navigator.pop(dialogContext, minutes);
               },
-              child: const Text('确定'),
+              label: const Text('确定'),
             ),
           ],
         ),

@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -91,13 +92,13 @@ class _DataManagementPageState extends State<DataManagementPage> {
           title: const Text('导入备份？'),
           content: const Text('导入会替换当前本地应用设置，无法撤销。建议先导出当前设置。'),
           actions: [
-            TextButton(
+            GlassButton.ghost(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
+              label: const Text('取消'),
             ),
-            FilledButton(
+            GlassButton.primary(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('导入'),
+              label: const Text('导入'),
             ),
           ],
         ),
@@ -138,44 +139,34 @@ class _DataManagementPageState extends State<DataManagementPage> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
     children: [
-      const GlassCard(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
+      AppSection(
+        dividerIndent: 64,
+        footer:
             '备份仅包含本地应用设置（外观、播放管理、液态玻璃、桌面歌词与缓存上限）。歌单、最近播放和听歌排行已随账号云端同步；不包含插件文件、本地歌曲、搜索历史、播放队列、下载的歌曲或音乐缓存。',
+        children: [
+          AppListRow(
+            leading: const SettingsIconBadge(
+              icon: SolarIconsBold.export,
+              color: Color(0xff4a88c7),
+            ),
+            title: const Text('导出数据'),
+            subtitle: const Text('将备份保存为 JSON 文件'),
+            showChevron: true,
+            onTap: busy ? null : exportData,
           ),
-        ),
-      ),
-      const SizedBox(height: 8),
-      GlassCard(
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            ListTile(
-              leading: const SettingsIconBadge(
-                icon: SolarIconsBold.export,
-                color: Color(0xff1683e8),
-              ),
-              title: const Text('导出数据'),
-              subtitle: const Text('将备份保存为 JSON 文件'),
-              trailing: const Icon(SolarIconsOutline.altArrowRight, size: 20),
-              onTap: busy ? null : exportData,
+          AppListRow(
+            leading: const SettingsIconBadge(
+              icon: SolarIconsBold.import,
+              color: Color(0xff4a9a79),
             ),
-            const Divider(height: 1, indent: 72, endIndent: 16),
-            ListTile(
-              leading: const SettingsIconBadge(
-                icon: SolarIconsBold.import,
-                color: Color(0xff35a072),
-              ),
-              title: const Text('导入数据'),
-              subtitle: const Text('从备份文件恢复'),
-              trailing: const Icon(SolarIconsOutline.altArrowRight, size: 20),
-              onTap: busy ? null : importData,
-            ),
-          ],
-        ),
+            title: const Text('导入数据'),
+            subtitle: const Text('从备份文件恢复'),
+            showChevron: true,
+            onTap: busy ? null : importData,
+          ),
+        ],
       ),
       if (busy)
         const Padding(

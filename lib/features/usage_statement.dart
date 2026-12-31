@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -184,30 +185,37 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    const Text(
-                      '1. 本软件仅提供音乐管理和播放工具，不提供、运营或内置任何音乐接口服务，也不存储或提供音乐资源。\n\n'
-                      '2. 音源及相关服务由用户自行选择和配置，其内容、可用性及安全性由相应第三方负责。使用第三方服务时，请遵守其使用规则并注意保护个人信息。\n\n'
-                      '3. 请尊重音乐作品及相关内容的知识产权，仅在获得合法授权或法律允许的范围内使用本软件，不得利用本软件从事侵权或其他违法活动。\n\n'
-                      '4. 本软件的数据保存在本地设备。更换设备时，可通过导出和导入功能迁移数据。',
+                    const SizedBox(height: 20),
+                    const GlassCard(
+                      radius: 18,
+                      child: Padding(
+                        padding: EdgeInsets.all(18),
+                        child: Text(
+                          '1. 本软件仅提供音乐管理和播放工具，不提供、运营或内置任何音乐接口服务，也不存储或提供音乐资源。\n\n'
+                          '2. 音源及相关服务由用户自行选择和配置，其内容、可用性及安全性由相应第三方负责。使用第三方服务时，请遵守其使用规则并注意保护个人信息。\n\n'
+                          '3. 请尊重音乐作品及相关内容的知识产权，仅在获得合法授权或法律允许的范围内使用本软件，不得利用本软件从事侵权或其他违法活动。\n\n'
+                          '4. 本软件的数据保存在本地设备。更换设备时，可通过导出和导入功能迁移数据。',
+                          style: TextStyle(height: 1.55),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     TextField(
                       controller: _confirmation,
                       enabled: !_saving,
                       onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
                         labelText: '请输入“我已阅读并同意”',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    FilledButton(
+                    GlassButton.primary(
+                      expanded: true,
                       onPressed:
                           !_saving && _confirmation.text.trim() == '我已阅读并同意'
                           ? _accept
                           : null,
-                      child: Text(_saving ? '正在保存…' : '同意并继续'),
+                      label: Text(_saving ? '正在保存…' : '同意并继续'),
                     ),
                   ],
                 ),

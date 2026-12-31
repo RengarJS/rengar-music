@@ -174,16 +174,17 @@ class _AboutPageState extends State<AboutPage> {
         ),
         const SizedBox(height: 16),
         SettingsAction(
-          child: FilledButton.tonalIcon(
+          child: GlassButton.secondary(
             key: const ValueKey('check_update_button'),
+            expanded: true,
             onPressed: _checking ? null : _checkForUpdates,
             icon: _checking
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
+                    width: 17,
+                    height: 17,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(SolarIconsOutline.cloudDownload, size: 20),
+                : const Icon(SolarIconsOutline.cloudDownload, size: 19),
             label: Text(_checking ? '正在检查更新…' : '检查更新'),
           ),
         ),
@@ -539,39 +540,48 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       case _UpdateDialogPhase.available:
         if (_asset == null) {
           return [
-            TextButton(
+            GlassButton.ghost(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('暂不更新'),
+              label: const Text('暂不更新'),
             ),
-            TextButton(onPressed: _copyReleaseUrl, child: const Text('复制链接')),
-            FilledButton(
+            GlassButton.secondary(
+              onPressed: _copyReleaseUrl,
+              label: const Text('复制链接'),
+            ),
+            GlassButton.primary(
               onPressed: _openReleasePage,
-              child: const Text('前往发布页'),
+              label: const Text('前往发布页'),
             ),
           ];
         }
         return [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('暂不更新'),
+            label: const Text('暂不更新'),
           ),
-          FilledButton(
+          GlassButton.primary(
             key: const ValueKey('confirm_update_button'),
             onPressed: _startDownload,
-            child: const Text('立即更新'),
+            label: const Text('立即更新'),
           ),
         ];
       case _UpdateDialogPhase.downloading:
         return [
-          TextButton(onPressed: _cancelAndClose, child: const Text('取消')),
+          GlassButton.secondary(
+            onPressed: _cancelAndClose,
+            label: const Text('取消'),
+          ),
         ];
       case _UpdateDialogPhase.failed:
         return [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
+            label: const Text('关闭'),
           ),
-          TextButton(onPressed: _openReleasePage, child: const Text('前往发布页')),
+          GlassButton.secondary(
+            onPressed: _openReleasePage,
+            label: const Text('前往发布页'),
+          ),
           RetryRefreshButton.compact(
             tooltip: '重新下载',
             onPressed: _startDownload,
@@ -579,31 +589,31 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         ];
       case _UpdateDialogPhase.completed:
         return [
-          TextButton(
+          GlassButton.ghost(
             onPressed: _actionBusy ? null : () => Navigator.of(context).pop(),
-            child: Text(
+            label: Text(
               _installMode == UpdateInstallMode.directInstall ? '稍后' : '关闭',
             ),
           ),
           if (widget.checkResult.platform == UpdatePlatform.android)
-            TextButton(
+            GlassButton.secondary(
               onPressed: _actionBusy ? null : _openReleasePage,
-              child: const Text('前往发布页'),
+              label: const Text('前往发布页'),
             ),
           if (_installMode == UpdateInstallMode.macosDiskImage ||
               widget.checkResult.platform == UpdatePlatform.windows)
-            TextButton(
+            GlassButton.secondary(
               onPressed: _actionBusy ? null : _revealDownloadedFile,
-              child: Text(
+              label: Text(
                 widget.checkResult.platform == UpdatePlatform.windows
                     ? '打开文件位置'
                     : '在访达中显示',
               ),
             ),
-          FilledButton(
+          GlassButton.primary(
             key: const ValueKey('update_install_button'),
             onPressed: _actionBusy ? null : _handlePrimaryInstall,
-            child: Text(_primaryButtonLabel()),
+            label: Text(_primaryButtonLabel()),
           ),
         ];
     }

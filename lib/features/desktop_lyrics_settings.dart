@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -39,11 +40,11 @@ class DesktopLyricsSettings extends StatelessWidget {
               onChanged: (value) => input = value,
             ),
             actions: [
-              TextButton(
+              GlassButton.ghost(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('取消'),
+                label: const Text('取消'),
               ),
-              TextButton(
+              GlassButton.primary(
                 onPressed: () {
                   final value = int.tryParse(input);
                   if (value == null || value < -50 || value > 50) {
@@ -52,7 +53,7 @@ class DesktopLyricsSettings extends StatelessWidget {
                   }
                   Navigator.pop(context, value.toDouble());
                 },
-                child: const Text('确定'),
+                label: const Text('确定'),
               ),
             ],
           ),
@@ -85,8 +86,8 @@ class DesktopLyricsSettings extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 10,
+                  runSpacing: 10,
                   children: [
                     for (final color in [
                       0xffffffff,
@@ -108,6 +109,7 @@ class DesktopLyricsSettings extends StatelessWidget {
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: Theme.of(context).colorScheme.outline,
+                              width: 1,
                             ),
                           ),
                         ),
@@ -129,11 +131,11 @@ class DesktopLyricsSettings extends StatelessWidget {
               ],
             ),
             actions: [
-              TextButton(
+              GlassButton.ghost(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('取消'),
+                label: const Text('取消'),
               ),
-              TextButton(
+              GlassButton.primary(
                 onPressed: () {
                   final text = input.trim().replaceFirst(RegExp(r'^#'), '');
                   final parsed = text.length == 6
@@ -145,7 +147,7 @@ class DesktopLyricsSettings extends StatelessWidget {
                   }
                   Navigator.pop(context, 0xff000000 | parsed);
                 },
-                child: const Text('确定'),
+                label: const Text('确定'),
               ),
             ],
           ),
@@ -159,6 +161,8 @@ class DesktopLyricsSettings extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: lyrics,
     builder: (context, _) {
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
       final style = lyrics.style;
       String formatOffset(double value) {
         final offset = value.round();
@@ -166,122 +170,187 @@ class DesktopLyricsSettings extends StatelessWidget {
       }
 
       Widget colorRow(String label, int value, ValueChanged<int> change) =>
-          ListTile(
+          AppListRow(
             title: Text(label),
-            trailing: CircleAvatar(
-              radius: 12,
-              backgroundColor: Color(value),
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
+            trailing: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: Color(value),
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outline, width: 1),
               ),
             ),
+            showChevron: true,
             onTap: () => _chooseColor(context, label, value, change),
           );
+
+      Widget sliderRow({
+        required String title,
+        required Widget trailing,
+        required double value,
+        required double min,
+        required double max,
+        required int divisions,
+        required String label,
+        required ValueChanged<double> onChanged,
+      }) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                trailing,
+              ],
+            ),
+            const SizedBox(height: 6),
+            AppSlider(
+              value: value,
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: label,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      );
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile(
-            title: const Text('桌面歌词'),
-            subtitle: const Text('显示可拖动的桌面歌词窗口'),
-            value: lyrics.visible,
-            onChanged: (_) => lyrics.toggle(),
-          ),
-          SwitchListTile(
-            title: const Text('锁定桌面歌词'),
-            value: style.locked,
-            onChanged: (value) =>
-                lyrics.updateStyle(style.copyWith(locked: value)),
-          ),
-          ListTile(
-            title: const Text('显示行数'),
-            trailing: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 1, label: Text('单行')),
-                ButtonSegment(value: 2, label: Text('双行')),
-              ],
-              selected: {style.lineCount},
-              onSelectionChanged: (value) =>
-                  lyrics.updateStyle(style.copyWith(lineCount: value.first)),
-            ),
-          ),
-          if (style.lineCount == 2) ...[
-            ListTile(
-              title: const Text('左右错开距离'),
-              subtitle: Slider(
-                value: style.horizontalOffset,
-                min: -50,
-                max: 50,
-                divisions: 100,
-                label: formatOffset(style.horizontalOffset),
+          AppSection(
+            title: '窗口控制',
+            children: [
+              AppSwitchRow(
+                title: const Text('桌面歌词'),
+                subtitle: const Text('显示可拖动的桌面歌词窗口'),
+                value: lyrics.visible,
+                onChanged: (_) => lyrics.toggle(),
+              ),
+              AppSwitchRow(
+                title: const Text('锁定桌面歌词'),
+                value: style.locked,
                 onChanged: (value) =>
-                    lyrics.updateStyle(style.copyWith(horizontalOffset: value)),
+                    lyrics.updateStyle(style.copyWith(locked: value)),
               ),
-              trailing: TextButton(
-                onPressed: () => _chooseOffset(context, style.horizontalOffset),
-                child: Text(formatOffset(style.horizontalOffset)),
+            ],
+          ),
+          const SizedBox(height: 18),
+          AppSection(
+            title: '排版与大小',
+            children: [
+              AppListRow(
+                title: const Text('显示行数'),
+                trailing: AppSegmentedControl<int>(
+                  options: const [
+                    (value: 1, label: '单行'),
+                    (value: 2, label: '双行'),
+                  ],
+                  selected: style.lineCount,
+                  onChanged: (value) =>
+                      lyrics.updateStyle(style.copyWith(lineCount: value)),
+                ),
               ),
-            ),
-          ],
-          ListTile(
-            title: const Text('字体大小'),
-            subtitle: Slider(
-              value: style.fontSize,
-              min: 16,
-              max: 48,
-              divisions: 32,
-              label: style.fontSize.round().toString(),
-              onChanged: (value) =>
-                  lyrics.updateStyle(style.copyWith(fontSize: value)),
-            ),
-            trailing: Text('${style.fontSize.round()}'),
-          ),
-          colorRow(
-            '字体颜色',
-            style.textColor,
-            (value) =>
-                lyrics.updateStyle(lyrics.style.copyWith(textColor: value)),
-          ),
-          colorRow(
-            '进度颜色',
-            style.highlightColor,
-            (value) => lyrics.updateStyle(
-              lyrics.style.copyWith(highlightColor: value),
-            ),
-          ),
-          colorRow(
-            '背景颜色',
-            style.backgroundColor,
-            (value) => lyrics.updateStyle(
-              lyrics.style.copyWith(backgroundColor: value),
-            ),
-          ),
-          ListTile(
-            title: const Text('背景不透明度'),
-            subtitle: Slider(
-              value: style.backgroundOpacity,
-              min: 0,
-              max: 1,
-              divisions: 100,
-              label: '${(style.backgroundOpacity * 100).round()}%',
-              onChanged: (value) =>
-                  lyrics.updateStyle(style.copyWith(backgroundOpacity: value)),
-            ),
-            trailing: Text('${(style.backgroundOpacity * 100).round()}%'),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
-                onPressed: lyrics.resetToDefaults,
-                icon: const Icon(SolarIconsOutline.restart, size: 19),
-                label: const Text('恢复默认设置'),
+              if (style.lineCount == 2)
+                sliderRow(
+                  title: '左右错开距离',
+                  value: style.horizontalOffset,
+                  min: -50,
+                  max: 50,
+                  divisions: 100,
+                  label: formatOffset(style.horizontalOffset),
+                  onChanged: (value) => lyrics.updateStyle(
+                    style.copyWith(horizontalOffset: value),
+                  ),
+                  trailing: GlassButton.secondary(
+                    compact: true,
+                    onPressed: () =>
+                        _chooseOffset(context, style.horizontalOffset),
+                    label: Text(formatOffset(style.horizontalOffset)),
+                  ),
+                ),
+              sliderRow(
+                title: '字体大小',
+                value: style.fontSize,
+                min: 16,
+                max: 48,
+                divisions: 32,
+                label: style.fontSize.round().toString(),
+                onChanged: (value) =>
+                    lyrics.updateStyle(style.copyWith(fontSize: value)),
+                trailing: Text(
+                  '${style.fontSize.round()}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          AppSection(
+            title: '颜色与外观',
+            children: [
+              colorRow(
+                '字体颜色',
+                style.textColor,
+                (value) =>
+                    lyrics.updateStyle(lyrics.style.copyWith(textColor: value)),
+              ),
+              colorRow(
+                '进度颜色',
+                style.highlightColor,
+                (value) => lyrics.updateStyle(
+                  lyrics.style.copyWith(highlightColor: value),
+                ),
+              ),
+              colorRow(
+                '背景颜色',
+                style.backgroundColor,
+                (value) => lyrics.updateStyle(
+                  lyrics.style.copyWith(backgroundColor: value),
+                ),
+              ),
+              sliderRow(
+                title: '背景不透明度',
+                value: style.backgroundOpacity,
+                min: 0,
+                max: 1,
+                divisions: 100,
+                label: '${(style.backgroundOpacity * 100).round()}%',
+                onChanged: (value) => lyrics.updateStyle(
+                  style.copyWith(backgroundOpacity: value),
+                ),
+                trailing: Text(
+                  '${(style.backgroundOpacity * 100).round()}%',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Align(
+            alignment: Alignment.centerRight,
+            child: GlassButton.secondary(
+              compact: true,
+              onPressed: lyrics.resetToDefaults,
+              icon: const Icon(SolarIconsOutline.restart, size: 17),
+              label: const Text('恢复默认设置'),
             ),
           ),
         ],

@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 class PortalProfilePage extends StatelessWidget {
   const PortalProfilePage({super.key});
@@ -17,41 +19,37 @@ class PortalProfilePage extends StatelessWidget {
       if (session == null) {
         return const SingleChildScrollView(
           child: PortalLoginPrompt(
-            icon: Icons.person_outline,
+            icon: SolarIconsOutline.userRounded,
             title: '登录后管理个人资料',
             subtitle: '登录后可以修改昵称、邮箱和密码。',
           ),
         );
       }
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          GlassCard(
-            child: Column(
-              children: [
-                ListTile(
-                  title: const Text('昵称'),
-                  subtitle: Text(
-                    session.nickname.isEmpty ? '未设置' : session.nickname,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _edit(context, _ProfileField.nickname),
+          AppSection(
+            children: [
+              AppListRow(
+                title: const Text('昵称'),
+                subtitle: Text(
+                  session.nickname.isEmpty ? '未设置' : session.nickname,
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  title: const Text('邮箱'),
-                  subtitle: Text(session.email),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _edit(context, _ProfileField.email),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  title: const Text('修改密码'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _edit(context, _ProfileField.password),
-                ),
-              ],
-            ),
+                showChevron: true,
+                onTap: () => _edit(context, _ProfileField.nickname),
+              ),
+              AppListRow(
+                title: const Text('邮箱'),
+                subtitle: Text(session.email),
+                showChevron: true,
+                onTap: () => _edit(context, _ProfileField.email),
+              ),
+              AppListRow(
+                title: const Text('修改密码'),
+                showChevron: true,
+                onTap: () => _edit(context, _ProfileField.password),
+              ),
+            ],
           ),
         ],
       );
@@ -213,11 +211,12 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
       title: Text(title),
       scrollable: true,
       content: SizedBox(
-        width: 320,
+        width: 340,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.field != _ProfileField.nickname)
+            if (widget.field != _ProfileField.nickname) ...[
               TextField(
                 controller: currentPassword,
                 enabled: !busy,
@@ -226,6 +225,8 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                 enableSuggestions: false,
                 decoration: const InputDecoration(labelText: '当前密码'),
               ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: value,
               enabled: !busy,
@@ -244,7 +245,8 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                 },
               ),
             ),
-            if (widget.field == _ProfileField.email)
+            if (widget.field == _ProfileField.email) ...[
+              const SizedBox(height: 12),
               TextField(
                 controller: code,
                 enabled: !busy,
@@ -252,28 +254,50 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                 autofillHints: const [AutofillHints.oneTimeCode],
                 decoration: InputDecoration(
                   labelText: '邮箱验证码',
-                  suffixIcon: TextButton(
-                    onPressed: busy || remaining > 0 ? null : sendCode,
-                    child: Text(remaining > 0 ? '${remaining}s 后重发' : '发送验证码'),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: GlassButton.ghost(
+                      compact: true,
+                      foregroundColor: Theme.of(context).colorScheme.primary,
+                      onPressed: busy || remaining > 0 ? null : sendCode,
+                      label: Text(
+                        remaining > 0 ? '${remaining}s 后重发' : '发送验证码',
+                      ),
+                    ),
                   ),
                 ),
               ),
-            if (notice != null) Text(notice!),
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
+            ],
+            if (notice != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                notice!,
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
+            ],
+            if (busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+            if (error != null) ...[
+              const SizedBox(height: 10),
               Text(
                 error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            ],
           ],
         ),
       ),
       actions: [
-        TextButton(
+        GlassButton.ghost(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('取消'),
+          label: const Text('取消'),
         ),
-        FilledButton(onPressed: busy ? null : save, child: const Text('保存')),
+        GlassButton.primary(
+          onPressed: busy ? null : save,
+          label: const Text('保存'),
+        ),
       ],
     );
   }

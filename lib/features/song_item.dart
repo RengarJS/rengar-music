@@ -1,4 +1,6 @@
-import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/features/sheet_header.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 
 import 'dart:async';
 
@@ -52,23 +54,32 @@ class MusicSongItem extends ConsumerStatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       elevation: 0,
-      builder: (sheetContext) => AppGlass(
-        panel: true,
-        radius: 24,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final action in availableActions)
-                  ListTile(
-                    enabled: action.onSelected != null,
-                    leading: Icon(action.icon, size: 20),
-                    title: Text(action.label),
-                    onTap: () => Navigator.pop(sheetContext, action),
+      builder: (sheetContext) => SheetBody(
+        heightFactor: null,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (index, action) in availableActions.indexed) ...[
+                if (index > 0)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 64, right: 16),
+                    child: Divider(height: 0.5, thickness: 0.5),
                   ),
+                AppListRow(
+                  enabled: action.onSelected != null,
+                  leading: SettingsIconBadge(
+                    icon: action.icon,
+                    size: 34,
+                    iconSize: 18,
+                    radius: 9,
+                  ),
+                  title: Text(action.label),
+                  onTap: () => Navigator.pop(sheetContext, action),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

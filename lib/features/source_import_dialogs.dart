@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -10,7 +11,7 @@ class SourceImportChoiceDialog extends StatelessWidget {
   Widget build(BuildContext context) => GlassAlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
-    title: Text('导入插件'),
+    title: const Text('导入插件'),
     content: SizedBox(
       width: 400,
       child: Column(
@@ -21,7 +22,7 @@ class SourceImportChoiceDialog extends StatelessWidget {
             label: '从本地导入',
             onTap: () => Navigator.pop(context, false),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _ImportOption(
             icon: SolarIconsOutline.linkRound,
             label: '从远程导入',
@@ -31,9 +32,9 @@ class SourceImportChoiceDialog extends StatelessWidget {
       ),
     ),
     actions: [
-      TextButton(
+      GlassButton.ghost(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        label: const Text('取消'),
       ),
     ],
   );
@@ -54,33 +55,51 @@ class _ImportOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Material(
-      color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, size: 22, color: colors.onPrimaryContainer),
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: .06)
+            : Colors.black.withValues(alpha: .035),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: .09)
+              : Colors.black.withValues(alpha: .065),
+          width: 0.75,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  SettingsIconBadge(icon: icon, size: 38, iconSize: 20),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    SolarIconsOutline.altArrowRight,
+                    size: 16,
+                    color: colors.onSurfaceVariant.withValues(alpha: .6),
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
-              Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
-              const SizedBox(width: 8),
-              Icon(
-                SolarIconsOutline.altArrowRight,
-                size: 20,
-                color: colors.onSurfaceVariant,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -105,7 +124,7 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
   Widget build(BuildContext context) => GlassAlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     scrollable: true,
-    title: Text('从远程导入插件'),
+    title: const Text('从远程导入插件'),
     content: SizedBox(
       width: 400,
       child: TextField(
@@ -114,22 +133,21 @@ class _RemoteSourceImportDialogState extends State<RemoteSourceImportDialog> {
         textInputAction: TextInputAction.done,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: InputDecoration(
+        decoration: const InputDecoration(
           labelText: '插件 URL',
           hintText: 'https://example.org/plugin.js',
-          prefixIcon: const Icon(SolarIconsOutline.linkRound, size: 20),
-          border: const OutlineInputBorder(),
+          prefixIcon: Icon(SolarIconsOutline.linkRound, size: 19),
         ),
         onChanged: (value) => _url = value,
         onSubmitted: (_) => _submit(),
       ),
     ),
     actions: [
-      TextButton(
+      GlassButton.ghost(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        label: const Text('取消'),
       ),
-      FilledButton(onPressed: _submit, child: const Text('导入')),
+      GlassButton.primary(onPressed: _submit, label: const Text('导入')),
     ],
   );
 }
@@ -196,7 +214,7 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
 
   Widget _buildAdapterList() {
     Widget list = ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: SingleChildScrollView(
         controller: _scrollController,
         padding: EdgeInsets.only(right: _isScrollable ? 10 : 0),
@@ -248,6 +266,7 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final maxListHeight = (MediaQuery.sizeOf(context).height * 0.42).clamp(
       160.0,
       324.0,
@@ -264,8 +283,16 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: colors.secondaryContainer.withValues(alpha: 0.45),
+                color: dark
+                    ? const Color(0xffe59b45).withValues(alpha: .12)
+                    : const Color(0xffd0822a).withValues(alpha: .09),
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: dark
+                      ? const Color(0xffe59b45).withValues(alpha: .22)
+                      : const Color(0xffd0822a).withValues(alpha: .18),
+                  width: 0.75,
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,7 +302,9 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
                     child: Icon(
                       SolarIconsOutline.shieldWarning,
                       size: 18,
-                      color: colors.onSecondaryContainer,
+                      color: dark
+                          ? const Color(0xffe8b068)
+                          : const Color(0xffa8651e),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -312,9 +341,9 @@ class _AdapterChoiceDialogState extends State<AdapterChoiceDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        GlassButton.ghost(
           onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
+          label: const Text('取消'),
         ),
       ],
     );
@@ -331,87 +360,102 @@ class _AdapterOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Material(
-      color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  SolarIconsOutline.plugCircle,
-                  size: 22,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: .06)
+            : Colors.black.withValues(alpha: .035),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: .09)
+              : Colors.black.withValues(alpha: .065),
+          width: 0.75,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  const SettingsIconBadge(
+                    icon: SolarIconsOutline.plugCircle,
+                    size: 38,
+                    iconSize: 20,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          child: Text(
-                            adapter.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ),
-                        if (adapter.version.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            constraints: const BoxConstraints(maxWidth: 76),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surface.withValues(alpha: 0.75),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              adapter.version,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                adapter.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
+                            if (adapter.version.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                constraints: const BoxConstraints(maxWidth: 76),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: dark
+                                      ? Colors.white.withValues(alpha: .08)
+                                      : Colors.black.withValues(alpha: .055),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  adapter.version,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          adapter.pluginId,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
-                        ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      adapter.pluginId,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    SolarIconsOutline.altArrowRight,
+                    size: 16,
+                    color: colors.onSurfaceVariant.withValues(alpha: .6),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Icon(
-                SolarIconsOutline.altArrowRight,
-                size: 20,
-                color: colors.onSurfaceVariant,
-              ),
-            ],
+            ),
           ),
         ),
       ),

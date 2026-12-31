@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/settings_icon.dart';
@@ -99,13 +100,13 @@ class _AudioCachePageState extends State<AudioCachePage> {
         title: const Text('清空音乐缓存？'),
         content: const Text('清空后，播放过的音乐需要重新加载。已下载的歌曲不受影响。'),
         actions: [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            label: const Text('取消'),
           ),
-          FilledButton(
+          GlassButton.destructive(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('清空'),
+            label: const Text('清空'),
           ),
         ],
       ),
@@ -124,76 +125,80 @@ class _AudioCachePageState extends State<AudioCachePage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-    children: [
-      GlassCard(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      children: [
+        AppSection(
+          title: '缓存上限',
+          footer: '超过上限时，较久未使用的音乐缓存会被自动清理。',
+          trailing: loadFailed
+              ? RetryRefreshButton.compact(
+                  tooltip: '重新读取',
+                  onPressed: loading ? null : load,
+                )
+              : null,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '缓存容量上限',
-                      style: Theme.of(context).textTheme.titleMedium,
+                  TextField(
+                    controller: limit,
+                    enabled: !loading && !busy && !loadFailed,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: '容量上限',
+                      suffixText: 'MB',
+                      helperText: '最低 500 MB',
+                      errorText: error,
                     ),
                   ),
-                  if (loadFailed)
-                    RetryRefreshButton.compact(
-                      tooltip: '重新读取',
-                      onPressed: loading ? null : load,
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: GlassButton.primary(
+                      compact: true,
+                      onPressed: loading || busy || loadFailed
+                          ? null
+                          : saveLimit,
+                      label: const Text('保存'),
                     ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              const Text('超过上限时，较久未使用的音乐缓存会被清理。'),
-              const SizedBox(height: 16),
-              TextField(
-                controller: limit,
-                enabled: !loading && !busy && !loadFailed,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: '容量上限',
-                  suffixText: 'MB',
-                  helperText: '最低 500 MB',
-                  errorText: error,
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: loading || busy || loadFailed ? null : saveLimit,
-                child: const Text('保存'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-      const SizedBox(height: 8),
-      GlassCard(
-        child: ListTile(
-          leading: const SettingsIconBadge(
-            icon: SolarIconsBold.broom,
-            color: Color(0xffe0565b),
-          ),
-          title: const Text('清空音乐缓存'),
-          subtitle: loading
-              ? null
-              : Text(
-                  used == null
-                      ? '无法读取缓存大小'
-                      : '已占用 ${(used! / AudioCache.bytesPerMegabyte).toStringAsFixed(1)} MB',
-                ),
-          trailing: const Icon(
-            SolarIconsOutline.trashBinMinimalistic,
-            size: 22,
-          ),
-          onTap: busy ? null : clear,
+        const SizedBox(height: 18),
+        AppSection(
+          children: [
+            AppListRow(
+              leading: const SettingsIconBadge(
+                icon: SolarIconsBold.broom,
+                color: Color(0xffd06a64),
+              ),
+              title: const Text('清空音乐缓存'),
+              subtitle: loading
+                  ? null
+                  : Text(
+                      used == null
+                          ? '无法读取缓存大小'
+                          : '已占用 ${(used! / AudioCache.bytesPerMegabyte).toStringAsFixed(1)} MB',
+                    ),
+              trailing: Icon(
+                SolarIconsOutline.trashBinMinimalistic,
+                size: 19,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              onTap: busy ? null : clear,
+            ),
+          ],
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

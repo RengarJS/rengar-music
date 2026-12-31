@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,34 +42,33 @@ class DesktopCloseController {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('请选择隐藏到后台或退出应用。'),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text('记住我的选择'),
+                  const SizedBox(height: 10),
+                  AppCheckRow(
+                    label: '记住我的选择',
                     value: remember,
                     onChanged: (value) =>
-                        setDialogState(() => remember = value ?? false),
+                        setDialogState(() => remember = value),
                   ),
                 ],
               ),
               actions: [
-                TextButton(
+                GlassButton.ghost(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('取消'),
+                  label: const Text('取消'),
                 ),
-                TextButton(
+                GlassButton.secondary(
                   onPressed: () => Navigator.pop(dialogContext, (
                     action: 'minimize',
                     remember: remember,
                   )),
-                  child: const Text('隐藏到后台'),
+                  label: const Text('隐藏到后台'),
                 ),
-                FilledButton(
+                GlassButton.destructive(
                   onPressed: () => Navigator.pop(dialogContext, (
                     action: 'quit',
                     remember: remember,
                   )),
-                  child: const Text('退出应用'),
+                  label: const Text('退出应用'),
                 ),
               ],
             ),
@@ -134,22 +134,12 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final cardColor = theme.brightness == Brightness.dark
-        ? colors.surfaceContainerHigh
-        : colors.surfaceContainerLowest;
-    return GlassCard(
-      margin: EdgeInsets.zero,
-      color: cardColor,
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ListTile(
+  Widget build(BuildContext context) => AppSection(
+    children: [
+      AppListRow(
         leading: const SettingsIconBadge(
           icon: SolarIconsBold.logout_2,
-          color: Color(0xffe05a52),
+          color: Color(0xffd06a64),
         ),
         title: const Text('关闭窗口时'),
         trailing: BubbleDropdown<String>(
@@ -159,11 +149,9 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
             DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
             DropdownMenuItem(value: 'quit', child: Text('退出应用')),
           ],
-          onChanged: (value) {
-            _select(value);
-          },
+          onChanged: _select,
         ),
       ),
-    );
-  }
+    ],
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 
 import 'dart:math' as math;
 import 'dart:async';
@@ -332,9 +333,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
           child: Center(
             child: Semantics(
               liveRegion: true,
-              child: Material(
-                color: scheme.inverseSurface,
-                borderRadius: BorderRadius.circular(24),
+              child: AppGlass(
+                tint: scheme.inverseSurface,
+                radius: 24,
+                panel: true,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -409,12 +411,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              AppGlass.inset(
-                child: TextButton(
-                  onPressed:
-                      widget.onCancel ?? () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
-                ),
+              GlassButton.secondary(
+                compact: true,
+                onPressed:
+                    widget.onCancel ?? () => Navigator.of(context).pop(),
+                label: const Text('取消'),
               ),
             ],
           ),
@@ -574,11 +575,10 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
           ),
-          AppGlass.inset(
-            child: TextButton(
-              onPressed: music.clearSearchHistory,
-              child: const Text('清空'),
-            ),
+          GlassButton.ghost(
+            compact: true,
+            onPressed: music.clearSearchHistory,
+            label: const Text('清空'),
           ),
         ],
       ),
@@ -588,14 +588,14 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
         runSpacing: 8,
         children: [
           for (final keyword in music.searchHistory)
-            InputChip(
-              label: Text(keyword, overflow: TextOverflow.ellipsis),
-              onPressed: () {
+            AppGlassChip(
+              label: keyword,
+              onTap: () {
                 widget.controller.text = keyword;
                 submit(keyword);
               },
               onDeleted: () => music.removeSearchHistory(keyword),
-              deleteButtonTooltipMessage: '删除 $keyword',
+              deleteTooltip: '删除 $keyword',
             ),
         ],
       ),

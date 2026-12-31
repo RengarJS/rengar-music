@@ -1,5 +1,7 @@
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,11 +82,11 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
       onSubmitted: (_) => save(),
     ),
     actions: [
-      TextButton(
+      GlassButton.ghost(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        label: const Text('取消'),
       ),
-      TextButton(onPressed: save, child: const Text('保存')),
+      GlassButton.primary(onPressed: save, label: const Text('保存')),
     ],
   );
 }
@@ -175,8 +177,9 @@ Future<void> choosePlaylistForSong(
         children: [
           SheetHeader(
             title: '添加到歌单',
-            trailing: TextButton.icon(
-              icon: const Icon(SolarIconsOutline.addCircle, size: 19),
+            trailing: GlassButton.secondary(
+              compact: true,
+              icon: const Icon(SolarIconsOutline.addCircle, size: 17),
               label: const Text('新建歌单'),
               onPressed: () async {
                 final name = await showPlaylistNameDialog(sheetContext);
@@ -222,28 +225,38 @@ Future<void> choosePlaylistForSong(
                     ),
                   );
                 }
-                return ListView(
-                  children: [
-                    ...playlists.map(
-                      (playlist) => ListTile(
-                        leading: Icon(
-                          playlist.isFavorites
-                              ? SolarIconsBold.heart
-                              : SolarIconsOutline.playlistMinimalistic2,
-                          size: 22,
-                        ),
-                        title: Text(playlist.name),
-                        subtitle: Text(
-                          playlist.songs.any(
-                                (item) => sameTrackIdentity(item, song),
-                              )
-                              ? '已添加'
-                              : '${playlist.songs.length} 首歌曲',
-                        ),
-                        onTap: () => Navigator.pop(sheetContext, playlist.id),
+                return ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: playlists.length,
+                  separatorBuilder: (_, _) => const Padding(
+                    padding: EdgeInsets.only(left: 66, right: 16),
+                    child: Divider(height: 0.5, thickness: 0.5),
+                  ),
+                  itemBuilder: (context, index) {
+                    final playlist = playlists[index];
+                    return AppListRow(
+                      leading: SettingsIconBadge(
+                        icon: playlist.isFavorites
+                            ? SolarIconsBold.heart
+                            : SolarIconsOutline.playlistMinimalistic2,
+                        color: playlist.isFavorites
+                            ? const Color(0xffd96b7b)
+                            : null,
+                        size: 38,
+                        iconSize: 19,
+                        radius: 11,
                       ),
-                    ),
-                  ],
+                      title: Text(playlist.name),
+                      subtitle: Text(
+                        playlist.songs.any(
+                              (item) => sameTrackIdentity(item, song),
+                            )
+                            ? '已添加'
+                            : '${playlist.songs.length} 首歌曲',
+                      ),
+                      onTap: () => Navigator.pop(sheetContext, playlist.id),
+                    );
+                  },
                 );
               },
             ),

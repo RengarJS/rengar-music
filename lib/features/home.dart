@@ -4,6 +4,7 @@ import 'package:rengar_music/features/portal_profile_page.dart';
 import 'package:rengar_music/features/mini_player.dart' show PlayerGlassCard;
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/glass_settings_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
@@ -222,13 +223,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
               ),
             ),
             actions: [
-              TextButton(
+              GlassButton.ghost(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消'),
+                label: const Text('取消'),
               ),
-              FilledButton(
+              GlassButton.primary(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text(action ?? '继续导入'),
+                label: Text(action ?? '继续导入'),
               ),
             ],
           ),
@@ -357,13 +358,24 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       title: Text(source.name),
       scrollable: true,
       content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (music.activationError(source) case final error?)
-            Text('无法启用：$error'),
-          for (final p in [?source.aggregate, ...source.platforms])
-            ListTile(
-              contentPadding: EdgeInsets.zero,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '无法启用：$error',
+                style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              ),
+            ),
+          for (final (index, p) in [
+            ?source.aggregate,
+            ...source.platforms,
+          ].indexed) ...[
+            if (index > 0) const Divider(height: 0.5, thickness: 0.5),
+            AppListRow(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              minHeight: 44,
               title: Text(p.name),
               subtitle: Text(
                 [
@@ -375,12 +387,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 ].join('、'),
               ),
             ),
+          ],
         ],
       ),
       actions: [
-        TextButton(
+        GlassButton.secondary(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('关闭'),
+          label: const Text('关闭'),
         ),
       ],
     ),
@@ -458,13 +471,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         title: const Text('删除插件？'),
         content: Text('将从本机移除「${source.name}」。'),
         actions: [
-          TextButton(
+          GlassButton.ghost(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            label: const Text('取消'),
           ),
-          TextButton(
+          GlassButton.destructive(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
+            label: const Text('删除'),
           ),
         ],
       ),
@@ -917,89 +930,110 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       : 1;
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
-                  final cards = <Widget>[
+                  final entries = <({
+                    IconData icon,
+                    Color color,
+                    String title,
+                    String subtitle,
+                    VoidCallback onTap,
+                  })>[
                     if (session != null) ...[
-                      Card(
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            child: Icon(SolarIconsOutline.history, size: 22),
-                          ),
-                          title: const Text('最近播放'),
-                          subtitle: const Text('找回最近听过的歌曲'),
-                          trailing: const Icon(
-                            SolarIconsOutline.altArrowRight,
-                            size: 20,
-                          ),
-                          onTap: () {
-                            music.loadRecentPlays(force: true);
-                            openPage(
-                              '最近播放',
-                              recentPlaysPage,
-                              layout: const DeviceLayout(pc: PageLayout.navbar),
-                              showAppBar: false,
-                              immersiveHeader: true,
-                            );
-                          },
-                        ),
-                      ),
-                      Card(
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            child: Icon(SolarIconsOutline.ranking, size: 22),
-                          ),
-                          title: const Text('听歌排行'),
-                          subtitle: const Text('查看常听的歌曲'),
-                          trailing: const Icon(
-                            SolarIconsOutline.altArrowRight,
-                            size: 20,
-                          ),
-                          onTap: () {
-                            music.loadPlayCounts(force: true);
-                            openPage(
-                              '听歌排行',
-                              () => PlayRankingPage(
-                                music: music,
-                                wideLayout: sideNavigation,
-                              ),
-                              layout: const DeviceLayout(pc: PageLayout.navbar),
-                              showAppBar: false,
-                              immersiveHeader: true,
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(
-                            SolarIconsOutline.downloadMinimalistic,
-                            size: 22,
-                          ),
-                        ),
-                        title: const Text('下载管理'),
-                        subtitle: const Text('查看和管理下载'),
-                        trailing: const Icon(
-                          SolarIconsOutline.altArrowRight,
-                          size: 20,
-                        ),
+                      (
+                        icon: SolarIconsOutline.history,
+                        color: const Color(0xff5b7fa6),
+                        title: '最近播放',
+                        subtitle: '找回最近听过的歌曲',
                         onTap: () {
-                          music.downloads.load();
+                          music.loadRecentPlays(force: true);
                           openPage(
-                            '下载管理',
-                            () => DownloadsView(music: music),
+                            '最近播放',
+                            recentPlaysPage,
                             layout: const DeviceLayout(pc: PageLayout.navbar),
+                            showAppBar: false,
+                            immersiveHeader: true,
                           );
                         },
                       ),
+                      (
+                        icon: SolarIconsOutline.ranking,
+                        color: const Color(0xffb88746),
+                        title: '听歌排行',
+                        subtitle: '查看常听的歌曲',
+                        onTap: () {
+                          music.loadPlayCounts(force: true);
+                          openPage(
+                            '听歌排行',
+                            () => PlayRankingPage(
+                              music: music,
+                              wideLayout: sideNavigation,
+                            ),
+                            layout: const DeviceLayout(pc: PageLayout.navbar),
+                            showAppBar: false,
+                            immersiveHeader: true,
+                          );
+                        },
+                      ),
+                    ],
+                    (
+                      icon: SolarIconsOutline.downloadMinimalistic,
+                      color: const Color(0xff4a8f7b),
+                      title: '下载管理',
+                      subtitle: '查看和管理下载',
+                      onTap: () {
+                        music.downloads.load();
+                        openPage(
+                          '下载管理',
+                          () => DownloadsView(music: music),
+                          layout: const DeviceLayout(pc: PageLayout.navbar),
+                        );
+                      },
                     ),
                   ];
+
+                  Widget entryBadge(IconData icon, Color color) =>
+                      SettingsIconBadge(
+                        icon: icon,
+                        color: color,
+                        size: 42,
+                        iconSize: 20,
+                        radius: 12,
+                      );
+
+                  if (columns == 1) {
+                    return AppSection(
+                      dividerIndent: 70,
+                      children: [
+                        for (final entry in entries)
+                          AppListRow(
+                            leading: entryBadge(entry.icon, entry.color),
+                            title: Text(entry.title),
+                            subtitle: Text(entry.subtitle),
+                            showChevron: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            minHeight: 64,
+                            onTap: entry.onTap,
+                          ),
+                      ],
+                    );
+                  }
+
                   return Wrap(
                     spacing: 12,
-                    runSpacing: 8,
+                    runSpacing: 12,
                     children: [
-                      for (final card in cards)
-                        SizedBox(width: width, child: card),
+                      for (final entry in entries)
+                        SizedBox(
+                          width: width,
+                          child: AppEntryCard(
+                            leading: entryBadge(entry.icon, entry.color),
+                            title: entry.title,
+                            subtitle: entry.subtitle,
+                            onTap: entry.onTap,
+                          ),
+                        ),
                     ],
                   );
                 },
@@ -1055,8 +1089,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                         ),
                       ),
                     ),
-                    if (songs.isNotEmpty)
-                      TextButton(
+                    if (songs.isNotEmpty) ...[
+                      GlassButton.ghost(
+                        compact: true,
                         onPressed: () async {
                           final confirmed = await showDialog<bool>(
                             context: context,
@@ -1064,13 +1099,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               title: const Text('清空最近播放？'),
                               content: const Text('将清空云端最近播放记录，不会影响听歌排行。'),
                               actions: [
-                                TextButton(
+                                GlassButton.ghost(
                                   onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('取消'),
+                                  label: const Text('取消'),
                                 ),
-                                TextButton(
+                                GlassButton.destructive(
                                   onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('清空'),
+                                  label: const Text('清空'),
                                 ),
                               ],
                             ),
@@ -1082,8 +1117,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                             message('清空最近播放失败，请重试');
                           }
                         },
-                        child: const Text('清空'),
+                        label: const Text('清空'),
                       ),
+                      const SizedBox(width: 6),
+                    ],
                     GlassPlayAllButton(
                       onPressed: songs.isEmpty
                           ? null
@@ -1113,19 +1150,17 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget searchPage() =>
       MusicSearchPage(music: music, controller: search, animateEntry: true);
   Widget sourcePage() => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
     children: [
       SettingsAction(
-        child: FilledButton.icon(
+        child: GlassButton.primary(
+          expanded: true,
           onPressed: chooseSourceImport,
-          icon: const Icon(SolarIconsOutline.addCircle, size: 20),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Text('导入插件'),
-          ),
+          icon: const Icon(SolarIconsOutline.addCircle, size: 19),
+          label: const Text('导入插件'),
         ),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
 
       if (music.sources.isEmpty)
         const EmptyStateView(
@@ -1141,108 +1176,136 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   .where((s) => s.isAdapter && s.pluginId == source.adapterId)
                   .firstOrNull;
         final scheme = Theme.of(context).colorScheme;
-        return GestureDetector(
-          onSecondaryTapDown: (details) =>
-              showSourceMenu(source, details.globalPosition, haptic: false),
-          onLongPressStart: (details) =>
-              showSourceMenu(source, details.globalPosition),
-          child: GlassCard(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          source.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      if (source.version.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          constraints: const BoxConstraints(maxWidth: 96),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: GestureDetector(
+            onSecondaryTapDown: (details) =>
+                showSourceMenu(source, details.globalPosition, haptic: false),
+            onLongPressStart: (details) =>
+                showSourceMenu(source, details.globalPosition),
+            child: GlassCard(
+              radius: 18,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
                           child: Text(
-                            source.version,
-                            maxLines: 1,
+                            source.name,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (source.version.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            constraints: const BoxConstraints(maxWidth: 96),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? Colors.white.withValues(alpha: .08)
+                                  : Colors.black.withValues(alpha: .055),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              source.version,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                        Builder(
+                          builder: (buttonContext) => IconButton(
+                            tooltip: '插件操作',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              SolarIconsOutline.menuDots,
+                              size: 20,
+                            ),
+                            onPressed: () => showSourceMenu(
+                              source,
+                              null,
+                              buttonContext: buttonContext,
+                              haptic: false,
+                            ),
                           ),
                         ),
                       ],
-                      Builder(
-                        builder: (buttonContext) => IconButton(
-                          tooltip: '插件操作',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(
-                            SolarIconsOutline.menuDots,
-                            size: 22,
-                          ),
-                          onPressed: () => showSourceMenu(
-                            source,
-                            null,
-                            buttonContext: buttonContext,
-                            haptic: false,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (source.adapterId != null)
-                    Text(
-                      adapter == null
-                          ? '适配器：${source.adapterId}（未安装）'
-                          : '适配器：${adapter.name}（${adapter.pluginId}）',
-                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (source.isAdapter)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: Text('协议适配器'),
-                        )
-                      else
-                        TextButton(
-                          onPressed: () => showCapabilities(source),
-                          child: Text(pluginType(source.platforms)),
-                        ),
-                      Expanded(
+                    if (source.adapterId != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
                         child: Text(
-                          source.author,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          adapter == null
+                              ? '适配器：${source.adapterId}（未安装）'
+                              : '适配器：${adapter.name}（${adapter.pluginId}）',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                       ),
-                      if (!source.isAdapter)
-                        Semantics(
-                          label: source.name,
-                          child: Switch(
-                            key: ValueKey('plugin-switch-${source.id}'),
-                            value: music.pluginEnabled(source),
-                            onChanged: (value) => togglePlugin(source, value),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (source.isAdapter)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? Colors.white.withValues(alpha: .06)
+                                  : Colors.black.withValues(alpha: .045),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '协议适配器',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          )
+                        else
+                          GlassButton.secondary(
+                            compact: true,
+                            onPressed: () => showCapabilities(source),
+                            label: Text(pluginType(source.platforms)),
+                          ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            source.author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                         ),
-                    ],
-                  ),
-                ],
+                        if (!source.isAdapter)
+                          Semantics(
+                            label: source.name,
+                            child: AppSwitch(
+                              key: ValueKey('plugin-switch-${source.id}'),
+                              value: music.pluginEnabled(source),
+                              onChanged: (value) => togglePlugin(source, value),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1261,63 +1324,86 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       scrollable: true,
       content: ListenableBuilder(
         listenable: music,
-        builder: (_, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final provider in platforms)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  provider.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: BubbleMenuButton<String>(
-                  tooltip: '选择${provider.name}音质',
-                  initialValue: music.qualityForPlatform(source, provider),
-                  onSelected: (value) =>
-                      music.selectPlatformQuality(source, provider, value),
-                  itemBuilder: (_) => [
-                    for (final value in provider.qualities)
-                      PopupMenuItem(
-                        value: value,
-                        child: Text(provider.qualityNames[value]!),
-                      ),
-                  ],
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 100),
-                        child: Text(
-                          provider.qualityNames[music.qualityForPlatform(
-                            source,
-                            provider,
-                          )]!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+        builder: (context, _) {
+          final scheme = Theme.of(context).colorScheme;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (index, provider) in platforms.indexed) ...[
+                if (index > 0) const Divider(height: 0.5, thickness: 0.5),
+                AppListRow(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  minHeight: 46,
+                  title: Text(
+                    provider.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: AppGlass.inset(
+                    child: BubbleMenuButton<String>(
+                      tooltip: '选择${provider.name}音质',
+                      initialValue: music.qualityForPlatform(source, provider),
+                      onSelected: (value) =>
+                          music.selectPlatformQuality(source, provider, value),
+                      itemBuilder: (_) => [
+                        for (final value in provider.qualities)
+                          PopupMenuItem(
+                            value: value,
+                            child: Text(provider.qualityNames[value]!),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 100),
+                              child: Text(
+                                provider.qualityNames[music.qualityForPlatform(
+                                  source,
+                                  provider,
+                                )]!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              SolarIconsOutline.altArrowDown,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ],
                         ),
                       ),
-                      const Icon(SolarIconsOutline.altArrowDown, size: 19),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
+              ],
+            ],
+          );
+        },
       ),
       actions: [
-        TextButton(
+        GlassButton.primary(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('完成'),
+          label: const Text('完成'),
         ),
       ],
     ),
   );
 
   Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-    child: GlassCard(child: DesktopLyricsSettings(lyrics: lyrics)),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    child: DesktopLyricsSettings(lyrics: lyrics),
   );
 
   Widget playbackSettings() => ValueListenableBuilder(
@@ -1334,63 +1420,61 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       }
 
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
-          GlassCard(
-            child: Column(
-              children: [
-                ValueListenableBuilder(
-                  valueListenable: DuoMode.style,
-                  builder: (context, style, _) => ListTile(
-                    title: const Text('播放页样式'),
-                    trailing: BubbleDropdown<PlayerStyle>(
-                      value: style,
-                      items: [
-                        for (final option in PlayerStyle.values)
-                          DropdownMenuItem(
-                            value: option,
-                            child: Text(option.label),
-                          ),
-                      ],
-                      onChanged: (value) async {
-                        if (value == style) return;
-                        try {
-                          await DuoMode.save(value);
-                        } catch (_) {
-                          if (context.mounted) {
-                            GlobalNotifications.of(context)
-                                .showMessage('保存播放页样式失败，请重试');
-                          }
+          AppSection(
+            children: [
+              ValueListenableBuilder(
+                valueListenable: DuoMode.style,
+                builder: (context, style, _) => AppListRow(
+                  title: const Text('播放页样式'),
+                  trailing: BubbleDropdown<PlayerStyle>(
+                    value: style,
+                    items: [
+                      for (final option in PlayerStyle.values)
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(option.label),
+                        ),
+                    ],
+                    onChanged: (value) async {
+                      if (value == style) return;
+                      try {
+                        await DuoMode.save(value);
+                      } catch (_) {
+                        if (context.mounted) {
+                          GlobalNotifications.of(
+                            context,
+                          ).showMessage('保存播放页样式失败，请重试');
                         }
-                      },
-                    ),
+                      }
+                    },
                   ),
                 ),
-
-                SwitchListTile(
-                  title: const Text('自动隐藏按钮'),
-                  value: buttons.enabled,
-                  onChanged: (enabled) =>
-                      save((enabled: enabled, seconds: buttons.seconds)),
-                ),
-                if (buttons.enabled)
-                  ListTile(
-                    title: const Text('无操作后隐藏'),
-                    trailing: BubbleDropdown<int>(
-                      value: buttons.seconds,
-                      items: [
-                        for (final seconds in DuoMode.delays)
-                          DropdownMenuItem(
-                            value: seconds,
-                            child: Text('$seconds 秒'),
-                          ),
-                      ],
-                      onChanged: (seconds) =>
-                          save((enabled: true, seconds: seconds)),
-                    ),
+              ),
+              AppSwitchRow(
+                title: const Text('自动隐藏按钮'),
+                value: buttons.enabled,
+                onChanged: (enabled) =>
+                    save((enabled: enabled, seconds: buttons.seconds)),
+              ),
+              if (buttons.enabled)
+                AppListRow(
+                  title: const Text('无操作后隐藏'),
+                  trailing: BubbleDropdown<int>(
+                    value: buttons.seconds,
+                    items: [
+                      for (final seconds in DuoMode.delays)
+                        DropdownMenuItem(
+                          value: seconds,
+                          child: Text('$seconds 秒'),
+                        ),
+                    ],
+                    onChanged: (seconds) =>
+                        save((enabled: true, seconds: seconds)),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ],
       );
@@ -1400,212 +1484,171 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Widget settingsPage() {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
+    final profileSection = (
+      title: '我的资料',
+      icon: SolarIconsBold.userRounded,
+      color: const Color(0xff8470b8),
+      page: () => const PortalProfilePage(),
+    );
+    final playbackSection = (
+      title: '播放管理',
+      icon: SolarIconsBold.musicNoteSlider,
+      color: const Color(0xff4a88c7),
+      page: playbackSettings,
+    );
+    final glassSection = (
+      title: '液态玻璃',
+      icon: SolarIconsBold.layers,
+      color: const Color(0xff4ba0b8),
+      page: () => const GlassSettingsPage(),
+    );
+    final lyricsSection = lyrics == null
+        ? null
+        : (
+            title: '桌面歌词设置',
+            icon: SolarIconsBold.subtitles,
+            color: const Color(0xff8e6bbf),
+            page: () => lyricsSettings(lyrics),
+          );
+    final sourceSection = (
+      title: '插件管理',
+      icon: SolarIconsBold.widgetAdd,
+      color: const Color(0xff4a80c4),
+      page: sourcePage,
+    );
+    final logSection = (
+      title: '错误日志',
+      icon: SolarIconsBold.dangerCircle,
+      color: const Color(0xffc98746),
+      page: () => const DiagnosticLogPage(),
+    );
+    final dataSection = (
+      title: '数据管理',
+      icon: SolarIconsBold.database,
+      color: const Color(0xff4a9a79),
+      page: () => DataManagementPage(
+        music: music,
+        themeController: widget.themeController,
+      ),
+    );
+    final cacheSection = (
+      title: '音乐缓存管理',
+      icon: SolarIconsBold.broom,
+      color: const Color(0xffcc676a),
+      page: () => AudioCachePage(cache: music.audioCache),
+    );
+    final aboutSection = (
+      title: '关于 RengarMusic',
+      icon: SolarIconsBold.infoCircle,
+      color: const Color(0xff5a7ec2),
+      page: aboutPage,
+    );
+
     final sections = <_SettingsSection>[
-      (
-        title: '我的资料',
-        icon: Icons.person,
-        color: const Color(0xff8b68d8),
-        page: () => const PortalProfilePage(),
-      ),
-      (
-        title: '播放管理',
-        icon: SolarIconsBold.musicNoteSlider,
-        color: const Color(0xff007aff),
-        page: playbackSettings,
-      ),
-      (
-        title: '液态玻璃',
-        icon: SolarIconsBold.layers,
-        color: const Color(0xff32ade6),
-        page: () => const GlassSettingsPage(),
-      ),
-      if (lyrics != null)
-        (
-          title: '桌面歌词设置',
-          icon: SolarIconsBold.subtitles,
-          color: const Color(0xff9b51e0),
-          page: () => lyricsSettings(lyrics),
-        ),
-      (
-        title: '插件管理',
-        icon: SolarIconsBold.widgetAdd,
-        color: const Color(0xff1683e8),
-        page: sourcePage,
-      ),
-      (
-        title: '错误日志',
-        icon: SolarIconsBold.dangerCircle,
-        color: const Color(0xffe58530),
-        page: () => const DiagnosticLogPage(),
-      ),
-      (
-        title: '数据管理',
-        icon: SolarIconsBold.database,
-        color: const Color(0xff35a072),
-        page: () => DataManagementPage(
-          music: music,
-          themeController: widget.themeController,
-        ),
-      ),
-      (
-        title: '音乐缓存管理',
-        icon: SolarIconsBold.broom,
-        color: const Color(0xffe0565b),
-        page: () => AudioCachePage(cache: music.audioCache),
-      ),
-      (
-        title: '关于 RengarMusic',
-        icon: SolarIconsBold.infoCircle,
-        color: const Color(0xff4a7ceb),
-        page: aboutPage,
-      ),
+      profileSection,
+      playbackSection,
+      glassSection,
+      ?lyricsSection,
+      sourceSection,
+      logSection,
+      dataSection,
+      cacheSection,
+      aboutSection,
     ];
     if (device.isPad || device.isPc) {
       return _SplitSettings([
         (
           title: '通用',
           icon: SolarIconsBold.settings,
-          color: const Color(0xff7e828f),
+          color: const Color(0xff7c8290),
           page: generalSettings,
         ),
         ...sections,
       ]);
     }
+
+    Widget sectionRow(_SettingsSection section) => AppListRow(
+      leading: SettingsIconBadge(icon: section.icon, color: section.color),
+      title: Text(section.title),
+      showChevron: true,
+      onTap: () => openPage(
+        section.page == aboutPage ? '关于' : section.title,
+        () => _SettingsContent(
+          title: section.title,
+          child: section.page(),
+        ),
+        showPlayer: false,
+      ),
+    );
+
     return _SettingsContent(
       title: '设置',
-      icon: SolarIconsBold.settings,
-      color: const Color(0xff7e828f),
-      child: generalSettings([
-        for (final section in sections) ...[
-          const SizedBox(height: 8),
-          GlassCard(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: SettingsIconBadge(
-                icon: section.icon,
-                color: section.color,
-              ),
-              title: Text(section.title),
-              trailing: const Icon(SolarIconsOutline.altArrowRight, size: 20),
-              onTap: () => openPage(
-                section.page == aboutPage ? '关于' : section.title,
-                () => _SettingsContent(
-                  title: section.title,
-                  icon: section.icon,
-                  color: section.color,
-                  child: section.page(),
-                ),
-                showPlayer: false,
-              ),
-            ),
+      child: generalSettings(
+        extraAppearanceRows: [sectionRow(glassSection)],
+        extraPlaybackRows: [sectionRow(playbackSection)],
+        tailSections: [
+          const SizedBox(height: 18),
+          AppSection(
+            title: '账号与音源',
+            dividerIndent: 64,
+            children: [
+              sectionRow(profileSection),
+              sectionRow(sourceSection),
+            ],
+          ),
+          const SizedBox(height: 18),
+          AppSection(
+            title: '数据与诊断',
+            dividerIndent: 64,
+            children: [
+              sectionRow(dataSection),
+              sectionRow(cacheSection),
+              sectionRow(logSection),
+            ],
+          ),
+          const SizedBox(height: 18),
+          AppSection(
+            dividerIndent: 64,
+            children: [sectionRow(aboutSection)],
           ),
         ],
-      ]),
+      ),
     );
   }
 
-  Widget generalSettings([List<Widget> links = const []]) => ListenableBuilder(
+  Widget generalSettings({
+    List<Widget> extraAppearanceRows = const [],
+    List<Widget> extraPlaybackRows = const [],
+    List<Widget> tailSections = const [],
+  }) => ListenableBuilder(
     listenable: widget.themeController,
     builder: (context, _) {
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
       final device = ref.read(deviceInfoProvider);
-      final wide = device.isPad || device.isPc;
-      final cardColor = colors.surfaceContainerLow;
+      final showAudioMixing = [
+        'ios',
+        'android',
+      ].contains(device.operatingSystem);
 
       Widget icon(IconData data, Color color) =>
           SettingsIconBadge(icon: data, color: color);
 
-      Widget group(List<Widget> children) => GlassCard(
-        margin: EdgeInsets.zero,
-        color: cardColor,
-        child: Column(
-          children: [
-            for (final (index, child) in children.indexed) ...[
-              if (index > 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: 64, right: 16),
-                  child: Divider(height: 1, color: colors.outlineVariant),
-                ),
-              child,
-            ],
-          ],
-        ),
-      );
-
-      return LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (wide) ...[
-                      GlassCard(
-                        margin: EdgeInsets.zero,
-                        color: cardColor,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: constraints.maxHeight < 500
-                              ? Row(
-                                  children: [
-                                    icon(
-                                      SolarIconsBold.settings,
-                                      const Color(0xff7e828f),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        '通用',
-                                        style: theme.textTheme.titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    icon(
-                                      SolarIconsBold.settings,
-                                      const Color(0xff7e828f),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      '通用',
-                                      style: theme.textTheme.titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '管理外观、播放和应用偏好设置。',
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                    group([
-                      ListTile(
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSection(
+                    title: '外观与显示',
+                    dividerIndent: 64,
+                    children: [
+                      AppListRow(
                         leading: icon(
                           SolarIconsBold.moonStars,
-                          const Color(0xff5856d6),
+                          const Color(0xff6b6cb8),
                         ),
                         title: const Text('外观'),
                         trailing: BubbleDropdown<ThemeMode>(
@@ -1621,15 +1664,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 ),
                               ),
                           ],
-                          onChanged: (mode) {
-                            widget.themeController.selectMode(mode);
-                          },
+                          onChanged: widget.themeController.selectMode,
                         ),
                       ),
-                      ListTile(
+                      AppListRow(
                         leading: icon(
                           SolarIconsBold.palette2,
-                          const Color(0xffff9500),
+                          const Color(0xffc99242),
                         ),
                         title: const Text('主题色'),
                         trailing: BubbleDropdown<AppThemeColor>(
@@ -1642,9 +1683,19 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      CircleAvatar(
-                                        radius: 7,
-                                        backgroundColor: color.seed,
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: color.seed,
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: .35,
+                                            ),
+                                            width: 0.8,
+                                          ),
+                                        ),
                                       ),
                                       const SizedBox(width: 8),
                                       Text(color.label),
@@ -1653,57 +1704,60 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                                 ),
                               )
                               .toList(),
-                          onChanged: (color) {
-                            widget.themeController.select(color);
-                          },
+                          onChanged: widget.themeController.select,
                         ),
                       ),
-                    ]),
-                    if ([
-                      'ios',
-                      'android',
-                    ].contains(device.operatingSystem)) ...[
-                      const SizedBox(height: 20),
-                      group([
-                        ListenableBuilder(
-                          listenable: audioMixing,
-                          builder: (context, _) => SwitchListTile(
-                            secondary: icon(
-                              SolarIconsBold.layers,
-                              const Color(0xffff3b30),
-                            ),
-                            title: const Text('与其他应用同时播放'),
-                            value: audioMixing.enabled,
-                            onChanged: (value) async {
-                              try {
-                                await audioMixing.select(
-                                  value,
-                                  playing: music.player.playing,
-                                );
-                              } catch (_) {
-                                if (context.mounted) {
-                                  GlobalNotifications.of(context)
-                                      .showMessage('设置播放方式失败，请重试');
+                      ...extraAppearanceRows,
+                    ],
+                  ),
+                  if (extraPlaybackRows.isNotEmpty || showAudioMixing) ...[
+                    const SizedBox(height: 18),
+                    AppSection(
+                      title: '播放',
+                      dividerIndent: 64,
+                      children: [
+                        ...extraPlaybackRows,
+                        if (showAudioMixing)
+                          ListenableBuilder(
+                            listenable: audioMixing,
+                            builder: (context, _) => AppSwitchRow(
+                              leading: icon(
+                                SolarIconsBold.layers,
+                                const Color(0xffcc676a),
+                              ),
+                              title: const Text('与其他应用同时播放'),
+                              value: audioMixing.enabled,
+                              onChanged: (value) async {
+                                try {
+                                  await audioMixing.select(
+                                    value,
+                                    playing: music.player.playing,
+                                  );
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    GlobalNotifications.of(
+                                      context,
+                                    ).showMessage('设置播放方式失败，请重试');
+                                  }
                                 }
-                              }
-                            },
+                              },
+                            ),
                           ),
-                        ),
-                      ]),
-                    ],
-                    if (device.isPc &&
-                        (device.operatingSystem == 'windows' ||
-                            device.operatingSystem == 'macos')) ...[
-                      const SizedBox(height: 16),
-                      const DesktopCloseSetting(),
-                    ],
-                    ...links,
+                      ],
+                    ),
                   ],
-                ),
+                  if (device.isPc &&
+                      (device.operatingSystem == 'windows' ||
+                          device.operatingSystem == 'macos')) ...[
+                    const SizedBox(height: 18),
+                    const DesktopCloseSetting(),
+                  ],
+                  ...tailSections,
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     },
   );
@@ -1733,6 +1787,7 @@ class _SplitSettings extends StatefulWidget {
 }
 
 class _SplitSettingsState extends State<_SplitSettings> {
+  static const _itemHeight = 46.0;
   int selected = 0;
   var navigator = GlobalKey<NavigatorState>();
 
@@ -1772,84 +1827,136 @@ class _SplitSettingsState extends State<_SplitSettings> {
     final colors = Theme.of(context).colorScheme;
     final activeSection = widget.sections[selected];
     return LayoutBuilder(
-      builder: (context, constraints) => ColoredBox(
-        color: colors.surface,
-        child: Row(
-          children: [
-            Container(
-              width: (constraints.maxWidth * .3).clamp(184.0, 300.0),
-              margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
-              child: Material(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(24),
-                clipBehavior: Clip.antiAlias,
-                child: AppGlass(
-                  radius: 24,
-                  panel: true,
-                  child: ListView(
+      builder: (context, constraints) {
+        final sidebarWidth = (constraints.maxWidth * .28).clamp(192.0, 268.0);
+        return ColoredBox(
+          color: colors.surface,
+          child: Row(
+            children: [
+              Container(
+                width: sidebarWidth,
+                margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
+                child: GlassCard(
+                  radius: 22,
+                  child: SingleChildScrollView(
                     primary: false,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 16,
+                      vertical: 12,
                     ),
-                    children: [
-                      for (final (index, section) in widget.sections.indexed)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
+                    child: LayoutBuilder(
+                      builder: (context, inner) => Stack(
+                        children: [
+                          AnimatedPositioned(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            left: 0,
+                            right: 0,
+                            top: selected * _itemHeight + 3,
+                            height: _itemHeight - 6,
+                            child: IgnorePointer(
+                              child: AppGlass(
+                                key: const ValueKey(
+                                  'settings_sidebar_indicator',
+                                ),
+                                clear: true,
+                                radius: 13,
+                                capsules: [
+                                  Rect.fromLTWH(
+                                    0,
+                                    0,
+                                    inner.maxWidth,
+                                    _itemHeight - 6,
+                                  ),
+                                ],
+                                child: const SizedBox.expand(),
+                              ),
                             ),
-                            minLeadingWidth: 32,
-                            horizontalTitleGap: 12,
-                            leading: SettingsIconBadge(
-                              icon: section.icon,
-                              color: section.color,
-                            ),
-                            title: Text(section.title),
-                            selected: selected == index,
-                            selectedColor: colors.primary,
-                            selectedTileColor: colors.surfaceContainerHighest,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            onTap: () => select(index),
                           ),
-                        ),
-                    ],
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final (index, section)
+                                  in widget.sections.indexed)
+                                SizedBox(
+                                  height: _itemHeight,
+                                  child: InsetGlassButton(
+                                    selected: selected == index,
+                                    border: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    onTap: () => select(index),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SettingsIconBadge(
+                                            icon: section.icon,
+                                            color: section.color,
+                                            size: 28,
+                                            iconSize: 15,
+                                            radius: 8,
+                                          ),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Text(
+                                              section.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: selected == index
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                                color: selected == index
+                                                    ? colors.onSurface
+                                                    : colors.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: NavigatorPopHandler<Object?>(
-                onPopWithResult: (result) =>
-                    navigator.currentState?.pop(result),
-                child: Navigator(
-                  key: navigator,
-                  pages: [
-                    MaterialPage<void>(
-                      child: Scaffold(
-                        backgroundColor: colors.surface,
-                        body: selected == 0
-                            ? activeSection.page()
-                            : _SettingsContent(
-                                title: activeSection.title,
-                                icon: activeSection.icon,
-                                color: activeSection.color,
-                                showHeader: true,
-                                child: activeSection.page(),
-                              ),
+              Expanded(
+                child: NavigatorPopHandler<Object?>(
+                  onPopWithResult: (result) =>
+                      navigator.currentState?.pop(result),
+                  child: Navigator(
+                    key: navigator,
+                    pages: [
+                      MaterialPage<void>(
+                        child: Scaffold(
+                          backgroundColor: colors.surface,
+                          body: _SettingsContent(
+                            title: activeSection.title,
+                            showHeader: true,
+                            child: activeSection.page(),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                  onDidRemovePage: (_) {},
+                    ],
+                    onDidRemovePage: (_) {},
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1857,15 +1964,11 @@ class _SplitSettingsState extends State<_SplitSettings> {
 class _SettingsContent extends StatelessWidget {
   const _SettingsContent({
     required this.title,
-    required this.icon,
-    required this.color,
     required this.child,
     this.showHeader = false,
   });
 
   final String title;
-  final IconData icon;
-  final Color color;
   final Widget child;
   final bool showHeader;
 
@@ -1873,52 +1976,28 @@ class _SettingsContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final cardColor = colors.surfaceContainerLow;
-    return Theme(
-      data: theme.copyWith(
-        cardTheme: CardThemeData(
-          color: cardColor,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          clipBehavior: Clip.antiAlias,
-        ),
-      ),
-      child: Material(
-        color: colors.surface,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: [
-                if (showHeader)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: GlassCard(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            SettingsIconBadge(icon: icon, color: color),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+    return Material(
+      color: colors.surface,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showHeader)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 4),
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                Expanded(child: child),
-              ],
-            ),
+                ),
+              Expanded(child: child),
+            ],
           ),
         ),
       ),

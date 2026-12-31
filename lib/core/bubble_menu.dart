@@ -105,53 +105,68 @@ Future<T?> showBubbleMenu<T>({
                     child: ScaleTransition(
                       scale: Tween(begin: .88, end: 1.0).animate(progress),
                       alignment: Alignment((x - left) * 2 / w - 1, up ? 1 : -1),
-                      child: PhysicalShape(
-                        key: menuKey,
-                        color: Colors.transparent,
-                        elevation: 0,
-                        clipBehavior: Clip.antiAlias,
-                        clipper: BubbleClipper(
-                          (size) => Offset(x - left, up ? size.height : 0),
-                        ),
-                        child: AppGlass(
-                          radius: 0,
-                          panel: true,
-                          tint: theme.popupMenuTheme.color,
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              top: up ? 4 : 12,
-                              bottom: up ? 12 : 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: theme.brightness == Brightness.dark
+                                    ? .42
+                                    : .14,
+                              ),
+                              blurRadius: 28,
+                              offset: const Offset(0, 10),
                             ),
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: Semantics(
-                                role: SemanticsRole.menu,
-                                scopesRoute: true,
-                                namesRoute: true,
-                                explicitChildNodes: true,
-                                label: MaterialLocalizations.of(ctx)
-                                    .popupMenuLabel,
-                                child: SingleChildScrollView(
-                                  primary: false,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (final item in items)
-                                        if (initialValue != null &&
-                                            item.represents(initialValue))
-                                          Semantics(
-                                            selected: true,
-                                            child: Ink(
-                                              color: theme.colorScheme.primary
-                                                  .withValues(alpha: .12),
-                                              child: item,
-                                            ),
-                                          )
-                                        else
-                                          item,
-                                    ],
+                          ],
+                        ),
+                        child: PhysicalShape(
+                          key: menuKey,
+                          color: Colors.transparent,
+                          elevation: 0,
+                          clipBehavior: Clip.antiAlias,
+                          clipper: BubbleClipper(
+                            (size) => Offset(x - left, up ? size.height : 0),
+                          ),
+                          child: AppGlass(
+                            radius: 0,
+                            panel: true,
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: up ? 4 : 12,
+                                bottom: up ? 12 : 4,
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Semantics(
+                                  role: SemanticsRole.menu,
+                                  scopesRoute: true,
+                                  namesRoute: true,
+                                  explicitChildNodes: true,
+                                  label: MaterialLocalizations.of(
+                                    ctx,
+                                  ).popupMenuLabel,
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (final item in items)
+                                          if (initialValue != null &&
+                                              item.represents(initialValue))
+                                            Semantics(
+                                              selected: true,
+                                              child: Ink(
+                                                color: theme.colorScheme.primary
+                                                    .withValues(alpha: .12),
+                                                child: item,
+                                              ),
+                                            )
+                                          else
+                                            item,
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -195,7 +210,9 @@ class BubbleMenuButton<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final button = InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(999),
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
       onTap: !enabled
           ? null
           : () async {
@@ -223,22 +240,44 @@ class BubbleDropdown<T> extends StatelessWidget {
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T> onChanged;
   @override
-  Widget build(BuildContext context) => BubbleMenuButton<T>(
-    initialValue: value,
-    onSelected: onChanged,
-    itemBuilder: (_) => [
-      for (final item in items)
-        PopupMenuItem(value: item.value, child: item.child),
-    ],
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          items.firstWhere((item) => item.value == value).child,
-          const Icon(SolarIconsOutline.altArrowDown, size: 19),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AppGlass.inset(
+      child: BubbleMenuButton<T>(
+        initialValue: value,
+        onSelected: onChanged,
+        itemBuilder: (_) => [
+          for (final item in items)
+            PopupMenuItem(value: item.value, child: item.child),
         ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DefaultTextStyle(
+                  style: (theme.textTheme.bodyMedium ?? const TextStyle())
+                      .copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurface,
+                      ),
+                  child: items.firstWhere((item) => item.value == value).child,
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  SolarIconsOutline.altArrowDown,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

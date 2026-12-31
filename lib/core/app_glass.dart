@@ -14,7 +14,9 @@ class AppGlass extends ConsumerWidget {
     this.panel = false,
     this.clear = false,
     this.capsules,
+    this.showRim,
   });
+
   const AppGlass.inset({Key? key, required Widget child})
     : this(key: key, child: child, radius: 28, clear: true, capsules: const []);
 
@@ -28,15 +30,41 @@ class AppGlass extends ConsumerWidget {
     ),
   );
 
+  /// Single source of truth for all modal, dialog, bottom sheet, side sheet,
+  /// dropdown, and popup glass backgrounds.
+  static Color overlayTint(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return theme.dialogTheme.backgroundColor ??
+        (dark ? const Color(0xff242426) : const Color(0xfff9f9fb));
+  }
+
+  /// Subtle specular hairline rim around rounded liquid glass surfaces.
+  static Color rimColor(BuildContext context, {Color? accent}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (accent != null) {
+      return Color.lerp(
+        accent,
+        dark ? Colors.white : Colors.white,
+        dark ? .35 : .45,
+      )!.withValues(alpha: dark ? .30 : .42);
+    }
+    return dark
+        ? Colors.white.withValues(alpha: .13)
+        : Colors.black.withValues(alpha: .08);
+  }
+
   final List<Rect>? capsules;
   final Widget child;
   final double radius;
   final Color? tint;
   final bool panel, clear;
+  final bool? showRim;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
+    final drawRim = showRim ?? (capsules == null && !clear && radius > 0);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -45,15 +73,27 @@ class AppGlass extends ConsumerWidget {
             child: ValueListenableBuilder(
               valueListenable: GlassSettings.current,
               builder: (context, settings, child) {
-                final color = tint ?? Theme.of(context).colorScheme.surface;
+                final theme = Theme.of(context);
+                final dark = theme.brightness == Brightness.dark;
+                final color =
+                    tint ??
+                    (panel ? overlayTint(context) : theme.colorScheme.surface);
                 if (!settings.enabled) {
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       color: capsules == null ? color : null,
                       border: capsules == null
-                          ? null
+                          ? drawRim
+                                ? Border.all(
+                                    color: rimColor(context),
+                                    width: 0.85,
+                                  )
+                                : null
                           : Border.all(
-                              color: Theme.of(context).colorScheme.outline,
+                              color: theme.colorScheme.outline.withValues(
+                                alpha: .6,
+                              ),
+                              width: 0.9,
                             ),
                       borderRadius: BorderRadius.circular(radius),
                     ),
@@ -64,17 +104,17 @@ class AppGlass extends ConsumerWidget {
                   return CustomPaint(
                     painter: _InsetCapsules(
                       shapes,
-                      Theme.of(context).brightness == Brightness.dark,
+                      dark,
                       settings[GlassParameter.light] / 100,
                     ),
                   );
                 }
                 final opacity = 1 - settings[GlassParameter.transparency] / 100;
-                // Keep text on modal surfaces readable over other text.
+                // Keep text on modal surfaces readable over underlying content.
                 final alpha = clear
                     ? 0.0
                     : panel
-                    ? .60 + .40 * opacity
+                    ? (dark ? .68 : .74) + (dark ? .32 : .26) * opacity
                     : opacity;
                 final optics = glass.LiquidGlassSettings(
                   blur: settings[GlassParameter.blur].toDouble(),
@@ -82,7 +122,7 @@ class AppGlass extends ConsumerWidget {
                   refractiveIndex: settings[GlassParameter.refraction] / 100,
                   lightIntensity: settings[GlassParameter.light] / 100,
                 );
-                return glass.AdaptiveGlass(
+                final surface = glass.AdaptiveGlass(
                   // Simulator Metal cannot bind the premium shader's buffers.
                   quality: isSimulator
                       ? glass.GlassQuality.minimal
@@ -90,6 +130,22 @@ class AppGlass extends ConsumerWidget {
                   shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
                   settings: optics,
                   child: ColoredBox(color: color.withValues(alpha: alpha)),
+                );
+                if (!drawRim) return surface;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    surface,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(radius),
+                        border: Border.all(
+                          color: rimColor(context),
+                          width: 0.85,
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -121,6 +177,7 @@ class InsetGlassIconButton extends StatelessWidget {
     final primary = Theme.of(context).colorScheme.primary;
     return ButtonStyle(
       padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      splashFactory: NoSplash.splashFactory,
       shape: WidgetStatePropertyAll(_InsetCircleBorder(diameter)),
       overlayColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) return Colors.transparent;
@@ -182,13 +239,21 @@ class InsetGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: onTap,
       customBorder: border,
       mouseCursor: SystemMouseCursors.click,
-      hoverColor: selected ? Colors.transparent : null,
-      splashColor: primary.withValues(alpha: .12),
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      hoverColor: selected
+          ? Colors.transparent
+          : (dark
+                ? Colors.white.withValues(alpha: .04)
+                : Colors.black.withValues(alpha: .03)),
+      highlightColor: dark
+          ? Colors.white.withValues(alpha: .07)
+          : Colors.black.withValues(alpha: .05),
       child: child,
     );
   }
@@ -259,32 +324,133 @@ class _InsetCapsules extends CustomPainter {
       shapes != old.shapes || dark != old.dark || light != old.light;
 }
 
-// Keep Material's title, content, actions and accessibility layout.
-class GlassAlertDialog extends AlertDialog {
+/// Unified Apple Liquid Glass alert dialog used everywhere across the app.
+class GlassAlertDialog extends StatelessWidget {
   const GlassAlertDialog({
     super.key,
-    super.title,
-    super.content,
-    super.actions,
-    super.contentPadding,
-    super.insetPadding,
-    super.scrollable,
+    this.title,
+    this.content,
+    this.actions,
+    this.contentPadding,
+    this.insetPadding,
+    this.scrollable = false,
   });
+
+  final Widget? title;
+  final Widget? content;
+  final List<Widget>? actions;
+  final EdgeInsetsGeometry? contentPadding;
+  final EdgeInsets? insetPadding;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
-    final dialog = super.build(context);
-    if (dialog is! Dialog || dialog.child == null) return dialog;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final hasTitle = title != null;
+    final hasContent = content != null;
+    final hasActions = actions != null && actions!.isNotEmpty;
+
+    Widget? contentWidget;
+    if (hasContent) {
+      final padded = Padding(
+        padding:
+            contentPadding ??
+            EdgeInsets.fromLTRB(
+              22,
+              hasTitle ? 0 : 22,
+              22,
+              hasActions ? 18 : 22,
+            ),
+        child: DefaultTextStyle(
+          style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+            color: scheme.onSurface.withValues(alpha: .88),
+            height: 1.5,
+          ),
+          child: content!,
+        ),
+      );
+      contentWidget = Flexible(
+        child: scrollable ? SingleChildScrollView(child: padded) : padded,
+      );
+    }
+
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      insetPadding: dialog.insetPadding,
-      semanticsRole: dialog.semanticsRole,
-      child: AppGlass(radius: 28, panel: true, child: dialog.child!),
+      insetPadding:
+          insetPadding ??
+          const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .45 : .14),
+                blurRadius: 36,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          child: AppGlass(
+            radius: 26,
+            panel: true,
+            child: IntrinsicWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasTitle)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        22,
+                        22,
+                        22,
+                        hasContent ? 12 : (hasActions ? 16 : 22),
+                      ),
+                      child: Semantics(
+                        header: true,
+                        child: DefaultTextStyle(
+                          style:
+                              (theme.textTheme.titleLarge ?? const TextStyle())
+                                  .copyWith(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: scheme.onSurface,
+                                  ),
+                          child: title!,
+                        ),
+                      ),
+                    ),
+                  ?contentWidget,
+                  if (hasActions)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                      child: OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        spacing: 8,
+                        overflowSpacing: 8,
+                        overflowAlignment: OverflowBarAlignment.end,
+                        children: actions!,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
+/// Clean Apple inset-grouped surface card for scrolling content sections.
+/// Keeps content crisp and avoids glass-on-glass refraction conflicts with
+/// interactive glass controls inside.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -294,26 +460,287 @@ class GlassCard extends StatelessWidget {
     this.color,
     this.elevation,
     this.shape,
+    this.radius = 18,
   });
+
   final Widget child;
   final EdgeInsetsGeometry? margin;
   final Clip? clipBehavior;
   final Color? color;
   final double? elevation;
   final ShapeBorder? shape;
+  final double radius;
+
   @override
-  Widget build(BuildContext context) => Card(
-    margin: margin,
-    clipBehavior: clipBehavior ?? Clip.antiAlias,
-    color: color ?? CardTheme.of(context).color,
-    elevation: elevation ?? 0,
-    shape: shape,
-    child: AppGlass(
-      panel: true,
-      tint: color ?? CardTheme.of(context).color,
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = color ?? scheme.surfaceContainerLow;
+    final borderRadius = shape is RoundedRectangleBorder
+        ? (shape as RoundedRectangleBorder).borderRadius
+        : BorderRadius.circular(radius);
+
+    final container = DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: .08)
+              : Colors.black.withValues(alpha: .06),
+          width: 0.75,
+        ),
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: .03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        clipBehavior: clipBehavior ?? Clip.antiAlias,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+    );
+    if (margin == null || margin == EdgeInsets.zero) return container;
+    return Padding(padding: margin!, child: container);
+  }
+}
+
+enum _GlassButtonVariant { primary, secondary, destructive, ghost }
+
+/// Unified Apple Liquid Glass button system replacing raw Material buttons.
+class GlassButton extends StatefulWidget {
+  const GlassButton.primary({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.icon,
+    this.compact = false,
+    this.expanded = false,
+    this.radius = 999,
+    this.foregroundColor,
+  }) : _variant = _GlassButtonVariant.primary;
+
+  const GlassButton.secondary({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.icon,
+    this.compact = false,
+    this.expanded = false,
+    this.radius = 999,
+    this.foregroundColor,
+  }) : _variant = _GlassButtonVariant.secondary;
+
+  const GlassButton.destructive({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.icon,
+    this.compact = false,
+    this.expanded = false,
+    this.radius = 999,
+    this.foregroundColor,
+  }) : _variant = _GlassButtonVariant.destructive;
+
+  const GlassButton.ghost({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.icon,
+    this.compact = false,
+    this.expanded = false,
+    this.radius = 999,
+    this.foregroundColor,
+  }) : _variant = _GlassButtonVariant.ghost;
+
+  final VoidCallback? onPressed;
+  final Widget label;
+  final Widget? icon;
+  final bool compact;
+  final bool expanded;
+  final double radius;
+  final Color? foregroundColor;
+  final _GlassButtonVariant _variant;
+
+  @override
+  State<GlassButton> createState() => _GlassButtonState();
+}
+
+class _GlassButtonState extends State<GlassButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value && mounted) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final enabled = widget.onPressed != null;
+    final pad = widget.compact
+        ? const EdgeInsets.symmetric(horizontal: 13, vertical: 7)
+        : const EdgeInsets.symmetric(horizontal: 18, vertical: 10);
+    final minHeight = widget.compact ? 34.0 : 40.0;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(widget.radius),
+    );
+
+    if (widget._variant == _GlassButtonVariant.ghost) {
+      final fg =
+          widget.foregroundColor ??
+          (enabled
+              ? scheme.onSurfaceVariant
+              : scheme.onSurfaceVariant.withValues(alpha: .42));
+      final style = ButtonStyle(
+        foregroundColor: WidgetStatePropertyAll(fg),
+        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+        splashFactory: NoSplash.splashFactory,
+        padding: WidgetStatePropertyAll(pad),
+        minimumSize: WidgetStatePropertyAll(
+          Size(widget.expanded ? double.infinity : 0, minHeight),
+        ),
+        tapTargetSize: widget.compact
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
+        shape: WidgetStatePropertyAll(shape),
+        textStyle: WidgetStatePropertyAll(
+          TextStyle(
+            fontSize: widget.compact ? 13.5 : 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Colors.transparent;
+          if (states.contains(WidgetState.pressed)) {
+            return dark
+                ? Colors.white.withValues(alpha: .10)
+                : Colors.black.withValues(alpha: .07);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return dark
+                ? Colors.white.withValues(alpha: .06)
+                : Colors.black.withValues(alpha: .04);
+          }
+          return Colors.transparent;
+        }),
+      );
+      return widget.icon != null
+          ? TextButton.icon(
+              onPressed: widget.onPressed,
+              style: style,
+              icon: widget.icon!,
+              label: widget.label,
+            )
+          : TextButton(
+              onPressed: widget.onPressed,
+              style: style,
+              child: widget.label,
+            );
+    }
+
+    final isPrimary = widget._variant == _GlassButtonVariant.primary;
+    final isDestructive = widget._variant == _GlassButtonVariant.destructive;
+    final red = dark ? const Color(0xffff6961) : const Color(0xffd93025);
+    final fgColor =
+        widget.foregroundColor ??
+        (isPrimary
+            ? scheme.primary
+            : isDestructive
+            ? red
+            : scheme.onSurface);
+    final pressAccent = isPrimary
+        ? scheme.primary
+        : isDestructive
+        ? red
+        : (dark ? Colors.white : Colors.black);
+    final buttonHeight = widget.compact ? 34.0 : 42.0;
+
+    final style = ButtonStyle(
+      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+      foregroundColor: WidgetStatePropertyAll(fgColor),
+      elevation: const WidgetStatePropertyAll(0),
+      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+      splashFactory: NoSplash.splashFactory,
+      padding: WidgetStatePropertyAll(pad),
+      minimumSize: WidgetStatePropertyAll(
+        Size(widget.expanded ? double.infinity : 0, buttonHeight),
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const WidgetStatePropertyAll(StadiumBorder()),
+      textStyle: WidgetStatePropertyAll(
+        TextStyle(
+          fontSize: widget.compact ? 13.5 : 14.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
+      ),
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return Colors.transparent;
+        if (states.contains(WidgetState.pressed)) {
+          return pressAccent.withValues(
+            alpha: isPrimary || isDestructive ? .14 : (dark ? .10 : .07),
+          );
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return pressAccent.withValues(
+            alpha: isPrimary || isDestructive ? .07 : (dark ? .06 : .04),
+          );
+        }
+        return Colors.transparent;
+      }),
+    );
+
+    final button = widget.icon != null
+        ? FilledButton.icon(
+            onPressed: widget.onPressed,
+            style: style,
+            icon: widget.icon!,
+            label: widget.label,
+          )
+        : FilledButton(
+            onPressed: widget.onPressed,
+            style: style,
+            child: widget.label,
+          );
+
+    final glassSurface = AppGlass(
+      clear: true,
+      radius: widget.radius,
+      capsules: const [],
+      child: button,
+    );
+
+    final animated = Listener(
+      onPointerDown: enabled ? (_) => _setPressed(true) : null,
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1.0 : 0.45,
+          duration: const Duration(milliseconds: 140),
+          child: glassSurface,
+        ),
+      ),
+    );
+
+    return widget.expanded
+        ? SizedBox(width: double.infinity, child: animated)
+        : animated;
+  }
 }
 
 class GlassPlayAllButton extends StatelessWidget {
@@ -321,26 +748,12 @@ class GlassPlayAllButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return AppGlass(
-      radius: 24,
-      tint: colors.primaryContainer,
-      panel: true,
-      child: FilledButton.icon(
-        style: ButtonStyle(
-          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-          foregroundColor: WidgetStatePropertyAll(colors.onPrimaryContainer),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 12),
-          ),
-        ),
-        onPressed: onPressed,
-        icon: const Icon(SolarIconsBold.play, size: 18),
-        label: const Text('播放全部'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => GlassButton.primary(
+    compact: true,
+    onPressed: onPressed,
+    icon: const Icon(SolarIconsBold.play, size: 16),
+    label: const Text('播放全部'),
+  );
 }
 
 SnackBar glassSnackBar({required Widget content}) => SnackBar(
@@ -358,8 +771,9 @@ SnackBar glassSnackBar({required Widget content}) => SnackBar(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           child: DefaultTextStyle(
-            style: DefaultTextStyle.of(context).style
-                .copyWith(color: colors.onInverseSurface),
+            style: DefaultTextStyle.of(
+              context,
+            ).style.copyWith(color: colors.onInverseSurface),
             child: content,
           ),
         ),

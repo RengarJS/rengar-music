@@ -3,12 +3,15 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 Future<bool> showPortalLoginDialog(BuildContext context) async {
   final device = ProviderScope.containerOf(context).read(deviceInfoProvider);
@@ -39,64 +42,33 @@ class PortalLoginPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     if (compact) {
-      return Card(
-        child: ListTile(
-          leading: CircleAvatar(child: Icon(icon, size: 21)),
+      return GlassCard(
+        radius: 16,
+        child: AppListRow(
+          leading: SettingsIconBadge(icon: icon, size: 38, iconSize: 19),
           title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             subtitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: FilledButton.tonal(
+          trailing: GlassButton.primary(
+            compact: true,
             onPressed: () => showPortalLoginDialog(context),
-            child: const Text('登录'),
+            label: const Text('登录'),
           ),
           onTap: () => showPortalLoginDialog(context),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 54, 32, 42),
-      child: Column(
-        children: [
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: .65),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 34, color: scheme.primary),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 13,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () => showPortalLoginDialog(context),
-            child: const Text('立即登录'),
-          ),
-        ],
+    return EmptyStateView(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      action: GlassButton.primary(
+        onPressed: () => showPortalLoginDialog(context),
+        label: const Text('立即登录'),
       ),
     );
   }
@@ -126,73 +98,88 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: Portal.session,
     builder: (context, session, _) {
-      final scheme = Theme.of(context).colorScheme;
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
+      final dark = theme.brightness == Brightness.dark;
       if (session == null) {
         return EmptyStateView(
           framed: true,
-          icon: Icons.person_outline,
+          icon: SolarIconsOutline.userRounded,
           title: '登录后同步音乐记录',
           subtitle: '登录后同步歌单与听歌记录',
-          action: FilledButton(
+          action: GlassButton.primary(
             onPressed: () => showPortalLoginDialog(context),
-            child: const Text('立即登录'),
+            label: const Text('立即登录'),
           ),
         );
       }
-      return AppGlass(
-        radius: 24,
-        tint: scheme.primaryContainer,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(19),
-                  ),
-                  child: Icon(
-                    Icons.person_outline,
-                    size: 30,
-                    color: scheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        session.nickname.trim().isEmpty
-                            ? '未设置昵称'
-                            : session.nickname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+      return GlassCard(
+        radius: 20,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          child: Row(
+            children: [
+              SettingsIconBadge(
+                icon: SolarIconsBold.userRounded,
+                color: scheme.primary,
+                size: 52,
+                iconSize: 25,
+                radius: 16,
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      session.nickname.trim().isEmpty
+                          ? '未设置昵称'
+                          : session.nickname,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '云端数据已同步',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: dark
+                                ? const Color(0xff5cd69a)
+                                : const Color(0xff2d9d68),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '云端数据已同步',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: _loggingOut ? null : _logout,
-                  child: const Text('退出登录'),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              GlassButton.secondary(
+                compact: true,
+                onPressed: _loggingOut ? null : _logout,
+                label: const Text('退出登录'),
+              ),
+            ],
           ),
         ),
       );
@@ -324,7 +311,7 @@ class _LoginDialogState extends State<_LoginDialog> {
         if (challenge case final data?)
           _Puzzle(data, (answer) => submit(answer: answer))
         else ...[
-          if (registering)
+          if (registering) ...[
             TextField(
               controller: nickname,
               enabled: !busy,
@@ -332,6 +319,8 @@ class _LoginDialogState extends State<_LoginDialog> {
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: '昵称'),
             ),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: email,
             enabled: !busy,
@@ -339,6 +328,7 @@ class _LoginDialogState extends State<_LoginDialog> {
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(labelText: '邮箱'),
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: password,
             enabled: !busy,
@@ -351,7 +341,8 @@ class _LoginDialogState extends State<_LoginDialog> {
             onSubmitted: registering ? null : (_) => submit(),
             decoration: const InputDecoration(labelText: '密码'),
           ),
-          if (registering)
+          if (registering) ...[
+            const SizedBox(height: 12),
             TextField(
               controller: code,
               enabled: !busy,
@@ -360,25 +351,42 @@ class _LoginDialogState extends State<_LoginDialog> {
               onSubmitted: (_) => submit(register: true),
               decoration: InputDecoration(
                 labelText: '邮箱验证码',
-                suffixIcon: TextButton(
-                  onPressed: busy || remaining > 0 ? null : () => submit(),
-                  child: Text(remaining > 0 ? '${remaining}s 后重发' : '发送验证码'),
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: GlassButton.ghost(
+                    compact: true,
+                    foregroundColor: Theme.of(context).colorScheme.primary,
+                    onPressed: busy || remaining > 0 ? null : () => submit(),
+                    label: Text(remaining > 0 ? '${remaining}s 后重发' : '发送验证码'),
+                  ),
                 ),
               ),
             ),
+          ],
         ],
-        if (notice != null) Text(notice!),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null)
+        if (notice != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            notice!,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+          ),
+        ],
+        if (busy) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: 10),
           Text(
             error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
+        ],
       ],
     );
     final actions = <Widget>[
       if (challenge == null)
-        TextButton(
+        GlassButton.ghost(
           onPressed: busy
               ? null
               : () => setState(() {
@@ -387,18 +395,18 @@ class _LoginDialogState extends State<_LoginDialog> {
                   password.clear();
                   code.clear();
                 }),
-          child: Text(registering ? '去登录' : '去注册'),
+          label: Text(registering ? '去登录' : '去注册'),
         ),
       if (!widget.page)
-        TextButton(
+        GlassButton.ghost(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
+          label: const Text('取消'),
         ),
-      FilledButton(
+      GlassButton.primary(
         onPressed: busy
             ? null
             : () => submit(register: registering && challenge == null),
-        child: Text(
+        label: Text(
           challenge != null
               ? '换一张'
               : registering
@@ -411,7 +419,7 @@ class _LoginDialogState extends State<_LoginDialog> {
       return GlassAlertDialog(
         title: Text(title),
         scrollable: true,
-        content: SizedBox(width: 320, child: fields),
+        content: SizedBox(width: 340, child: fields),
         actions: actions,
       );
     }
@@ -420,7 +428,7 @@ class _LoginDialogState extends State<_LoginDialog> {
         slivers: [
           GlassSliverAppBar(title: title),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             sliver: SliverToBoxAdapter(
               child: Center(
                 child: ConstrainedBox(
@@ -428,18 +436,34 @@ class _LoginDialogState extends State<_LoginDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '登录后同步歌单与听歌记录',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '登录后同步歌单与听歌记录',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      fields,
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
+                      GlassCard(
+                        radius: 20,
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: fields,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
-                        children: actions,
+                        children: [
+                          for (final (index, action) in actions.indexed) ...[
+                            if (index > 0) const SizedBox(width: 8),
+                            action,
+                          ],
+                        ],
                       ),
                     ],
                   ),
@@ -532,21 +556,21 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
             ),
             if (challenge == null && !busy) ...[
               const SizedBox(height: 12),
-              RetryRefreshButton.compact(
-                tooltip: '重新获取验证',
-                onPressed: load,
-              ),
+              RetryRefreshButton.compact(tooltip: '重新获取验证', onPressed: load),
             ],
           ],
         ],
       ),
     ),
     actions: [
-      TextButton(
+      GlassButton.ghost(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        label: const Text('取消'),
       ),
-      TextButton(onPressed: busy ? null : load, child: const Text('换一张')),
+      GlassButton.secondary(
+        onPressed: busy ? null : load,
+        label: const Text('换一张'),
+      ),
     ],
   );
 }
@@ -573,31 +597,40 @@ class _PuzzleState extends State<_Puzzle> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        FittedBox(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: Stack(
-              children: [
-                Image.memory(
-                  data['backgroundImage'],
-                  width: width,
-                  height: height,
-                ),
-                Positioned(
-                  left: x,
-                  top: data['y'],
-                  child: Image.memory(
-                    data['puzzleImage'],
-                    width: size,
-                    height: size,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: FittedBox(
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Stack(
+                children: [
+                  Image.memory(
+                    data['backgroundImage'],
+                    width: width,
+                    height: height,
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: x,
+                    top: data['y'],
+                    child: Image.memory(
+                      data['puzzleImage'],
+                      width: size,
+                      height: size,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-        const Text('拖动滑块完成拼图'),
+        const SizedBox(height: 10),
+        Text(
+          '拖动滑块完成拼图',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
         Slider(
           value: x,
           max: width - size,

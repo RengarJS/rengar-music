@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/music.dart';
 
 /// A playlist preview whose cover shares a transition with its destination.
@@ -15,7 +16,7 @@ class PlaylistCard extends StatelessWidget {
     this.coverSpacing = 9,
     this.subtitleSpacing = 4,
     this.showEmptySubtitle = false,
-    this.borderRadius = 14,
+    this.borderRadius = 16,
     this.subtitle,
     this.coverBadge,
   });
@@ -35,11 +36,11 @@ class PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(borderRadius),
+    child: GlassCard(
+      radius: borderRadius,
       child: InkWell(
-        hoverColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
         borderRadius: BorderRadius.circular(borderRadius),
         onTap: onTap,
         child: Padding(

@@ -2,16 +2,15 @@ import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/inset_glass_row.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
 import 'dart:math' as math;
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/artwork.dart';
@@ -119,39 +118,42 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ClipPath(
-    clipper: BubbleClipper((size) {
-      final target = button.currentContext?.findRenderObject() as RenderBox?;
-      final menu = context.findRenderObject() as RenderBox;
-      if (target == null) return Offset(size.width - 24, 0);
-      return menu.globalToLocal(
-        target.localToGlobal(target.size.center(Offset.zero)),
-      );
-    }),
-    child: ValueListenableBuilder(
-      valueListenable: GlassSettings.current,
-      child: SizedBox(
-        width: width,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
-          child: Material(type: MaterialType.transparency, child: child),
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .42 : .14),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipPath(
+        clipper: BubbleClipper((size) {
+          final target =
+              button.currentContext?.findRenderObject() as RenderBox?;
+          final menu = context.findRenderObject() as RenderBox;
+          if (target == null) return Offset(size.width - 24, 0);
+          return menu.globalToLocal(
+            target.localToGlobal(target.size.center(Offset.zero)),
+          );
+        }),
+        child: AppGlass(
+          radius: 0,
+          panel: true,
+          child: SizedBox(
+            width: width,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+              child: child,
+            ),
+          ),
         ),
       ),
-      builder: (context, settings, child) {
-        final color = Theme.of(context).colorScheme.surface;
-        final blur = settings[GlassParameter.blur].toDouble() * 2;
-        final opacity = 1 - settings[GlassParameter.transparency] / 100;
-        if (!settings.enabled) return ColoredBox(color: color, child: child);
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: ColoredBox(
-            color: color.withValues(alpha: .28 + .72 * opacity),
-            child: child,
-          ),
-        );
-      },
-    ),
-  );
+    );
+  }
 }
 
 class Recommendations extends StatefulWidget {
@@ -1397,12 +1399,15 @@ class _DiscoveryEmptyState extends StatelessWidget {
               height: 1.5,
             ),
           ),
-          if (onManagePlugins != null)
-            TextButton.icon(
+          if (onManagePlugins != null) ...[
+            const SizedBox(height: 16),
+            GlassButton.secondary(
+              compact: true,
               onPressed: onManagePlugins,
-              icon: const Icon(SolarIconsOutline.widgetAdd, size: 19),
+              icon: const Icon(SolarIconsOutline.widgetAdd, size: 18),
               label: const Text('管理插件'),
             ),
+          ],
         ],
       ),
     );
@@ -1493,39 +1498,31 @@ class _DiscoveryMoodCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer.withValues(alpha: .6),
-              borderRadius: BorderRadius.circular(13),
+    return GlassCard(
+      radius: 18,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SettingsIconBadge(icon: icon, size: 38, iconSize: 20, radius: 11),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
-            child: Icon(icon, size: 22, color: scheme.primary),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+            const SizedBox(height: 4),
+            Text(
+              detail,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
             ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            detail,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              height: 1.4,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1847,31 +1844,13 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
     final copy = widget.isRank
         ? null
         : widget.music.collectedPlaylist(widget.playlist);
-    final style = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      backgroundBuilder: (context, states, child) => Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) => AppGlass(
-                radius: constraints.maxHeight / 2,
-                capsules: [Offset.zero & constraints.biggest],
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-          ?child,
-        ],
-      ),
-    );
     return Wrap(
       spacing: 10,
       runSpacing: 10,
       children: [
-        TextButton.icon(
-          style: style,
-          icon: const Icon(SolarIconsBold.play, size: 18),
+        GlassButton.primary(
+          compact: true,
+          icon: const Icon(SolarIconsBold.play, size: 16),
           label: const Text('播放全部'),
           onPressed: songs.isEmpty || !widget.music.canPlaySong(songs.first)
               ? null
@@ -1883,17 +1862,17 @@ class _PlaylistDetailState extends State<PlaylistDetail> {
                 ),
         ),
         if (!widget.isRank)
-          TextButton.icon(
-            style: style,
+          GlassButton.secondary(
+            compact: true,
             onPressed: collecting || copy != null ? null : collect,
             icon: Icon(
               copy == null ? SolarIconsOutline.heart : SolarIconsBold.heart,
-              size: 19,
+              size: 17,
               color: copy == null
                   ? null
                   : Theme.of(context).brightness == Brightness.dark
-                  ? Colors.red.shade400
-                  : Colors.red.shade600,
+                  ? const Color(0xffff6b7a)
+                  : const Color(0xffd6455a),
             ),
             label: Text(
               collecting

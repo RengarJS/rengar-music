@@ -3,6 +3,9 @@ import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/settings_icon.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -202,42 +205,54 @@ class _DownloadsViewState extends State<DownloadsView> {
         if (!widget.music.downloads.canChangeDirectory) return list;
         return Column(
           children: [
-            FutureBuilder<String>(
-              future: widget.music.downloads.directoryLabel(),
-              builder: (context, snapshot) => ListTile(
-                leading: const Icon(SolarIconsOutline.folder, size: 22),
-                title: const Text('下载目录'),
-                subtitle: Text(
-                  snapshot.data ?? (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
-                ),
-                trailing: Wrap(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: FutureBuilder<String>(
+                future: widget.music.downloads.directoryLabel(),
+                builder: (context, snapshot) => AppSection(
+                  footer: '更改目录只影响之后的下载',
                   children: [
-                    if (widget.music.downloads.selectedDirectory != null)
-                      TextButton(
-                        onPressed: widget.music.downloads.hasActiveDownloads
-                            ? null
-                            : () => _changeDirectory(reset: true),
-                        child: const Text('恢复默认'),
+                    AppListRow(
+                      leading: const SettingsIconBadge(
+                        icon: SolarIconsOutline.folder,
+                        size: 38,
+                        iconSize: 19,
+                        radius: 11,
                       ),
-                    TextButton(
-                      onPressed: widget.music.downloads.hasActiveDownloads
-                          ? null
-                          : _changeDirectory,
-                      child: const Text('更改'),
-                    ),
-                    TextButton(
-                      onPressed: _openDownloadDirectory,
-                      child: const Text('查看'),
+                      title: const Text('下载目录'),
+                      subtitle: Text(
+                        snapshot.data ??
+                            (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
+                      ),
+                      trailing: Wrap(
+                        spacing: 6,
+                        children: [
+                          if (widget.music.downloads.selectedDirectory != null)
+                            GlassButton.ghost(
+                              compact: true,
+                              onPressed:
+                                  widget.music.downloads.hasActiveDownloads
+                                  ? null
+                                  : () => _changeDirectory(reset: true),
+                              label: const Text('恢复默认'),
+                            ),
+                          GlassButton.secondary(
+                            compact: true,
+                            onPressed: widget.music.downloads.hasActiveDownloads
+                                ? null
+                                : _changeDirectory,
+                            label: const Text('更改'),
+                          ),
+                          GlassButton.ghost(
+                            compact: true,
+                            onPressed: _openDownloadDirectory,
+                            label: const Text('查看'),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('更改目录只影响之后的下载'),
               ),
             ),
             Expanded(child: list),
@@ -293,9 +308,11 @@ class _DownloadTile extends StatelessWidget {
       DownloadStatus.failed => null,
     };
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: GlassCard(
+        radius: 15,
+        child: Stack(
         children: [
           MusicSongItem(
             tapIdentity: task.id,
@@ -419,7 +436,8 @@ class _DownloadTile extends StatelessWidget {
             ),
         ],
       ),
-    );
+    ),
+  );
   }
 }
 
@@ -480,20 +498,28 @@ class _DownloadTag extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 72,
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      borderRadius: BorderRadius.circular(5),
-    ),
-    child: Text(
-      label,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.fade,
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 76),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: .08)
+            : Colors.black.withValues(alpha: .055),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
 }
