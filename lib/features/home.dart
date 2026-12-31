@@ -790,6 +790,10 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     controller: compact ? search : null,
     focusNode: compact ? desktopFocus : null,
     onSubmitted: compact ? _submitDesktopSearch : null,
+    history: compact ? music.searchHistory : null,
+    onHistoryFocus: compact ? music.loadSearchHistory : null,
+    onHistoryRemove: compact ? music.removeSearchHistory : null,
+    onHistoryClear: compact ? music.clearSearchHistory : null,
     providers: [
       ...music.searchProviders,
       if (discovery)
@@ -879,21 +883,31 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 ),
                 const SizedBox(height: 30),
               ],
+              const PortalAccountCard(),
+              const SizedBox(height: 28),
+              Text(
+                '音乐记录',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final columns = sideNavigation && constraints.maxWidth >= 680
-                      ? ((constraints.maxWidth + 12) / 340).floor()
+                  final columns = sideNavigation && constraints.maxWidth >= 900
+                      ? 3
+                      : sideNavigation && constraints.maxWidth >= 540
+                      ? 2
                       : 1;
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
                   final cards = <Widget>[
-                    const PortalAccountCard(),
                     Card(
                       child: ListTile(
                         leading: const CircleAvatar(
                           child: Icon(SolarIconsOutline.history, size: 22),
                         ),
                         title: const Text('最近播放'),
+                        subtitle: const Text('找回最近听过的歌曲'),
                         trailing: const Icon(
                           SolarIconsOutline.altArrowRight,
                           size: 20,
@@ -916,6 +930,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           child: Icon(SolarIconsOutline.ranking, size: 22),
                         ),
                         title: const Text('听歌排行'),
+                        subtitle: const Text('查看常听的歌曲'),
                         trailing: const Icon(
                           SolarIconsOutline.altArrowRight,
                           size: 20,
@@ -944,6 +959,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           ),
                         ),
                         title: const Text('下载管理'),
+                        subtitle: const Text('查看和管理下载'),
                         trailing: const Icon(
                           SolarIconsOutline.altArrowRight,
                           size: 20,
@@ -961,7 +977,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   ];
                   return Wrap(
                     spacing: 12,
-                    runSpacing: 4,
+                    runSpacing: 8,
                     children: [
                       for (final card in cards)
                         SizedBox(width: width, child: card),

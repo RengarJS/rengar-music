@@ -248,7 +248,12 @@ class _TitleSearchState extends State<_TitleSearch> {
   @override
   void didUpdateWidget(_TitleSearch oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.title != oldWidget.title) expanded = false;
+    if (widget.title != oldWidget.title) {
+      expanded = false;
+      if (widget.title != null && widget.search is MusicSearchBar) {
+        (widget.search as MusicSearchBar).focusNode?.unfocus();
+      }
+    }
   }
 
   @override

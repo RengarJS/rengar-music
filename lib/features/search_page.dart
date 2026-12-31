@@ -500,7 +500,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                             key: ValueKey('search_content_$selectedTab'),
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (!music.hasSearched &&
+                              if (widget.showSearchBar &&
+                                  !music.hasSearched &&
                                   widget.controller.text.trim().isEmpty &&
                                   music.searchHistory.isNotEmpty)
                                 _history()

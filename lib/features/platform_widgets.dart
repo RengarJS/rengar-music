@@ -18,6 +18,10 @@ class MusicSearchBar extends StatelessWidget {
     this.compact = false,
     this.showAppLogo = false,
     this.hintText = '搜索歌曲或歌手',
+    this.history,
+    this.onHistoryFocus,
+    this.onHistoryRemove,
+    this.onHistoryClear,
   });
 
   final List<PluginProvider> providers;
@@ -31,6 +35,10 @@ class MusicSearchBar extends StatelessWidget {
   final bool compact;
   final bool showAppLogo;
   final String hintText;
+  final List<String>? history;
+  final VoidCallback? onHistoryFocus;
+  final ValueChanged<String>? onHistoryRemove;
+  final VoidCallback? onHistoryClear;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +200,9 @@ class MusicSearchBar extends StatelessWidget {
                                   controller: controller,
                                   focusNode: focusNode,
                                   autofocus: autofocus,
+                                  onTapOutside: compact && history != null
+                                      ? (_) {}
+                                      : null,
                                   style: DefaultTextStyle.of(context).style,
                                   textInputAction: TextInputAction.search,
                                   onSubmitted: onSubmitted,
@@ -241,6 +252,18 @@ class MusicSearchBar extends StatelessWidget {
       ),
     );
     // The compact search field shares the full-width title bar glass.
+    if (compact && history != null && controller != null && focusNode != null) {
+      return _SearchHistoryDropdown(
+        controller: controller!,
+        focusNode: focusNode!,
+        history: history!,
+        onFocus: onHistoryFocus,
+        onSelected: onSubmitted,
+        onRemove: onHistoryRemove,
+        onClear: onHistoryClear,
+        child: field,
+      );
+    }
     if (compact) return field;
     final focus = focusNode;
     Widget surface(bool active) => AppGlass(
@@ -256,6 +279,164 @@ class MusicSearchBar extends StatelessWidget {
             builder: (_, _) => surface(focus.hasFocus),
           );
   }
+}
+
+class _SearchHistoryDropdown extends StatefulWidget {
+  const _SearchHistoryDropdown({
+    required this.controller,
+    required this.focusNode,
+    required this.history,
+    required this.child,
+    this.onFocus,
+    this.onSelected,
+    this.onRemove,
+    this.onClear,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final List<String> history;
+  final Widget child;
+  final VoidCallback? onFocus, onClear;
+  final ValueChanged<String>? onSelected, onRemove;
+
+  @override
+  State<_SearchHistoryDropdown> createState() => _SearchHistoryDropdownState();
+}
+
+class _SearchHistoryDropdownState extends State<_SearchHistoryDropdown> {
+  final _portal = OverlayPortalController();
+  final _link = LayerLink();
+  final _tapGroup = Object();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_update);
+    widget.controller.addListener(_update);
+    if (widget.focusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _update();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SearchHistoryDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode.removeListener(_update);
+      widget.focusNode.addListener(_update);
+    }
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_update);
+      widget.controller.addListener(_update);
+    }
+  }
+
+  void _update() {
+    if (widget.focusNode.hasFocus && widget.controller.text.isEmpty) {
+      widget.onFocus?.call();
+      if (!_portal.isShowing) _portal.show();
+    } else if (_portal.isShowing) {
+      _portal.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_update);
+    widget.controller.removeListener(_update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (context) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.bottomLeft,
+          followerAnchor: Alignment.topLeft,
+          offset: const Offset(0, 6),
+          child: SizedBox(
+            width: constraints.maxWidth,
+            child: widget.history.isEmpty
+                ? const SizedBox.shrink()
+                : TapRegion(
+                    groupId: _tapGroup,
+                    child: AppGlass(
+                      panel: true,
+                      radius: 16,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 320),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 16,
+                                right: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Expanded(child: Text('历史搜索')),
+                                  TextButton(
+                                    onPressed: widget.onClear,
+                                    child: const Text('清空'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Flexible(
+                              child: ListView(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                shrinkWrap: true,
+                                children: [
+                                  for (final keyword in widget.history)
+                                    ListTile(
+                                      dense: true,
+                                      title: Text(
+                                        keyword,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onTap: () {
+                                        widget.controller.text = keyword;
+                                        widget.onSelected?.call(keyword);
+                                      },
+                                      trailing: IconButton(
+                                        tooltip: '删除 $keyword',
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () =>
+                                            widget.onRemove?.call(keyword),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+      child: CompositedTransformTarget(
+        link: _link,
+        child: TapRegion(
+          groupId: _tapGroup,
+          onTapOutside: (_) => widget.focusNode.unfocus(),
+          child: widget.child,
+        ),
+      ),
+    ),
+  );
 }
 
 class PlatformIcon extends StatelessWidget {

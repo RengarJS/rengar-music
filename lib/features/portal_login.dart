@@ -2,15 +2,23 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/portal.dart';
 
 Future<bool> showPortalLoginDialog(BuildContext context) async {
-  final loggedIn = await showDialog<bool>(
-    context: context,
-    builder: (_) => const _LoginDialog(),
-  );
+  final device = ProviderScope.containerOf(context).read(deviceInfoProvider);
+  final loggedIn = device.isMobile
+      ? await Navigator.of(context).push<bool>(
+          MaterialPageRoute(builder: (_) => const _LoginDialog(page: true)),
+        )
+      : await showDialog<bool>(
+          context: context,
+          builder: (_) => const _LoginDialog(),
+        );
   return loggedIn == true || Portal.isLoggedIn;
 }
 
@@ -116,33 +124,74 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: Portal.session,
-    builder: (context, session, _) => Card(
-      child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-        title: Text(
-          session?.email ?? '登录',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    builder: (context, session, _) {
+      final scheme = Theme.of(context).colorScheme;
+      return AppGlass(
+        radius: 24,
+        tint: scheme.primaryContainer,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: session != null ? null : () => showPortalLoginDialog(context),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: Icon(
+                    Icons.person_outline,
+                    size: 30,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        session?.email ?? '登录',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        session == null ? '登录后同步歌单与听歌记录' : '云端数据已同步',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (session == null)
+                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
+                else
+                  TextButton(
+                    onPressed: _loggingOut ? null : _logout,
+                    child: const Text('退出登录'),
+                  ),
+              ],
+            ),
+          ),
         ),
-        subtitle: Text(
-          session == null ? '登录后云端同步歌单、播放记录与听歌排行' : '云端数据已同步',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: session == null
-            ? const Icon(Icons.chevron_right)
-            : TextButton(
-                onPressed: _loggingOut ? null : _logout,
-                child: const Text('退出登录'),
-              ),
-        onTap: session != null ? null : () => showPortalLoginDialog(context),
-      ),
-    ),
+      );
+    },
   );
 }
 
 class _LoginDialog extends StatefulWidget {
-  const _LoginDialog();
+  const _LoginDialog({this.page = false});
+  final bool page;
   @override
   State<_LoginDialog> createState() => _LoginDialogState();
 }
@@ -243,63 +292,60 @@ class _LoginDialogState extends State<_LoginDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => GlassAlertDialog(
-    title: Text(registering ? '邮箱注册' : '邮箱登录'),
-    scrollable: true,
-    content: SizedBox(
-      width: 320,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (challenge case final data?)
-            _Puzzle(data, (answer) => submit(answer: answer))
-          else ...[
+  Widget build(BuildContext context) {
+    final title = registering ? '邮箱注册' : '邮箱登录';
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (challenge case final data?)
+          _Puzzle(data, (answer) => submit(answer: answer))
+        else ...[
+          TextField(
+            controller: email,
+            enabled: !busy,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: '邮箱'),
+          ),
+          TextField(
+            controller: password,
+            enabled: !busy,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: registering
+                ? TextInputAction.next
+                : TextInputAction.done,
+            onSubmitted: registering ? null : (_) => submit(),
+            decoration: const InputDecoration(labelText: '密码'),
+          ),
+          if (registering)
             TextField(
-              controller: email,
+              controller: code,
               enabled: !busy,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: '邮箱'),
-            ),
-            TextField(
-              controller: password,
-              enabled: !busy,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: registering
-                  ? TextInputAction.next
-                  : TextInputAction.done,
-              onSubmitted: registering ? null : (_) => submit(),
-              decoration: const InputDecoration(labelText: '密码'),
-            ),
-            if (registering)
-              TextField(
-                controller: code,
-                enabled: !busy,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                onSubmitted: (_) => submit(register: true),
-                decoration: InputDecoration(
-                  labelText: '邮箱验证码',
-                  suffixIcon: TextButton(
-                    onPressed: busy || remaining > 0 ? null : () => submit(),
-                    child: Text(remaining > 0 ? '${remaining}s 后重发' : '发送验证码'),
-                  ),
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              onSubmitted: (_) => submit(register: true),
+              decoration: InputDecoration(
+                labelText: '邮箱验证码',
+                suffixIcon: TextButton(
+                  onPressed: busy || remaining > 0 ? null : () => submit(),
+                  child: Text(remaining > 0 ? '${remaining}s 后重发' : '发送验证码'),
                 ),
               ),
-          ],
-          if (notice != null) Text(notice!),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],
-      ),
-    ),
-    actions: [
+        if (notice != null) Text(notice!),
+        if (busy) const LinearProgressIndicator(),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+    final actions = <Widget>[
       if (challenge == null)
         TextButton(
           onPressed: busy
@@ -312,10 +358,11 @@ class _LoginDialogState extends State<_LoginDialog> {
                 }),
           child: Text(registering ? '去登录' : '去注册'),
         ),
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('取消'),
-      ),
+      if (!widget.page)
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
       FilledButton(
         onPressed: busy
             ? null
@@ -328,8 +375,51 @@ class _LoginDialogState extends State<_LoginDialog> {
               : '登录',
         ),
       ),
-    ],
-  );
+    ];
+    if (!widget.page) {
+      return GlassAlertDialog(
+        title: Text(title),
+        scrollable: true,
+        content: SizedBox(width: 320, child: fields),
+        actions: actions,
+      );
+    }
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          GlassSliverAppBar(title: title),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+            sliver: SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '登录后同步歌单与听歌记录',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      fields,
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: actions,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Puzzle extends StatefulWidget {

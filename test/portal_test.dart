@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/api_client.dart';
+import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/portal_login.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,6 +65,66 @@ void main() {
     expect(fields, findsNWidgets(2));
   });
 
+  testWidgets('手机登录和注册使用二级页面并支持返回', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.mobile,
+              operatingSystem: 'ios',
+              operatingSystemVersion: '',
+              isSimulator: true,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: PortalAccountCard())),
+      ),
+    );
+    await tester.tap(find.text('登录'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GlassAlertDialog), findsNothing);
+    expect(find.text('邮箱登录'), findsOneWidget);
+    await tester.tap(find.text('去注册'));
+    await tester.pumpAndSettle();
+    expect(find.text('邮箱注册'), findsOneWidget);
+    await tester.tap(find.text('注册'));
+    await tester.pump();
+    expect(find.text('请输入有效邮箱'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('登录'), findsOneWidget);
+  });
+
+  for (final type in [DeviceType.pad, DeviceType.pc]) {
+    testWidgets('$type 登录和注册使用弹窗', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              AppDeviceInfo(
+                type: type,
+                operatingSystem: 'test',
+                operatingSystemVersion: '',
+                isSimulator: true,
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: PortalAccountCard())),
+        ),
+      );
+      await tester.tap(find.text('登录'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassAlertDialog), findsOneWidget);
+      await tester.tap(find.text('去注册'));
+      await tester.pumpAndSettle();
+      expect(find.text('邮箱注册'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassAlertDialog), findsNothing);
+    });
+  }
+
   testWidgets('登录后显示邮箱并支持退出与到期清理', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -75,15 +137,12 @@ void main() {
     );
     final prefs = await SharedPreferences.getInstance();
     final expiry = DateTime.now().toUtc().add(const Duration(hours: 2));
-    await Portal.acceptLogin(
-      {
-        'id': 7,
-        'email': 'me@example.com',
-        'token': 'test-token',
-        'expiresAt': expiry.toIso8601String(),
-      },
-      prefs: prefs,
-    );
+    await Portal.acceptLogin({
+      'id': 7,
+      'email': 'me@example.com',
+      'token': 'test-token',
+      'expiresAt': expiry.toIso8601String(),
+    }, prefs: prefs);
     await tester.pump();
     expect(find.text('me@example.com'), findsOneWidget);
     expect(prefs.getString(Portal.storageKey), contains('test-token'));
