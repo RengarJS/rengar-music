@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from tool.build import PROJECT, read_version, run
+from tool.environment import dart_defines
 
 
 def configure_console_encoding():
@@ -61,7 +62,7 @@ def main():
         output = PROJECT / "build" / "installPackages" / f"RengarMusic-{version}-windows-x64-setup.exe"
         output.parent.mkdir(parents=True, exist_ok=True)
         output.unlink(missing_ok=True)
-        run(["flutter", "build", "windows", "--release"])
+        run(["flutter", "build", "windows", "--release", *dart_defines("prod")])
         verify_x64(PROJECT / "build/windows/x64/runner/Release/RengarMusic.exe")
         run([compiler, f"/DAppVersion={version}", str(PROJECT / "windows/installer/setup.iss")])
         if not output.is_file():

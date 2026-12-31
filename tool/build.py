@@ -12,6 +12,8 @@ import sys
 import tempfile
 import uuid
 
+from tool.environment import dart_defines
+
 PROJECT = Path(__file__).resolve().parent.parent
 PUBSPEC = PROJECT / "pubspec.yaml"
 VERSION_LINE = re.compile(
@@ -106,7 +108,7 @@ def clear_output_dir(output_dir):
 
 
 def build_ipa(output):
-    run(["flutter", "build", "ios", "--release", "--no-codesign"])
+    run(["flutter", "build", "ios", "--release", "--no-codesign", *dart_defines("prod")])
     app = PROJECT / "build/ios/iphoneos/Runner.app"
     if not app.is_dir():
         raise FileNotFoundError(f"找不到 iOS 构建产物：{app}")
@@ -162,7 +164,7 @@ def build_dmg(output):
         env = os.environ.copy()
         env["XCODE_XCCONFIG_FILE"] = str(config)
         env["FLUTTER_MACOS_ARM64_ONLY"] = "true"
-        run(["flutter", "build", "macos", "--release"], env=env)
+        run(["flutter", "build", "macos", "--release", *dart_defines("prod")], env=env)
         app_name_file = PROJECT / "macos/Flutter/ephemeral/.app_filename"
         app_name = app_name_file.read_text(encoding="utf-8").strip()
         if Path(app_name).name != app_name or not app_name.endswith(".app"):

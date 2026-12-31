@@ -50,3 +50,8 @@ app.*.map.json
 
 /*-music-source*.js
 /tool/*/node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example

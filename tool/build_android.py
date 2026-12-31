@@ -7,6 +7,7 @@ import sys
 import zipfile
 
 from tool.build import PROJECT, read_version, run
+from tool.environment import dart_defines
 
 
 def verify_arm64(apk):
@@ -34,7 +35,7 @@ def main():
         output = PROJECT / 'build/installPackages' / f'RengarMusic-{version}-android-arm64.apk'
         output.parent.mkdir(parents=True, exist_ok=True)
         output.unlink(missing_ok=True)
-        run(['flutter', 'build', 'apk', '--release', '--target-platform', 'android-arm64'])
+        run(['flutter', 'build', 'apk', '--release', '--target-platform', 'android-arm64', *dart_defines('prod')])
         apk = PROJECT / 'build/app/outputs/flutter-apk/app-release.apk'
         verify_arm64(apk)
         shutil.copyfile(apk, output)

@@ -8,7 +8,8 @@ import uuid
 from tool.build import PROJECT
 
 SOURCES = (".metadata", "pubspec.yaml", "pubspec.lock", "assets", "lib", "native",
-           "hook", "windows", "tool/__init__.py", "tool/build.py", "tool/build_windows.py")
+           "hook", "windows", "tool/__init__.py", "tool/build.py", "tool/build_windows.py",
+           "tool/environment.py")
 OPTIONS = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10"]
 
 

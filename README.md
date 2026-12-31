@@ -32,9 +32,12 @@ Rengar Music 将音乐发现、播放与个人管理融为一体，提供从歌�
 准备好 Flutter 开发环境、Python 3.9 或更高版本和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，并准备好目标桌面环境、真机或模拟器，然后执行：
 
 ```bash
+cp .env.example .env.dev
 flutter pub get
 uv run dev
 ```
+
+`.env.dev` 配置本地后端地址，`.env.prod` 可覆盖发布版的生产地址。两者均被 Git 忽略。Windows 可使用 `copy .env.example .env.dev`。Android 模拟器访问宿主机通常使用 `http://10.0.2.2:8000`，真机需填写可访问的电脑局域网地址。详细说明见[环境变量](docs/DEVELOPMENT.md#环境变量)。
 
 脚本会查找 Flutter 支持的已连接设备：只有一个设备时自动使用，多个设备时可在终端选择。也可以通过 `flutter devices` 查看设备 ID，再用 `uv run dev -d DEVICE_ID` 指定设备启动；非交互式环境中有多个设备时必须指定唯一设备 ID。以下示例按平台选择 iOS 设备，若匹配多台仍需选择：
 

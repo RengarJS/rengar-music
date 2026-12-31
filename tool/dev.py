@@ -10,6 +10,8 @@ import sys
 import threading
 import time
 
+from tool.environment import dart_defines
+
 PROJECT = Path(__file__).resolve().parent.parent
 SOURCE = PROJECT / "lib"
 FLUTTER = "flutter.bat" if os.name == "nt" else "flutter"
@@ -198,7 +200,7 @@ def main():
         device = args.device or select_device()
     if not device:
         return 1
-    command = [FLUTTER, "run", "--machine", "-d", device]
+    command = [FLUTTER, "run", "--machine", "-d", device, *dart_defines("dev")]
     try:
         process = subprocess.Popen(
             command, cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
