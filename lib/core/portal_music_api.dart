@@ -191,8 +191,11 @@ class PortalMusicApi {
     await _api.postBool('portal/playlists/delete', {'id': id});
   }
 
-  Future<void> reorderPlaylists(List<int> ids) async {
-    await _api.postBool('portal/playlists/reorder', {'ids': ids});
+  Future<void> reorderPlaylists(List<int> ids, {required String category}) async {
+    await _api.postBool('portal/playlists/reorder', {
+      'ids': ids,
+      'category': category,
+    });
   }
 
   Future<({int playlistId, bool added, int trackCount})> addTrack({

@@ -16,6 +16,7 @@ import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/features/context_menu.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/features/playlist_picker.dart' as playlist_picker;
+import 'package:rengar_music/features/playlist_card.dart';
 import 'package:rengar_music/features/queue_sheet.dart';
 import 'package:rengar_music/features/song_item.dart';
 import 'package:rengar_music/features/song_list_layout.dart';
@@ -94,8 +95,13 @@ class LocalPlaylists extends StatelessWidget {
     LocalPlaylist playlist,
     Offset globalPosition,
   ) async {
-    if (playlist.isLocal) return;
-    final cloud = music.cloudPlaylists;
+    if (playlist.isLocal || playlist.isFavorites) return;
+    final cloud = music.cloudPlaylists
+        .where(
+          (item) =>
+              !item.isFavorites && item.isCollected == playlist.isCollected,
+        )
+        .toList();
     final index = cloud.indexWhere((item) => item.id == playlist.id);
     if (index < 0) return;
     final isFirst = index == 0;
@@ -212,18 +218,13 @@ class LocalPlaylists extends StatelessWidget {
             ),
           ),
           if (Portal.isLoggedIn)
-            IconButton(
+            InsetGlassIconButton(
               tooltip: '刷新云端歌单',
               onPressed: music.cloudLoading
                   ? null
                   : () => music.syncCloudData(force: true),
               icon: const Icon(SolarIconsOutline.refresh, size: 20),
             ),
-          FilledButton.tonalIcon(
-            onPressed: () => editPlaylistName(context, music),
-            icon: const Icon(SolarIconsOutline.addCircle, size: 19),
-            label: const Text('新建歌单'),
-          ),
         ],
       ),
       if (!Portal.isLoggedIn) ...[
@@ -254,86 +255,196 @@ class LocalPlaylists extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 14),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = wideLayout
-              ? math.max(1, ((constraints.maxWidth + 12) / 320).floor())
-              : 1;
-          final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            children: music.localPlaylists
-                .map(
-                  (playlist) => SizedBox(
-                    width: width,
-                    child: Builder(
-                      builder: (cardContext) => GestureDetector(
-                        onLongPressStart: (details) => showActions(
-                          cardContext,
-                          playlist,
-                          details.globalPosition,
-                        ),
-                        onSecondaryTapDown: (details) => showActions(
-                          cardContext,
-                          playlist,
-                          details.globalPosition,
-                        ),
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              child: Icon(
-                                playlist.isLocal
-                                    ? SolarIconsBold.folder
-                                    : playlist.isFavorites
-                                    ? SolarIconsBold.heart
-                                    : SolarIconsOutline.playlistMinimalistic2,
-                                size: 21,
-                              ),
-                            ),
-                            title: Text(
-                              playlist.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: playlist.remotePlaylist == null
-                                ? Text('${playlist.songs.length} 首歌曲')
-                                : Text(
-                                    playlist.remotePlaylist!.trackCount == null
-                                        ? '歌曲数量未知'
-                                        : '${playlist.remotePlaylist!.trackCount} 首歌曲',
-                                  ),
-                            trailing: const Icon(
-                              SolarIconsOutline.altArrowRight,
-                              size: 20,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              desktopNavbarRoute(
-                                builder: (_) => playlist.remotePlaylist == null
-                                    ? LocalPlaylistDetail(
-                                        music: music,
-                                        id: playlist.id,
-                                        wideLayout: wideLayout,
-                                      )
-                                    : PlaylistDetail(
-                                        music: music,
-                                        playlist: playlist.remotePlaylist!,
-                                        displayTitle: playlist.name,
-                                        wideLayout: wideLayout,
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
+      for (final (title, playlists) in [
+        (
+          '',
+          music.localPlaylists
+              .where((p) => p.isLocal || p.isFavorites)
+              .toList(),
+        ),
+        (
+          '自建歌单',
+          music.cloudPlaylists
+              .where((p) => !p.isFavorites && !p.isCollected)
+              .toList(),
+        ),
+        ('收藏歌单', music.cloudPlaylists.where((p) => p.isCollected).toList()),
+      ]) ...[
+        if (title.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (title == '自建歌单')
+                AppGlass.inset(
+                  child: FilledButton.icon(
+                    style: ButtonStyle(
+                      backgroundColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      foregroundColor: WidgetStatePropertyAll(
+                        Theme.of(context).colorScheme.onSurface,
+                      ),
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 12),
                       ),
                     ),
+                    onPressed: () => editPlaylistName(context, music),
+                    icon: const Icon(SolarIconsOutline.addCircle, size: 19),
+                    label: const Text('新建歌单'),
                   ),
-                )
-                .toList(),
-          );
-        },
-      ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (playlists.isEmpty &&
+            title.isNotEmpty &&
+            Portal.isLoggedIn &&
+            !music.cloudLoading &&
+            music.cloudError == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(title == '自建歌单' ? '暂无自建歌单' : '暂无收藏歌单'),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final collected = title == '收藏歌单';
+              if (collected && playlists.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              final spacing = collected ? 16.0 : 12.0;
+              final columns = collected
+                  ? wideLayout
+                        ? math.max(
+                            1,
+                            ((constraints.maxWidth + 16) / 190).floor(),
+                          )
+                        : 2
+                  : wideLayout
+                  ? math.max(1, ((constraints.maxWidth + 12) / 320).floor())
+                  : 1;
+              final width =
+                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              final cards = playlists.map((playlist) {
+                final remote = playlist.remotePlaylist;
+                final heroTag = (LocalPlaylists, playlist.id);
+                return SizedBox(
+                  width: width,
+                  child: Builder(
+                    builder: (cardContext) => GestureDetector(
+                      onLongPressStart: (details) => showActions(
+                        cardContext,
+                        playlist,
+                        details.globalPosition,
+                      ),
+                      onSecondaryTapDown: (details) => showActions(
+                        cardContext,
+                        playlist,
+                        details.globalPosition,
+                      ),
+                      child: collected && remote != null
+                          ? PlaylistCard(
+                              playlist: remote,
+                              heroTag: heroTag,
+                              cover: Artwork(url: remote.artwork),
+                              coverBadge: SongPlatformBadge(
+                                id: remote.provider,
+                              ),
+                              onTap: () => Navigator.of(context).push(
+                                desktopNavbarRoute(
+                                  builder: (_) => PlaylistDetail(
+                                    music: music,
+                                    playlist: remote,
+                                    displayTitle: playlist.name,
+                                    heroTag: heroTag,
+                                    wideLayout: wideLayout,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Card(
+                              clipBehavior: Clip.antiAlias,
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  child: Icon(
+                                    playlist.isLocal
+                                        ? SolarIconsBold.folder
+                                        : playlist.isFavorites
+                                        ? SolarIconsBold.heart
+                                        : SolarIconsOutline
+                                              .playlistMinimalistic2,
+                                    size: 21,
+                                  ),
+                                ),
+                                title: Text(
+                                  playlist.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: playlist.remotePlaylist == null
+                                    ? Text('${playlist.songs.length} 首歌曲')
+                                    : Text(
+                                        playlist.remotePlaylist!.trackCount ==
+                                                null
+                                            ? '歌曲数量未知'
+                                            : '${playlist.remotePlaylist!.trackCount} 首歌曲',
+                                      ),
+                                trailing: const Icon(
+                                  SolarIconsOutline.altArrowRight,
+                                  size: 20,
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  desktopNavbarRoute(
+                                    builder: (_) =>
+                                        playlist.remotePlaylist == null
+                                        ? LocalPlaylistDetail(
+                                            music: music,
+                                            id: playlist.id,
+                                            wideLayout: wideLayout,
+                                          )
+                                        : PlaylistDetail(
+                                            music: music,
+                                            playlist: playlist.remotePlaylist!,
+                                            displayTitle: playlist.name,
+                                            wideLayout: wideLayout,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                );
+              }).toList();
+              if (collected) {
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: cards.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 20,
+                    mainAxisExtent:
+                        width + MediaQuery.textScalerOf(context).scale(72),
+                  ),
+                  itemBuilder: (_, index) => cards[index],
+                );
+              }
+              return Wrap(spacing: 12, runSpacing: 4, children: cards);
+            },
+          ),
+      ],
     ],
   );
 }

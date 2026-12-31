@@ -923,17 +923,35 @@ class MusicController extends ChangeNotifier {
     if (id == LocalPlaylist.localId) return;
     final index = _cloudPlaylists.indexWhere((item) => item.id == id);
     if (index < 0) return;
+    final current = _cloudPlaylists[index];
+    if (current.isFavorites) return;
+    final categoryIndices = [
+      for (var i = 0; i < _cloudPlaylists.length; i++)
+        if (!_cloudPlaylists[i].isFavorites &&
+            _cloudPlaylists[i].isCollected == current.isCollected)
+          i,
+    ];
+    final categoryIndex = categoryIndices.indexOf(index);
     final destination = switch (move) {
       PlaylistMove.first => 0,
-      PlaylistMove.up => (index - 1).clamp(0, _cloudPlaylists.length - 1),
-      PlaylistMove.down => (index + 1).clamp(0, _cloudPlaylists.length - 1),
-      PlaylistMove.last => _cloudPlaylists.length - 1,
+      PlaylistMove.up => (categoryIndex - 1).clamp(
+        0,
+        categoryIndices.length - 1,
+      ),
+      PlaylistMove.down => (categoryIndex + 1).clamp(
+        0,
+        categoryIndices.length - 1,
+      ),
+      PlaylistMove.last => categoryIndices.length - 1,
     };
-    if (destination == index) return;
+    if (destination == categoryIndex) return;
     final previous = List<LocalPlaylist>.of(_cloudPlaylists);
     final reordered = List<LocalPlaylist>.of(_cloudPlaylists);
-    final playlist = reordered.removeAt(index);
-    reordered.insert(destination, playlist);
+    final category = categoryIndices.map((i) => reordered[i]).toList();
+    category.insert(destination, category.removeAt(categoryIndex));
+    for (var i = 0; i < categoryIndices.length; i++) {
+      reordered[categoryIndices[i]] = category[i];
+    }
     final ids = reordered
         .map((item) => item.remoteId)
         .whereType<int>()
@@ -942,7 +960,10 @@ class MusicController extends ChangeNotifier {
     _cloudPlaylists = reordered;
     if (!_disposed) notifyListeners();
     try {
-      await portalApi.reorderPlaylists(ids);
+      await portalApi.reorderPlaylists(
+        ids,
+        category: current.isCollected ? 'collected' : 'custom',
+      );
     } catch (_) {
       _cloudPlaylists = previous;
       if (!_disposed) notifyListeners();

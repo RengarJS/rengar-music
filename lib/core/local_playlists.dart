@@ -42,6 +42,7 @@ class LocalPlaylist {
   final List<String> removedSongKeys;
 
   bool get isFavorites => id == favoritesId || kind == 'favorites';
+  bool get isCollected => kind == 'collected';
   bool get isCloud => !isLocal;
 
   LocalPlaylist copyWith({

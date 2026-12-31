@@ -47,6 +47,7 @@ void main() {
     final playCounts = <Map<String, dynamic>>[];
     var nextId = 2;
     List<int>? lastReorder;
+    String? lastCategory;
 
     server.listen((request) async {
       final raw = await utf8.decoder.bind(request).join();
@@ -118,9 +119,15 @@ void main() {
           playlists.removeWhere((item) => item['id'] == id);
           data = true;
         case '/portal/playlists/reorder':
+          lastCategory = body['category'] as String?;
           lastReorder = (body['ids'] as List)
               .map((e) => (e as num).toInt())
               .toList();
+          playlists.sort(
+            (a, b) => lastReorder!
+                .indexOf(a['id'] as int)
+                .compareTo(lastReorder!.indexOf(b['id'] as int)),
+          );
           data = true;
         case '/portal/playlists/tracks/add':
           final pl = body['target'] == 'favorites'
@@ -238,7 +245,13 @@ void main() {
     );
 
     final remoteEntry = PlaylistEntry.fromPlugin(
-      {'id': 'pl-1', 'provider': 'wy', 'title': '热门歌单'},
+      {
+        'id': 'pl-1',
+        'provider': 'wy',
+        'title': '热门歌单',
+        'subtitle': '编辑推荐',
+        'cover': 'https://example.com/cover.jpg',
+      },
       'src-a',
       sourcePluginId: 'plugin-a',
     );
@@ -250,8 +263,40 @@ void main() {
       20,
     );
 
-    await music.moveLocalPlaylist(collectedId, PlaylistMove.first);
-    expect(lastReorder?.first, int.parse(collectedId));
+    final customId2 = await music.createLocalPlaylistAndGetId('另一个歌单');
+    final collectedId2 = await music.collectPlaylist(
+      PlaylistEntry.fromPlugin({
+        'id': 'pl-2',
+        'provider': 'wy',
+        'title': '另一个收藏',
+      }, 'src-a'),
+    );
+    await music.moveLocalPlaylist(collectedId2, PlaylistMove.first);
+    expect(lastCategory, 'collected');
+    expect(lastReorder, [
+      1,
+      int.parse(customId),
+      int.parse(collectedId2),
+      int.parse(customId2),
+      int.parse(collectedId),
+    ]);
+    await music.moveLocalPlaylist(customId2, PlaylistMove.first);
+    expect(lastCategory, 'custom');
+    expect(lastReorder, [
+      1,
+      int.parse(customId2),
+      int.parse(collectedId2),
+      int.parse(customId),
+      int.parse(collectedId),
+    ]);
+    await music.syncCloudData(force: true);
+    expect(music.cloudPlaylists.map((p) => p.remoteId), lastReorder);
+    expect(music.collectedPlaylist(remoteEntry)?.remotePlaylist?.provider, 'wy');
+    expect(
+      music.collectedPlaylist(remoteEntry)?.remotePlaylist?.artwork,
+      'https://example.com/cover.jpg',
+    );
+    expect(music.collectedPlaylist(remoteEntry)?.remotePlaylist?.subtitle, '编辑推荐');
 
     await music.deleteLocalPlaylist(customId);
     expect(music.cloudPlaylists.any((p) => p.id == customId), isFalse);
