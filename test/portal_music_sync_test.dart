@@ -17,6 +17,50 @@ class _FakePlayer extends Fake implements AudioPlayer {
   Future<void> dispose() async {}
 }
 
+class _CompletedPlayer extends _FakePlayer {
+  @override
+  ProcessingState get processingState => ProcessingState.completed;
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {}
+
+  @override
+  Future<void> play() async {}
+}
+
+class _RecordingApi extends PortalMusicApi {
+  int records = 0;
+  int historyLoads = 0;
+
+  @override
+  Future<PortalLibrarySummary> fetchSummary() async => const PortalLibrarySummary(
+    playlists: [],
+    recentPlays: [],
+    playCounts: [],
+  );
+
+  @override
+  Future<void> recordPlay(
+    Song track, {
+    bool recordRecent = true,
+    bool incrementCount = true,
+  }) async {
+    records++;
+  }
+
+  @override
+  Future<List<Song>> listRecentPlays({int limit = 100}) async {
+    historyLoads++;
+    return [];
+  }
+
+  @override
+  Future<List<SongPlayCount>> listPlayRanking({int limit = 200}) async {
+    historyLoads++;
+    return [];
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -25,6 +69,34 @@ void main() {
 
   tearDown(() {
     Portal.resetForTest();
+  });
+
+  test('未登录播放不记录历史或统计，登录后才开始记录', () async {
+    final api = _RecordingApi();
+    final music = MusicController(player: _CompletedPlayer(), portalApi: api)
+      ..current = const Song(id: '1', title: 'Song', artist: 'Artist', source: 'test');
+    addTearDown(music.dispose);
+
+    await music.togglePlayback();
+    await music.loadRecentPlays(force: true);
+    await music.loadPlayCounts(force: true);
+    expect(api.records, 0);
+    expect(api.historyLoads, 0);
+    expect(music.recentPlays, isEmpty);
+    expect(music.playRanking, isEmpty);
+
+    await Portal.acceptLogin({'id': 1, 'email': 'u@example.com', 'token': 'token'});
+    await music.syncCloudData();
+    expect(api.records, 0);
+    await music.togglePlayback();
+    expect(api.records, 1);
+    expect(music.playRanking.single.count, 1);
+
+    await Portal.logout(remote: false);
+    await music.togglePlayback();
+    expect(api.records, 1);
+    expect(music.recentPlays, isEmpty);
+    expect(music.playRanking, isEmpty);
   });
 
   test('未登录仅保留本地歌曲与本地搜索历史，登录后同步并读写云端歌单/播放记录，退出后清空云端状态', () async {
