@@ -6,7 +6,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 
 
 def dart_defines(environment, project=PROJECT):
-    path = project / f".env.{environment}"
+    path = project / "env" / f".env.{environment}"
     if not path.is_file() and environment == "dev":
-        path = project / ".env.example"
-    return [f"--dart-define-from-file={path.name}"] if path.is_file() else []
+        path = project / "env" / ".env.example"
+    return [f"--dart-define-from-file={path.relative_to(project).as_posix()}"] if path.is_file() else []
