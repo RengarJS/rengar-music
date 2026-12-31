@@ -387,5 +387,4 @@ void main() {
     expect(music.localPlaylists.map((p) => p.id), [LocalPlaylist.localId]);
     expect(music.localPlaylists.single.songs.length, 1);
   });
-
 }
