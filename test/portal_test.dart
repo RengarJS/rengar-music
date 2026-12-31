@@ -126,7 +126,7 @@ void main() {
     });
   }
 
-  testWidgets('登录后显示邮箱并支持退出与到期清理', (tester) async {
+  testWidgets('登录后显示昵称并支持退出与到期清理', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: Scaffold(body: PortalAccountCard())),
@@ -145,8 +145,20 @@ void main() {
       'expiresAt': expiry.toIso8601String(),
     }, prefs: prefs);
     await tester.pump();
-    expect(find.text('me@example.com'), findsOneWidget);
+    expect(find.text('未设置昵称'), findsOneWidget);
+    expect(find.text('me@example.com'), findsNothing);
     expect(prefs.getString(Portal.storageKey), contains('test-token'));
+
+    await Portal.acceptLogin({
+      'id': 7,
+      'email': 'me@example.com',
+      'nickname': '小猫',
+      'token': 'test-token',
+      'expiresAt': expiry.toIso8601String(),
+    }, prefs: prefs);
+    await tester.pump();
+    expect(find.text('小猫'), findsOneWidget);
+    expect(find.text('me@example.com'), findsNothing);
 
     await Portal.logout(remote: false, prefs: prefs);
     await tester.pumpAndSettle();

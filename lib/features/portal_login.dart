@@ -157,8 +157,8 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                       Text(
                         session == null
                             ? '登录'
-                            : session.nickname.isEmpty
-                            ? session.email
+                            : session.nickname.trim().isEmpty
+                            ? '未设置昵称'
                             : session.nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -167,11 +167,7 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        session == null
-                            ? '登录后同步歌单与听歌记录'
-                            : session.nickname.isEmpty
-                            ? '云端数据已同步'
-                            : session.email,
+                        session == null ? '登录后同步歌单与听歌记录' : '云端数据已同步',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
