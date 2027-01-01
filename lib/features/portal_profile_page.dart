@@ -51,6 +51,15 @@ class PortalProfilePage extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          AppSection(
+            children: [
+              AppListRow(
+                title: const Text('退出登录'),
+                onTap: () => confirmPortalLogout(context),
+              ),
+            ],
+          ),
         ],
       );
     },

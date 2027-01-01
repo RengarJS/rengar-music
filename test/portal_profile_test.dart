@@ -53,6 +53,26 @@ void main() {
   });
   tearDown(Portal.resetForTest);
 
+  testWidgets('个人中心退出登录需要确认', (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: PortalProfilePage())),
+      ),
+    );
+    await tester.ensureVisible(find.text('退出登录'));
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    expect(Portal.isLoggedIn, isTrue);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(Portal.isLoggedIn, isTrue);
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('退出登录').last);
+    await tester.pumpAndSettle();
+    expect(Portal.isLoggedIn, isFalse);
+  });
+
   testWidgets('修改昵称会更新资料和本地会话', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(

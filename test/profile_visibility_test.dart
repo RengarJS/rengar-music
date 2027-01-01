@@ -61,6 +61,17 @@ void main() {
     expect(find.text('最近播放'), findsOneWidget);
     expect(find.text('听歌排行'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('用户'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('个人中心'));
+    await tester.pumpAndSettle();
+    expect(find.text('通用'), findsOneWidget);
+    expect(find.text('个人中心'), findsNWidgets(2));
+    expect(find.text('昵称'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('下载管理'), findsOneWidget);
+
     Portal.session.value = null;
     await tester.pump();
     expect(find.text('下载管理'), findsOneWidget);

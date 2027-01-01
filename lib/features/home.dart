@@ -689,9 +689,8 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   }
 
   void openProfile() => openPage(
-    '个人中心',
-    () => const PortalProfilePage(),
-    layout: PageLayout.navbar,
+    '设置',
+    () => settingsPage(openProfileSection: true),
     showPlayer: false,
   );
 
@@ -1494,11 +1493,11 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     },
   );
 
-  Widget settingsPage() {
+  Widget settingsPage({bool openProfileSection = false}) {
     final device = ref.read(deviceInfoProvider);
     final lyrics = DesktopLyricsScope.maybeOf(context);
     final profileSection = (
-      title: '我的资料',
+      title: '个人中心',
       icon: SolarIconsBold.userRounded,
       color: const Color(0xff8470b8),
       page: () => const PortalProfilePage(),
@@ -1559,7 +1558,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       aboutSection,
     ];
     if (device.isPad || device.isPc) {
-      return _SplitSettings([
+      final splitSections = <_SettingsSection>[
         (
           title: '通用',
           icon: SolarIconsBold.settings,
@@ -1567,7 +1566,13 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           page: generalSettings,
         ),
         ...sections,
-      ]);
+      ];
+      return _SplitSettings(
+        splitSections,
+        initialIndex: openProfileSection
+            ? splitSections.indexOf(profileSection)
+            : 0,
+      );
     }
 
     Widget sectionRow(_SettingsSection section) => AppListRow(
@@ -1775,8 +1780,9 @@ typedef _SettingsSection = ({
 });
 
 class _SplitSettings extends StatefulWidget {
-  const _SplitSettings(this.sections);
+  const _SplitSettings(this.sections, {required this.initialIndex});
   final List<_SettingsSection> sections;
+  final int initialIndex;
 
   @override
   State<_SplitSettings> createState() => _SplitSettingsState();
@@ -1784,7 +1790,7 @@ class _SplitSettings extends StatefulWidget {
 
 class _SplitSettingsState extends State<_SplitSettings> {
   static const _itemHeight = 46.0;
-  int selected = 0;
+  late int selected = widget.initialIndex;
   var navigator = GlobalKey<NavigatorState>();
 
   void select(int index) {

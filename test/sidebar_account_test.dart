@@ -81,12 +81,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('个人中心'), findsOneWidget);
       expect(find.text('退出登录'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('个人中心')).dx,
+        greaterThan(tester.getCenter(account).dx),
+      );
       await tester.tap(find.text('个人中心'));
       await tester.pumpAndSettle();
       expect(profileOpened, isTrue);
       await tester.tap(account);
       await tester.pumpAndSettle();
       await tester.tap(find.text('退出登录'));
+      await tester.pumpAndSettle();
+      expect(Portal.isLoggedIn, isTrue);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(Portal.isLoggedIn, isTrue);
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('退出登录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('退出登录').last);
       await tester.pumpAndSettle();
       expect(Portal.isLoggedIn, isFalse);
     });

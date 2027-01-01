@@ -34,7 +34,7 @@ class _Music extends Fake implements MusicController {
   @override
   final player = _Audio();
   @override
-  Song? get resolvingSong => null;
+  Song? resolvingSong;
   @override
   Song get current => const Song(
     id: '1',
@@ -55,6 +55,35 @@ class _Music extends Fake implements MusicController {
 }
 
 void main() {
+  testWidgets('反复加载歌曲时保留播放按钮的语义节点', (tester) async {
+    final music = _Music();
+    final button = find.byKey(const ValueKey('player_playback_button'));
+    int? nodeId;
+    for (final loading in [false, true, false, true, false]) {
+      music.resolvingSong = loading ? music.current : null;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: MusicMiniPlayer(music: music, wideLayout: true),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      final node = tester.getSemantics(button);
+      nodeId ??= node.id;
+      expect(node.id, nodeId);
+      expect(find.byTooltip(loading ? '加载中' : '播放'), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(button).onPressed,
+        loading ? isNull : isNotNull,
+      );
+    }
+  });
+
   testWidgets('宽屏迷你播放器适配窗口宽度，手机保持紧凑布局', (tester) async {
     final music = _Music();
     for (final width in [900.0, 700.0, 560.0, 360.0]) {

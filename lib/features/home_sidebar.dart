@@ -254,6 +254,7 @@ class MusicSidebarNavigation extends StatelessWidget {
                                   }
                                   final action = await showBubbleMenu<String>(
                                     context: context,
+                                    preferRight: true,
                                     items: const [
                                       PopupMenuItem(
                                         value: 'profile',
@@ -269,7 +270,7 @@ class MusicSidebarNavigation extends StatelessWidget {
                                   if (action == 'profile') {
                                     onProfile();
                                   } else if (action == 'logout') {
-                                    await Portal.logout();
+                                    await confirmPortalLogout(context);
                                   }
                                 },
                               ),

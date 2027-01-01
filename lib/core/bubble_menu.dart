@@ -40,6 +40,120 @@ class BubbleClipper extends CustomClipper<Path> {
   bool shouldReclip(BubbleClipper oldClipper) => oldClipper.anchor != anchor;
 }
 
+class _SideBubbleClipper extends CustomClipper<Path> {
+  const _SideBubbleClipper({required this.onRight});
+  final bool onRight;
+
+  @override
+  Path getClip(Size size) {
+    final tip = BubbleClipper.tip;
+    final body = Rect.fromLTRB(
+      onRight ? tip : 0,
+      0,
+      onRight ? size.width : size.width - tip,
+      size.height,
+    );
+    final center = size.height / 2;
+    final base = center;
+    final edge = onRight ? body.left : body.right;
+    return Path.combine(
+      PathOperation.union,
+      Path()
+        ..addRRect(RRect.fromRectAndRadius(body, const Radius.circular(12))),
+      Path()
+        ..moveTo(edge, (base - 8).clamp(0.0, size.height))
+        ..lineTo(onRight ? 0 : size.width, center)
+        ..lineTo(edge, (base + 8).clamp(0.0, size.height))
+        ..close(),
+    );
+  }
+
+  @override
+  bool shouldReclip(_SideBubbleClipper oldClipper) =>
+      onRight != oldClipper.onRight;
+}
+
+class _SideMenuLayout extends SingleChildLayoutDelegate {
+  const _SideMenuLayout({
+    required this.x,
+    required this.anchorY,
+    required this.top,
+    required this.bottom,
+    required this.width,
+  });
+  final double x, anchorY, top, bottom, width;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tightFor(width: width)
+          .copyWith(maxHeight: math.max(0, bottom - top));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    x,
+    (anchorY - childSize.height / 2).clamp(
+      top,
+      math.max(top, bottom - childSize.height),
+    ),
+  );
+
+  @override
+  bool shouldRelayout(_SideMenuLayout oldDelegate) =>
+      x != oldDelegate.x ||
+      anchorY != oldDelegate.anchorY ||
+      top != oldDelegate.top ||
+      bottom != oldDelegate.bottom ||
+      width != oldDelegate.width;
+}
+
+class _SideMenuPanel<T> extends StatelessWidget {
+  const _SideMenuPanel({
+    required this.onRight,
+    required this.menuKey,
+    required this.items,
+  });
+  final bool onRight;
+  final Key? menuKey;
+  final List<PopupMenuEntry<T>> items;
+
+  @override
+  Widget build(BuildContext context) => PhysicalShape(
+    key: menuKey,
+    color: Colors.transparent,
+    elevation: 0,
+    clipBehavior: Clip.antiAlias,
+    clipper: _SideBubbleClipper(onRight: onRight),
+    child: AppGlass(
+      radius: 0,
+      panel: true,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: onRight ? BubbleClipper.tip : 0,
+          right: onRight ? 0 : BubbleClipper.tip,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Semantics(
+            role: SemanticsRole.menu,
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: MaterialLocalizations.of(context).popupMenuLabel,
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: items,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 Future<T?> showBubbleMenu<T>({
   required BuildContext context,
   required List<PopupMenuEntry<T>> items,
@@ -47,6 +161,7 @@ Future<T?> showBubbleMenu<T>({
   T? initialValue,
   double width = 160,
   Key? menuKey,
+  bool preferRight = false,
 }) async {
   if (items.isEmpty) return null;
   final navigator = Navigator.of(context);
@@ -65,6 +180,49 @@ Future<T?> showBubbleMenu<T>({
       builder: (ctx, constraints) {
         final safe = MediaQuery.viewPaddingOf(ctx);
         final screen = constraints.biggest;
+        if (preferRight) {
+          final rightSpace = screen.width - safe.right - anchor.right - 12;
+          final leftSpace = anchor.left - safe.left - 12;
+          final onRight = rightSpace >= width || rightSpace >= leftSpace;
+          final w = math.min(width, onRight ? rightSpace : leftSpace);
+          final availableHeight =
+              screen.height -
+              safe.vertical -
+              MediaQuery.viewInsetsOf(ctx).bottom -
+              16;
+          if (w <= BubbleClipper.tip || availableHeight <= 0) {
+            return const SizedBox.shrink();
+          }
+          final x = onRight ? anchor.right + 4 : anchor.left - 4 - w;
+          return Theme(
+            data: theme,
+            child: CustomSingleChildLayout(
+              delegate: _SideMenuLayout(
+                x: x,
+                anchorY: anchor.center.dy,
+                top: safe.top + 8,
+                bottom:
+                    screen.height -
+                    safe.bottom -
+                    8 -
+                    MediaQuery.viewInsetsOf(ctx).bottom,
+                width: w,
+              ),
+              child: FadeTransition(
+                opacity: animation,
+                child: Builder(
+                  builder: (context) {
+                    return _SideMenuPanel(
+                      onRight: onRight,
+                      menuKey: menuKey,
+                      items: items,
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        }
         final bottom = math.max(
           safe.bottom,
           MediaQuery.viewInsetsOf(ctx).bottom,
@@ -142,9 +300,8 @@ Future<T?> showBubbleMenu<T>({
                                   scopesRoute: true,
                                   namesRoute: true,
                                   explicitChildNodes: true,
-                                  label: MaterialLocalizations.of(
-                                    ctx,
-                                  ).popupMenuLabel,
+                                  label: MaterialLocalizations.of(ctx)
+                                      .popupMenuLabel,
                                   child: SingleChildScrollView(
                                     primary: false,
                                     child: Column(

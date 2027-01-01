@@ -649,7 +649,9 @@ class _PlaybackButton extends StatelessWidget {
         final colors = Theme.of(context).colorScheme;
         final buffering =
             playing && state?.processingState == ProcessingState.buffering;
-        final icon = loading || buffering
+        // Keep the tooltip and button mounted while the visual changes.
+        final tooltip = loading ? '加载中' : playing ? '暂停' : '播放';
+        final visual = loading || buffering
             ? RepaintBoundary(
                 child: Builder(
                   builder: (context) => SizedBox.square(
@@ -683,14 +685,11 @@ class _PlaybackButton extends StatelessWidget {
                   ),
                 ),
               );
+        final icon = ExcludeSemantics(child: visual);
         if (compact) {
           return IconButton.filled(
             key: const ValueKey('player_playback_button'),
-            tooltip: loading
-                ? null
-                : playing
-                ? '暂停'
-                : '播放',
+            tooltip: tooltip,
             style: IconButton.styleFrom(
               backgroundColor: colors.onSurface,
               foregroundColor: colors.surface,
@@ -704,6 +703,7 @@ class _PlaybackButton extends StatelessWidget {
         if (detail) {
           return IconButton.filled(
             key: const ValueKey('player_playback_button'),
+            tooltip: tooltip,
             iconSize: 24,
             padding: const EdgeInsets.all(14),
             onPressed: loading ? null : music.togglePlayback,
@@ -712,11 +712,7 @@ class _PlaybackButton extends StatelessWidget {
         }
         return IconButton(
           iconSize: 22,
-          tooltip: loading
-              ? null
-              : playing
-              ? '暂停'
-              : '播放',
+          tooltip: tooltip,
           onPressed: loading ? null : music.togglePlayback,
           icon: icon,
         );

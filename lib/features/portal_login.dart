@@ -26,6 +26,27 @@ Future<bool> showPortalLoginDialog(BuildContext context) async {
   return loggedIn == true || Portal.isLoggedIn;
 }
 
+Future<void> confirmPortalLogout(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => GlassAlertDialog(
+      title: const Text('退出登录'),
+      content: const Text('确定要退出当前账号吗？'),
+      actions: [
+        GlassButton.ghost(
+          onPressed: () => Navigator.pop(context, false),
+          label: const Text('取消'),
+        ),
+        GlassButton.primary(
+          onPressed: () => Navigator.pop(context, true),
+          label: const Text('退出登录'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await Portal.logout();
+}
+
 class PortalLoginPrompt extends StatelessWidget {
   const PortalLoginPrompt({
     super.key,
@@ -88,7 +109,7 @@ class _PortalAccountCardState extends State<PortalAccountCard> {
     if (_loggingOut) return;
     setState(() => _loggingOut = true);
     try {
-      await Portal.logout();
+      await confirmPortalLogout(context);
     } finally {
       if (mounted) setState(() => _loggingOut = false);
     }
