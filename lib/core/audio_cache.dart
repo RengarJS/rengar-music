@@ -27,6 +27,7 @@ class _IsolatedCacheEntry {
   final Uri uri;
   final Map<String, String>? headers;
   _FormatAwareCachingAudioSource source;
+  StreamSubscription<double>? progress;
 }
 
 /// Serve iOS playback outside the Flutter UI isolate. AVPlayer may wait for
@@ -86,6 +87,11 @@ Future<void> _isolatedAudioProxy(SendPort owner) async {
       unawaited(server.close(force: true));
       return;
     }
+    if (message is String) {
+      // Existing HTTP responses keep their own references until they finish.
+      unawaited(entries.remove(message)?.progress?.cancel());
+      return;
+    }
     final data = message as List;
     final token = data[0] as String;
     final reply = data[4] as SendPort;
@@ -95,12 +101,13 @@ Future<void> _isolatedAudioProxy(SendPort owner) async {
       (data[3] as Map?)?.cast<String, String>(),
     );
     entries[token] = entry;
-    late StreamSubscription<double> progress;
-    progress = entry.source.downloadProgressStream.listen((value) {
+    entry.progress = entry.source.downloadProgressStream.listen((value) {
       if (value < 1) return;
-      unawaited(progress.cancel());
+      unawaited(entry.progress?.cancel());
+      entry.progress = null;
       unawaited(() async {
         for (var attempt = 0; attempt < 100; attempt++) {
+          if (!entries.containsKey(token)) return;
           if (await entry.file.exists()) {
             // Drop the streaming source and its buffers after the rename.
             entry.source = _FormatAwareCachingAudioSource(
@@ -451,6 +458,7 @@ class AudioCache {
   final Map<String, LockCachingAudioSource> _active = {};
   final Map<String, ({String token, UriAudioSource source})> _darwinActive = {};
   final Map<String, Future<UriAudioSource>> _darwinPending = {};
+  final Map<UriAudioSource, String> _proxyTokens = {};
   Future<_IsolatedAudioProxy>? _darwinProxy;
   bool _disposed = false;
   final Set<String> _retired = {};
@@ -675,6 +683,7 @@ class AudioCache {
         headers: headers,
       );
       if (_disposed || file.parent.path != '${_root.path}/$_generation') {
+        proxy.commands.send(token);
         throw AudioCacheInvalidated();
       }
       final source = preferPreciseTiming
@@ -688,6 +697,7 @@ class AudioCache {
               ),
             )
           : AudioSource.uri(local, tag: tag);
+      _proxyTokens[source] = token;
       _darwinActive[file.path] = (token: token, source: source);
       // A complete cache can report completion before registration's reply is
       // delivered to this isolate.
@@ -705,8 +715,26 @@ class AudioCache {
     }
   }
 
+  // Only retire old URLs once the new source has loaded. AVPlayer may still
+  // issue range requests after a download reaches 100%.
+  void retainPlaybackSource(AudioSource? current) {
+    // A skipped track can still be writing its .part file. Reuse that
+    // writer if the user goes back before the download finishes.
+    final downloading = _darwinActive.values.map((item) => item.token).toSet();
+    for (final source in _proxyTokens.keys.toList()) {
+      if (!identical(source, current) &&
+          !downloading.contains(_proxyTokens[source])) {
+        discard(source);
+      }
+    }
+  }
+
   /// Forget a failed source so the next attempt can use a fresh address.
   void discard(AudioSource source) {
+    final token = _proxyTokens.remove(source);
+    if (token != null) {
+      unawaited(_darwinProxy!.then((proxy) => proxy.commands.send(token)));
+    }
     _active.removeWhere((_, active) => identical(active, source));
     _darwinActive.removeWhere((_, active) => identical(active.source, source));
   }

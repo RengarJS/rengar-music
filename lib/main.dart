@@ -17,6 +17,7 @@ import 'package:rengar_music/core/ios_audio_handler.dart';
 import 'package:rengar_music/core/carplay.dart';
 import 'package:rengar_music/core/audio_mixing.dart';
 import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/plugin_webview.dart';
@@ -172,6 +173,18 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       _activateRuntime();
       unawaited(themeController.load());
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    if (!Platform.isIOS || !_runtimeActivated) return;
+    final music = ref.read(musicControllerProvider);
+    DiagnosticLog.instance.record(
+      'iOS 内存警告',
+      'RSS=${ProcessInfo.currentRss ~/ (1024 * 1024)} MB，队列=${music.queue.length}，'
+          '播放状态=${music.player.processingState.name}，前后台=${WidgetsBinding.instance.lifecycleState?.name}',
+    );
+    music.clearRecommendationCache();
   }
 
   KeyEventResult _handlePlaybackKey(KeyEvent event) {

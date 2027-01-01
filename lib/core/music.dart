@@ -1937,11 +1937,22 @@ class MusicController extends ChangeNotifier {
       }
     });
     _positionSubscription = player.positionStream.listen((position) {
-      if (_restoredPlayback || current == null) return;
+      if (_restoredPlayback || current == null || resolvingSong != null) return;
       _restoredPosition = position;
       _positionSaveTimer ??= Timer(const Duration(seconds: 2), () {
         _positionSaveTimer = null;
-        _saveQueue();
+        if (!_storageInitialized ||
+            resolvingSong != null ||
+            _restoredPlayback) {
+          return;
+        }
+        unawaited(
+          storage
+              .savePlaybackPosition(_restoredPosition.inMilliseconds)
+              .catchError((Object error) {
+                DiagnosticLog.instance.record('保存播放进度失败', error);
+              }),
+        );
       });
     });
     _errorSubscription = player.errorStream.listen((error) {
@@ -2801,11 +2812,12 @@ class MusicController extends ChangeNotifier {
         songs: queue,
       ).toJson()['songs'],
       'index': queueIndex,
-      'normalSongs': LocalPlaylist(
-        id: 'normal',
-        name: '',
-        songs: _playlistSession ? _normalQueue : queue,
-      ).toJson()['songs'],
+      if (_playlistSession)
+        'normalSongs': LocalPlaylist(
+          id: 'normal',
+          name: '',
+          songs: _normalQueue,
+        ).toJson()['songs'],
       'playlistSession': _playlistSession,
       'knownPlaylistSongs': _knownPlaylistSongs
           .map((key) => [key.$1, key.$2, key.$3])
@@ -3850,6 +3862,7 @@ class MusicController extends ChangeNotifier {
       }
       if (generation != _playGeneration || _disposed) return;
       _loadedCachedSource = attemptedCachedSource;
+      audioCache.retainPlaybackSource(attemptedCachedSource);
       final isDetached =
           _detachedCurrent &&
           (index < 0 || _detachedPlayGeneration == generation);
@@ -4250,6 +4263,9 @@ class MusicController extends ChangeNotifier {
       } else {
         lyrics = parsed;
         _lyricsCache[key] = parsed;
+        while (_lyricsCache.length > 32) {
+          _lyricsCache.remove(_lyricsCache.keys.first);
+        }
       }
     } catch (failure) {
       if (generation == _lyricsGeneration && !_disposed) {

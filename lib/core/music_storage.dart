@@ -53,8 +53,23 @@ class MusicStorage {
   Future<void> saveSelectedProviders(Map<String, String> value) =>
       _saveJson('music.selected_providers', value);
 
-  Future<Map<String, dynamic>?> readPlaybackQueue() =>
-      _readJson('music.playback_queue');
+  static const _queueKey = 'music.playback_queue';
+  static const _positionKey = 'music.playback_position';
+  int? _queueRevision;
+
+  Future<Map<String, dynamic>?> readPlaybackQueue() async {
+    final queue = await _readJson(_queueKey);
+    if (queue == null) return null;
+    final revision = queue['revision'];
+    if (revision is int) {
+      _queueRevision = revision;
+      final progress = await _readJson(_positionKey);
+      if (progress?['revision'] == revision && progress?['positionMs'] is int) {
+        queue['positionMs'] = progress!['positionMs'];
+      }
+    }
+    return queue;
+  }
 
   Future<Map<String, dynamic>?> readDownloads() => _readJson('music.downloads');
 
@@ -82,8 +97,25 @@ class MusicStorage {
         }
       });
 
-  Future<void> savePlaybackQueue(Map<String, dynamic> value) =>
-      _saveJson('music.playback_queue', value, checkResult: true);
+  Future<void> savePlaybackQueue(Map<String, dynamic> value) {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final revision = now > (_queueRevision ?? 0) ? now : _queueRevision! + 1;
+    _queueRevision = revision;
+    return _saveJson(_queueKey, {
+      ...value,
+      'revision': revision,
+    }, checkResult: true);
+  }
+
+  // A delayed write from the previous track must never seek the next one.
+  Future<void> savePlaybackPosition(int milliseconds) {
+    final revision = _queueRevision;
+    if (revision == null) return Future.value();
+    return _saveJson(_positionKey, {
+      'revision': revision,
+      'positionMs': milliseconds,
+    }, checkResult: true);
+  }
 
   Future<void> _saveJson(
     String key,
