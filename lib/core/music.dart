@@ -3710,6 +3710,7 @@ class MusicController extends ChangeNotifier {
           if (generation != _playGeneration || _disposed) return;
 
           final availableQualities = List<String>.of(_songQualities);
+          final identifiers = Map<String, String>.of(song.identifiers);
           final timer = Stopwatch()..start();
           Map<String, dynamic>? result;
           try {
@@ -3718,7 +3719,7 @@ class MusicController extends ChangeNotifier {
               script: script,
               providerId: song.source,
               id: song.id,
-              identifiers: song.identifiers,
+              identifiers: identifiers,
               quality: quality,
               cancellationToken: cancellation,
             );
@@ -3730,6 +3731,38 @@ class MusicController extends ChangeNotifier {
                 : '[无效标识]';
             String qualityList(Iterable<String> values) =>
                 values.map(safeId).join(',');
+            String fingerprint(String value) =>
+                sha256.convert(utf8.encode(value)).toString().substring(0, 16);
+            String resourceId(String value) =>
+                RegExp(r'^[a-zA-Z0-9_.-]{1,80}$').hasMatch(value)
+                ? value
+                : 'sha256:${fingerprint(value)}';
+            const publicIdentifierKeys = {
+              'songId',
+              'songMid',
+              'songmid',
+              'mediaMid',
+              'mediaId',
+              'hash',
+            };
+            String identifierEntry(MapEntry<String, String> entry) {
+              final key = entry.key;
+              final safeKey =
+                  RegExp(r'^[a-zA-Z0-9_.-]{1,40}$').hasMatch(key) &&
+                  !RegExp(
+                    r'token|secret|password|cookie|auth|key',
+                    caseSensitive: false,
+                  ).hasMatch(key);
+              final label = safeKey ? key : '字段摘要:${fingerprint(key)}';
+              final value = publicIdentifierKeys.contains(key)
+                  ? resourceId(entry.value)
+                  : 'sha256:${fingerprint(entry.value)}';
+              return '$label=$value';
+            }
+
+            final identifierEntries = identifiers.entries
+                .take(32)
+                .map(identifierEntry);
             final attempts = cancellation.resolveAttempts;
             DiagnosticLog.instance.record(
               '播放地址解析',
@@ -3742,6 +3775,7 @@ class MusicController extends ChangeNotifier {
                   : '插件返回失败',
               context:
                   '歌曲: ${song.title} / ${song.artist}; 平台: ${safeId(song.source)}\n'
+                  '歌曲 ID: ${resourceId(song.id)}; 资源标识: [${identifierEntries.join(', ')}]${identifiers.length > 32 ? '（仅显示前 32 项）' : ''}\n'
                   '播放插件: ${safeId(source.pluginId)}; 版本: ${safeId(source.version)}; 实例: ${safeId(source.id)}\n'
                   '歌曲来源实例: ${song.sourceId == null ? '无' : safeId(song.sourceId!)}; 来源插件: ${song.sourcePluginId == null ? '未知' : safeId(song.sourcePluginId!)}\n'
                   '平台数据音质: [${qualityList(song.dataQualities)}]; 歌曲插件音质: [${qualityList(song.qualities)}]\n'

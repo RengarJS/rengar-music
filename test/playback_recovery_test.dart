@@ -232,7 +232,12 @@ void main() {
       artist: '歌手',
       source: 'tx',
       sourceId: 'old',
-      identifiers: {'mediaMid': 'new'},
+      identifiers: {
+        'mediaMid': 'new',
+        'songMid': 'mid-1',
+        'token': 'private-token',
+        'custom': 'private-custom-value',
+      },
     );
     await music.play(song);
     await music.enableSource(newSource, true);
@@ -246,8 +251,12 @@ void main() {
     final log = await DiagnosticLog.instance.read();
     expect(log, contains('播放插件: new; 版本: 1; 实例: new'));
     expect(log, contains('歌曲来源实例: old'));
+    expect(log, contains('歌曲 ID: 1; 资源标识: [mediaMid=new, songMid=mid-1'));
+    expect(log, contains('custom=sha256:'));
     expect(log, contains('请求音质: 默认'));
     expect(log, isNot(contains('https://example.org/song.mp3')));
+    expect(log, isNot(contains('private-token')));
+    expect(log, isNot(contains('private-custom-value')));
   });
 
   for (final rebound in [false, true]) {
