@@ -28,6 +28,7 @@ import 'package:rengar_music/core/desktop_close.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_update.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/source_import_dialogs.dart';
 import 'package:rengar_music/features/mini_player.dart';
 import 'package:rengar_music/features/desktop_title_bar.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
@@ -174,6 +175,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
   }
 
   KeyEventResult _handlePlaybackKey(KeyEvent event) {
+    if (SourceImportProgress.visible.value) return KeyEventResult.handled;
     final focus = FocusManager.instance.primaryFocus?.context;
     if (!_bootstrapReady ||
         focus?.widget is EditableText ||
@@ -461,6 +463,14 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
                                 ),
                         ),
                       ),
+                    Positioned.fill(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: SourceImportProgress.visible,
+                        builder: (_, busy, _) => busy
+                            ? const AbsorbPointer()
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
                   ],
                 ),
               ),

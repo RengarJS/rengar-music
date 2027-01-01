@@ -303,6 +303,44 @@ class MusicController extends ChangeNotifier {
 
   final CatalogStore catalogStore;
   CatalogPlugin? _catalog;
+  Future<void>? _catalogRequest;
+  bool _catalogStarted = false;
+
+  bool get needsCatalog =>
+      _catalog == null &&
+      selectedSource?.platforms.every(_hasCatalogFeatures) != true;
+
+  bool get loadingCatalog => needsCatalog && _catalogRequest != null;
+
+  Future<void> ensureCatalog() {
+    if (_disposed || !_catalogStarted || !needsCatalog) {
+      return Future.value();
+    }
+    return _startCatalogRequest();
+  }
+
+  Future<void> _startCatalogRequest() {
+    final pending = _catalogRequest;
+    if (pending != null) return pending;
+    final request = _refreshCatalog().whenComplete(() {
+      _catalogRequest = null;
+      if (!_disposed && needsCatalog) notifyListeners();
+    });
+    _catalogRequest = request;
+    if (needsCatalog) notifyListeners();
+    return request;
+  }
+
+  Future<void> _requirePlaybackCatalog(PluginManifest manifest) async {
+    if (manifest.isAdapter || manifest.providers.every(_hasCatalogFeatures)) {
+      return;
+    }
+    // The incoming plugin may need data even when the current one is complete.
+    if (_catalog == null && !_disposed) await _startCatalogRequest();
+    if (_catalog == null) {
+      throw const FormatException('平台数据加载失败，无法导入播放插件。请导入完整功能插件，或稍后重试。');
+    }
+  }
 
   Future<void> _refreshCatalog() async {
     try {
@@ -1850,7 +1888,8 @@ class MusicController extends ChangeNotifier {
     _prepareRestoredSongQualities();
     if (_disposed) return;
     _bindPlayerListeners();
-    unawaited(_refreshCatalog());
+    _catalogStarted = true;
+    unawaited(_startCatalogRequest());
     if (Portal.session.value case final session?) {
       _syncedSessionToken = session.token;
       unawaited(syncCloudData(force: true));
@@ -1925,6 +1964,9 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> _loadProviders() async {
+    if (_catalogStarted && selectedSource != null && needsCatalog) {
+      unawaited(ensureCatalog());
+    }
     _sourceRevision++;
     searchProviders = [];
     recommendationProviders = [];
@@ -2217,7 +2259,7 @@ class MusicController extends ChangeNotifier {
         .where((p) => p.id == selectedProvider)
         .firstOrNull;
     if (source == null || provider == null) {
-      error = '搜索插件未配置';
+      error = '当前暂无可用的搜索平台';
       notifyListeners();
       return;
     }
@@ -2297,12 +2339,13 @@ class MusicController extends ChangeNotifier {
     }
   }
 
-  Future<List<int>?> _pickSourceFile() async {
+  Future<List<int>?> _pickSourceFile(VoidCallback? onProcessing) async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['js'],
     );
     if (file == null) return null;
+    onProcessing?.call();
     final size = await file.length();
     if (size != null && size > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
@@ -2333,6 +2376,7 @@ class MusicController extends ChangeNotifier {
 
   Future<SourceImportResult> importSource({
     List<int>? fileBytes,
+    VoidCallback? onProcessing,
     Future<MusicSource?> Function(List<MusicSource>)? chooseAdapter,
     String? url,
     required Future<bool> Function(
@@ -2341,9 +2385,12 @@ class MusicController extends ChangeNotifier {
     )
     confirm,
   }) async {
+    if (fileBytes != null || url != null) onProcessing?.call();
     final bytes =
         fileBytes ??
-        (url == null ? await _pickSourceFile() : await downloadSource(url));
+        (url == null
+            ? await _pickSourceFile(onProcessing)
+            : await downloadSource(url));
     if (bytes == null) return SourceImportResult.cancelled;
     if (bytes.isEmpty || bytes.length > maxSourceBytes) {
       throw const FormatException('请选择小于 4 MB 的插件文件');
@@ -2361,6 +2408,7 @@ class MusicController extends ChangeNotifier {
       }
       adapter = await chooseAdapter(choices);
       if (adapter == null) return SourceImportResult.cancelled;
+      onProcessing?.call();
       if (!choices.contains(adapter) || _adapter(adapter.pluginId) != adapter) {
         throw const FormatException('适配器已变更，请重试');
       }
@@ -2369,6 +2417,8 @@ class MusicController extends ChangeNotifier {
       );
     }
     _validateUserPlugin(manifest, adapter?.pluginId);
+    await _requirePlaybackCatalog(manifest);
+    if (_disposed) return SourceImportResult.cancelled;
     final existing = sources
         .where((source) => source.pluginId == manifest.id)
         .firstOrNull;
@@ -2479,6 +2529,8 @@ class MusicController extends ChangeNotifier {
     }
     final enabled = pluginEnabled(source);
     final snapshot = sources;
+    await _requirePlaybackCatalog(manifest);
+    if (_disposed || !sources.contains(source)) return false;
     if (!await confirm(manifest) || _disposed) return false;
     if (enabled != pluginEnabled(source) || sources != snapshot) {
       throw const FormatException('插件状态已变化，请重试');
@@ -2504,6 +2556,7 @@ class MusicController extends ChangeNotifier {
         if (result.id != item.pluginId || result.isAdapter) {
           throw FormatException('新版适配器与「${item.name}」不兼容');
         }
+        await _requirePlaybackCatalog(result);
         replacements[item] = next;
       }
     }

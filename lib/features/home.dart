@@ -109,6 +109,7 @@ class MusicHome extends ConsumerStatefulWidget {
 }
 
 class _MusicHomeState extends ConsumerState<MusicHome> {
+  late final AppLifecycleListener _lifecycle;
   final _recommendations = GlobalKey<RecommendationsState>();
   DesktopNavigation? _titleBar;
   int tab = 0;
@@ -135,6 +136,9 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   void initState() {
     super.initState();
     _pageNavigation.wrap = _pageNavbar;
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(music.ensureCatalog()),
+    );
     if (widget.startupInitialization != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => checkStartupUpdate());
     }
@@ -191,6 +195,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     if (_pageNavigation.wrap == _pageNavbar) _pageNavigation.wrap = null;
     _titleBar?.discoverySearch = null;
     _desktopLyricsSettingsRequests?.cancel();
@@ -257,11 +262,18 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   Future<void> importSource({String? url, List<int>? fileBytes}) async {
     if (importingSource) return;
     importingSource = true;
+    final progress = SourceImportProgress();
+    void showProgress() {
+      if (mounted) progress.show(context);
+    }
+
     try {
       String? importedId;
       final result = await music.importSource(
         fileBytes: fileBytes,
+        onProcessing: showProgress,
         chooseAdapter: (choices) async {
+          progress.hide();
           if (!mounted) return null;
           return showDialog<MusicSource>(
             context: context,
@@ -269,13 +281,16 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           );
         },
         url: url,
-        confirm: (manifest, existing) {
+        confirm: (manifest, existing) async {
+          progress.hide();
           importedId = manifest.id;
-          return confirmSource(
+          final accepted = await confirmSource(
             manifest,
             action: existing == null ? null : '替换',
             currentVersion: existing?.version,
           );
+          if (accepted && mounted) showProgress();
+          return accepted && mounted;
         },
       );
       if (result == SourceImportResult.imported) {
@@ -292,6 +307,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     } catch (_) {
       message(url == null ? '导入失败，请选择有效的插件文件' : '导入失败，请检查插件地址后重试');
     } finally {
+      progress.hide();
       importingSource = false;
       _sourceFiles.resume();
     }
@@ -745,36 +761,45 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   void _submitDesktopSearch(String value) {
     desktopFocus.unfocus();
-    if (!music.canSearchCurrentPlatform) {
-      openSearch();
-      return;
-    }
-    _titleBar?.navigator?.popUntil((route) => route.isFirst);
-    openSearch();
-    final query = value.trim();
-    if (query.isEmpty) {
-      search.clear();
-      music.clearSearch();
-    } else {
-      music.addSearchHistory(query);
-      music.search(query);
-    }
+    openSearch(query: value.trim());
   }
 
-  void openSearch() {
+  bool _openingSearch = false;
+
+  Future<void> openSearch({String? query}) async {
+    if (_openingSearch) return;
     if (_recommendationCategoryMenu.isOpen) _recommendationCategoryMenu.close();
     if (_recommendationChartMenu.isOpen) _recommendationChartMenu.close();
+    if (!music.canSearchCurrentPlatform && music.needsCatalog) {
+      _openingSearch = true;
+      try {
+        await music.ensureCatalog();
+      } finally {
+        _openingSearch = false;
+      }
+      if (!mounted) return;
+    }
     if (!music.canSearchCurrentPlatform) {
-      message('搜索插件未配置');
+      message('当前暂无可用的搜索平台');
       return;
     }
     final device = ref.read(deviceInfoProvider);
     if (device.isPad || device.isPc) {
+      if (query != null) {
+        _titleBar?.navigator?.popUntil((route) => route.isFirst);
+      }
       _visitHome(tab, true);
       setState(() {
         searchMounted = true;
         showingSearch = true;
       });
+      if (query != null && query.isEmpty) {
+        search.clear();
+        music.clearSearch();
+      } else if (query != null) {
+        music.addSearchHistory(query);
+        music.search(query);
+      }
     } else {
       openPage(
         '搜索音乐',
@@ -819,7 +844,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         ? '音乐，让每一刻更动听'
         : music.canSearchCurrentPlatform
         ? '搜索歌曲或歌手'
-        : '搜索插件未配置',
+        : '搜索平台暂不可用',
   );
 
   Widget recommendPage(bool sideNavigation, double inset) => Recommendations(

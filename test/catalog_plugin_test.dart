@@ -78,11 +78,17 @@ MusicSource _source(String id, List<String> capabilities) => MusicSource(
 );
 
 class _DeferredCatalog extends Fake implements CatalogStore {
+  int calls = 0;
+  bool offline = false;
   final download = Completer<CatalogPlugin?>();
   @override
   Future<CatalogPlugin?> read() async => null;
   @override
-  Future<CatalogPlugin?> update(CatalogPlugin? current) => download.future;
+  Future<CatalogPlugin?> update(CatalogPlugin? current) async {
+    calls++;
+    if (offline) throw const SocketException('offline');
+    return download.future;
+  }
 }
 
 void main() {
@@ -185,7 +191,11 @@ void main() {
   });
 
   test('保留适配器和两种插件，导入混合插件、纯数据及保留标识在确认前失败', () async {
-    final music = MusicController(player: _Player());
+    final store = _DeferredCatalog();
+    store.download.complete(
+      CatalogPlugin(_source(CatalogPlugin.id, _data), 'test'),
+    );
+    final music = MusicController(player: _Player(), catalogStore: store);
     addTearDown(music.dispose);
     for (final invalid in [
       _meta('1', id: 'partial', capabilities: ['search', ..._play]),
@@ -222,6 +232,82 @@ void main() {
       );
       expect(result, SourceImportResult.cancelled);
     }
+  });
+
+  test('缺少平台数据时阻止播放插件导入，完整插件可导入，恢复后允许重试', () async {
+    final store = _DeferredCatalog()..offline = true;
+    SharedPreferences.setMockInitialValues({
+      'js_plugins_v1': [
+        jsonEncode(_source('full', [..._data, ..._play]).toJson()),
+      ],
+    });
+    final music = MusicController(player: _Player(), catalogStore: store);
+    addTearDown(music.dispose);
+    await music.initialize();
+    await Future<void>.delayed(Duration.zero);
+    var confirmations = 0;
+    Future<SourceImportResult> attempt(List<String> caps) => music.importSource(
+      fileBytes: utf8.encode(
+        jsonEncode(_meta('1', id: 'incoming', capabilities: caps)),
+      ),
+      confirm: (_, _) async {
+        confirmations++;
+        return false;
+      },
+    );
+    await expectLater(
+      attempt(_play),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('请导入完整功能插件'),
+        ),
+      ),
+    );
+    await expectLater(
+      attempt([..._play, 'audio.transform']),
+      throwsFormatException,
+    );
+    expect(confirmations, 0);
+    expect(music.sources.single.id, 'full');
+    expect(await attempt([..._data, ..._play]), SourceImportResult.cancelled);
+    expect(confirmations, 1);
+    store.offline = false;
+    store.download.complete(
+      CatalogPlugin(_source(CatalogPlugin.id, _data), 'test'),
+    );
+    expect(await attempt(_play), SourceImportResult.cancelled);
+    expect(confirmations, 2);
+  });
+
+  test('冷启动失败后切到播放插件补装，合并并发请求，安装后不重复检查', () async {
+    final store = _DeferredCatalog()..offline = true;
+    SharedPreferences.setMockInitialValues({
+      'js_plugins_v1': [
+        jsonEncode(_source('full', [..._data, ..._play]).toJson()),
+        jsonEncode(_source('play', _play).toJson()),
+      ],
+    });
+    final music = MusicController(player: _Player(), catalogStore: store);
+    addTearDown(music.dispose);
+    await music.initialize();
+    await Future<void>.delayed(Duration.zero);
+    await music.ensureCatalog();
+    expect(store.calls, 1);
+    expect(music.discoverySource('tx')!.id, 'full');
+    store.offline = false;
+    await music.selectSource(music.sources.last);
+    expect(music.loadingCatalog, isTrue);
+    final pending = music.ensureCatalog();
+    expect(store.calls, 2);
+    store.download.complete(
+      CatalogPlugin(_source(CatalogPlugin.id, _data), 'test'),
+    );
+    await pending;
+    expect(music.discoverySource('tx')!.id, CatalogPlugin.id);
+    await music.ensureCatalog();
+    expect(store.calls, 2);
   });
 
   test('冷启动不等待下载，忽略旧混合插件，播放插件使用同平台数据，完整插件自给', () async {

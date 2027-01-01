@@ -730,7 +730,8 @@ class RecommendationsState extends State<Recommendations> {
         }
         final content = PagedScrollView(
           onRefresh: () async {
-            if (available) await loadProvider(providerId!, forceRefresh: true);
+            if (!available) return music.ensureCatalog();
+            await loadProvider(providerId!, forceRefresh: true);
           },
           loading: chartSongsLoading,
           failed: chartError != null,
@@ -888,10 +889,24 @@ class RecommendationsState extends State<Recommendations> {
                                 const _DiscoveryMoodSection(),
                               ],
                             )
+                          : music.needsCatalog
+                          ? EmptyStateView(
+                              icon: SolarIconsOutline.musicNotes,
+                              title: music.loadingCatalog
+                                  ? '正在加载平台数据'
+                                  : '平台数据暂不可用',
+                              action: music.loadingCatalog
+                                  ? null
+                                  : TextButton(
+                                      onPressed: music.ensureCatalog,
+                                      child: const Text('重新加载'),
+                                    ),
+                              framed: true,
+                            )
                           : const EmptyStateView(
                               icon: SolarIconsOutline.widgetAdd,
-                              title: '发现插件未配置',
-                              subtitle: '请切换平台，或启用支持发现的插件',
+                              title: '当前没有可用的发现平台',
+                              subtitle: '请切换平台或音源',
                               framed: true,
                             ),
                     )

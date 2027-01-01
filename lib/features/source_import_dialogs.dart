@@ -4,6 +4,50 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/music_models.dart';
 import 'package:solar_icons/solar_icons.dart';
 
+/// Own the exact route so that cleanup never dismisses a selection or confirmation.
+class SourceImportProgress {
+  // The desktop title bar and global notifications sit above the Navigator.
+  static final visible = ValueNotifier(false);
+  DialogRoute<void>? _route;
+
+  void show(BuildContext context) {
+    if (_route != null) return;
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      requestFocus: true,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: GlassAlertDialog(
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              SizedBox(width: 14),
+              Flexible(child: Text('正在导入插件…')),
+            ],
+          ),
+        ),
+      ),
+    );
+    _route = route;
+    Navigator.of(context, rootNavigator: true).push(route);
+    visible.value = true;
+  }
+
+  void hide() {
+    final route = _route;
+    if (route == null) return;
+    _route = null;
+    visible.value = false;
+    if (route.isActive) route.navigator?.removeRoute(route);
+  }
+}
+
 class SourceImportChoiceDialog extends StatelessWidget {
   const SourceImportChoiceDialog({super.key});
 
