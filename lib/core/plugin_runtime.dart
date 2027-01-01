@@ -68,10 +68,9 @@ class PluginRuntime {
             '插件超出请求限制',
             '平台未声明该能力',
             '搜索分类未声明或不支持分页',
-            'WebView 插件执行超时',
-            'WebView 宿主已重置',
-            'WebView 已关闭',
-            'WebView 插件执行失败或返回值过大',
+            '插件执行超时',
+            '插件已关闭',
+            '插件执行失败或返回值过大',
             '插件地址须使用 HTTPS 或本机调试地址',
             '歌曲资源标识无效',
             '音频处理结果无效',
@@ -591,7 +590,7 @@ class PluginAudioTransform {
     try {
       opened = await session;
     } catch (_) {
-      // Failed opens already release their WebView.
+      // Failed opens already release their worker.
       return;
     }
     await opened.close();

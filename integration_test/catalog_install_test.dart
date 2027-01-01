@@ -14,7 +14,7 @@ void main() {
     'CATALOG_TEST_URL',
     defaultValue: 'http://127.0.0.1:3000',
   );
-  testWidgets('下载并在 WebView 中校验实际发布的 JS，重启复用缓存', (tester) async {
+  testWidgets('下载并在 QuickJS 中校验实际发布的 JS，重启复用缓存', (tester) async {
     final directory = await Directory.systemTemp.createTemp('catalog-install-');
     addTearDown(() => directory.delete(recursive: true));
     final store = CatalogStore(

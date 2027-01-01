@@ -9,7 +9,7 @@ import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_engine.dart';
 import 'package:rengar_music/core/plugin_manifest.dart';
-import 'package:rengar_music/core/plugin_webview.dart';
+import 'package:rengar_music/core/plugin_worker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _data = [
@@ -46,7 +46,7 @@ Map<String, dynamic> _meta(
   ],
 };
 
-class _Browser extends Fake implements PluginWebView {
+class _FakeWorker extends Fake implements PluginWorker {
   @override
   Future<Map<String, dynamic>> open(
     String script,
@@ -93,9 +93,9 @@ class _DeferredCatalog extends Fake implements CatalogStore {
 
 void main() {
   setUp(() {
-    final previous = PluginEngine.createWebView;
-    PluginEngine.createWebView = _Browser.new;
-    addTearDown(() => PluginEngine.createWebView = previous);
+    final previous = PluginEngine.createWorker;
+    PluginEngine.createWorker = _FakeWorker.new;
+    addTearDown(() => PluginEngine.createWorker = previous);
   });
 
   test('匿名首装，版本相同和降级跳过，坏更新保留旧版，损坏后重新安装', () async {

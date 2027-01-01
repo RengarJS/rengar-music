@@ -8,11 +8,11 @@ import 'package:rengar_music/core/music_storage.dart';
 import 'package:rengar_music/core/plugin_engine.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
 import 'package:rengar_music/core/plugin_stream.dart';
-import 'package:rengar_music/core/plugin_webview.dart';
+import 'package:rengar_music/core/plugin_worker.dart';
 import 'package:rengar_music/core/request_retry.dart';
 import 'package:rengar_music/core/source_download.dart';
 
-class _Browser extends Fake implements PluginWebView {
+class _FakeWorker extends Fake implements PluginWorker {
   final qualities = <Object?>[];
   @override
   bool get isAlive => true;
@@ -56,8 +56,8 @@ class _Browser extends Fake implements PluginWebView {
   }
 }
 
-class _HttpBrowser extends _Browser {
-  _HttpBrowser(this.url);
+class _HttpWorker extends _FakeWorker {
+  _HttpWorker(this.url);
   final String url;
   @override
   Future<Map<String, dynamic>> send(
@@ -96,12 +96,12 @@ void main() {
       if (calls == 1) request.response.statusCode = 503;
       request.response.close();
     });
-    final original = PluginEngine.createWebView;
-    PluginEngine.createWebView = () =>
-        _HttpBrowser('http://127.0.0.1:${server.port}/resolve');
+    final original = PluginEngine.createWorker;
+    PluginEngine.createWorker = () =>
+        _HttpWorker('http://127.0.0.1:${server.port}/resolve');
     addTearDown(() {
       PluginEngine.clearIdleState();
-      PluginEngine.createWebView = original;
+      PluginEngine.createWorker = original;
     });
     final result = await const PluginRuntime().resolve(
       script: 'export default {}',
@@ -155,12 +155,12 @@ void main() {
     expect(await (await manager.fileFor(task))!.readAsBytes(), [1, 2, 3]);
   });
   test('解析连续失败两次后仍使用相同音质，第三次成功', () async {
-    final browser = _Browser();
-    final original = PluginEngine.createWebView;
-    PluginEngine.createWebView = () => browser;
+    final worker = _FakeWorker();
+    final original = PluginEngine.createWorker;
+    PluginEngine.createWorker = () => worker;
     addTearDown(() {
       PluginEngine.clearIdleState();
-      PluginEngine.createWebView = original;
+      PluginEngine.createWorker = original;
     });
     final result = await const PluginRuntime().resolve(
       script: 'export default {}',
@@ -169,7 +169,7 @@ void main() {
       quality: 'lossless',
     );
     expect(result['ok'], true);
-    expect(browser.qualities, ['lossless', 'lossless', 'lossless']);
+    expect(worker.qualities, ['lossless', 'lossless', 'lossless']);
   });
 
   test('超时和明确失败累计三次，串行执行', () async {

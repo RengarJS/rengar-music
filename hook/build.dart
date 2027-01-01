@@ -6,6 +6,32 @@ void main(List<String> args) async {
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
     await CBuilder.library(
+      name: 'rengar_quickjs',
+      flags: [
+        if (input.config.code.targetOS == OS.windows) ...[
+          '/experimental:c11atomics',
+          '/utf-8',
+        ],
+      ],
+      assetName: 'core/plugin_worker.dart',
+      sources: ['native/quickjs/quickjs-amalgam.c', 'native/quickjs/bridge.c'],
+      defines: {
+        'QJS_ENABLE_WASM': '1',
+        'QUICKJS_NG_BUILD': '1',
+        '_GNU_SOURCE': '1',
+        if (input.config.code.targetOS == OS.windows) ...{
+          'WIN32_LEAN_AND_MEAN': '1',
+          '_WIN32_WINNT': '0x0601',
+        },
+      },
+      std: 'c11',
+      libraries: [
+        if (input.config.code.targetOS == OS.linux ||
+            input.config.code.targetOS == OS.android)
+          'm',
+      ],
+    ).run(input: input, output: output);
+    await CBuilder.library(
       name: 'rengar_apple_audio',
       assetName: 'core/apple_audio_native.dart',
       sources: [

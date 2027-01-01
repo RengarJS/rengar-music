@@ -175,9 +175,9 @@ uv run publish --build-only
 
 ## 插件运行与测试
 
-Android 使用系统 WebView，iOS 和 macOS 使用 WKWebView，Windows 需要 WebView2 Runtime。系统内核须支持 Worker 内动态导入 ES 模块。Windows 构建需要 NuGet 命令行工具。
+音源执行使用 QuickJS-NG，源代码固定在 `native/quickjs`，由 `hook/build.dart` 编译并启用 WebAssembly。Windows 需要支持 C11 原子操作的 MSVC。
 
-Flutter 单元测试通过无头 Chrome 运行插件脚本。请安装 Chrome，非默认路径可通过 `CHROME_EXECUTABLE` 指定。用 `flutter test integration_test/plugin_webview_test.dart -d macos` 检查原生 WebView，其他平台替换设备 ID。
+用 `flutter test test/plugin_worker_test.dart` 验证原生引擎。用 `flutter test integration_test/plugin_worker_test.dart -d <设备 ID>` 检查真机。可选的 `flutter test test/ceru_offline_test.dart --dart-define=CERU_SOURCE=<原始音源路径>` 在本地用模拟响应测试两套适配器，不访问音源服务。
 
 ## iOS CarPlay
 

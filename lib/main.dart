@@ -20,7 +20,7 @@ import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/plugin_runtime.dart';
-import 'package:rengar_music/core/plugin_webview.dart';
+import 'package:rengar_music/core/plugin_engine.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/core/macos_menu_bar.dart';
@@ -184,6 +184,7 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       'RSS=${ProcessInfo.currentRss ~/ (1024 * 1024)} MB，队列=${music.queue.length}，'
           '播放状态=${music.player.processingState.name}，前后台=${WidgetsBinding.instance.lifecycleState?.name}',
     );
+    PluginEngine.clearIdleState();
     music.clearRecommendationCache();
   }
 
@@ -235,8 +236,6 @@ class _RengarAppContentState extends ConsumerState<_RengarAppContent>
       setState(() => _bootstrapError = null);
     }
     try {
-      // Pre-warm the shared WebView host in the background without blocking startup.
-      PluginWebView.defaultHost.warmup();
       final results = await Future.wait<Object?>([
         AppDeviceInfo.load(),
         _initializeAudio(),

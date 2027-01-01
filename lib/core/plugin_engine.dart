@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'plugin_manifest.dart';
-import 'plugin_webview.dart';
+import 'plugin_worker.dart';
 import 'source_download.dart';
 import 'request_retry.dart';
 
@@ -16,18 +16,20 @@ class PluginAttempts {
 }
 
 class _IdleSession {
-  _IdleSession(this.script, this.manifest, this.browser, this.client)
+  _IdleSession(this.script, this.manifest, this.worker, this.client)
     : lastUsed = DateTime.now();
 
   final String script;
   final PluginManifest manifest;
-  final PluginWebView browser;
+  final PluginWorker worker;
   final HttpClient client;
   DateTime lastUsed;
+  Timer? expiry;
 
   Future<void> dispose() async {
+    expiry?.cancel();
     client.close(force: true);
-    await browser.close();
+    await worker.close();
   }
 }
 
@@ -41,10 +43,10 @@ class _CachedHttpResponse {
 
 /// A reusable Worker session bound to a single validated plugin script.
 class PluginSession {
-  PluginSession._(this.manifest, this._browser);
+  PluginSession._(this.manifest, this._worker);
 
   final PluginManifest manifest;
-  final PluginWebView _browser;
+  final PluginWorker _worker;
   bool _closed = false;
 
   bool get isClosed => _closed;
@@ -54,10 +56,10 @@ class PluginSession {
     Map<String, dynamic> params,
     Future<void> cancelled,
   ) async {
-    if (_closed) throw const FormatException('WebView 已关闭');
+    if (_closed) throw const FormatException('插件已关闭');
     final (_, result) = await PluginEngine._invoke(
       manifest,
-      _browser,
+      _worker,
       operation,
       params,
       cancelled,
@@ -68,7 +70,7 @@ class PluginSession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _browser.close();
+    await _worker.close();
   }
 }
 
@@ -76,7 +78,7 @@ class PluginSession {
 // inspection and failing/cancelled calls. Only JSON crosses the native boundary.
 class PluginEngine {
   static const int _maxIdleSessions = 2;
-  static const Duration _idleSessionTtl = Duration(minutes: 5);
+  static const Duration _idleSessionTtl = Duration(seconds: 30);
   static const int _maxHttpCacheEntries = 8;
   static const int _maxHttpCacheBytes = 4 * 1024 * 1024;
   static const Duration _maxHttpCacheTtl = Duration(minutes: 10);
@@ -86,13 +88,6 @@ class PluginEngine {
   static final Map<String, Future<Map<String, dynamic>>> _inFlightPublicGets =
       {};
   static int _httpCacheBytes = 0;
-  static bool _resetHooked = false;
-
-  static void _ensureResetHook() {
-    if (_resetHooked) return;
-    _resetHooked = true;
-    PluginWebView.addHostResetListener(clearIdleState);
-  }
 
   /// Releases idle pooled Workers, keep-alive clients, and cached public GETs.
   static void clearIdleState() {
@@ -114,7 +109,7 @@ class PluginEngine {
     final now = DateTime.now();
     for (var i = _idleSessions.length - 1; i >= 0; i--) {
       final session = _idleSessions[i];
-      if (!session.browser.isAlive ||
+      if (!session.worker.isAlive ||
           now.difference(session.lastUsed) > _idleSessionTtl) {
         _idleSessions.removeAt(i);
         unawaited(session.dispose());
@@ -122,11 +117,13 @@ class PluginEngine {
     }
     for (var i = _idleSessions.length - 1; i >= 0; i--) {
       if (_idleSessions[i].script == script) {
-        return _idleSessions.removeAt(i);
+        final session = _idleSessions.removeAt(i);
+        session.expiry?.cancel();
+        return session;
       }
     }
     // Switching scripts frees previous script's idle Workers immediately so
-    // shared WebView worker slots stay available.
+    // shared QuickJS worker slots stay available.
     if (_idleSessions.isNotEmpty) {
       final evicted = _idleSessions.toList();
       _idleSessions.clear();
@@ -138,12 +135,15 @@ class PluginEngine {
   }
 
   static void _returnSession(_IdleSession session) {
-    if (!session.browser.isAlive) {
+    if (!session.worker.isAlive || PluginWorker.hasWaiters) {
       unawaited(session.dispose());
       return;
     }
     session.lastUsed = DateTime.now();
     _idleSessions.add(session);
+    session.expiry = Timer(_idleSessionTtl, () {
+      if (_idleSessions.remove(session)) unawaited(session.dispose());
+    });
     while (_idleSessions.length > _maxIdleSessions) {
       unawaited(_idleSessions.removeAt(0).dispose());
     }
@@ -165,24 +165,23 @@ class PluginEngine {
 
   static Future<T> _run<T>(
     String script,
-    FutureOr<T> Function(Map<String, dynamic>, PluginWebView) action, {
+    FutureOr<T> Function(Map<String, dynamic>, PluginWorker) action, {
     Future<void>? cancelled,
   }) async {
-    _ensureResetHook();
     _validateScript(script);
-    final browser = createWebView();
+    final worker = createWorker();
     if (cancelled != null) {
-      unawaited(cancelled.then((_) => browser.close()));
+      unawaited(cancelled.then((_) => worker.close()));
     }
     try {
-      final meta = await browser.open(
+      final meta = await worker.open(
         script,
         _workerSource,
         cancelled: cancelled,
       );
-      return await action(meta, browser);
+      return await action(meta, worker);
     } finally {
-      await browser.close();
+      await worker.close();
     }
   }
 
@@ -192,25 +191,24 @@ class PluginEngine {
     String script, {
     Future<void>? cancelled,
   }) async {
-    _ensureResetHook();
     _validateScript(script);
-    final browser = createWebView();
+    final worker = createWorker();
     try {
-      final meta = await browser.open(
+      final meta = await worker.open(
         script,
         _workerSource,
         cancelled: cancelled,
       );
       final manifest = _manifest(meta);
-      return PluginSession._(manifest, browser);
+      return PluginSession._(manifest, worker);
     } catch (_) {
-      await browser.close();
+      await worker.close();
       rethrow;
     }
   }
 
   @visibleForTesting
-  static PluginWebView Function() createWebView = PluginWebView.new;
+  static PluginWorker Function() createWorker = PluginWorker.new;
 
   static Future<PluginManifest> inspect(String script) =>
       _run(script, (meta, _) => _manifest(meta));
@@ -231,7 +229,6 @@ class PluginEngine {
     Future<void> cancelled, {
     required PluginAttempts attempts,
   }) async {
-    _ensureResetHook();
     _validateScript(script);
     var session = _borrowSession(script);
     var finished = false;
@@ -245,10 +242,10 @@ class PluginEngine {
       }),
     );
     if (session == null) {
-      final browser = createWebView();
+      final worker = createWorker();
       final client = _createSessionClient();
       try {
-        final meta = await browser.open(
+        final meta = await worker.open(
           script,
           _workerSource,
           cancelled: cancelled,
@@ -256,20 +253,20 @@ class PluginEngine {
         final manifest = _manifest(meta);
         if (wasCancelled) {
           client.close(force: true);
-          await browser.close();
+          await worker.close();
           throw const FormatException('请求已中止');
         }
-        session = _IdleSession(script, manifest, browser, client);
+        session = _IdleSession(script, manifest, worker, client);
       } catch (_) {
         client.close(force: true);
-        await browser.close();
+        await worker.close();
         rethrow;
       }
     }
     try {
       final result = await _invoke(
         session.manifest,
-        session.browser,
+        session.worker,
         operation,
         params,
         cancelled,
@@ -292,7 +289,7 @@ class PluginEngine {
 
   static Future<(PluginManifest, Map<String, dynamic>)> _invoke(
     PluginManifest manifest,
-    PluginWebView browser,
+    PluginWorker worker,
     String operation,
     Map<String, dynamic> params,
     Future<void> cancelled, {
@@ -336,7 +333,7 @@ class PluginEngine {
         }
       }
       final method = PluginProvider.methods[operation]!;
-      var state = await browser.send({
+      var state = await worker.send({
         'type': 'start',
         'name': method,
         'params': params,
@@ -390,7 +387,7 @@ class PluginEngine {
         }
         final replies = await Future.wait(requests.map(request));
         if (stopped) throw const FormatException('请求已中止');
-        state = await browser.send({
+        state = await worker.send({
           'type': 'resume',
           'replies': replies,
         }, cancelled: cancelled);
@@ -639,18 +636,9 @@ class PluginEngine {
 
   static final String _workerSource =
       '''
-self.onmessage = async ({ data: script }) => {
-  try {
-    // iOS 16 WebKit rejects blob module imports from a blob Worker.
-    const url = ${Platform.isIOS}
-      ? 'data:text/javascript;charset=utf-8,' + encodeURIComponent(script)
-      : URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-    let __plugin;
-    try {
-      __plugin = (await import(url)).default;
-    } finally {
-      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
-    }
+import entry from 'plugin';
+try {
+    let __plugin = entry;
     const __queue = [];
     let __batchSize = 1;
     let __runId = 0;
@@ -685,13 +673,7 @@ self.onmessage = async ({ data: script }) => {
         postMessage(null);
       }
     };
-    const __schedule = typeof MessageChannel === 'function'
-      ? (() => {
-          const ch = new MessageChannel();
-          ch.port1.onmessage = __flush;
-          return () => ch.port2.postMessage(null);
-        })()
-      : () => setTimeout(__flush, 0);
+    const __schedule = () => Promise.resolve().then(__flush);
     const __notify = () => {
       if (!__waiting || __scheduled) return;
       __scheduled = true;
@@ -751,6 +733,5 @@ self.onmessage = async ({ data: script }) => {
   } catch (_) {
     postMessage(null);
   }
-};
 ''';
 }

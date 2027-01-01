@@ -73,13 +73,6 @@ string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
 string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 include(flutter/generated_plugins.cmake)
 
-# The WebView plugin's C++17 headers still use experimental coroutines.
-if(MSVC AND TARGET flutter_inappwebview_windows_plugin)
-  target_compile_definitions(flutter_inappwebview_windows_plugin PRIVATE
-    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
-  target_compile_options(flutter_inappwebview_windows_plugin PRIVATE /utf-8)
-endif()
-
 # The plugin sources contain UTF-8 comments; MSVC otherwise uses the system
 # code page and treats C4819 as an error on non-UTF-8 Windows installations.
 if(TARGET just_audio_windows_plus_plugin)
