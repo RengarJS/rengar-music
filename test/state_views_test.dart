@@ -7,6 +7,7 @@ import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/core/downloads.dart';
+import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
@@ -93,7 +94,8 @@ class _RecoveringLog extends DiagnosticLog {
 }
 
 class _StaticLog extends DiagnosticLog {
-  _StaticLog(this.content) : super(directory: () async => throw StateError('unused'));
+  _StaticLog(this.content)
+    : super(directory: () async => throw StateError('unused'));
 
   final String content;
 
@@ -290,6 +292,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(errorMusic.syncCalls, 1);
   });
+
+  for (final type in [DeviceType.pad, DeviceType.pc, DeviceType.mobile]) {
+    testWidgets('下载列表按设备和可用宽度排列 $type', (tester) async {
+      final task = DownloadTask(
+        id: 'wide',
+        song: const Song(id: '1', title: '夜曲', artist: '周杰伦', source: 'tx'),
+        quality: '320k',
+      )..status = DownloadStatus.failed;
+      final music = _FakeMusic(downloads: _FakeDownloads([task]));
+      for (final width in [760.0, 360.0]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              deviceInfoProvider.overrideWithValue(
+                AppDeviceInfo(
+                  type: type,
+                  operatingSystem: 'test',
+                  operatingSystemVersion: '',
+                  isSimulator: true,
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: SizedBox(
+                  width: width,
+                  child: DownloadsView(music: music),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final title = tester.getCenter(find.text('夜曲'));
+        final artist = tester.getCenter(find.text('周杰伦'));
+        expect(
+          title.dy == artist.dy,
+          type != DeviceType.mobile && width == 760,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   testWidgets('DownloadsView 空列表显示空状态 UI，失败任务显示刷新重试图标', (tester) async {
     final emptyMusic = _FakeMusic();

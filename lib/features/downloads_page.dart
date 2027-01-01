@@ -33,6 +33,7 @@ void openDownloadManagement(
   music.downloads.load();
   Navigator.of(context).push(
     desktopNavbarRoute(
+      selectedTab: profileTab,
       builder: (context) => Consumer(
         builder: (context, ref, _) {
           final device = ref.watch(deviceInfoProvider);
@@ -54,16 +55,16 @@ void openDownloadManagement(
   );
 }
 
-class DownloadsView extends StatefulWidget {
+class DownloadsView extends ConsumerStatefulWidget {
   const DownloadsView({super.key, required this.music, this.focusTaskId});
   final MusicController music;
   final String? focusTaskId;
 
   @override
-  State<DownloadsView> createState() => _DownloadsViewState();
+  ConsumerState<DownloadsView> createState() => _DownloadsViewState();
 }
 
-class _DownloadsViewState extends State<DownloadsView> {
+class _DownloadsViewState extends ConsumerState<DownloadsView> {
   final _scrollController = AutoScrollController(suggestedRowHeight: 92);
   bool _focusScheduled = false;
 
@@ -141,122 +142,143 @@ class _DownloadsViewState extends State<DownloadsView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.music.downloads,
-      builder: (context, _) {
-        final tasks = widget.music.downloads.tasks;
-        final focusIndex = tasks.indexWhere(
-          (task) => task.id == widget.focusTaskId,
-        );
-        if (!_focusScheduled && focusIndex >= 0) {
-          _focusScheduled = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_scrollController.hasClients) return;
-            final index = widget.music.downloads.tasks.indexWhere(
+    final device = ref.watch(deviceInfoProvider);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            (device.isPc || device.isPad) && constraints.maxWidth >= 640;
+        return ListenableBuilder(
+          listenable: widget.music.downloads,
+          builder: (context, _) {
+            final tasks = widget.music.downloads.tasks;
+            final focusIndex = tasks.indexWhere(
               (task) => task.id == widget.focusTaskId,
             );
-            if (index >= 0) {
-              _scrollController.scrollToIndex(
-                index,
-                preferPosition: AutoScrollPosition.begin,
-              );
+            if (!_focusScheduled && focusIndex >= 0) {
+              _focusScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted || !_scrollController.hasClients) return;
+                final index = widget.music.downloads.tasks.indexWhere(
+                  (task) => task.id == widget.focusTaskId,
+                );
+                if (index >= 0) {
+                  _scrollController.scrollToIndex(
+                    index,
+                    preferPosition: AutoScrollPosition.begin,
+                  );
+                }
+              });
             }
-          });
-        }
-        final list = tasks.isEmpty
-            ? Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.only(bottom: PlayerInset.of(context)),
-                  child: const EmptyStateView(
-                    icon: SolarIconsOutline.downloadMinimalistic,
-                    title: '暂无下载任务',
-                    subtitle: '下载喜欢的歌曲后，离线也能随时播放',
+            final list = tasks.isEmpty
+                ? Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.only(bottom: PlayerInset.of(context)),
+                      child: const EmptyStateView(
+                        icon: SolarIconsOutline.downloadMinimalistic,
+                        title: '暂无下载任务',
+                        subtitle: '下载喜欢的歌曲后，离线也能随时播放',
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      12,
+                      12,
+                      32 + PlayerInset.of(context),
+                    ),
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = tasks[index];
+                      return AutoScrollTag(
+                        key: ValueKey('download_task_${task.id}'),
+                        controller: _scrollController,
+                        index: index,
+                        child: _DownloadTile(
+                          columns: columns,
+                          task: task,
+                          qualityName: task.quality == null
+                              ? '默认音质'
+                              : widget.music.qualityName(
+                                  task.song,
+                                  task.quality,
+                                ),
+                          downloads: widget.music.downloads,
+                          onPlay: (rowContext) => _play(rowContext, task),
+                          onRetry: () => widget.music.downloads.retry(task),
+                          onRemove: () => widget.music.downloads.remove(task),
+                        ),
+                      );
+                    },
+                  );
+            if (!widget.music.downloads.canChangeDirectory) return list;
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                  child: FutureBuilder<String>(
+                    future: widget.music.downloads.directoryLabel(),
+                    builder: (context, snapshot) => AppSection(
+                      footer: '更改目录只影响之后的下载',
+                      children: [
+                        AppListRow(
+                          leading: const SettingsIconBadge(
+                            icon: SolarIconsOutline.folder,
+                            size: 38,
+                            iconSize: 19,
+                            radius: 11,
+                          ),
+                          title: const Text('下载目录'),
+                          subtitle: Text(
+                            snapshot.data ??
+                                (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
+                          ),
+                          trailing: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth < 480 ? 112 : 280,
+                            ),
+                            child: Wrap(
+                              spacing: 6,
+                              children: [
+                                if (widget.music.downloads.selectedDirectory !=
+                                    null)
+                                  GlassButton.ghost(
+                                    compact: true,
+                                    onPressed:
+                                        widget
+                                            .music
+                                            .downloads
+                                            .hasActiveDownloads
+                                        ? null
+                                        : () => _changeDirectory(reset: true),
+                                    label: const Text('恢复默认'),
+                                  ),
+                                GlassButton.secondary(
+                                  compact: true,
+                                  onPressed:
+                                      widget.music.downloads.hasActiveDownloads
+                                      ? null
+                                      : _changeDirectory,
+                                  label: const Text('更改'),
+                                ),
+                                GlassButton.ghost(
+                                  compact: true,
+                                  onPressed: _openDownloadDirectory,
+                                  label: const Text('查看'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              )
-            : ListView.builder(
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  12,
-                  12,
-                  32 + PlayerInset.of(context),
-                ),
-                itemCount: tasks.length,
-                itemBuilder: (context, index) {
-                  final task = tasks[index];
-                  return AutoScrollTag(
-                    key: ValueKey('download_task_${task.id}'),
-                    controller: _scrollController,
-                    index: index,
-                    child: _DownloadTile(
-                      task: task,
-                      qualityName: task.quality == null
-                          ? '默认音质'
-                          : widget.music.qualityName(task.song, task.quality),
-                      downloads: widget.music.downloads,
-                      onPlay: (rowContext) => _play(rowContext, task),
-                      onRetry: () => widget.music.downloads.retry(task),
-                      onRemove: () => widget.music.downloads.remove(task),
-                    ),
-                  );
-                },
-              );
-        if (!widget.music.downloads.canChangeDirectory) return list;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: FutureBuilder<String>(
-                future: widget.music.downloads.directoryLabel(),
-                builder: (context, snapshot) => AppSection(
-                  footer: '更改目录只影响之后的下载',
-                  children: [
-                    AppListRow(
-                      leading: const SettingsIconBadge(
-                        icon: SolarIconsOutline.folder,
-                        size: 38,
-                        iconSize: 19,
-                        radius: 11,
-                      ),
-                      title: const Text('下载目录'),
-                      subtitle: Text(
-                        snapshot.data ??
-                            (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
-                      ),
-                      trailing: Wrap(
-                        spacing: 6,
-                        children: [
-                          if (widget.music.downloads.selectedDirectory != null)
-                            GlassButton.ghost(
-                              compact: true,
-                              onPressed:
-                                  widget.music.downloads.hasActiveDownloads
-                                  ? null
-                                  : () => _changeDirectory(reset: true),
-                              label: const Text('恢复默认'),
-                            ),
-                          GlassButton.secondary(
-                            compact: true,
-                            onPressed: widget.music.downloads.hasActiveDownloads
-                                ? null
-                                : _changeDirectory,
-                            label: const Text('更改'),
-                          ),
-                          GlassButton.ghost(
-                            compact: true,
-                            onPressed: _openDownloadDirectory,
-                            label: const Text('查看'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(child: list),
-          ],
+                Expanded(child: list),
+              ],
+            );
+          },
         );
       },
     );
@@ -264,7 +286,9 @@ class _DownloadsViewState extends State<DownloadsView> {
 }
 
 class _DownloadTile extends StatelessWidget {
+  final bool columns;
   const _DownloadTile({
+    required this.columns,
     required this.task,
     required this.qualityName,
     required this.downloads,
@@ -308,41 +332,91 @@ class _DownloadTile extends StatelessWidget {
       DownloadStatus.failed => null,
     };
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: GlassCard(
-        radius: 15,
-        child: Stack(
-        children: [
-          MusicSongItem(
-            tapIdentity: task.id,
-            onTap: canPlay ? () => onPlay(context) : null,
-            actions: [
-              if (missing || failed)
-                SongItemAction(
-                  label: missing ? '重新下载' : '重试下载',
-                  icon: SolarIconsOutline.refresh,
-                  onSelected: onRetry,
-                ),
+    final row = Stack(
+      children: [
+        MusicSongItem(
+          tapIdentity: task.id,
+          onTap: canPlay ? () => onPlay(context) : null,
+          actions: [
+            if (missing || failed)
               SongItemAction(
-                label: '删除下载',
-                icon: SolarIconsOutline.trashBinMinimalistic,
-                onSelected: onRemove,
+                label: missing ? '重新下载' : '重试下载',
+                icon: SolarIconsOutline.refresh,
+                onSelected: onRetry,
               ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Opacity(
-                      opacity: missing ? 0.55 : 1,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          _DownloadArtwork(downloads: downloads, task: task),
+            SongItemAction(
+              label: '删除下载',
+              icon: SolarIconsOutline.trashBinMinimalistic,
+              onSelected: onRemove,
+            ),
+          ],
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: columns ? 8 : 12,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Opacity(
+                    opacity: missing ? 0.55 : 1,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        _DownloadArtwork(downloads: downloads, task: task),
+                        const SizedBox(width: 12),
+                        if (columns) ...[
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              task.song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              task.song.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 88,
+                            child: Center(
+                              child: qualityName.isEmpty
+                                  ? null
+                                  : _DownloadTag(label: qualityName),
+                            ),
+                          ),
+                          PlatformIcon(id: task.song.source, size: 16),
                           const SizedBox(width: 12),
+                          SizedBox(
+                            width: 144,
+                            child: Text(
+                              failed
+                                  ? '下载失败'
+                                  : missing
+                                  ? '文件丢失'
+                                  : detail ?? '已下载',
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: failed || missing
+                                    ? colors.error
+                                    : colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ] else
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,34 +484,49 @@ class _DownloadTile extends StatelessWidget {
                               ],
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                  if (failed || missing) ...[
-                    const SizedBox(width: 6),
-                    RetryRefreshButton.compact(
-                      tooltip: missing ? '重新下载' : '重试下载',
-                      onPressed: onRetry,
-                    ),
-                  ],
+                ),
+                if (columns && !failed && !missing) const SizedBox(width: 46),
+                if (failed || missing) ...[
+                  const SizedBox(width: 6),
+                  RetryRefreshButton.compact(
+                    tooltip: missing ? '重新下载' : '重试下载',
+                    onPressed: onRetry,
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-          if (task.status == DownloadStatus.downloading)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: IgnorePointer(
-                child: LinearProgressIndicator(value: progress, minHeight: 3),
-              ),
+        ),
+        if (task.status == DownloadStatus.downloading)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: LinearProgressIndicator(value: progress, minHeight: 3),
             ),
-        ],
-      ),
-    ),
-  );
+          ),
+      ],
+    );
+    if (columns) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: .4),
+            ),
+          ),
+        ),
+        child: row,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: GlassCard(radius: 15, child: row),
+    );
   }
 }
 

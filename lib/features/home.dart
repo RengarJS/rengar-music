@@ -658,6 +658,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     BuildContext routeContext,
     Widget page, {
     bool splitSettings = false,
+    int? selectedTab,
   }) {
     void returnHome() {
       final home = ModalRoute.of(context);
@@ -667,7 +668,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     }
 
     return NavbarLayout(
-      tab: tab,
+      tab: selectedTab ?? tab,
       themeController: widget.themeController,
       selectTab: (index) {
         returnHome();
@@ -699,6 +700,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     String title,
     Widget Function() content, {
     Object layout = true,
+    int? selectedTab,
     bool showAppBar = true,
     bool slideUp = false,
     bool showPlayer = true,
@@ -725,6 +727,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
             routeContext,
             page,
             splitSettings: splitSettings,
+            selectedTab: selectedTab,
           ),
         };
       },
@@ -961,6 +964,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                             '最近播放',
                             recentPlaysPage,
                             layout: const DeviceLayout(pc: PageLayout.navbar),
+                            selectedTab: profileTab,
                             showAppBar: false,
                             immersiveHeader: true,
                           );
@@ -980,6 +984,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                               wideLayout: sideNavigation,
                             ),
                             layout: const DeviceLayout(pc: PageLayout.navbar),
+                            selectedTab: profileTab,
                             showAppBar: false,
                             immersiveHeader: true,
                           );
@@ -997,6 +1002,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           '下载管理',
                           () => DownloadsView(music: music),
                           layout: const DeviceLayout(pc: PageLayout.navbar),
+                          selectedTab: profileTab,
                         );
                       },
                     ),

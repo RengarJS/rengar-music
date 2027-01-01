@@ -8,6 +8,7 @@ import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/features/home.dart';
+import 'package:rengar_music/features/downloads_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
@@ -42,6 +43,17 @@ void main() {
         child: MaterialApp(home: MusicHome(themeController: theme)),
       ),
     );
+    int selected() => tester
+        .widget<MusicSidebarNavigation>(find.byType(MusicSidebarNavigation))
+        .selectedIndex;
+    expect(selected(), 0);
+    final home = tester.element(find.byType(MusicHome));
+    openDownloadManagement(home, music);
+    await tester.pumpAndSettle();
+    expect(selected(), 2);
+    Navigator.of(home).pop();
+    await tester.pumpAndSettle();
+    expect(selected(), 0);
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
     expect(find.text('下载管理'), findsOneWidget);
