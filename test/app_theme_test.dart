@@ -1,10 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('暗色操作文字跟随正文色，浅色保留主题色', () {
+    for (final color in AppThemeColor.values) {
+      for (final brightness in Brightness.values) {
+        final theme = buildAppTheme(color, brightness);
+        final scheme = theme.colorScheme;
+        final expected = brightness == Brightness.dark
+            ? scheme.onSurface
+            : scheme.primary;
+        expect(scheme.actionForeground, expected);
+        final foreground = theme.textButtonTheme.style?.foregroundColor;
+        expect(foreground?.resolve({}) ?? scheme.primary, expected);
+        expect(foreground?.resolve({WidgetState.disabled}), isNull);
+      }
+    }
+  });
 
   test('theme colors have the requested labels and seeds', () {
     expect(AppThemeColor.values.map((color) => (color.label, color.seed)), [

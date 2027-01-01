@@ -674,7 +674,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                             ? FontWeight.w800
                                             : FontWeight.w600,
                                         color: selectedTab == index
-                                            ? scheme.primary
+                                            ? scheme.actionForeground
                                             : scheme.onSurfaceVariant,
                                       ),
                                     ),

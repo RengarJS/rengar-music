@@ -7,6 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 
+extension GlassControlColors on ColorScheme {
+  Color get actionForeground =>
+      brightness == Brightness.dark ? onSurface : primary;
+}
+
 class AppGlass extends ConsumerWidget {
   const AppGlass({
     super.key,
@@ -1009,7 +1014,7 @@ class _GlassButtonState extends State<GlassButton> {
     final fgColor =
         widget.foregroundColor ??
         (isPrimary
-            ? scheme.primary
+            ? scheme.actionForeground
             : isDestructive
             ? red
             : scheme.onSurface);

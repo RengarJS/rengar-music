@@ -164,6 +164,13 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: baseButtonStyle.copyWith(
+        foregroundColor: dark
+            ? WidgetStateProperty.resolveWith<Color?>(
+                (states) => states.contains(WidgetState.disabled)
+                    ? null
+                    : scheme.onSurface,
+              )
+            : null,
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),

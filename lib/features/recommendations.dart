@@ -641,7 +641,9 @@ class RecommendationsState extends State<Recommendations> {
           child: DefaultTextStyle.merge(
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: selected && expanded ? scheme.primary : scheme.onSurface,
+              color: selected && expanded
+                  ? scheme.actionForeground
+                  : scheme.onSurface,
             ),
             child: label,
           ),
@@ -1357,7 +1359,7 @@ class _DiscoveryEmptyState extends StatelessWidget {
                       child: Text(
                         '发现音乐',
                         style: textTheme.labelMedium?.copyWith(
-                          color: scheme.primary,
+                          color: scheme.actionForeground,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

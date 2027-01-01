@@ -298,7 +298,7 @@ class _SongQualitySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final quality = music.currentSongQuality!;
     final enabled = music.currentSongQualities.length > 1;
-    final color = Theme.of(context).colorScheme.primary;
+    final color = Theme.of(context).colorScheme.actionForeground;
     return Builder(
       builder: (buttonContext) => Tooltip(
         message: '切换音质',

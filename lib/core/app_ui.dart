@@ -610,8 +610,10 @@ class AppGlassChip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: selected ? scheme.primary : scheme.onSurface,
+                    fontWeight: selected && theme.brightness == Brightness.dark
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: selected ? scheme.actionForeground : scheme.onSurface,
                   ),
                 ),
               ),

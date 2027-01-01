@@ -177,7 +177,7 @@ class MusicSearchBar extends StatelessWidget {
                               size: 21,
                               color: onTap == null
                                   ? scheme.onSurfaceVariant
-                                  : scheme.primary,
+                                  : scheme.actionForeground,
                             ),
                           ],
                         ),
@@ -245,7 +245,7 @@ class MusicSearchBar extends StatelessWidget {
                                 icon: Icon(
                                   SolarIconsOutline.magnifier,
                                   size: 21,
-                                  color: scheme.primary,
+                                  color: scheme.actionForeground,
                                 ),
                               ),
                             ],
