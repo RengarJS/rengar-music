@@ -30,6 +30,7 @@ class PluginException extends FormatException {
 
 class PluginCancellationToken {
   final Completer<void> _cancelled = Completer<void>();
+  PluginAttempts? resolveAttempts;
 
   bool get isCancelled => _cancelled.isCompleted;
   Future<void> get whenCancelled => _cancelled.future;
@@ -348,6 +349,7 @@ class PluginRuntime {
     final attempts = PluginAttempts(
       limit: resolving ? maxPlaybackAttempts : maxRequestAttempts,
     );
+    if (resolving) cancellationToken?.resolveAttempts = attempts;
     Future<Map<String, dynamic>> send(Completer<void> stop) async {
       final (manifest, data) = await PluginEngine.invoke(
         script,
@@ -364,6 +366,19 @@ class PluginRuntime {
         stop.future,
         attempts: attempts,
       );
+      if (resolving && data['error'] is Map) {
+        final code = (data['error'] as Map)['code'];
+        const knownCodes = {
+          'NOT_FOUND',
+          'UNSUPPORTED',
+          'AUTH_REQUIRED',
+          'ENTITLEMENT_EXPIRED',
+          'RATE_LIMITED',
+          'REGION_UNAVAILABLE',
+          'PERMISSION_DENIED',
+        };
+        attempts.record('插件返回:${knownCodes.contains(code) ? code : '其他错误'}');
+      }
       if (data['error'] is Map && attempts.current < attempts.limit) {
         throw const HttpException('音源接口错误');
       }
@@ -470,6 +485,9 @@ class PluginRuntime {
               ),
           ]).timeout(const Duration(seconds: 15));
         } catch (error) {
+          if (resolving && error is TimeoutException) {
+            attempts.record('解析${attempts.current}:超时');
+          }
           if (attempts.current >= attempts.limit ||
               !(isRequestFailure(error) ||
                   error is FormatException && error.message == '音源接口错误')) {

@@ -243,6 +243,11 @@ void main() {
     expect(player.playing, isTrue);
     expect(music.resolvingSong, isNull);
     expect(music.playbackError, isNull);
+    final log = await DiagnosticLog.instance.read();
+    expect(log, contains('播放插件: new; 版本: 1; 实例: new'));
+    expect(log, contains('歌曲来源实例: old'));
+    expect(log, contains('请求音质: 默认'));
+    expect(log, isNot(contains('https://example.org/song.mp3')));
   });
 
   for (final rebound in [false, true]) {

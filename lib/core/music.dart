@@ -3709,15 +3709,46 @@ class MusicController extends ChangeNotifier {
           final script = await _pluginScript(source.id);
           if (generation != _playGeneration || _disposed) return;
 
-          final result = await runtime.resolve(
-            silent: true,
-            script: script,
-            providerId: song.source,
-            id: song.id,
-            identifiers: song.identifiers,
-            quality: quality,
-            cancellationToken: cancellation,
-          );
+          final availableQualities = List<String>.of(_songQualities);
+          final timer = Stopwatch()..start();
+          Map<String, dynamic>? result;
+          try {
+            result = await runtime.resolve(
+              silent: true,
+              script: script,
+              providerId: song.source,
+              id: song.id,
+              identifiers: song.identifiers,
+              quality: quality,
+              cancellationToken: cancellation,
+            );
+          } finally {
+            timer.stop();
+            String safeId(String value) =>
+                RegExp(r'^[a-zA-Z0-9_.-]{1,80}$').hasMatch(value)
+                ? value
+                : '[无效标识]';
+            String qualityList(Iterable<String> values) =>
+                values.map(safeId).join(',');
+            final attempts = cancellation.resolveAttempts;
+            DiagnosticLog.instance.record(
+              '播放地址解析',
+              cancellation.isCancelled
+                  ? '已取消'
+                  : result == null
+                  ? '调用失败'
+                  : result['ok'] == true
+                  ? '成功'
+                  : '插件返回失败',
+              context:
+                  '歌曲: ${song.title} / ${song.artist}; 平台: ${safeId(song.source)}\n'
+                  '播放插件: ${safeId(source.pluginId)}; 版本: ${safeId(source.version)}; 实例: ${safeId(source.id)}\n'
+                  '歌曲来源实例: ${song.sourceId == null ? '无' : safeId(song.sourceId!)}; 来源插件: ${song.sourcePluginId == null ? '未知' : safeId(song.sourcePluginId!)}\n'
+                  '平台数据音质: [${qualityList(song.dataQualities)}]; 歌曲插件音质: [${qualityList(song.qualities)}]\n'
+                  '播放插件音质: [${qualityList(provider.qualities)}]; 当前可选: [${qualityList(availableQualities)}]; 请求音质: ${quality == null ? '默认' : safeId(quality)}\n'
+                  '耗时: ${timer.elapsedMilliseconds} ms; 尝试: ${attempts?.current ?? '未知'}; 过程: ${attempts?.diagnostics.join(' | ') ?? '未提供'}',
+            );
+          }
           if (generation != _playGeneration || _disposed) return;
           if (!enabledSources.any((item) => item.id == source.id)) {
             throw const FormatException('音源已被删除，请重新搜索');

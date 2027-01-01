@@ -15,6 +15,11 @@ class PluginAttempts {
   PluginAttempts({this.limit = maxRequestAttempts});
   final int limit;
   int current = 1;
+  final List<String> diagnostics = [];
+
+  void record(String event) {
+    if (diagnostics.length < 30) diagnostics.add(event);
+  }
 }
 
 class _IdleSession {
@@ -363,14 +368,39 @@ class PluginEngine {
             final reply = await (aggregate || operation == 'music.resolve'
                 ? response.timeout(aggregate ? requestTimeout : resolveTimeout)
                 : response);
+            if (operation == 'music.resolve') {
+              final status = reply['status'] as int;
+              String business = '';
+              final body = reply['body'];
+              if (body is String && body.length <= 32768) {
+                try {
+                  final parsed = jsonDecode(body);
+                  final rawCode = parsed is Map ? parsed['code'] : null;
+                  final code = rawCode is String && rawCode.length <= 3
+                      ? int.tryParse(rawCode)
+                      : rawCode;
+                  if (code is int && code >= 0 && code <= 999) {
+                    business = ',业务码=$code';
+                  }
+                } catch (_) {}
+              }
+              attempts?.record('请求$attempt:HTTP $status$business');
+            }
             if ((reply['status'] as int) < 400 || attempt == attemptLimit) {
               return reply;
             }
           } on IOException {
+            if (operation == 'music.resolve') {
+              attempts?.record('请求$attempt:网络错误');
+            }
             // Never expose host errors or credentials through diagnostics.
           } on FormatException {
+            if (operation == 'music.resolve') {
+              attempts?.record('请求$attempt:请求格式无效');
+            }
             return null;
           } on TimeoutException {
+            if (operation == 'music.resolve') attempts?.record('请求$attempt:超时');
             // Other platforms can still return data.
           } finally {
             if (aggregate) {
@@ -405,6 +435,7 @@ class PluginEngine {
         }, cancelled: cancelled);
       }
       if (state['failed'] == true) {
+        if (operation == 'music.resolve') attempts?.record('插件执行失败');
         throw FormatException(count > 0 ? '音源接口错误' : '插件脚本执行异常');
       }
       final result = state['result'];
