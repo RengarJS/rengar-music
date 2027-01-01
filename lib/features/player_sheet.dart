@@ -488,53 +488,11 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     collapse: true,
     child: Padding(
       padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + bottomPadding),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 616),
-        child: AppGlass(
-          radius: 32,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _PlaybackProgress(
-              key: ObjectKey(music.current),
-              music: music,
-              desktopControls: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  spacing: 6,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _FavoriteButton(
-                            music: music,
-                            iconSize: _actionIconSize,
-                          ),
-                          _playbackMode(),
-                          _queueButton(),
-                          _VolumeButton(
-                            player: music.player,
-                            vertical: true,
-                            iconSize: _actionIconSize,
-                          ),
-                        ],
-                      ),
-                    ),
-                    ..._trackButtons(),
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: _actions(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      child: _WidePlayerCard(
+        music: music,
+        song: music.current!,
+        artwork: widget.cover(context, music.current!, 40),
+        more: showMoreActions,
       ),
     ),
   );
