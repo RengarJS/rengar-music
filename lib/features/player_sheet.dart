@@ -1,6 +1,6 @@
 part of 'mini_player.dart';
 
-enum _PlayerAction { fetchLyrics, sleepTimer }
+enum _PlayerAction { playerStyle, fetchLyrics, sleepTimer }
 
 class _PlayerSheet extends ConsumerStatefulWidget {
   const _PlayerSheet({
@@ -129,6 +129,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   MusicController get music => widget.music;
 
   Future<void> showMoreActions() async {
+    PlayerStyle? selectedStyle;
     final action = await showModalBottomSheet<_PlayerAction>(
       context: context,
       isScrollControlled: true,
@@ -143,6 +144,31 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               child: SingleChildScrollView(
                 child: Column(
                   children: [
+                    ValueListenableBuilder<PlayerStyle>(
+                      valueListenable: DuoMode.style,
+                      builder: (context, style, _) => _PlayerMoreRow(
+                        icon: SolarIconsOutline.settings,
+                        title: '播放页样式',
+                        trailing: BubbleDropdown<PlayerStyle>(
+                          value: style,
+                          items: [
+                            for (final option in PlayerStyle.values)
+                              DropdownMenuItem(
+                                value: option,
+                                child: Text(option.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value == style) return;
+                            selectedStyle = value;
+                            Navigator.pop(
+                              sheetContext,
+                              _PlayerAction.playerStyle,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
                     _PlayerMoreRow(
                       icon: SolarIconsOutline.playbackSpeed,
                       title: '倍速播放',
@@ -274,6 +300,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     );
     if (!mounted) return;
     switch (action) {
+      case _PlayerAction.playerStyle:
+        try {
+          await DuoMode.save(selectedStyle!);
+        } catch (_) {
+          if (mounted) AppErrors.report(Exception('保存播放页样式失败，请重试'));
+        }
       case _PlayerAction.fetchLyrics:
         await music.loadLyrics(forceRefresh: true);
       case _PlayerAction.sleepTimer:
@@ -896,10 +928,12 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           PlayerStyle.flow => _FlowPlayer(
             music: music,
             controlsVisible: controlsVisible,
+            more: showMoreActions,
           ),
           PlayerStyle.duo => _DuoPlayer(
             music: music,
             controlsVisible: controlsVisible,
+            more: showMoreActions,
           ),
           PlayerStyle.classic => _standardPlayer(),
         },

@@ -341,6 +341,7 @@ class PluginEngine {
         'params': params,
       }, cancelled: cancelled);
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
+      final resolveTimeout = const Duration(seconds: 10);
       final firstAttempt = attempts?.current ?? 1;
       final attemptLimit = attempts?.limit ?? maxRequestAttempts;
       Future<Map<String, dynamic>?> request(Object? options) async {
@@ -355,9 +356,12 @@ class PluginEngine {
               connection,
               options,
               refresh: attempt > 1,
+              timeout: aggregate || operation == 'music.resolve'
+                  ? (aggregate ? requestTimeout : resolveTimeout)
+                  : null,
             );
-            final reply = await (aggregate
-                ? response.timeout(requestTimeout)
+            final reply = await (aggregate || operation == 'music.resolve'
+                ? response.timeout(aggregate ? requestTimeout : resolveTimeout)
                 : response);
             if ((reply['status'] as int) < 400 || attempt == attemptLimit) {
               return reply;
@@ -446,6 +450,7 @@ class PluginEngine {
     HttpClient client,
     Object? options, {
     required bool refresh,
+    Duration? timeout,
   }) async {
     if (options is! Map) throw const FormatException();
     final url = pluginUrl(options['url']);
@@ -496,7 +501,11 @@ class PluginEngine {
       final inFlight = refresh ? null : _inFlightPublicGets[publicCacheKey];
       if (inFlight != null) {
         try {
-          return Map<String, dynamic>.from(await inFlight);
+          return Map<String, dynamic>.from(
+            await (timeout == null ? inFlight : inFlight.timeout(timeout)),
+          );
+        } on TimeoutException {
+          rethrow;
         } catch (_) {
           // If the shared request failed or was cancelled by another caller,
           // perform an independent request for this caller.
@@ -504,8 +513,15 @@ class PluginEngine {
       }
     }
 
+    HttpClientRequest? activeRequest;
+    var timedOut = false;
     Future<Map<String, dynamic>> fetch() async {
       final request = await client.openUrl(method, url);
+      activeRequest = request;
+      if (timedOut) {
+        request.abort();
+        throw TimeoutException('插件请求超时', timeout);
+      }
       request.followRedirects = false;
       for (final entry in headers.entries) {
         request.headers.set(entry.key as String, entry.value as String);
@@ -542,8 +558,21 @@ class PluginEngine {
       return result;
     }
 
-    if (publicCacheKey == null) return fetch();
-    final pending = fetch();
+    Future<Map<String, dynamic>> boundedFetch() {
+      final pending = fetch();
+      if (timeout == null) return pending;
+      return pending.timeout(
+        timeout,
+        onTimeout: () {
+          timedOut = true;
+          activeRequest?.abort();
+          throw TimeoutException('插件请求超时', timeout);
+        },
+      );
+    }
+
+    if (publicCacheKey == null) return boundedFetch();
+    final pending = boundedFetch();
     _inFlightPublicGets[publicCacheKey] = pending;
     try {
       return Map<String, dynamic>.from(await pending);

@@ -1,9 +1,14 @@
 part of 'mini_player.dart';
 
 class _FlowPlayer extends StatelessWidget {
-  const _FlowPlayer({required this.music, required this.controlsVisible});
+  const _FlowPlayer({
+    required this.music,
+    required this.controlsVisible,
+    required this.more,
+  });
   final bool controlsVisible;
   final MusicController music;
+  final VoidCallback more;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +162,28 @@ class _FlowPlayer extends StatelessWidget {
                         onPressed: () => Navigator.pop(context),
                         icon: Icon(
                           SolarIconsOutline.altArrowDown,
+                          size: 24,
+                          color: Colors.white,
+                          shadows: [Shadow(blurRadius: 6)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 30, top: 8),
+                    child: _animatedControls(
+                      visible: controlsVisible,
+                      direction: -1,
+                      child: InsetGlassIconButton(
+                        tooltip: '更多',
+                        onPressed: more,
+                        icon: const Icon(
+                          SolarIconsOutline.menuDots,
                           size: 24,
                           color: Colors.white,
                           shadows: [Shadow(blurRadius: 6)],

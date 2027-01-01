@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -15,15 +16,19 @@ from tool.environment import dart_defines
 PROJECT = Path(__file__).resolve().parent.parent
 SOURCE = PROJECT / "lib"
 FLUTTER = "flutter.bat" if os.name == "nt" else "flutter"
+DEVICE_TARGETS = ("windows", "macos", "iphone", "ipad", "android")
+_API_LEVEL_PATTERN = re.compile(r"api[_\s-]*(\d+(?:\.\d+)?)", re.IGNORECASE)
 
 
-def select_device(platform=None):
+def list_devices():
     try:
         result = subprocess.run(
             [FLUTTER, "devices", "--machine"],
             cwd=PROJECT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
     except FileNotFoundError:
@@ -38,22 +43,29 @@ def select_device(platform=None):
         devices = json.loads(result.stdout)
         if not isinstance(devices, list):
             raise ValueError
-        devices = [
+        return [
             device for device in devices
             if isinstance(device, dict)
             and device.get("isSupported", True)
             and device.get("id")
         ]
-        if platform:
-            devices = [device for device in devices
-                       if device.get("targetPlatform", "").lower() == platform]
     except (ValueError, TypeError):
         print("无法解析 Flutter 设备列表，请运行 flutter devices 检查环境。", file=sys.stderr)
         return None
 
+
+def _announce_device(device):
+    print(f"使用设备：{device.get('name') or '未命名'}（{device['id']}）", flush=True)
+    return device["id"]
+
+
+def select_device():
+    devices = list_devices()
+    if devices is None:
+        return None
+
     if not devices:
-        label = f" {platform.upper()}" if platform else ""
-        print(f"未找到 Flutter 支持的{label}设备，请连接真机或启动模拟器后重试。", file=sys.stderr)
+        print("未找到 Flutter 支持的设备，请连接真机或启动模拟器后重试。", file=sys.stderr)
         return None
 
     if len(devices) == 1:
@@ -69,7 +81,10 @@ def select_device(platform=None):
             try:
                 selection = input("请输入设备编号：").strip()
             except EOFError:
-                print("无法读取设备选择，请使用 -d 指定设备 ID。", file=sys.stderr)
+                print(
+                    "无法读取设备选择，请使用 -d 指定设备（windows/macos/iphone/ipad/android）。",
+                    file=sys.stderr,
+                )
                 return None
             if selection.isascii() and selection.isdigit():
                 number = int(selection)
@@ -78,14 +93,41 @@ def select_device(platform=None):
                     break
             print(f"请输入 1 到 {len(devices)} 之间的编号。", flush=True)
 
-    print(f"使用设备：{device.get('name') or '未命名'}（{device['id']}）", flush=True)
-    return device["id"]
+    return _announce_device(device)
 
 
-def start_ipad():
+def find_desktop_device(target, devices):
+    if target == "windows":
+        matches = [
+            device for device in devices
+            if device.get("targetPlatform", "").lower().startswith("windows")
+            or device.get("id", "").lower() == "windows"
+        ]
+        label = "Windows"
+    else:
+        matches = [
+            device for device in devices
+            if device.get("targetPlatform", "").lower().startswith("darwin")
+            or device.get("id", "").lower() == "macos"
+        ]
+        label = "macOS"
+
+    if not matches:
+        print(
+            f"未找到可用的 {label} 设备，请确认当前处于 {label} 环境且已启用 Flutter 桌面支持。",
+            file=sys.stderr,
+        )
+        return None
+    return _announce_device(matches[0])
+
+
+def start_ios_simulator(family):
     try:
         output = subprocess.check_output(
-            ["xcrun", "simctl", "list", "devices", "available", "--json"], text=True
+            ["xcrun", "simctl", "list", "devices", "available", "--json"],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         candidates = []
         for runtime, devices in json.loads(output)["devices"].items():
@@ -93,12 +135,18 @@ def start_ipad():
                 continue
             version = tuple(map(int, runtime.split(".iOS-")[-1].split("-")))
             for device in devices:
-                model = device.get("deviceTypeIdentifier", device["name"])
-                if model.split(".")[-1].startswith("iPad"):
-                    priority = (device["state"] == "Booted", version, "iPad-Pro-11-inch" in model)
+                if not device.get("isAvailable", True):
+                    continue
+                model = device.get("deviceTypeIdentifier", device.get("name", ""))
+                if model.split(".")[-1].startswith(family):
+                    if family == "iPad":
+                        preference = ("iPad-Pro-11-inch" in model,)
+                    else:
+                        preference = ("Pro" in model and "Max" not in model, "SE" not in model)
+                    priority = (device.get("state") == "Booted", version, *preference)
                     candidates.append((priority, device))
         if not candidates:
-            print("未找到可用的 iPad 模拟器，请先在 Xcode 中添加。", file=sys.stderr)
+            print(f"未找到可用的 {family} 模拟器，请先在 Xcode 中添加。", file=sys.stderr)
             return None
 
         _, device = max(candidates, key=lambda item: item[0])
@@ -108,8 +156,135 @@ def start_ipad():
         subprocess.run(["open", "-a", "Simulator"], check=True)
         return udid
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
-        print(f"无法启动 iPad 模拟器，请检查 macOS 上的 Xcode 环境。{error}", file=sys.stderr)
+        print(f"无法启动 {family} 模拟器，请检查 macOS 上的 Xcode 环境。{error}", file=sys.stderr)
         return None
+
+
+def start_iphone():
+    return start_ios_simulator("iPhone")
+
+
+def start_ipad():
+    return start_ios_simulator("iPad")
+
+
+def find_ios_device(family, devices):
+    family_lower = family.lower()
+    physical = [
+        device for device in devices
+        if device.get("targetPlatform", "").lower() == "ios"
+        and not device.get("emulator")
+        and family_lower in (device.get("name") or "").lower()
+    ]
+    if physical:
+        return _announce_device(physical[0])
+    return start_ios_simulator(family)
+
+
+def _android_emulator_priority(emulator):
+    text = f"{emulator.get('id', '')} {emulator.get('name', '')}"
+    match = _API_LEVEL_PATTERN.search(text)
+    if not match:
+        return ()
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def list_android_emulators():
+    try:
+        result = subprocess.run(
+            [FLUTTER, "emulators"],
+            cwd=PROJECT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+    except FileNotFoundError:
+        print("Flutter 不在 PATH 中，请先配置 Flutter 环境。", file=sys.stderr)
+        return None
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "").strip()
+        print("无法获取 Android 模拟器列表。" + (f"\n{detail}" if detail else ""), file=sys.stderr)
+        return None
+
+    emulators = []
+    for line in result.stdout.splitlines():
+        if "•" not in line:
+            continue
+        parts = [part.strip() for part in line.split("•")]
+        if len(parts) >= 4 and parts[0].lower() != "id" and parts[3].lower() == "android":
+            emulators.append({"id": parts[0], "name": parts[1] or parts[0]})
+    return emulators
+
+
+def _pick_android_device(devices):
+    android_devices = [
+        device for device in devices
+        if device.get("targetPlatform", "").lower().startswith("android")
+    ]
+    if not android_devices:
+        return None
+    return min(android_devices, key=lambda device: bool(device.get("emulator")))
+
+
+def find_android_device(devices, timeout=90, poll_interval=2):
+    device = _pick_android_device(devices)
+    if device:
+        return _announce_device(device)
+
+    emulators = list_android_emulators()
+    if emulators is None:
+        return None
+    if not emulators:
+        print(
+            "未找到可用的 Android 设备或模拟器，请连接真机或在 Android Studio 中创建模拟器后重试。",
+            file=sys.stderr,
+        )
+        return None
+
+    emulator = max(emulators, key=_android_emulator_priority)
+    print(f"正在启动 Android 模拟器：{emulator['name']}（{emulator['id']}）", flush=True)
+    try:
+        subprocess.run(
+            [FLUTTER, "emulators", "--launch", emulator["id"]],
+            cwd=PROJECT,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"无法启动 Android 模拟器：{error}", file=sys.stderr)
+        return None
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        current = list_devices()
+        if current:
+            device = _pick_android_device(current)
+            if device:
+                return _announce_device(device)
+        time.sleep(poll_interval)
+
+    print("等待 Android 模拟器启动超时，请确认模拟器已正常启动后重试。", file=sys.stderr)
+    return None
+
+
+def resolve_device(target=None):
+    if not target:
+        return select_device()
+    devices = list_devices()
+    if devices is None:
+        return None
+    normalized = target.lower()
+    if normalized in ("windows", "macos"):
+        return find_desktop_device(normalized, devices)
+    if normalized == "iphone":
+        return find_ios_device("iPhone", devices)
+    if normalized == "ipad":
+        return find_ios_device("iPad", devices)
+    if normalized == "android":
+        return find_android_device(devices)
+    print(f"不支持的设备类型：{target}。可选值：{', '.join(DEVICE_TARGETS)}", file=sys.stderr)
+    return None
 
 
 def snapshot():
@@ -194,14 +369,15 @@ def production():
 
 def main(environment="dev"):
     parser = argparse.ArgumentParser(description="Run Flutter with automatic hot reload")
-    parser.add_argument("-d", "--device", help="Flutter device ID, ios or ipad")
+    parser.add_argument(
+        "-d",
+        "--device",
+        type=str.lower,
+        choices=DEVICE_TARGETS,
+        help="自动查找并启动指定设备：windows、macos、iphone、ipad、android",
+    )
     args = parser.parse_args()
-    if args.device and args.device.lower() == "ios":
-        device = select_device("ios")
-    elif args.device and args.device.lower() == "ipad":
-        device = start_ipad()
-    else:
-        device = args.device or select_device()
+    device = resolve_device(args.device)
     if not device:
         return 1
     command = [FLUTTER, "run", "--machine", "-d", device, *dart_defines(environment)]

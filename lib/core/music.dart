@@ -3618,7 +3618,9 @@ class MusicController extends ChangeNotifier {
     notifyListeners();
     if (generation != _playGeneration || _disposed) return;
     final interruptedLoad = _interruptSourceLoad(
-      stop: changedSong && previousSong != null,
+      // Reloading the same song can still switch plugins, quality or URL.
+      // The old player must release its source before opening the new one.
+      stop: previousSong != null,
     );
     if (changedSong && song.isLocalAudio) {
       // Local metadata is requested once, after the file loads.

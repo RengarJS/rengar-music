@@ -39,16 +39,22 @@ uv run dev
 
 `env/.env.dev` 配置本地后端地址，`env/.env.prod` 可覆盖发布版的生产地址。两者均被 Git 忽略。Windows 可使用 `copy env\.env.example env\.env.dev`。Android 模拟器访问宿主机通常使用 `http://10.0.2.2:8000`，真机需填写可访问的电脑局域网地址。详细说明见[环境变量](docs/DEVELOPMENT.md#环境变量)。
 
-脚本会查找 Flutter 支持的已连接设备：只有一个设备时自动使用，多个设备时可在终端选择。也可以通过 `flutter devices` 查看设备 ID，再用 `uv run dev -d DEVICE_ID` 指定设备启动；非交互式环境中有多个设备时必须指定唯一设备 ID。以下示例按平台选择 iOS 设备，若匹配多台仍需选择：
+脚本会查找 Flutter 支持的已连接设备：不加 `-d` 时，只有一个设备会自动使用，多个设备时可在终端手动选择。也可以通过 `-d` 指定目标设备自动查找并启动（支持 `windows`、`macos`、`iphone`、`ipad`、`android`）：
 
 ```bash
-uv run dev -d ios
+uv run dev -d windows
+uv run dev -d macos
+uv run dev -d iphone
+uv run dev -d ipad
+uv run dev -d android
 ```
 
-使用生产配置调试时运行 `uv run dev:prod -d DEVICE_ID`，仍支持热重载。
-Windows 使用 `uv run dev-prod -d DEVICE_ID`。
+- `windows` / `macos`：自动匹配对应的桌面设备。
+- `iphone` / `ipad`：优先使用已连接的对应真机，否则在 macOS 上自动启动或复用对应模拟器（优先已启动模拟器，其次最新可用 iOS 版本，iPad 同版本优先 11 英寸 iPad Pro）。
+- `android`：优先使用已连接的 Android 真机或已启动的模拟器；均未运行时自动启动可用 Android 模拟器并等待就绪。
 
-在 macOS 上运行 `uv run dev -d ipad` 可自动启动 iPad 模拟器并运行应用。优先复用已启动的 iPad，其次选择最新的可用 iOS 版本，同版本优先选择 11 英寸 iPad Pro。
+使用生产配置调试时运行 `uv run dev:prod -d <windows|macos|iphone|ipad|android>`，仍支持热重载。
+Windows 使用 `uv run dev-prod -d <windows|macos|iphone|ipad|android>`。
 
 脚本监听 `lib/` 下的 Dart 文件并自动热重载。在运行脚本的终端输入 `r`、`R` 或 `q` 并回车，可分别执行热重载、热重启或退出。请避免为同一应用同时启动多个调试会话。详细说明见[本地开发与热重载](docs/DEVELOPMENT.md)。
 

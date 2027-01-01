@@ -20,9 +20,14 @@ Widget _duoCover(Song song, double size) {
 }
 
 class _DuoPlayer extends StatelessWidget {
-  const _DuoPlayer({required this.music, required this.controlsVisible});
+  const _DuoPlayer({
+    required this.music,
+    required this.controlsVisible,
+    required this.more,
+  });
   final bool controlsVisible;
   final MusicController music;
+  final VoidCallback more;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +141,23 @@ class _DuoPlayer extends StatelessWidget {
                                 onPressed: () => Navigator.of(context).pop(),
                                 icon: Icon(
                                   SolarIconsOutline.altArrowDown,
+                                  size: 24,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 8,
+                            right: 30,
+                            child: _animatedControls(
+                              visible: controlsVisible,
+                              direction: -1,
+                              child: InsetGlassIconButton(
+                                tooltip: '更多',
+                                onPressed: more,
+                                icon: const Icon(
+                                  SolarIconsOutline.menuDots,
                                   size: 24,
                                   color: Colors.white70,
                                 ),

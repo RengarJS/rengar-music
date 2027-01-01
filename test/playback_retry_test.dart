@@ -87,6 +87,32 @@ class _Storage extends Fake implements MusicStorage {
 }
 
 void main() {
+  test('播放地址请求连接后无响应时超时并结束', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var calls = 0;
+    server.listen((request) {
+      calls++;
+      // Keep the connection open without sending response headers.
+    });
+    final original = PluginEngine.createWorker;
+    PluginEngine.createWorker = () =>
+        _HttpWorker('http://127.0.0.1:${server.port}/resolve');
+    addTearDown(() {
+      PluginEngine.clearIdleState();
+      PluginEngine.createWorker = original;
+    });
+    final (_, result) = await PluginEngine.invoke(
+      'timeout-test',
+      'music.resolve',
+      {'provider': 'tone', 'id': '1'},
+      Completer<void>().future,
+      attempts: PluginAttempts(limit: 1),
+    ).timeout(const Duration(seconds: 12));
+    expect(calls, 1);
+    expect(result['error'], isNotNull);
+  });
+
   test('解析 HTTP 错误和业务失败共同计数，间隔一秒，最多五次', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

@@ -26,18 +26,18 @@ git config core.hooksPath .github/hooks
 uv run dev
 ```
 
-脚本会查找 Flutter 支持的已连接设备，包括真机和已启动的模拟器。只有一个设备时自动使用；有多个设备时，在终端输入编号选择。也可以运行 `flutter devices` 查看设备 ID，然后直接指定设备（非交互式环境下有多个设备时必须指定）：
+脚本会查找 Flutter 支持的已连接设备，包括真机和已启动的模拟器。不加 `-d` 时，只有一个设备会自动使用；有多个设备时，在终端输入编号手动选择。也可以通过 `-d` 指定 `windows`、`macos`、`iphone`、`ipad` 或 `android`，自动查找并启动对应设备（非交互式环境下有多个设备时请指定目标设备）：
 
 ```bash
-uv run dev -d <设备 ID>
+uv run dev -d <windows|macos|iphone|ipad|android>
 ```
 
-使用生产配置调试时运行 `uv run dev:prod -d <设备 ID>`，会加载 `env/.env.prod`，并保留热重载。
-Windows 的可执行文件名不能包含冒号，请使用 `uv run dev-prod -d <设备 ID>`。
+- `windows` / `macos`：自动查找对应的桌面设备。
+- `iphone` / `ipad`：优先使用已连接的对应真机；未连接真机时在 macOS 上自动复用已启动或启动最新 iOS 版本的对应模拟器（iPad 同版本优先 11 英寸 iPad Pro）。
+- `android`：优先使用已连接的 Android 真机或已启动的模拟器；均未运行时自动启动可用 Android 模拟器并等待就绪。
 
-也可以使用 `uv run dev -d ios` 选择已连接的 iOS 真机或已启动的 iOS 模拟器；如果有多个 iOS 设备，脚本会提示选择，非交互式环境请指定设备 ID。
-
-在 macOS 上运行 `uv run dev -d ipad` 可自动启动 iPad 模拟器并运行应用。优先复用已启动的 iPad，其次选择最新的可用 iOS 版本，同版本优先选择 11 英寸 iPad Pro。
+使用生产配置调试时运行 `uv run dev:prod -d <windows|macos|iphone|ipad|android>`，会加载 `env/.env.prod`，并保留热重载。
+Windows 的可执行文件名不能包含冒号，请使用 `uv run dev-prod -d <windows|macos|iphone|ipad|android>`。
 
 脚本保持 Flutter 调试会话运行，并监听 `lib/` 下的 Dart 文件；保存文件或由外部工具修改文件后会自动热重载。终端输入 `r`、`R` 或 `q` 并回车，分别执行热重载、热重启或退出。按 Ctrl+C 或输入 `q` 会请求关闭调试应用；手动关闭应用后，脚本也会退出。
 
@@ -181,7 +181,7 @@ uv run publish --build-only
 
 ## iOS CarPlay
 
-模拟器构建默认带有 CarPlay Audio 权限。用 `uv run dev -d <iPhone 模拟器 ID>` 启动，在 Simulator 中选择 **I/O → External Displays → CarPlay**。首次使用需在手机端完成使用声明。车机与手机共享播放队列、音源、歌单和下载，车机选曲后进入系统“正在播放”。
+模拟器构建默认带有 CarPlay Audio 权限。用 `uv run dev -d iphone` 启动，在 Simulator 中选择 **I/O → External Displays → CarPlay**。首次使用需在手机端完成使用声明。车机与手机共享播放队列、音源、歌单和下载，车机选曲后进入系统“正在播放”。
 
 真机默认保留普通签名。为 `com.RengarJS.RengarMusic` [向 Apple 申请 CarPlay Audio 权限](https://developer.apple.com/carplay/)，获批后启用对应能力并更新开发和分发描述文件。在 Runner 的 Build Settings 中添加用户自定义设置 `RENGAR_CARPLAY_ENTITLEMENTS`，对需要车载功能的配置设为 `Runner/CarPlay.entitlements`。也可以只为本次归档传入设置：
 

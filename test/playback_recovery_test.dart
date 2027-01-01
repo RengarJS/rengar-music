@@ -12,6 +12,7 @@ import 'package:rengar_music/core/plugin_runtime.dart';
 
 class _ChangedPlugin extends PluginRuntime {
   final attempts = <String?>[];
+  final scripts = <String>[];
 
   @override
   Future<Map<String, dynamic>> resolve({
@@ -23,6 +24,7 @@ class _ChangedPlugin extends PluginRuntime {
     bool silent = false,
     PluginCancellationToken? cancellationToken,
   }) async {
+    scripts.add(script);
     attempts.add(identifiers['mediaMid']);
     return identifiers['mediaMid'] == 'new'
         ? {'ok': true, 'url': 'https://example.org/song.mp3'}
@@ -110,6 +112,34 @@ class _LoadingPlayer extends _Player {
   }
 }
 
+class _ReloadPlayer extends _Player {
+  @override
+  bool playing = false;
+  int stops = 0;
+  int loads = 0;
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    playing = false;
+  }
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource audioSource, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    if (playing) throw StateError('previous source is still playing');
+    loads++;
+    return Duration.zero;
+  }
+
+  @override
+  Future<void> play() async => playing = true;
+}
+
 class _Music extends MusicController {
   _Music() : super(player: _Player());
   int attempts = 0;
@@ -133,6 +163,88 @@ class _Music extends MusicController {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('重新播放同一首歌时先停止旧音频源', () async {
+    final player = _ReloadPlayer();
+    final music = MusicController(player: player, audioCache: _NoCache());
+    addTearDown(music.dispose);
+    const song = Song(
+      id: '1',
+      title: '歌',
+      artist: '',
+      source: 'test',
+      url: 'https://example.org/song.mp3',
+    );
+    await music.play(song);
+    expect(player.playing, isTrue);
+    await music.play(song);
+    expect(player.stops, 1);
+    expect(player.loads, 2);
+    expect(player.playing, isTrue);
+    expect(music.resolvingSong, isNull);
+    expect(music.playbackError, isNull);
+  });
+
+  test('切换音源后播放队列中的同一首歌，停止旧播放并使用新插件', () async {
+    final root = await Directory.systemTemp.createTemp('switch-playing-');
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/plugins').create();
+    for (final id in ['old', 'new']) {
+      await File('${root.path}/plugins/$id.js').writeAsString(id);
+    }
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => root.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const provider = PluginProvider(
+      id: 'tx',
+      name: 'QQ',
+      capabilities: ['music.resolve'],
+    );
+    const oldSource = MusicSource(
+      id: 'old',
+      pluginId: 'old',
+      name: 'old',
+      version: '1',
+      author: '',
+      platforms: [provider],
+    );
+    const newSource = MusicSource(
+      id: 'new',
+      pluginId: 'new',
+      name: 'new',
+      version: '1',
+      author: '',
+      platforms: [provider],
+    );
+    final runtime = _ChangedPlugin();
+    final player = _ReloadPlayer();
+    final music = MusicController(
+      player: player,
+      runtime: runtime,
+      audioCache: _NoCache(),
+    )..sources = [oldSource, newSource];
+    addTearDown(music.dispose);
+    await music.enableSource(newSource, false);
+    const song = Song(
+      id: '1',
+      title: '歌',
+      artist: '歌手',
+      source: 'tx',
+      sourceId: 'old',
+      identifiers: {'mediaMid': 'new'},
+    );
+    await music.play(song);
+    await music.enableSource(newSource, true);
+    await music.playQueueIndex(0);
+    expect(runtime.scripts, ['old', 'new']);
+    expect(player.stops, 1);
+    expect(player.loads, 2);
+    expect(player.playing, isTrue);
+    expect(music.resolvingSong, isNull);
+    expect(music.playbackError, isNull);
+  });
+
   for (final rebound in [false, true]) {
     test(rebound ? '收藏重新绑定后仍能刷新旧插件的资源标识' : '队列切换插件后用新标识播放同平台同 ID 歌曲', () async {
       final root = await Directory.systemTemp.createTemp('switch-plugin-');
