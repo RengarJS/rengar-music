@@ -401,17 +401,27 @@ class MusicController extends ChangeNotifier {
     return PluginEngine.bind(script, raw);
   }
 
+  void _activateOnly(MusicSource source) {
+    for (final other in sources) {
+      if (!other.isAdapter && other.id != source.id) {
+        _disabledSources.add(other.id);
+      }
+    }
+    _disabledSources.remove(source.id);
+    _selectedSourceId = source.id;
+  }
+
   Future<void> enableSource(MusicSource source, bool enabled) async {
     if (!sources.contains(source)) throw const FormatException('插件已变更，请重试');
     if (source.isAdapter || enabled == pluginEnabled(source)) return;
     if (enabled) {
       final error = activationError(source);
       if (error != null) throw FormatException(error);
-      _disabledSources.remove(source.id);
+      _activateOnly(source);
     } else {
       _disabledSources.add(source.id);
+      _selectedSourceId = null;
     }
-    _selectedSourceId = enabled ? source.id : selectedSource?.id;
     await Future.wait([_dataChanged(), _saveSources(), _saveSelectedSource()]);
   }
 
@@ -1447,6 +1457,9 @@ class MusicController extends ChangeNotifier {
         !sameSong(_qualitySong!, song)) {
       return false;
     }
+    final generation = _playGeneration;
+    await Future<void>.delayed(playbackRetryDelay);
+    if (_disposed || generation != _playGeneration) return true;
     _unavailableQuality ??= _currentQuality;
     await _playSong(
       song,
@@ -1618,7 +1631,9 @@ class MusicController extends ChangeNotifier {
       final song = current;
       if (song != null &&
           _retryRemoteAudio &&
-          _playbackAttempt < maxRequestAttempts) {
+          _playbackAttempt < maxPlaybackAttempts) {
+        await Future<void>.delayed(playbackRetryDelay);
+        if (_disposed || generation != _playGeneration) return;
         await _playSong(
           song,
           _detachedCurrent ? -1 : queueIndex,
@@ -1883,6 +1898,10 @@ class MusicController extends ChangeNotifier {
       if (activationError(source) != null) _disabledSources.add(source.id);
     }
     _selectedSourceId = selectedSource?.id;
+    if (enabledSources.length > 1) {
+      _activateOnly(selectedSource!);
+      await Future.wait([_saveSources(), _saveSelectedSource()]);
+    }
     await Future.wait([_loadProviders(), _restoreQueue()]);
     if (_disposed) return;
     _prepareRestoredSongQualities();
@@ -2245,17 +2264,9 @@ class MusicController extends ChangeNotifier {
   }
 
   Future<void> selectSource(MusicSource source) async {
-    if (!enabledSources.any((item) => item.id == source.id) ||
-        selectedSource?.id == source.id) {
-      return;
+    if (!source.isAdapter && sources.contains(source)) {
+      await enableSource(source, true);
     }
-    _selectedSourceId = source.id;
-    _clearSearch();
-    clearRecommendationCache();
-    final loading = _loadProviders();
-    notifyListeners();
-    await Future.wait([_saveSelectedSource(), loading]);
-    if (!_disposed) notifyListeners();
   }
 
   Future<void> search(String keyword) async {
@@ -2475,7 +2486,9 @@ class MusicController extends ChangeNotifier {
     await File('${dir.path}/$id.js').writeAsBytes(bytes, flush: true);
     final hadSource = selectedSource != null;
     final added = _sourceFromManifest(id, manifest, adapter?.pluginId);
-    if (activationError(added) != null) _disabledSources.add(id);
+    if (!added.isAdapter && (hadSource || activationError(added) != null)) {
+      _disabledSources.add(id);
+    }
     sources = [...sources, added];
     final selected = !hadSource && selectedSource != null;
     if (selected) _selectedSourceId = id;
@@ -3946,8 +3959,12 @@ class MusicController extends ChangeNotifier {
       }
       if (error is AudioCacheInvalidated ||
           (_retryRemoteAudio &&
-              playbackAttempt < maxRequestAttempts &&
+              playbackAttempt < maxPlaybackAttempts &&
               (error is PlayerException || isRequestFailure(error)))) {
+        if (error is! AudioCacheInvalidated) {
+          await Future<void>.delayed(playbackRetryDelay);
+          if (_disposed || generation != _playGeneration) return;
+        }
         await _playSong(
           song,
           index,

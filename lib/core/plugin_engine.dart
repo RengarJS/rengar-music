@@ -10,8 +10,10 @@ import 'plugin_worker.dart';
 import 'source_download.dart';
 import 'request_retry.dart';
 
-// HTTP failures and plugin-level failures share the same three attempts.
+// HTTP failures and plugin-level failures share one retry budget.
 class PluginAttempts {
+  PluginAttempts({this.limit = maxRequestAttempts});
+  final int limit;
   int current = 1;
 }
 
@@ -340,6 +342,7 @@ class PluginEngine {
       }, cancelled: cancelled);
       final requestTimeout = Duration(seconds: operation == 'search' ? 10 : 3);
       final firstAttempt = attempts?.current ?? 1;
+      final attemptLimit = attempts?.limit ?? maxRequestAttempts;
       Future<Map<String, dynamic>?> request(Object? options) async {
         for (var attempt = firstAttempt; !stopped; attempt++) {
           if (attempts != null) {
@@ -356,8 +359,7 @@ class PluginEngine {
             final reply = await (aggregate
                 ? response.timeout(requestTimeout)
                 : response);
-            if ((reply['status'] as int) < 400 ||
-                attempt == maxRequestAttempts) {
+            if ((reply['status'] as int) < 400 || attempt == attemptLimit) {
               return reply;
             }
           } on IOException {
@@ -372,7 +374,13 @@ class PluginEngine {
               connection.close(force: true);
             }
           }
-          if (attempt >= maxRequestAttempts) break;
+          if (attempt >= attemptLimit) break;
+          if (operation == 'music.resolve') {
+            await Future.any([
+              Future<void>.delayed(playbackRetryDelay),
+              cancelled,
+            ]);
+          }
         }
         return null;
       }

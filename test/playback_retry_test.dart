@@ -87,11 +87,18 @@ class _Storage extends Fake implements MusicStorage {
 }
 
 void main() {
-  test('同一解析接口的 HTTP 错误和业务失败共同计数，最多三次', () async {
+  test('解析 HTTP 错误和业务失败共同计数，间隔一秒，最多五次', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     var calls = 0;
+    final elapsed = Stopwatch();
     server.listen((request) {
+      if (calls > 0) {
+        expect(elapsed.elapsedMilliseconds, greaterThanOrEqualTo(990));
+      }
+      elapsed
+        ..reset()
+        ..start();
       calls++;
       if (calls == 1) request.response.statusCode = 503;
       request.response.close();
@@ -110,7 +117,7 @@ void main() {
       quality: 'lossless',
     );
     expect(result['ok'], false);
-    expect(calls, 3);
+    expect(calls, 5);
   });
   test('下载先返回空文件和 HTTP 失败，第三次写入完整文件且只解析一次', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

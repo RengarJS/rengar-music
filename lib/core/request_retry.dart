@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 const maxRequestAttempts = 3;
+const maxPlaybackAttempts = 5;
+const playbackRetryDelay = Duration(seconds: 1);
 
 bool isRequestFailure(Object error) =>
     error is HttpException ||

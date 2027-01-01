@@ -344,7 +344,10 @@ class PluginRuntime {
     if (cancellationToken?.isCancelled == true) {
       throw const PluginOperationCancelled();
     }
-    final attempts = PluginAttempts();
+    final resolving = operation == 'music.resolve';
+    final attempts = PluginAttempts(
+      limit: resolving ? maxPlaybackAttempts : maxRequestAttempts,
+    );
     Future<Map<String, dynamic>> send(Completer<void> stop) async {
       final (manifest, data) = await PluginEngine.invoke(
         script,
@@ -361,7 +364,7 @@ class PluginRuntime {
         stop.future,
         attempts: attempts,
       );
-      if (data['error'] is Map && attempts.current < maxRequestAttempts) {
+      if (data['error'] is Map && attempts.current < attempts.limit) {
         throw const HttpException('音源接口错误');
       }
       if (operation == 'music.resolve') {
@@ -467,13 +470,19 @@ class PluginRuntime {
               ),
           ]).timeout(const Duration(seconds: 15));
         } catch (error) {
-          if (attempts.current >= maxRequestAttempts ||
+          if (attempts.current >= attempts.limit ||
               !(isRequestFailure(error) ||
                   error is FormatException && error.message == '音源接口错误')) {
             rethrow;
           }
         } finally {
           stop.complete();
+        }
+        if (resolving) {
+          await Future.any([
+            Future<void>.delayed(playbackRetryDelay),
+            if (cancellationToken != null) cancellationToken.whenCancelled,
+          ]);
         }
       }
     } on PluginOperationCancelled {

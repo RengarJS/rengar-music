@@ -351,6 +351,28 @@ void main() {
     expect(music.playbackSourceFor(song)!.id, 'play');
     await music.selectSource(music.sources.last);
     expect(music.discoverySource('tx')!.id, 'full');
-    expect(music.enabledSources.map((s) => s.id), ['play', 'full']);
+    expect(music.enabledSources.single.id, 'full');
+  });
+
+  test('旧配置优先保留选中插件，切换时互斥，关闭后允许全部停用', () async {
+    SharedPreferences.setMockInitialValues({
+      'selected_js_plugin_v1': 'b',
+      'js_plugins_v1': [
+        for (final id in ['a', 'b']) jsonEncode(_source(id, _play).toJson()),
+      ],
+    });
+    final music = MusicController(
+      player: _Player(),
+      catalogStore: _DeferredCatalog(),
+    );
+    addTearDown(music.dispose);
+    await music.initialize();
+    expect(music.enabledSources.single.id, 'b');
+    await music.enableSource(music.sources.first, true);
+    expect(music.enabledSources.single.id, 'a');
+    expect(music.pluginEnabled(music.sources.last), isFalse);
+    await music.enableSource(music.sources.first, false);
+    expect(music.enabledSources, isEmpty);
+    expect(music.selectedSource, isNull);
   });
 }
