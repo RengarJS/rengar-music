@@ -299,7 +299,7 @@ class _InsetCapsules extends CustomPainter {
           ..close();
       }
     }
-    // Blur the surrounding surface into the cutout, leaving its center transparent.
+    // Paint the merged selection once so overlapping tabs share the same tint.
     final outside = Path.combine(
       PathOperation.difference,
       Path()..addRect((Offset.zero & size).inflate(16)),
@@ -307,6 +307,9 @@ class _InsetCapsules extends CustomPainter {
     );
     canvas.save();
     canvas.clipPath(path);
+    canvas.drawPaint(
+      Paint()..color = dark ? const Color(0x24ffffff) : const Color(0xe6ffffff),
+    );
     void inset(double dy, double sigma, Color color) {
       canvas.drawPath(
         outside.shift(Offset(0, dy)),
@@ -316,9 +319,9 @@ class _InsetCapsules extends CustomPainter {
       );
     }
 
-    inset(2, 3, Colors.black.withValues(alpha: dark ? .85 : .26));
-    inset(.8, .75, Colors.black.withValues(alpha: dark ? .65 : .16));
-    inset(-1.3, 1, Colors.white.withValues(alpha: light * (dark ? .55 : 1)));
+    inset(2, 3, Colors.black.withValues(alpha: dark ? .58 : .15));
+    inset(.8, .75, Colors.black.withValues(alpha: dark ? .42 : .10));
+    inset(-1.3, 1, Colors.white.withValues(alpha: light * (dark ? .38 : 1)));
     canvas.restore();
   }
 

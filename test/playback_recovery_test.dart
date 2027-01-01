@@ -1,9 +1,68 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rengar_music/core/audio_cache.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rengar_music/core/audio_cache.dart';
+import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/core/music.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
+import 'package:rengar_music/core/plugin_runtime.dart';
+
+class _ChangedPlugin extends PluginRuntime {
+  final attempts = <String?>[];
+
+  @override
+  Future<Map<String, dynamic>> resolve({
+    required String script,
+    required String providerId,
+    required String id,
+    Map<String, String> identifiers = const {},
+    String? quality,
+    bool silent = false,
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    attempts.add(identifiers['mediaMid']);
+    return identifiers['mediaMid'] == 'new'
+        ? {'ok': true, 'url': 'https://example.org/song.mp3'}
+        : {
+            'ok': false,
+            'error': {'code': 'NOT_FOUND'},
+          };
+  }
+
+  @override
+  Future<Map<String, dynamic>> search({
+    required String script,
+    String? providerId,
+    required String query,
+    String type = 'song',
+    String? cursor,
+    bool silent = false,
+    PluginCancellationToken? cancellationToken,
+  }) async => {
+    'items': [
+      for (final mid in ['old', 'new'])
+        {
+          'provider': 'tx',
+          'id': '1',
+          'title': '歌',
+          'artists': ['歌手'],
+          'identifiers': {'mediaMid': mid},
+        },
+    ],
+  };
+
+  @override
+  Future<Map<String, dynamic>> lyrics({
+    required String script,
+    required String providerId,
+    required String id,
+    Map<String, String> identifiers = const {},
+    bool silent = false,
+  }) async => {};
+}
 
 class _Player extends Fake implements AudioPlayer {
   @override
@@ -21,6 +80,10 @@ class _NoCache extends Fake implements AudioCache {
 }
 
 class _LoadingPlayer extends _Player {
+  @override
+  Duration get position => Duration.zero;
+  @override
+  Future<void> stop() async => playing = false;
   final opened = Completer<void>();
   final loaded = Completer<Duration?>();
   final releaseGate = Completer<void>();
@@ -69,6 +132,75 @@ class _Music extends MusicController {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  for (final rebound in [false, true]) {
+    test(rebound ? '收藏重新绑定后仍能刷新旧插件的资源标识' : '队列切换插件后用新标识播放同平台同 ID 歌曲', () async {
+      final root = await Directory.systemTemp.createTemp('switch-plugin-');
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/plugins').create();
+      await File('${root.path}/plugins/active.js').writeAsString('active');
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => root.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(DiagnosticLog.instance.read);
+      final runtime = _ChangedPlugin();
+      final player = _LoadingPlayer()
+        ..loaded.complete(Duration.zero)
+        ..releaseGate.complete();
+      final music =
+          MusicController(
+              player: player,
+              runtime: runtime,
+              audioCache: _NoCache(),
+            )
+            ..sources = const [
+              MusicSource(
+                id: 'active',
+                pluginId: 'active',
+                name: 'active',
+                version: '1',
+                author: '',
+                platforms: [
+                  PluginProvider(
+                    id: 'tx',
+                    name: 'QQ',
+                    capabilities: [
+                      'search',
+                      'discover',
+                      'playlist.list',
+                      'playlist.detail',
+                      'rank.detail',
+                      'lyrics.get',
+                      'music.resolve',
+                    ],
+                  ),
+                ],
+              ),
+            ];
+      addTearDown(music.dispose);
+      final song = Song(
+        id: '1',
+        title: '歌',
+        artist: '歌手',
+        source: 'tx',
+        sourceId: rebound ? 'active' : 'old',
+        sourcePluginId: 'old',
+        identifiers: const {'mediaMid': 'old'},
+      );
+      if (rebound) {
+        await music.play(song);
+      } else {
+        music.queue = [song];
+        await music.playQueueIndex(0);
+      }
+      expect(runtime.attempts, ['old', 'new']);
+      expect(player.playing, isTrue);
+      expect(music.current!.identifiers['mediaMid'], 'new');
+      expect(music.queue.single.sourceId, 'active');
+    });
+  }
   test('加载时连续下一首、上一首，旧加载不阻塞或覆盖最新播放', () async {
     final players = List.generate(3, (_) => _LoadingPlayer());
     players.last.releaseGate.complete();

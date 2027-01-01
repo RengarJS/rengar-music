@@ -1288,8 +1288,9 @@ class MusicController extends ChangeNotifier {
       song.dataQualities.isNotEmpty && provider.qualities.isNotEmpty;
 
   bool _sameOriginPlugin(Song song, MusicSource source) =>
-      song.sourceId == source.id ||
-      (song.sourcePluginId != null && song.sourcePluginId == source.pluginId);
+      song.sourcePluginId != null
+      ? song.sourcePluginId == source.pluginId
+      : song.sourceId == source.id;
 
   List<String> _qualitiesForSong(
     Song song,
@@ -1524,6 +1525,7 @@ class MusicController extends ChangeNotifier {
     final currentIndex = candidates.indexWhere(
       (item) =>
           item.source.id == original.sourceId &&
+          _sameOriginPlugin(original, item.source) &&
           item.provider.id == original.source,
     );
     if (currentIndex >= 0) {
@@ -1556,6 +1558,7 @@ class MusicController extends ChangeNotifier {
         final script = await _pluginScript(candidate.searchSourceId);
         if (_disposed || generation != _playGeneration) return true;
         final page = await runtime.search(
+          cancellationToken: _playCancellation,
           type: candidate.searchType,
           script: script,
           providerId: candidate.provider.id,
@@ -1564,6 +1567,24 @@ class MusicController extends ChangeNotifier {
         );
         if (_disposed || generation != _playGeneration) return true;
         final fromData = candidate.searchSourceId != candidate.source.id;
+        bool canRetry(Song item) {
+          final provider = candidate.provider;
+          final source = candidate.source;
+          if (item.id.isEmpty || item.source != provider.id) return false;
+          final qualities = _qualitiesForSong(item, source, provider);
+          if (_requiresQualityMatch(item, provider) && qualities.isEmpty) {
+            return false;
+          }
+          // A different plugin can supply new resolve inputs for the same ID.
+          return !sameTrackIdentity(original, item) ||
+              !_attemptedDirectSources.contains(source.id) ||
+              !mapEquals(item.identifiers, original.identifiers) ||
+              !listEquals(
+                qualities,
+                _qualitiesForSong(original, source, provider),
+              );
+        }
+
         final match = _pluginItems(page)
             .map(
               (item) => Song.fromPlugin(
@@ -1572,19 +1593,9 @@ class MusicController extends ChangeNotifier {
                 fromData: fromData,
               ),
             )
+            .where(canRetry)
             .where(
               (item) =>
-                  item.id.isNotEmpty &&
-                  item.source == candidate.provider.id &&
-                  !(item.source == original.source &&
-                      item.id == original.id &&
-                      _attemptedDirectSources.contains(candidate.source.id)) &&
-                  !(_requiresQualityMatch(item, candidate.provider) &&
-                      _qualitiesForSong(
-                        item,
-                        candidate.source,
-                        candidate.provider,
-                      ).isEmpty) &&
                   normalizeTitle(item.title) ==
                       normalizeTitle(original.title) &&
                   normalizeArtist(item.artist) ==
