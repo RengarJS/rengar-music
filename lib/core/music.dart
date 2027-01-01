@@ -1195,6 +1195,7 @@ class MusicController extends ChangeNotifier {
   PluginCancellationToken? _playCancellation;
   PluginStreamServer? _pluginStreamServer;
   int? _loadingSourceGeneration;
+  bool _openingAudioSource = false;
   Future<void>? _interruptingSourceLoad;
   int queueIndex = -1;
   int failedQueueIndex = -1;
@@ -1735,6 +1736,14 @@ class MusicController extends ChangeNotifier {
       return _interruptingSourceLoad;
     }
     _loadingSourceGeneration = null;
+    final opening = _openingAudioSource;
+    _openingAudioSource = false;
+    // Dispose the interrupted player immediately. Its internal load lock
+    // must not hold up the next source.
+    if (opening && _recoveryPlayerFactory != null && !player.playing) {
+      _replaceStalledPlayer(player);
+      return null;
+    }
     final pending = _interruptingSourceLoad;
     if (pending != null) return pending;
     late final Future<void> interruption;
@@ -1772,7 +1781,7 @@ class MusicController extends ChangeNotifier {
     if (_processingSubscription != null) _bindPlayerListeners();
     notifyListeners();
     // Disposing a stalled native player can itself wait for the same lock.
-    unawaited(stalled.dispose().catchError((Object _) {}));
+    unawaited(Future<void>.sync(stalled.dispose).catchError((Object _) {}));
   }
 
   (String, String, String?) _songKey(Song song) =>
@@ -3852,6 +3861,7 @@ class MusicController extends ChangeNotifier {
             localFile == null && !cached && streamServer == null;
         final loadingPlayer = player;
         try {
+          _openingAudioSource = true;
           await loadingPlayer
               .setAudioSource(audioSource, initialPosition: position)
               .timeout(
@@ -3870,6 +3880,7 @@ class MusicController extends ChangeNotifier {
         }
       } finally {
         if (_loadingSourceGeneration == generation) {
+          _openingAudioSource = false;
           _loadingSourceGeneration = null;
         }
       }

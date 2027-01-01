@@ -77,6 +77,7 @@ include(flutter/generated_plugins.cmake)
 # code page and treats C4819 as an error on non-UTF-8 Windows installations.
 if(TARGET just_audio_windows_plus_plugin)
   target_compile_options(just_audio_windows_plus_plugin PRIVATE /utf-8)
+  include(cmake/interrupt_audio_load.cmake)
 endif()
 
 # audioplayers_windows 3.x uses WinRT's experimental coroutine headers.
