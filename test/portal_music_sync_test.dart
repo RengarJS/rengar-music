@@ -7,6 +7,7 @@ import 'package:rengar_music/core/api_client.dart';
 import 'package:rengar_music/core/local_playlists.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_storage.dart';
+import 'package:rengar_music/core/plugin_manifest.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/core/portal_music_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,11 +33,12 @@ class _RecordingApi extends PortalMusicApi {
   int historyLoads = 0;
 
   @override
-  Future<PortalLibrarySummary> fetchSummary() async => const PortalLibrarySummary(
-    playlists: [],
-    recentPlays: [],
-    playCounts: [],
-  );
+  Future<PortalLibrarySummary> fetchSummary() async =>
+      const PortalLibrarySummary(
+        playlists: [],
+        recentPlays: [],
+        playCounts: [],
+      );
 
   @override
   Future<void> recordPlay(
@@ -60,6 +62,33 @@ class _RecordingApi extends PortalMusicApi {
   }
 }
 
+class _OriginApi extends PortalMusicApi {
+  @override
+  Future<PortalLibrarySummary> fetchSummary() async =>
+      const PortalLibrarySummary(
+        playlists: [],
+        recentPlays: [
+          Song(
+            id: '1',
+            title: 'A',
+            artist: 'X',
+            source: 'tx',
+            sourceId: 'missing',
+          ),
+          Song(id: '2', title: 'B', artist: 'X', source: 'tx'),
+          Song(
+            id: '3',
+            title: 'C',
+            artist: 'X',
+            source: 'tx',
+            sourceId: 'remote-instance',
+            sourcePluginId: 'installed-plugin',
+          ),
+        ],
+        playCounts: [],
+      );
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -70,10 +99,48 @@ void main() {
     Portal.resetForTest();
   });
 
+  test('云端歌曲保留未知来源，同一插件的其他实例可以重新绑定', () async {
+    final music =
+        MusicController(player: _FakePlayer(), portalApi: _OriginApi())
+          ..sources = const [
+            MusicSource(
+              id: 'installed',
+              pluginId: 'installed-plugin',
+              name: 'installed',
+              version: '1',
+              author: '',
+              platforms: [
+                PluginProvider(
+                  id: 'tx',
+                  name: 'QQ',
+                  capabilities: ['music.resolve'],
+                ),
+              ],
+            ),
+          ];
+    addTearDown(music.dispose);
+    await Portal.acceptLogin({
+      'id': 1,
+      'email': 'u@example.com',
+      'token': 'token',
+    });
+    await music.syncCloudData(force: true);
+    expect(music.recentPlays.map((song) => song.sourceId), [
+      'missing',
+      null,
+      'installed',
+    ]);
+  });
+
   test('未登录播放不记录历史或统计，登录后才开始记录', () async {
     final api = _RecordingApi();
     final music = MusicController(player: _CompletedPlayer(), portalApi: api)
-      ..current = const Song(id: '1', title: 'Song', artist: 'Artist', source: 'test');
+      ..current = const Song(
+        id: '1',
+        title: 'Song',
+        artist: 'Artist',
+        source: 'test',
+      );
     addTearDown(music.dispose);
 
     await music.togglePlayback();
@@ -84,7 +151,11 @@ void main() {
     expect(music.recentPlays, isEmpty);
     expect(music.playRanking, isEmpty);
 
-    await Portal.acceptLogin({'id': 1, 'email': 'u@example.com', 'token': 'token'});
+    await Portal.acceptLogin({
+      'id': 1,
+      'email': 'u@example.com',
+      'token': 'token',
+    });
     await music.syncCloudData();
     expect(api.records, 0);
     await music.togglePlayback();
@@ -203,7 +274,9 @@ void main() {
         case '/portal/playlists/tracks/add':
           final pl = body['target'] == 'favorites'
               ? playlists.firstWhere((item) => item['kind'] == 'favorites')
-              : playlists.firstWhere((item) => item['id'] == body['playlistId']);
+              : playlists.firstWhere(
+                  (item) => item['id'] == body['playlistId'],
+                );
           final tracks = pl['tracks'] as List;
           tracks.add(Map<String, dynamic>.from(body['track'] as Map));
           data = {
@@ -214,7 +287,9 @@ void main() {
         case '/portal/playlists/tracks/remove':
           final pl = body['target'] == 'favorites'
               ? playlists.firstWhere((item) => item['kind'] == 'favorites')
-              : playlists.firstWhere((item) => item['id'] == body['playlistId']);
+              : playlists.firstWhere(
+                  (item) => item['id'] == body['playlistId'],
+                );
           final tracks = pl['tracks'] as List;
           tracks.removeWhere(
             (item) =>
@@ -233,7 +308,9 @@ void main() {
 
       request.response.statusCode = 200;
       request.response.add(
-        utf8.encode(jsonEncode({'code': '000000', 'message': 'success', 'data': data})),
+        utf8.encode(
+          jsonEncode({'code': '000000', 'message': 'success', 'data': data}),
+        ),
       );
       await request.response.close();
     });
@@ -271,7 +348,11 @@ void main() {
     expect(music.searchHistory, ['周杰伦']);
 
     // 2. Login automatically triggers cloud sync
-    await Portal.acceptLogin({'id': 1, 'email': 'u@example.com', 'token': 'valid-tok'});
+    await Portal.acceptLogin({
+      'id': 1,
+      'email': 'u@example.com',
+      'token': 'valid-tok',
+    });
     await music.syncCloudData(force: true);
     expect(music.localPlaylists.map((p) => p.id), [
       LocalPlaylist.favoritesId,
@@ -326,7 +407,10 @@ void main() {
       'src-a',
       sourcePluginId: 'plugin-a',
     );
-    final collectedId = await music.collectPlaylist(remoteEntry, trackCount: 15);
+    final collectedId = await music.collectPlaylist(
+      remoteEntry,
+      trackCount: 15,
+    );
     expect(music.collectedPlaylist(remoteEntry)?.id, collectedId);
     await music.updateCollectedPlaylistTrackCount(remoteEntry, 20);
     expect(
@@ -362,12 +446,18 @@ void main() {
     ]);
     await music.syncCloudData(force: true);
     expect(music.cloudPlaylists.map((p) => p.remoteId), lastReorder);
-    expect(music.collectedPlaylist(remoteEntry)?.remotePlaylist?.provider, 'wy');
+    expect(
+      music.collectedPlaylist(remoteEntry)?.remotePlaylist?.provider,
+      'wy',
+    );
     expect(
       music.collectedPlaylist(remoteEntry)?.remotePlaylist?.artwork,
       'https://example.com/cover.jpg',
     );
-    expect(music.collectedPlaylist(remoteEntry)?.remotePlaylist?.subtitle, '编辑推荐');
+    expect(
+      music.collectedPlaylist(remoteEntry)?.remotePlaylist?.subtitle,
+      '编辑推荐',
+    );
 
     await music.deleteLocalPlaylist(customId);
     expect(music.cloudPlaylists.any((p) => p.id == customId), isFalse);

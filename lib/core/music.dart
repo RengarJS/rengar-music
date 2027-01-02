@@ -102,6 +102,10 @@ class _RecommendationCacheEntry {
   final DateTime expiresAt;
 }
 
+class _ForeignSongMatchException extends FormatException {
+  const _ForeignSongMatchException(super.message);
+}
+
 class MusicController extends ChangeNotifier {
   MusicController({
     AudioPlayer? player,
@@ -160,6 +164,62 @@ class MusicController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  // Old QQ queue entries encoded both the song ID and its identifiers in the
+  // ID string. The LX adapter expects a plain songmid and separate fields.
+  // Other plugins own their opaque IDs, so leave them untouched.
+  ({String id, Map<String, String> identifiers}) _resolveInputsFor(
+    Song song,
+    MusicSource source,
+  ) {
+    final original = (id: song.id, identifiers: song.identifiers);
+    if (source.adapterId != 'rengar.lx.adapter' ||
+        song.source != 'tx' ||
+        song.id.length > 4096 ||
+        !song.id.trimLeft().startsWith('[')) {
+      return original;
+    }
+    try {
+      final value = jsonDecode(song.id);
+      if (value is! List ||
+          value.length != 2 ||
+          value[0] is! String ||
+          value[1] is! Map<String, dynamic>) {
+        return original;
+      }
+      final id = value[0] as String;
+      if (!RegExp(r'^[a-zA-Z0-9]{1,80}$').hasMatch(id)) return original;
+      final fields = value[1] as Map<String, dynamic>;
+      if (fields.length > 16 ||
+          fields.keys.any(
+            (key) => !const {
+              'songmid',
+              'songMid',
+              'songId',
+              'mediaMid',
+            }.contains(key),
+          ) ||
+          fields.values.any((value) => value is! String || value.isEmpty)) {
+        return original;
+      }
+      final legacyMid = fields['songmid'] ?? fields['songMid'];
+      if (legacyMid != id ||
+          (fields['songmid'] != null && fields['songmid'] != id) ||
+          (fields['songMid'] != null && fields['songMid'] != id) ||
+          (song.identifiers['songmid'] != null &&
+              song.identifiers['songmid'] != id) ||
+          (song.identifiers['songMid'] != null &&
+              song.identifiers['songMid'] != id)) {
+        return original;
+      }
+      return (
+        id: id,
+        identifiers: {...fields.cast<String, String>(), ...song.identifiers},
+      );
+    } on FormatException {
+      return original;
+    }
+  }
+
   Future<DownloadAddress> _resolveDownload(
     Song song,
     String? quality,
@@ -179,11 +239,12 @@ class MusicController extends ChangeNotifier {
         !_qualitiesForSong(song, source, provider).contains(quality)) {
       throw const FormatException('该音源不支持此歌曲的下载音质');
     }
+    final inputs = _resolveInputsFor(song, source);
     final result = await runtime.resolve(
       script: script,
       providerId: song.source,
-      id: song.id,
-      identifiers: song.identifiers,
+      id: inputs.id,
+      identifiers: inputs.identifiers,
       quality: quality,
       cancellationToken: cancellation,
     );
@@ -570,18 +631,9 @@ class MusicController extends ChangeNotifier {
           .firstOrNull
           ?.id;
     }
-    resolvedId ??= enabledSources
-        .where((source) => _platform(source, song.source) != null)
-        .firstOrNull
-        ?.id;
-    resolvedId ??= sources
-        .where(
-          (source) =>
-              !source.isAdapter && _platform(source, song.source) != null,
-        )
-        .firstOrNull
-        ?.id;
-    resolvedId ??= song.sourceId;
+    // Do not label an unknown origin as the active plugin: playback needs the
+    // original provenance to know when its identifiers must be matched again.
+    if (resolvedId == null) return song;
     if (resolvedId == song.sourceId) return song;
     return Song(
       id: song.id,
@@ -1218,6 +1270,9 @@ class MusicController extends ChangeNotifier {
   Song? _platformFallbackOriginal;
   Song? _activePlaybackSong;
   MusicSource? _activePlaybackSource;
+  Song? _matchedPlaybackOriginal;
+  Song? _matchedPlaybackSong;
+  String? _matchedPlaybackSourceId;
   bool _qualityStartPlaying = true;
   Duration _loadingPlaybackPosition = Duration.zero;
   int _playbackAttempt = 1;
@@ -1677,6 +1732,8 @@ class MusicController extends ChangeNotifier {
         return;
       }
       if (song != null &&
+          !(_matchedPlaybackOriginal != null &&
+              sameSong(_matchedPlaybackOriginal!, song)) &&
           await _retryNextPlatform(
             song,
             _detachedCurrent ? -1 : queueIndex,
@@ -3552,6 +3609,13 @@ class MusicController extends ChangeNotifier {
       _attemptedDirectSources.clear();
       _attemptedPlatforms.clear();
       _platformFallbackOriginal = song;
+      if (requestedQuality == null ||
+          _matchedPlaybackOriginal == null ||
+          !sameSong(_matchedPlaybackOriginal!, song)) {
+        _matchedPlaybackOriginal = null;
+        _matchedPlaybackSong = null;
+        _matchedPlaybackSourceId = null;
+      }
     }
     if (!preserveQualityAttempts) {
       final keepQualities =
@@ -3672,14 +3736,110 @@ class MusicController extends ChangeNotifier {
         if (provider == null || !provider.canResolve) {
           throw const FormatException('当前音源无法播放这首歌曲');
         }
+        var resolutionSong = song;
+        if (!_sameOriginPlugin(song, source)) {
+          final existing = _matchedPlaybackSong;
+          if (existing != null &&
+              _matchedPlaybackOriginal != null &&
+              sameSong(_matchedPlaybackOriginal!, song) &&
+              _matchedPlaybackSourceId == source.id) {
+            resolutionSong = existing;
+          } else {
+            if (song.title.trim().isEmpty || song.artist.trim().isEmpty) {
+              throw const _ForeignSongMatchException('歌曲信息不足，无法在当前音源中匹配');
+            }
+            final candidate = _fallbackSearchCandidates()
+                .where(
+                  (item) =>
+                      item.source.id == source.id &&
+                      item.provider.id == song.source,
+                )
+                .firstOrNull;
+            if (candidate == null) {
+              throw const _ForeignSongMatchException('当前音源暂时无法搜索匹配歌曲');
+            }
+            Map<String, dynamic> page;
+            try {
+              final searchScript = await _pluginScript(
+                candidate.searchSourceId,
+              );
+              if (generation != _playGeneration || _disposed) return;
+              page = await runtime.search(
+                script: searchScript,
+                providerId: candidate.provider.id,
+                query: '${song.title} ${song.artist}',
+                type: candidate.searchType,
+                silent: true,
+                cancellationToken: cancellation,
+              );
+            } catch (_) {
+              if (generation != _playGeneration || _disposed) return;
+              throw const _ForeignSongMatchException('搜索匹配歌曲失败，请检查音源或网络后重试');
+            }
+            if (generation != _playGeneration || _disposed) return;
+            if (!enabledSources.any((item) => item.id == source.id)) {
+              throw const _ForeignSongMatchException('音源已切换，请重新播放');
+            }
+            String titleKey(String value) =>
+                value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
+            String artistKey(String value) => value
+                .trim()
+                .toLowerCase()
+                .replaceAll(RegExp(r'[\s、,，/&]+'), '');
+            List<Song> matches;
+            try {
+              matches = _pluginItems(page)
+                  .map(
+                    (item) => Song.fromPlugin(
+                      item,
+                      sourceId: source.id,
+                      fromData: candidate.searchSourceId != source.id,
+                    ),
+                  )
+                  .where(
+                    (item) =>
+                        item.id.isNotEmpty &&
+                        item.source == song.source &&
+                        titleKey(item.title) == titleKey(song.title) &&
+                        artistKey(item.artist) == artistKey(song.artist) &&
+                        (song.duration == null ||
+                            item.duration == null ||
+                            (song.duration! - item.duration!).abs() <=
+                                const Duration(seconds: 10)) &&
+                        (!_requiresQualityMatch(item, provider) ||
+                            _qualitiesForSong(
+                              item,
+                              source,
+                              provider,
+                            ).isNotEmpty),
+                  )
+                  .toList();
+            } catch (_) {
+              throw const _ForeignSongMatchException('音源返回的搜索结果无效，请重试');
+            }
+            if (matches.isEmpty) {
+              throw const _ForeignSongMatchException('当前音源未找到匹配的歌曲');
+            }
+            // IDs from different plugins are opaque; never use them to choose
+            // between multiple recordings with the same title and artist.
+            if (matches.length != 1) {
+              throw const _ForeignSongMatchException('当前音源找到多个同名歌曲，请重新搜索选择');
+            }
+            resolutionSong = matches.single;
+            _matchedPlaybackOriginal = song;
+            _matchedPlaybackSong = resolutionSong;
+            _matchedPlaybackSourceId = source.id;
+          }
+        }
         _activePlaybackSong = song;
         _activePlaybackSource = source;
         if (_platformFallbackOriginal != null &&
             sameSong(_platformFallbackOriginal!, song)) {
           _attemptedDirectSources.add(source.id);
         }
-        _songQualities = _qualitiesForSong(song, source, provider);
-        if (_requiresQualityMatch(song, provider) && _songQualities.isEmpty) {
+        _songQualities = _qualitiesForSong(resolutionSong, source, provider);
+        if (_requiresQualityMatch(resolutionSong, provider) &&
+            _songQualities.isEmpty) {
           throw const FormatException('该音源与歌曲没有匹配的音质');
         }
         final preferred =
@@ -3696,8 +3856,8 @@ class MusicController extends ChangeNotifier {
         try {
           cacheFile = await audioCache.fileFor([
             source.id,
-            song.source,
-            song.id,
+            resolutionSong.source,
+            resolutionSong.id,
             quality,
           ]);
         } catch (_) {
@@ -3710,7 +3870,8 @@ class MusicController extends ChangeNotifier {
           if (generation != _playGeneration || _disposed) return;
 
           final availableQualities = List<String>.of(_songQualities);
-          final identifiers = Map<String, String>.of(song.identifiers);
+          final inputs = _resolveInputsFor(resolutionSong, source);
+          final identifiers = Map<String, String>.of(inputs.identifiers);
           final timer = Stopwatch()..start();
           Map<String, dynamic>? result;
           try {
@@ -3718,7 +3879,7 @@ class MusicController extends ChangeNotifier {
               silent: true,
               script: script,
               providerId: song.source,
-              id: song.id,
+              id: inputs.id,
               identifiers: identifiers,
               quality: quality,
               cancellationToken: cancellation,
@@ -3738,6 +3899,7 @@ class MusicController extends ChangeNotifier {
                 ? value
                 : 'sha256:${fingerprint(value)}';
             const publicIdentifierKeys = {
+              'id',
               'songId',
               'songMid',
               'songmid',
@@ -3760,6 +3922,36 @@ class MusicController extends ChangeNotifier {
               return '$label=$value';
             }
 
+            String songIdForLog(String value) {
+              if (value.length <= 4096 && value.trimLeft().startsWith('[')) {
+                try {
+                  final decoded = jsonDecode(value);
+                  if (decoded is List &&
+                      decoded.length == 2 &&
+                      decoded.first is String &&
+                      decoded.last is Map) {
+                    final fields = decoded.last as Map;
+                    if (fields.length <= 32 &&
+                        fields.entries.every(
+                          (entry) =>
+                              entry.key is String &&
+                              publicIdentifierKeys.contains(entry.key) &&
+                              (entry.value is String || entry.value is num),
+                        )) {
+                      return jsonEncode([
+                        resourceId(decoded.first as String),
+                        {
+                          for (final entry in fields.entries)
+                            entry.key as String: resourceId('${entry.value}'),
+                        },
+                      ]);
+                    }
+                  }
+                } catch (_) {}
+              }
+              return resourceId(value);
+            }
+
             final identifierEntries = identifiers.entries
                 .take(32)
                 .map(identifierEntry);
@@ -3775,7 +3967,8 @@ class MusicController extends ChangeNotifier {
                   : '插件返回失败',
               context:
                   '歌曲: ${song.title} / ${song.artist}; 平台: ${safeId(song.source)}\n'
-                  '歌曲 ID: ${resourceId(song.id)}; 资源标识: [${identifierEntries.join(', ')}]${identifiers.length > 32 ? '（仅显示前 32 项）' : ''}\n'
+                  '歌曲 ID: ${songIdForLog(song.id)}; 资源标识: [${identifierEntries.join(', ')}]${identifiers.length > 32 ? '（仅显示前 32 项）' : ''}\n'
+                  '解析使用的 ID: ${songIdForLog(inputs.id)}\n'
                   '播放插件: ${safeId(source.pluginId)}; 版本: ${safeId(source.version)}; 实例: ${safeId(source.id)}\n'
                   '歌曲来源实例: ${song.sourceId == null ? '无' : safeId(song.sourceId!)}; 来源插件: ${song.sourcePluginId == null ? '未知' : safeId(song.sourcePluginId!)}\n'
                   '平台数据音质: [${qualityList(song.dataQualities)}]; 歌曲插件音质: [${qualityList(song.qualities)}]\n'
@@ -4046,10 +4239,11 @@ class MusicController extends ChangeNotifier {
       if (attemptedCachedSource != null) {
         audioCache.discard(attemptedCachedSource);
       }
-      if (error is AudioCacheInvalidated ||
-          (_retryRemoteAudio &&
-              playbackAttempt < maxPlaybackAttempts &&
-              (error is PlayerException || isRequestFailure(error)))) {
+      if (error is! _ForeignSongMatchException &&
+          (error is AudioCacheInvalidated ||
+              (_retryRemoteAudio &&
+                  playbackAttempt < maxPlaybackAttempts &&
+                  (error is PlayerException || isRequestFailure(error))))) {
         if (error is! AudioCacheInvalidated) {
           await Future<void>.delayed(playbackRetryDelay);
           if (_disposed || generation != _playGeneration) return;
@@ -4069,28 +4263,33 @@ class MusicController extends ChangeNotifier {
         );
         return;
       }
-      if (await _retryNextQuality(
-        song,
-        index,
-        position: position,
-        startPlaying: startPlaying,
-      )) {
+      if (error is! _ForeignSongMatchException &&
+          await _retryNextQuality(
+            song,
+            index,
+            position: position,
+            startPlaying: startPlaying,
+          )) {
         return;
       }
-      if (await _retryNextDirectSource(
-        song,
-        index,
-        position: position,
-        startPlaying: startPlaying,
-      )) {
+      if (error is! _ForeignSongMatchException &&
+          await _retryNextDirectSource(
+            song,
+            index,
+            position: position,
+            startPlaying: startPlaying,
+          )) {
         return;
       }
-      if (await _retryNextPlatform(
-        song,
-        index,
-        position: position,
-        startPlaying: startPlaying,
-      )) {
+      if (error is! _ForeignSongMatchException &&
+          !(_matchedPlaybackOriginal != null &&
+              sameSong(_matchedPlaybackOriginal!, song)) &&
+          await _retryNextPlatform(
+            song,
+            index,
+            position: position,
+            startPlaying: startPlaying,
+          )) {
         return;
       }
       if (generation != _playGeneration || _disposed) return;
