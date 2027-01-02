@@ -76,8 +76,8 @@ List<LyricLine> parsePluginLyrics(Map<String, dynamic> document) {
     final time = Duration(milliseconds: (start + offset).clamp(0, 1 << 53));
     final content = [
       text.trim(),
-      if (translation.isNotEmpty) translation,
       if (romanization.isNotEmpty) romanization,
+      if (translation.isNotEmpty) translation,
     ].join('\n');
     final timedWords = <TimedLyricWord>[];
     for (final word in words) {

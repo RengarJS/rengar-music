@@ -13,6 +13,24 @@ Color _inactiveLyricColor(BuildContext context) {
   return Color.lerp(tinted, colors.surface, .55)!;
 }
 
+TextSpan _lyricSpan(String content, TextStyle style) {
+  final split = content.indexOf('\n');
+  if (split < 0) return TextSpan(text: content, style: style);
+  return TextSpan(
+    text: content.substring(0, split),
+    style: style,
+    children: [
+      TextSpan(
+        text: content.substring(split),
+        style: TextStyle(
+          fontSize: style.fontSize! * .7,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    ],
+  );
+}
+
 class _LyricFillClipper extends CustomClipper<Path> {
   _LyricFillClipper({
     required this.line,
@@ -35,7 +53,7 @@ class _LyricFillClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final painter = TextPainter(
-      text: TextSpan(text: content, style: style),
+      text: _lyricSpan(content, style),
       textDirection: direction,
       textScaler: textScaler,
       maxLines: preview ? 1 : null,
@@ -119,15 +137,13 @@ Widget _lyricText({
   if (!active ||
       line is! TimedLyricLine ||
       (preview && line.words.any((word) => word.text.contains('\n')))) {
-    return Text(
-      content,
+    return Text.rich(
+      _lyricSpan(content, style),
       maxLines: preview ? 1 : null,
       overflow: preview ? TextOverflow.ellipsis : null,
       style: style,
     );
   }
-  final wordText = line.words.map((word) => word.text).join();
-  final extra = content.substring(wordText.length);
   return Builder(
     builder: (context) {
       final direction = Directionality.of(context);
@@ -135,15 +151,7 @@ Widget _lyricText({
       return Stack(
         children: [
           Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: wordText,
-                  style: TextStyle(color: inactiveColor),
-                ),
-                if (extra.isNotEmpty) TextSpan(text: extra),
-              ],
-            ),
+            _lyricSpan(content, style.copyWith(color: inactiveColor)),
             maxLines: preview ? 1 : null,
             overflow: preview ? TextOverflow.ellipsis : null,
             style: style,
@@ -161,8 +169,8 @@ Widget _lyricText({
                   textScaler: textScaler,
                   preview: preview,
                 ),
-                child: Text(
-                  content,
+                child: Text.rich(
+                  _lyricSpan(content, style),
                   maxLines: preview ? 1 : null,
                   overflow: preview ? TextOverflow.ellipsis : null,
                   style: style,
