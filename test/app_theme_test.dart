@@ -45,8 +45,14 @@ void main() {
       'coral': AppThemeColor.marsOrange,
       'rose': AppThemeColor.neonPink,
       'amber': AppThemeColor.mapleOrange,
-      'unknown': AppThemeColor.springGreen,
+      'unknown': AppThemeColor.crystalPurple,
     };
+    SharedPreferences.setMockInitialValues({});
+    final defaultController = AppThemeController();
+    expect(defaultController.color, AppThemeColor.crystalPurple);
+    await defaultController.load();
+    expect(defaultController.color, AppThemeColor.crystalPurple);
+    defaultController.dispose();
     for (final entry in savedColors.entries) {
       SharedPreferences.setMockInitialValues({
         AppThemeController.preferenceKey: entry.key,

@@ -735,7 +735,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
 extension AppSilkThemeExtension on ThemeData {
   AppSilkColors get silk =>
       extension<AppSilkColors>() ??
-      AppSilkColors.resolve(AppThemeColor.springGreen, brightness);
+      AppSilkColors.resolve(AppThemeColor.crystalPurple, brightness);
 }
 
 extension AppSilkBuildContext on BuildContext {
@@ -1031,7 +1031,8 @@ ThemeData _buildAppTheme(AppThemeColor color, Brightness brightness) {
 class AppThemeController extends ChangeNotifier {
   static const preferenceKey = 'theme_color';
   static const modePreferenceKey = 'theme_mode';
-  AppThemeColor _color = AppThemeColor.springGreen;
+  static const defaultColor = AppThemeColor.crystalPurple;
+  AppThemeColor _color = defaultColor;
   ThemeMode _mode = ThemeMode.system;
   bool _colorChanged = false;
   bool _modeChanged = false;
@@ -1056,7 +1057,7 @@ class AppThemeController extends ChangeNotifier {
         'amber' => AppThemeColor.mapleOrange,
         _ => AppThemeColor.values.firstWhere(
           (color) => color.name == saved,
-          orElse: () => AppThemeColor.springGreen,
+          orElse: () => defaultColor,
         ),
       };
     }
