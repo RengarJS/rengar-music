@@ -607,6 +607,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
         children: [
           InsetGlassIconButton(
             tooltip: '关闭播放页',
+            frosted: true,
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
           ),
@@ -861,6 +862,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                           children: [
                             InsetGlassIconButton(
                               tooltip: '关闭播放页',
+                              frosted: true,
                               onPressed: () => Navigator.of(context).pop(),
                               icon: const Icon(
                                 SolarIconsOutline.altArrowDown,

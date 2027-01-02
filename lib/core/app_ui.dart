@@ -14,7 +14,7 @@ class AppSection extends StatelessWidget {
     this.footer,
     this.trailing,
     this.dividerIndent = 16,
-    this.radius = 16,
+    this.radius = 18,
     this.padding,
   });
 
@@ -36,7 +36,7 @@ class AppSection extends StatelessWidget {
       children: [
         if (title != null || trailing != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 4, 8),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Row(
               children: [
                 if (title != null)
@@ -45,8 +45,8 @@ class AppSection extends StatelessWidget {
                       title!,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.1,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
                         color: silk.label2,
                       ),
                     ),
@@ -108,7 +108,7 @@ class AppListRow extends StatelessWidget {
     this.enabled = true,
     this.selected = false,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    this.minHeight = 52,
+    this.minHeight = 54,
   });
 
   final Widget title;
@@ -134,7 +134,7 @@ class AppListRow extends StatelessWidget {
         padding: padding,
         child: Row(
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 14)],
+            if (leading != null) ...[leading!, const SizedBox(width: 13)],
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -143,8 +143,8 @@ class AppListRow extends StatelessWidget {
                   DefaultTextStyle(
                     style: (theme.textTheme.bodyLarge ?? const TextStyle())
                         .copyWith(
-                          fontSize: 15,
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          fontSize: 14.8,
+                          fontWeight: FontWeight.w600,
                           color: selected
                               ? silk.accentText
                               : enabled
@@ -418,21 +418,21 @@ class AppSegmentedControl<T> extends StatelessWidget {
         ? BoxDecoration(
             color: silk.isDark
                 ? Colors.white.withValues(alpha: 0.20)
-                : Colors.white.withValues(alpha: 0.90),
+                : Colors.white.withValues(alpha: 0.36),
             borderRadius: BorderRadius.circular(innerRadius),
             border: Border.all(
               color: silk.isDark
                   ? Colors.white.withValues(alpha: 0.18)
-                  : Colors.white.withValues(alpha: 0.95),
+                  : Colors.white.withValues(alpha: 0.48),
               width: 0.65,
             ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(
-                  alpha: silk.isDark ? 0.24 : 0.08,
+                  alpha: silk.isDark ? 0.24 : 0.06,
                 ),
-                blurRadius: 6,
-                offset: const Offset(0, 1.5),
+                blurRadius: silk.isDark ? 6 : 5,
+                offset: Offset(0, silk.isDark ? 1.5 : 1),
               ),
             ],
           )

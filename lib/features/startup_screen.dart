@@ -19,7 +19,7 @@ class StartupScreen extends StatelessWidget {
             gradient: RadialGradient(
               center: const Alignment(0, -0.35),
               radius: 1.15,
-              colors: [silk.accentMist, silk.bg],
+              colors: [silk.ambientWashColor, silk.bg],
               stops: const [0.0, 0.78],
             ),
           ),

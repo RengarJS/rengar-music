@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/diagnostic_log.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/settings_action.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 
 class DiagnosticLogPage extends StatefulWidget {
@@ -67,88 +68,81 @@ class _DiagnosticLogPageState extends State<DiagnosticLogPage> {
         final loading = snapshot.connectionState != ConnectionState.done;
         final log = snapshot.hasError ? '' : snapshot.data ?? '';
         final hasLog = !loading && log.isNotEmpty;
-        return LayoutBuilder(
-          builder: (context, constraints) => ListView(
-            padding: EdgeInsets.fromLTRB(
-              constraints.maxWidth < 500 ? 16 : 20,
-              12,
-              constraints.maxWidth < 500 ? 16 : 20,
-              32,
-            ),
-            children: [
-              Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AppSection(
-                        title: '日志内容',
-                        footer: '日志保存在本机。复制前请检查内容，其中可能包含歌曲、音源和设备信息。',
-                        trailing: Wrap(
-                          spacing: 8,
-                          children: [
-                            GlassButton.secondary(
-                              compact: true,
-                              onPressed: loading || clearing ? null : refresh,
-                              icon: const Icon(
-                                SolarIconsOutline.refresh,
-                                size: 16,
-                              ),
-                              label: const Text('刷新'),
-                            ),
-                            GlassButton.secondary(
-                              compact: true,
-                              onPressed: hasLog && !clearing ? clear : null,
-                              icon: const Icon(
-                                SolarIconsOutline.trashBinMinimalistic,
-                                size: 16,
-                              ),
-                              label: const Text('清空日志'),
-                            ),
-                          ],
-                        ),
+        return ListView(
+          padding: settingsPagePadding(context),
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppSection(
+                      title: '日志内容',
+                      footer: '日志保存在本机。复制前请检查内容，其中可能包含歌曲、音源和设备信息。',
+                      trailing: Wrap(
+                        spacing: 8,
                         children: [
-                          if (loading)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 40),
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else if (snapshot.hasError)
-                            EmptyStateView(
-                              icon: SolarIconsOutline.dangerCircle,
-                              accentColor: colors.error,
-                              title: '读取日志失败',
-                              action: RetryRefreshButton(
-                                tooltip: '重新读取',
-                                onPressed: loading || clearing ? null : refresh,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 28,
-                                horizontal: 16,
-                              ),
-                            )
-                          else if (log.isEmpty)
-                            const EmptyStateView(
-                              icon: SolarIconsOutline.checkCircle,
-                              title: '暂无日志',
-                              subtitle: '应用或播放出现错误时会记录在这里',
-                              padding: EdgeInsets.symmetric(
-                                vertical: 28,
-                                horizontal: 16,
-                              ),
-                            )
-                          else
-                            _LogEntries(contents: log),
+                          GlassButton.secondary(
+                            compact: true,
+                            onPressed: loading || clearing ? null : refresh,
+                            icon: const Icon(
+                              SolarIconsOutline.refresh,
+                              size: 16,
+                            ),
+                            label: const Text('刷新'),
+                          ),
+                          GlassButton.secondary(
+                            compact: true,
+                            onPressed: hasLog && !clearing ? clear : null,
+                            icon: const Icon(
+                              SolarIconsOutline.trashBinMinimalistic,
+                              size: 16,
+                            ),
+                            label: const Text('清空日志'),
+                          ),
                         ],
                       ),
-                    ],
-                  ),
+                      children: [
+                        if (loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 40),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (snapshot.hasError)
+                          EmptyStateView(
+                            icon: SolarIconsOutline.dangerCircle,
+                            accentColor: colors.error,
+                            title: '读取日志失败',
+                            action: RetryRefreshButton(
+                              tooltip: '重新读取',
+                              onPressed: loading || clearing ? null : refresh,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 28,
+                              horizontal: 16,
+                            ),
+                          )
+                        else if (log.isEmpty)
+                          const EmptyStateView(
+                            icon: SolarIconsOutline.checkCircle,
+                            title: '暂无日志',
+                            subtitle: '应用或播放出现错误时会记录在这里',
+                            padding: EdgeInsets.symmetric(
+                              vertical: 28,
+                              horizontal: 16,
+                            ),
+                          )
+                        else
+                          _LogEntries(contents: log),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -214,6 +208,7 @@ class _LogEntries extends StatelessWidget {
           _LogEntryTile(
             key: ValueKey('$i:${entries[i].title}:${entries[i].time}'),
             entry: entries[i],
+            initiallyExpanded: i == entries.length - 1,
           ),
         ],
       ],
@@ -222,15 +217,20 @@ class _LogEntries extends StatelessWidget {
 }
 
 class _LogEntryTile extends StatefulWidget {
-  const _LogEntryTile({super.key, required this.entry});
+  const _LogEntryTile({
+    super.key,
+    required this.entry,
+    this.initiallyExpanded = false,
+  });
   final _LogEntry entry;
+  final bool initiallyExpanded;
 
   @override
   State<_LogEntryTile> createState() => _LogEntryTileState();
 }
 
 class _LogEntryTileState extends State<_LogEntryTile> {
-  bool _expanded = false;
+  late bool _expanded = widget.initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -287,18 +287,22 @@ class _LogEntryTileState extends State<_LogEntryTile> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
               decoration: BoxDecoration(
                 color: dark
                     ? Colors.white.withValues(alpha: .045)
                     : Colors.black.withValues(alpha: .035),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.outlineVariant, width: 0.6),
               ),
               child: SelectableText(
                 widget.entry.details,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  height: 1.5,
-                  color: colors.onSurfaceVariant,
+                  height: 1.55,
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  fontFamilyFallback: const ['Consolas', 'Menlo'],
+                  color: colors.onSurface,
                 ),
               ),
             ),

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rengar_music/core/settings_icon.dart';
-import 'package:solar_icons/solar_icons.dart';
 
 /// Handles native window close requests without affecting explicit tray quits.
 class DesktopCloseController {
@@ -136,21 +135,19 @@ class _DesktopCloseSettingState extends State<DesktopCloseSetting> {
   @override
   Widget build(BuildContext context) => AppSection(
     children: [
-      AppListRow(
+      BubbleDropdownRow<String>(
         leading: const SettingsIconBadge(
-          icon: SolarIconsBold.logout_2,
+          icon: Icons.close_rounded,
           color: Color(0xffd06a64),
         ),
         title: const Text('关闭窗口时'),
-        trailing: BubbleDropdown<String>(
-          value: action,
-          items: const [
-            DropdownMenuItem(value: 'ask', child: Text('每次询问')),
-            DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
-            DropdownMenuItem(value: 'quit', child: Text('退出应用')),
-          ],
-          onChanged: _select,
-        ),
+        value: action,
+        items: const [
+          DropdownMenuItem(value: 'ask', child: Text('每次询问')),
+          DropdownMenuItem(value: 'minimize', child: Text('隐藏到后台')),
+          DropdownMenuItem(value: 'quit', child: Text('退出应用')),
+        ],
+        onChanged: _select,
       ),
     ],
   );

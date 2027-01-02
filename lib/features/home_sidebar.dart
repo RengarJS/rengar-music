@@ -229,137 +229,33 @@ class MusicSidebarNavigation extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Column(
                       children: [
-                        ListenableBuilder(
-                          listenable: themeController,
-                          builder: (context, _) {
-                            final activeColor = themeController.color;
-                            final activeSilk = AppSilkColors.resolve(
-                              activeColor,
-                              silk.brightness,
-                            );
-                            return Align(
-                              alignment: Alignment.centerLeft,
-                              child: Builder(
-                                builder: (btnContext) => Tooltip(
-                                  message: '主题色：${activeColor.label}',
-                                  positionDelegate: _sidebarTooltipPosition,
-                                  child: InsetGlassIconButton(
-                                    target: const Size(56, _destinationHeight),
-                                    diameter: 36,
-                                    icon: Container(
-                                      width: 18,
-                                      height: 18,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: activeSilk.accentGradient,
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: silk.isDark ? 0.55 : 0.9,
-                                          ),
-                                          width: 1.8,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: activeSilk.accentGlow
-                                                .withValues(alpha: 0.45),
-                                            blurRadius: 6,
-                                            offset: const Offset(0, 1.5),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    onPressed: () async {
-                                      final picked =
-                                          await showBubbleMenu<AppThemeColor>(
-                                            context: btnContext,
-                                            preferRight: true,
-                                            width: 148,
-                                            initialValue: activeColor,
-                                            items: [
-                                              for (final c
-                                                  in AppThemeColor.values)
-                                                PopupMenuItem(
-                                                  value: c,
-                                                  height: 40,
-                                                  child: Row(
-                                                    children: [
-                                                      Container(
-                                                        width: 13,
-                                                        height: 13,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                              shape: BoxShape
-                                                                  .circle,
-                                                              gradient:
-                                                                  AppSilkColors.resolve(
-                                                                    c,
-                                                                    silk.brightness,
-                                                                  ).accentGradient,
-                                                            ),
-                                                      ),
-                                                      const SizedBox(width: 10),
-                                                      Expanded(
-                                                        child: Text(
-                                                          c.label,
-                                                          style: TextStyle(
-                                                            fontSize: 13.5,
-                                                            fontWeight:
-                                                                c == activeColor
-                                                                ? FontWeight
-                                                                      .w700
-                                                                : FontWeight
-                                                                      .w500,
-                                                            color:
-                                                                c == activeColor
-                                                                ? silk.accentText
-                                                                : silk.label,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                            ],
-                                          );
-                                      if (picked != null) {
-                                        await themeController.select(picked);
-                                      }
-                                    },
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Builder(
+                            builder: (btnContext) => Tooltip(
+                              message: '主题',
+                              positionDelegate: _sidebarTooltipPosition,
+                              child: InsetGlassIconButton(
+                                target: const Size(56, _destinationHeight),
+                                diameter: 36,
+                                icon: Icon(
+                                  SolarIconsOutline.palette2,
+                                  size: iconSize,
+                                  color: silk.label2,
+                                ),
+                                onPressed: () => showSideBubblePopover<void>(
+                                  context: btnContext,
+                                  width: 268,
+                                  popoverKey: const ValueKey(
+                                    'sidebar_theme_popover',
+                                  ),
+                                  builder: (_) => _SidebarThemePopover(
+                                    themeController: themeController,
                                   ),
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                        ListenableBuilder(
-                          listenable: themeController,
-                          builder: (context, _) {
-                            final index = _themeModeOptions.indexWhere(
-                              (option) => option.mode == themeController.mode,
-                            );
-                            final option = _themeModeOptions[index];
-                            return Align(
-                              alignment: Alignment.centerLeft,
-                              child: Tooltip(
-                                message: option.label,
-                                positionDelegate: _sidebarTooltipPosition,
-                                child: InsetGlassIconButton(
-                                  target: const Size(56, _destinationHeight),
-                                  diameter: 36,
-                                  icon: Icon(
-                                    option.icon,
-                                    size: iconSize,
-                                    color: silk.label2,
-                                  ),
-                                  onPressed: () => themeController.selectMode(
-                                    _themeModeOptions[(index + 1) %
-                                            _themeModeOptions.length]
-                                        .mode,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                            ),
+                          ),
                         ),
                         Align(
                           alignment: Alignment.centerLeft,
@@ -375,9 +271,7 @@ class MusicSidebarNavigation extends StatelessWidget {
                                       ? SolarIconsBold.userRounded
                                       : SolarIconsOutline.userRounded,
                                   size: iconSize,
-                                  color: Portal.isLoggedIn
-                                      ? silk.accentText
-                                      : silk.label2,
+                                  color: silk.label2,
                                 ),
                                 onPressed: () async {
                                   if (!Portal.isLoggedIn) {
@@ -559,4 +453,178 @@ class _SidebarHoverBorder extends ShapeBorder {
   @override
   ShapeBorder scale(double t) =>
       _SidebarHoverBorder(rightInset: rightInset * t);
+}
+
+class _SidebarThemePopover extends StatelessWidget {
+  const _SidebarThemePopover({required this.themeController});
+
+  final AppThemeController themeController;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: themeController,
+    builder: (context, _) {
+      final brightness = switch (themeController.mode) {
+        ThemeMode.light => Brightness.light,
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+      };
+      final activeTheme = buildAppTheme(themeController.color, brightness);
+      final silk = activeTheme.silk;
+      final activeColor = themeController.color;
+      return Theme(
+        data: activeTheme,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '外观',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: silk.label2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              AppSegmentedControl<ThemeMode>(
+                height: 34,
+                selected: themeController.mode,
+                onChanged: themeController.selectMode,
+                options: const [
+                  (value: ThemeMode.system, label: '跟随系统'),
+                  (value: ThemeMode.light, label: '浅色'),
+                  (value: ThemeMode.dark, label: '深色'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 0.5, thickness: 0.5),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text(
+                    '主题色',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: silk.label2,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    activeColor.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: silk.accentText,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 4,
+                childAspectRatio: 0.96,
+                children: [
+                  for (final option in AppThemeColor.values)
+                    _SidebarThemeSwatch(
+                      color: option,
+                      selected: activeColor == option,
+                      onTap: () => themeController.select(option),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _SidebarThemeSwatch extends StatelessWidget {
+  const _SidebarThemeSwatch({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppThemeColor color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    final preview = AppSilkColors.resolve(color, silk.brightness);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: color.label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        hoverColor: silk.fillHover,
+        highlightColor: silk.fillActive,
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              width: 30,
+              height: 30,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? preview.accent : Colors.transparent,
+                  width: 1.8,
+                ),
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: preview.accentGradient,
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: preview.accentGlow.withValues(alpha: 0.45),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: selected
+                    ? const Icon(Icons.check, size: 14, color: Colors.white)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              color.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? silk.accentText : silk.label2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

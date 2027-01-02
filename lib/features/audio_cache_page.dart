@@ -6,6 +6,8 @@ import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/audio_cache.dart';
 import 'package:rengar_music/features/global_notifications.dart';
+import 'package:rengar_music/features/settings_action.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 
 class AudioCachePage extends StatefulWidget {
@@ -127,8 +129,9 @@ class _AudioCachePageState extends State<AudioCachePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final silk = context.silk;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      padding: settingsPagePadding(context),
       children: [
         AppSection(
           title: '缓存上限',
@@ -145,35 +148,53 @@ class _AudioCachePageState extends State<AudioCachePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
-                    controller: limit,
-                    enabled: !loading && !busy && !loadFailed,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: '容量上限',
-                      suffixText: 'MB',
-                      helperText: '最低 500 MB',
-                      errorText: error,
+                  Text(
+                    '容量上限（MB）',
+                    style: TextStyle(
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
+                      color: silk.label2,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: GlassButton.primary(
-                      compact: true,
-                      onPressed: loading || busy || loadFailed
-                          ? null
-                          : saveLimit,
-                      label: const Text('保存'),
-                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: limit,
+                          enabled: !loading && !busy && !loadFailed,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          style: const TextStyle(
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            suffixText: 'MB',
+                            helperText: '最低 500 MB',
+                            errorText: error,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GlassButton.primary(
+                        compact: true,
+                        onPressed: loading || busy || loadFailed
+                            ? null
+                            : saveLimit,
+                        label: const Text('保存'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
         AppSection(
           children: [
             AppListRow(

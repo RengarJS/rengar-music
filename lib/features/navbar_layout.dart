@@ -31,7 +31,7 @@ class NavbarLayout extends ConsumerWidget {
         gradient: RadialGradient(
           center: const Alignment(-0.4, -1.15),
           radius: 1.35,
-          colors: [silk.accentMist, silk.bg],
+          colors: [silk.ambientWashColor, silk.bg],
           stops: const [0.0, 0.72],
         ),
       ),

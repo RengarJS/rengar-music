@@ -7,6 +7,7 @@ import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/portal.dart';
 import 'package:rengar_music/core/portal_validation.dart';
 import 'package:rengar_music/features/portal_login.dart';
+import 'package:rengar_music/features/settings_action.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 class PortalProfilePage extends StatelessWidget {
@@ -26,7 +27,7 @@ class PortalProfilePage extends StatelessWidget {
         );
       }
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: settingsPagePadding(context),
         children: [
           AppSection(
             children: [
@@ -51,11 +52,14 @@ class PortalProfilePage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
           AppSection(
             children: [
               AppListRow(
-                title: const Text('退出登录'),
+                title: Text(
+                  '退出登录',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
                 onTap: () => confirmPortalLogout(context),
               ),
             ],

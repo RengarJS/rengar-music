@@ -74,4 +74,22 @@ void main() {
     controller.dispose();
     restored.dispose();
   });
+
+  test('ambient page wash uses opaque blended mist with subtle alpha', () {
+    for (final color in AppThemeColor.values) {
+      for (final brightness in Brightness.values) {
+        final silk = AppSilkColors.resolve(color, brightness);
+        expect(silk.ambientWashColor.a, 1.0);
+        expect(
+          silk.ambientWashColor,
+          Color.alphaBlend(silk.accentMist, silk.bg),
+        );
+        expect(
+          silk.accentMist.a,
+          lessThanOrEqualTo(brightness == Brightness.dark ? 0.14 : 0.08),
+          reason: '$color ($brightness)',
+        );
+      }
+    }
+  });
 }

@@ -6,6 +6,7 @@ import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
+import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/features/glass_settings_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/core/mobile_pickers.dart';
@@ -20,7 +21,6 @@ import 'package:rengar_music/features/player_inset.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:rengar_music/features/settings_action.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/duo_mode.dart';
 import 'package:rengar_music/core/music.dart';
@@ -719,7 +719,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
           showPlayer: showPlayer,
           wideLayout: wideLayout,
           appBar: showAppBar ? musicAppBar(routeContext, title: title) : null,
-          body: SafeArea(top: !immersiveHeader, child: body),
+          body: SafeArea(top: !immersiveHeader && !splitSettings, child: body),
         );
         return switch (DeviceLayout.resolve(layout, device.type)) {
           PageLayout.none => page,
@@ -915,46 +915,15 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   children: [
                     Expanded(child: searchEntry()),
                     const SizedBox(width: 8),
-                    ListenableBuilder(
-                      listenable: widget.themeController,
-                      builder: (context, _) {
-                        final activeSilk = AppSilkColors.resolve(
-                          widget.themeController.color,
-                          context.silk.brightness,
-                        );
-                        return InsetGlassIconButton(
-                          tooltip: '外观与主题色',
-                          onPressed: () => showMobileThemeSheet(
-                            context: context,
-                            themeController: widget.themeController,
-                          ),
-                          diameter: 44,
-                          target: const Size.square(50),
-                          icon: Container(
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: activeSilk.accentGradient,
-                              border: Border.all(
-                                color: Colors.white.withValues(
-                                  alpha: context.silk.isDark ? 0.55 : 0.9,
-                                ),
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: activeSilk.accentGlow.withValues(
-                                    alpha: 0.45,
-                                  ),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 1.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                    InsetGlassIconButton(
+                      tooltip: '外观与主题色',
+                      onPressed: () => showMobileThemeSheet(
+                        context: context,
+                        themeController: widget.themeController,
+                      ),
+                      diameter: 44,
+                      target: const Size.square(50),
+                      icon: const Icon(SolarIconsOutline.palette2, size: 23),
                     ),
                     const SizedBox(width: 4),
                     InsetGlassIconButton(
@@ -988,68 +957,75 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                       : 1;
                   final width =
                       (constraints.maxWidth - 12 * (columns - 1)) / columns;
-                  final entries = <({
-                    IconData icon,
-                    Color color,
-                    String title,
-                    String subtitle,
-                    VoidCallback onTap,
-                  })>[
-                    if (session != null) ...[
-                      (
-                        icon: SolarIconsOutline.history,
-                        color: const Color(0xff5b7fa6),
-                        title: '最近播放',
-                        subtitle: '找回最近听过的歌曲',
-                        onTap: () {
-                          music.loadRecentPlays(force: true);
-                          openPage(
-                            '最近播放',
-                            recentPlaysPage,
-                            layout: const DeviceLayout(pc: PageLayout.navbar),
-                            selectedTab: profileTab,
-                            showAppBar: false,
-                            immersiveHeader: true,
-                          );
-                        },
-                      ),
-                      (
-                        icon: SolarIconsOutline.ranking,
-                        color: const Color(0xffb88746),
-                        title: '听歌排行',
-                        subtitle: '查看常听的歌曲',
-                        onTap: () {
-                          music.loadPlayCounts(force: true);
-                          openPage(
-                            '听歌排行',
-                            () => PlayRankingPage(
-                              music: music,
-                              wideLayout: sideNavigation,
-                            ),
-                            layout: const DeviceLayout(pc: PageLayout.navbar),
-                            selectedTab: profileTab,
-                            showAppBar: false,
-                            immersiveHeader: true,
-                          );
-                        },
-                      ),
-                    ],
-                    (
-                      icon: SolarIconsOutline.downloadMinimalistic,
-                      color: const Color(0xff4a8f7b),
-                      title: '下载管理',
-                      subtitle: '查看和管理下载',
-                      onTap: () {
-                        music.downloads.load();
-                        openPage(
-                          '下载管理',
-                          () => DownloadsView(music: music),
-                          layout: const DeviceLayout(pc: PageLayout.navbar),
-                          selectedTab: profileTab,
-                        );
-                      },
-                    ),
-                  ];
+                  final entries =
+                      <
+                        ({
+                          IconData icon,
+                          Color color,
+                          String title,
+                          String subtitle,
+                          VoidCallback onTap,
+                        })
+                      >[
+                        if (session != null) ...[
+                          (
+                            icon: SolarIconsOutline.history,
+                            color: const Color(0xff5b7fa6),
+                            title: '最近播放',
+                            subtitle: '找回最近听过的歌曲',
+                            onTap: () {
+                              music.loadRecentPlays(force: true);
+                              openPage(
+                                '最近播放',
+                                recentPlaysPage,
+                                layout: const DeviceLayout(
+                                  pc: PageLayout.navbar,
+                                ),
+                                selectedTab: profileTab,
+                                showAppBar: false,
+                                immersiveHeader: true,
+                              );
+                            },
+                          ),
+                          (
+                            icon: SolarIconsOutline.ranking,
+                            color: const Color(0xffb88746),
+                            title: '听歌排行',
+                            subtitle: '查看常听的歌曲',
+                            onTap: () {
+                              music.loadPlayCounts(force: true);
+                              openPage(
+                                '听歌排行',
+                                () => PlayRankingPage(
+                                  music: music,
+                                  wideLayout: sideNavigation,
+                                ),
+                                layout: const DeviceLayout(
+                                  pc: PageLayout.navbar,
+                                ),
+                                selectedTab: profileTab,
+                                showAppBar: false,
+                                immersiveHeader: true,
+                              );
+                            },
+                          ),
+                        ],
+                        (
+                          icon: SolarIconsOutline.downloadMinimalistic,
+                          color: const Color(0xff4a8f7b),
+                          title: '下载管理',
+                          subtitle: '查看和管理下载',
+                          onTap: () {
+                            music.downloads.load();
+                            openPage(
+                              '下载管理',
+                              () => DownloadsView(music: music),
+                              layout: const DeviceLayout(pc: PageLayout.navbar),
+                              selectedTab: profileTab,
+                            );
+                          },
+                        ),
+                      ];
 
                   Widget entryBadge(IconData icon, Color color) =>
                       SettingsIconBadge(
@@ -1210,170 +1186,234 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
 
   Widget searchPage() =>
       MusicSearchPage(music: music, controller: search, animateEntry: true);
-  Widget sourcePage() => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-    children: [
-      SettingsAction(
-        child: GlassButton.primary(
-          expanded: true,
-          onPressed: chooseSourceImport,
-          icon: const Icon(SolarIconsOutline.addCircle, size: 19),
-          label: const Text('导入插件'),
-        ),
-      ),
-      const SizedBox(height: 20),
-
-      if (music.sources.isEmpty)
-        const EmptyStateView(
-          icon: SolarIconsOutline.widgetAdd,
-          title: '还没有播放插件',
-          subtitle: '导入完整插件或播放插件即可播放音乐',
-          framed: true,
-        ),
-      ...music.sources.map((source) {
-        final adapter = source.adapterId == null
-            ? null
-            : music.sources
-                  .where((s) => s.isAdapter && s.pluginId == source.adapterId)
-                  .firstOrNull;
-        final scheme = Theme.of(context).colorScheme;
-        final dark = Theme.of(context).brightness == Brightness.dark;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: GestureDetector(
-            onSecondaryTapDown: (details) =>
-                showSourceMenu(source, details.globalPosition, haptic: false),
-            onLongPressStart: (details) =>
-                showSourceMenu(source, details.globalPosition),
-            child: GlassCard(
-              radius: 18,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            source.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
+  Widget sourcePage() {
+    final device = ref.read(deviceInfoProvider);
+    final wide = device.isPad || device.isPc;
+    final silk = context.silk;
+    final importButton = GlassButton.primary(
+      expanded: !wide,
+      onPressed: chooseSourceImport,
+      icon: const Icon(SolarIconsOutline.addCircle, size: 18),
+      label: const Text('导入插件'),
+    );
+    return ListView(
+      padding: wide
+          ? const EdgeInsets.fromLTRB(4, 0, 4, 28)
+          : const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      children: [
+        if (wide)
+          Align(alignment: Alignment.centerLeft, child: importButton)
+        else
+          importButton,
+        const SizedBox(height: 18),
+        if (music.sources.isEmpty)
+          const EmptyStateView(
+            icon: SolarIconsOutline.widgetAdd,
+            title: '还没有播放插件',
+            subtitle: '导入完整插件或播放插件即可播放音乐',
+            framed: true,
+          ),
+        ...music.sources.map((source) {
+          final adapter = source.adapterId == null
+              ? null
+              : music.sources
+                    .where((s) => s.isAdapter && s.pluginId == source.adapterId)
+                    .firstOrNull;
+          final scheme = Theme.of(context).colorScheme;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: GestureDetector(
+              onSecondaryTapDown: (details) =>
+                  showSourceMenu(source, details.globalPosition, haptic: false),
+              onLongPressStart: (details) =>
+                  showSourceMenu(source, details.globalPosition),
+              child: GlassCard(
+                radius: 18,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 14, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  source.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: silk.label,
+                                      ),
+                                ),
+                                if (source.version.isNotEmpty)
+                                  Container(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 96,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: silk.fill2,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      source.version,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: silk.label2,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (source.version.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            constraints: const BoxConstraints(maxWidth: 96),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? Colors.white.withValues(alpha: .08)
-                                  : Colors.black.withValues(alpha: .055),
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              source.version,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                          Builder(
+                            builder: (buttonContext) => IconButton(
+                              tooltip: '插件操作',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(
+                                SolarIconsOutline.menuDots,
+                                size: 20,
+                              ),
+                              onPressed: () => showSourceMenu(
+                                source,
+                                null,
+                                buttonContext: buttonContext,
+                                haptic: false,
+                              ),
                             ),
                           ),
                         ],
-                        Builder(
-                          builder: (buttonContext) => IconButton(
-                            tooltip: '插件操作',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(
-                              SolarIconsOutline.menuDots,
-                              size: 20,
-                            ),
-                            onPressed: () => showSourceMenu(
-                              source,
-                              null,
-                              buttonContext: buttonContext,
-                              haptic: false,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (source.adapterId != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          adapter == null
-                              ? '适配器：${source.adapterId}（未安装）'
-                              : '适配器：${adapter.name}（${adapter.pluginId}）',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
                       ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (source.isAdapter)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? Colors.white.withValues(alpha: .06)
-                                  : Colors.black.withValues(alpha: .045),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '协议适配器',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          )
-                        else
-                          GlassButton.secondary(
-                            compact: true,
-                            onPressed: () => showCapabilities(source),
-                            label: Text(pluginType(source.platforms)),
-                          ),
-                        const SizedBox(width: 10),
-                        Expanded(
+                      if (source.adapterId != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            source.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            adapter == null
+                                ? '适配器：${source.adapterId}（未安装）'
+                                : '适配器：${adapter.name}（${adapter.pluginId}）',
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
+                                ?.copyWith(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                           ),
                         ),
-                        if (!source.isAdapter)
-                          Semantics(
-                            label: source.name,
-                            child: AppSwitch(
-                              key: ValueKey('plugin-switch-${source.id}'),
-                              value: music.pluginEnabled(source),
-                              onChanged: (value) => togglePlugin(source, value),
+                      const SizedBox(height: 13),
+                      const Divider(height: 0.5, thickness: 0.5),
+                      const SizedBox(height: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (source.isAdapter)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: silk.fill2,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '协议适配器',
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: silk.label2,
+                                    ),
+                              ),
+                            )
+                          else
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: silk.accentSoft,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: silk.chipActiveBorder,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  customBorder: const StadiumBorder(),
+                                  splashFactory: NoSplash.splashFactory,
+                                  hoverColor: silk.accentSoftHover,
+                                  onTap: () => showCapabilities(source),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      pluginType(source.platforms),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: silk.accentText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              source.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontSize: 12.5,
+                                    color: silk.label2,
+                                  ),
                             ),
                           ),
-                      ],
-                    ),
-                  ],
+                          if (!source.isAdapter)
+                            Semantics(
+                              label: source.name,
+                              child: AppSwitch(
+                                key: ValueKey('plugin-switch-${source.id}'),
+                                value: music.pluginEnabled(source),
+                                onChanged: (value) =>
+                                    togglePlugin(source, value),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      }),
-    ],
-  );
+          );
+        }),
+      ],
+    );
+  }
 
   Future<void> showQualities(
     MusicSource source,
@@ -1464,13 +1504,15 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
   );
 
   Widget lyricsSettings(DesktopLyrics lyrics) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 28),
     child: DesktopLyricsSettings(lyrics: lyrics),
   );
 
   Widget playbackSettings() => ValueListenableBuilder(
     valueListenable: DuoMode.buttons,
     builder: (context, buttons, _) {
+      final device = ref.read(deviceInfoProvider);
+      final wide = device.isPad || device.isPc;
       Future<void> save(PlayerButtons value) async {
         try {
           await DuoMode.saveButtons(value);
@@ -1482,37 +1524,36 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       }
 
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        padding: wide
+            ? const EdgeInsets.fromLTRB(4, 0, 4, 28)
+            : const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
           AppSection(
             children: [
               ValueListenableBuilder(
                 valueListenable: DuoMode.style,
-                builder: (context, style, _) => AppListRow(
+                builder: (context, style, _) => BubbleDropdownRow<PlayerStyle>(
                   title: const Text('播放页样式'),
-                  trailing: BubbleDropdown<PlayerStyle>(
-                    pickerTitle: '播放页样式',
-                    value: style,
-                    items: [
-                      for (final option in PlayerStyle.values)
-                        DropdownMenuItem(
-                          value: option,
-                          child: Text(option.label),
-                        ),
-                    ],
-                    onChanged: (value) async {
-                      if (value == style) return;
-                      try {
-                        await DuoMode.save(value);
-                      } catch (_) {
-                        if (context.mounted) {
-                          GlobalNotifications.of(
-                            context,
-                          ).showMessage('保存播放页样式失败，请重试');
-                        }
+                  pickerTitle: '播放页样式',
+                  value: style,
+                  items: [
+                    for (final option in PlayerStyle.values)
+                      DropdownMenuItem(
+                        value: option,
+                        child: Text(option.label),
+                      ),
+                  ],
+                  onChanged: (value) async {
+                    if (value == style) return;
+                    try {
+                      await DuoMode.save(value);
+                    } catch (_) {
+                      if (context.mounted) {
+                        GlobalNotifications.of(context)
+                            .showMessage('保存播放页样式失败，请重试');
                       }
-                    },
-                  ),
+                    }
+                  },
                 ),
               ),
               AppSwitchRow(
@@ -1522,21 +1563,24 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                     save((enabled: enabled, seconds: buttons.seconds)),
               ),
               if (buttons.enabled)
-                AppListRow(
+                BubbleDropdownRow<int>(
                   title: const Text('无操作后隐藏'),
-                  trailing: BubbleDropdown<int>(
-                    pickerTitle: '无操作后隐藏',
-                    value: buttons.seconds,
-                    items: [
-                      for (final seconds in DuoMode.delays)
-                        DropdownMenuItem(
-                          value: seconds,
-                          child: Text('$seconds 秒'),
+                  pickerTitle: '无操作后隐藏',
+                  value: buttons.seconds,
+                  items: [
+                    for (final seconds in DuoMode.delays)
+                      DropdownMenuItem(
+                        value: seconds,
+                        child: Text(
+                          '$seconds 秒',
+                          style: const TextStyle(
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
-                    ],
-                    onChanged: (seconds) =>
-                        save((enabled: true, seconds: seconds)),
-                  ),
+                      ),
+                  ],
+                  onChanged: (seconds) =>
+                      save((enabled: true, seconds: seconds)),
                 ),
             ],
           ),
@@ -1563,7 +1607,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     final glassSection = (
       title: '磨砂质感',
       icon: SolarIconsBold.layers,
-      color: const Color(0xff4ba0b8),
+      color: const Color(0xff3f9bb3),
       page: () => const GlassSettingsPage(),
     );
     final lyricsSection = lyrics == null
@@ -1614,62 +1658,101 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
         (
           title: '通用',
           icon: SolarIconsBold.settings,
-          color: const Color(0xff7c8290),
+          color: const Color(0xff787e8c),
           page: generalSettings,
         ),
         ...sections,
       ];
       return _SplitSettings(
         splitSections,
+        isPad: device.isPad,
         initialIndex: openProfileSection
             ? splitSections.indexOf(profileSection)
             : 0,
       );
     }
 
-    Widget sectionRow(_SettingsSection section) => AppListRow(
+    Widget sectionRow(
+      _SettingsSection section, {
+      Widget? subtitle,
+      Widget? trailing,
+    }) => AppListRow(
       leading: SettingsIconBadge(icon: section.icon, color: section.color),
       title: Text(section.title),
+      subtitle: subtitle,
+      trailing: trailing,
       showChevron: true,
       onTap: () => openPage(
         section.page == aboutPage ? '关于' : section.title,
-        () => _SettingsContent(
-          title: section.title,
-          child: section.page(),
-        ),
+        () => _SettingsContent(title: section.title, child: section.page()),
         showPlayer: false,
+      ),
+    );
+
+    Widget mutedValue(String text) => Builder(
+      builder: (context) => Text(
+        text,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+          color: context.silk.label2,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
 
     return _SettingsContent(
       title: '设置',
       child: generalSettings(
-        extraAppearanceRows: [sectionRow(glassSection)],
-        extraPlaybackRows: [sectionRow(playbackSection)],
+        extraAppearanceRows: [
+          ValueListenableBuilder<GlassSettings>(
+            valueListenable: GlassSettings.current,
+            builder: (context, glass, _) => sectionRow(
+              glassSection,
+              trailing: mutedValue(
+                glass.enabled ? '${glass.intensity}%' : '已关闭',
+              ),
+            ),
+          ),
+        ],
+        extraPlaybackRows: [
+          ValueListenableBuilder<PlayerStyle>(
+            valueListenable: DuoMode.style,
+            builder: (context, style, _) =>
+                sectionRow(playbackSection, trailing: mutedValue(style.label)),
+          ),
+        ],
         tailSections: [
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
           AppSection(
             title: '账号与音源',
-            dividerIndent: 64,
             children: [
-              sectionRow(profileSection),
-              sectionRow(sourceSection),
+              ValueListenableBuilder(
+                valueListenable: Portal.session,
+                builder: (context, session, _) => sectionRow(
+                  profileSection,
+                  subtitle: Text(
+                    session == null
+                        ? '未登录'
+                        : (session.nickname.isEmpty
+                              ? session.email
+                              : session.nickname),
+                  ),
+                ),
+              ),
+              sectionRow(
+                sourceSection,
+                subtitle: Text('${music.sources.length} 个已安装插件'),
+              ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
           AppSection(
             title: '数据与诊断',
-            dividerIndent: 64,
-            children: [
-              sectionRow(cacheSection),
-              sectionRow(logSection),
-            ],
+            children: [sectionRow(cacheSection), sectionRow(logSection)],
           ),
-          const SizedBox(height: 18),
-          AppSection(
-            dividerIndent: 64,
-            children: [sectionRow(aboutSection)],
-          ),
+          const SizedBox(height: 22),
+          AppSection(children: [sectionRow(aboutSection)]),
         ],
       ),
     );
@@ -1683,6 +1766,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
     listenable: widget.themeController,
     builder: (context, _) {
       final device = ref.read(deviceInfoProvider);
+      final wide = device.isPad || device.isPc;
       final showAudioMixing = [
         'ios',
         'android',
@@ -1691,153 +1775,154 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       Widget icon(IconData data, Color color) =>
           SettingsIconBadge(icon: data, color: color);
 
+      final savedMode = widget.themeController.mode;
+      final savedModeLabel = _themeModeOptions
+          .firstWhere(
+            (o) => o.mode == savedMode,
+            orElse: () => _themeModeOptions.first,
+          )
+          .label;
+      final savedColor = widget.themeController.color;
+      final silk = context.silk;
+
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: wide
+            ? const EdgeInsets.fromLTRB(4, 0, 4, 28)
+            : const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSection(
-                    title: '外观与显示',
-                    dividerIndent: 64,
-                    children: [
-                      AppListRow(
-                        leading: icon(
-                          SolarIconsBold.moonStars,
-                          const Color(0xff6b6cb8),
-                        ),
-                        title: const Text('外观'),
-                        trailing: Builder(
-                          builder: (context) {
-                            final savedMode = widget.themeController.mode;
-                            return BubbleDropdown<ThemeMode>(
-                              key: const ValueKey('theme_mode_dropdown'),
-                              pickerTitle: '外观',
-                              value: savedMode,
-                              onPreview: widget.themeController.selectMode,
-                              onCancel: () =>
-                                  widget.themeController.selectMode(savedMode),
-                              items: [
-                                for (final option in _themeModeOptions)
-                                  DropdownMenuItem(
-                                    value: option.mode,
-                                    child: _themeModeLabel(
-                                      option.icon,
-                                      option.label,
-                                    ),
-                                  ),
-                              ],
-                              onChanged: widget.themeController.selectMode,
-                            );
-                          },
-                        ),
-                      ),
-                      AppListRow(
-                        leading: icon(
-                          SolarIconsBold.palette2,
-                          const Color(0xffc99242),
-                        ),
-                        title: const Text('主题色'),
-                        trailing: Builder(
-                          builder: (context) {
-                            final savedColor = widget.themeController.color;
-                            final brightness = context.silk.brightness;
-                            return BubbleDropdown<AppThemeColor>(
-                              key: const ValueKey('theme_color_dropdown'),
-                              pickerTitle: '主题色',
-                              value: savedColor,
-                              onPreview: widget.themeController.select,
-                              onCancel: () =>
-                                  widget.themeController.select(savedColor),
-                              items: AppThemeColor.values
-                                  .map(
-                                    (color) => DropdownMenuItem(
-                                      value: color,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 13,
-                                            height: 13,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              gradient: AppSilkColors.resolve(
-                                                color,
-                                                brightness,
-                                              ).accentGradient,
-                                              border: Border.all(
-                                                color: Colors.white.withValues(
-                                                  alpha: .45,
-                                                ),
-                                                width: 0.9,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(color.label),
-                                        ],
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: widget.themeController.select,
-                            );
-                          },
-                        ),
-                      ),
-                      ...extraAppearanceRows,
-                    ],
-                  ),
-                  if (extraPlaybackRows.isNotEmpty || showAudioMixing) ...[
-                    const SizedBox(height: 18),
-                    AppSection(
-                      title: '播放',
-                      dividerIndent: 64,
-                      children: [
-                        ...extraPlaybackRows,
-                        if (showAudioMixing)
-                          ListenableBuilder(
-                            listenable: audioMixing,
-                            builder: (context, _) => AppSwitchRow(
-                              leading: icon(
-                                SolarIconsBold.layers,
-                                const Color(0xffcc676a),
-                              ),
-                              title: const Text('与其他应用同时播放'),
-                              value: audioMixing.enabled,
-                              onChanged: (value) async {
-                                try {
-                                  await audioMixing.select(
-                                    value,
-                                    playing: music.player.playing,
-                                  );
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    GlobalNotifications.of(
-                                      context,
-                                    ).showMessage('设置播放方式失败，请重试');
-                                  }
-                                }
-                              },
-                            ),
-                          ),
-                      ],
+          AppSection(
+            title: '外观与显示',
+            children: [
+              BubbleDropdownRow<ThemeMode>(
+                dropdownKey: const ValueKey('theme_mode_dropdown'),
+                leading: icon(SolarIconsBold.moon, const Color(0xff6b6cb8)),
+                title: const Text('外观'),
+                pickerTitle: '外观模式',
+                value: savedMode,
+                selectedChild: Text(savedModeLabel),
+                trailingIcon: SolarIconsOutline.altArrowRight,
+                onPreview: widget.themeController.selectMode,
+                onCancel: () => widget.themeController.selectMode(savedMode),
+                items: [
+                  for (final option in _themeModeOptions)
+                    DropdownMenuItem(
+                      value: option.mode,
+                      child: _themeModeLabel(option.icon, option.label),
                     ),
-                  ],
-                  if (device.isPc &&
-                      (device.operatingSystem == 'windows' ||
-                          device.operatingSystem == 'macos')) ...[
-                    const SizedBox(height: 18),
-                    const DesktopCloseSetting(),
-                  ],
-                  ...tailSections,
                 ],
+                onChanged: widget.themeController.selectMode,
               ),
-            ),
+              BubbleDropdownRow<AppThemeColor>(
+                dropdownKey: const ValueKey('theme_color_dropdown'),
+                leading: icon(SolarIconsBold.palette2, const Color(0xffc99242)),
+                title: const Text('主题色'),
+                pickerTitle: '主题色',
+                value: savedColor,
+                trailingIcon: SolarIconsOutline.altArrowRight,
+                selectedChild: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: silk.accentGradient,
+                        boxShadow: [
+                          BoxShadow(color: silk.bgCell, spreadRadius: 1.5),
+                          BoxShadow(
+                            color: silk.accentSoftHover,
+                            spreadRadius: 2.6,
+                          ),
+                          BoxShadow(
+                            color: silk.accentGlow.withValues(alpha: 0.45),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(savedColor.label),
+                  ],
+                ),
+                onPreview: widget.themeController.select,
+                onCancel: () => widget.themeController.select(savedColor),
+                items: AppThemeColor.values
+                    .map(
+                      (color) => DropdownMenuItem(
+                        value: color,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: AppSilkColors.resolve(
+                                  color,
+                                  silk.brightness,
+                                ).accentGradient,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: .45),
+                                  width: 0.9,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(color.label),
+                          ],
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: widget.themeController.select,
+              ),
+              ...extraAppearanceRows,
+            ],
           ),
+          if (extraPlaybackRows.isNotEmpty || showAudioMixing) ...[
+            const SizedBox(height: 22),
+            AppSection(
+              title: '播放',
+              children: [
+                ...extraPlaybackRows,
+                if (showAudioMixing)
+                  ListenableBuilder(
+                    listenable: audioMixing,
+                    builder: (context, _) => AppSwitchRow(
+                      leading: icon(
+                        SolarIconsBold.layers,
+                        const Color(0xffcc676a),
+                      ),
+                      title: const Text('与其他应用同时播放'),
+                      value: audioMixing.enabled,
+                      onChanged: (value) async {
+                        try {
+                          await audioMixing.select(
+                            value,
+                            playing: music.player.playing,
+                          );
+                        } catch (_) {
+                          if (context.mounted) {
+                            GlobalNotifications.of(context)
+                                .showMessage('设置播放方式失败，请重试');
+                          }
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (device.isPc &&
+              (device.operatingSystem == 'windows' ||
+                  device.operatingSystem == 'macos')) ...[
+            const SizedBox(height: 22),
+            const DesktopCloseSetting(),
+          ],
+          ...tailSections,
         ],
       );
     },
@@ -1853,17 +1938,69 @@ typedef _SettingsSection = ({
   Widget Function() page,
 });
 
+/// Acoustic Silk atmospheric room wash backdrop matching H5 `.app-ambient-wash`.
+class _SettingsAmbientBackdrop extends StatelessWidget {
+  const _SettingsAmbientBackdrop({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: silk.bg),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(-0.64, -1.12),
+                radius: 1.25,
+                colors: [silk.accentMist, silk.accentMist.withValues(alpha: 0)],
+                stops: const [0.0, 0.72],
+              ),
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0.68, -0.92),
+                radius: 1.15,
+                colors: [
+                  silk.accentSoft.withValues(alpha: silk.isDark ? 0.14 : 0.08),
+                  silk.accentSoft.withValues(alpha: 0),
+                ],
+                stops: const [0.0, 0.76],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 class _SplitSettings extends StatefulWidget {
-  const _SplitSettings(this.sections, {required this.initialIndex});
+  const _SplitSettings(
+    this.sections, {
+    required this.initialIndex,
+    this.isPad = false,
+  });
   final List<_SettingsSection> sections;
   final int initialIndex;
+  final bool isPad;
 
   @override
   State<_SplitSettings> createState() => _SplitSettingsState();
 }
 
 class _SplitSettingsState extends State<_SplitSettings> {
-  static const _itemHeight = 46.0;
+  static const _itemHeight = 44.0;
+  static const _itemGap = 3.0;
+  static const _itemStride = _itemHeight + _itemGap;
   late int selected = widget.initialIndex;
   var navigator = GlobalKey<NavigatorState>();
 
@@ -1882,143 +2019,182 @@ class _SplitSettingsState extends State<_SplitSettings> {
   Widget build(BuildContext context) {
     final silk = context.silk;
     final activeSection = widget.sections[selected];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sidebarWidth = (constraints.maxWidth * .28).clamp(216.0, 268.0);
-        return ColoredBox(
-          color: silk.bg,
-          child: Row(
-            children: [
-              Container(
-                width: sidebarWidth,
-                margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
-                child: GlassCard(
-                  radius: 20,
-                  child: SingleChildScrollView(
-                    primary: false,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 12,
-                    ),
-                    child: Stack(
-                      children: [
-                        AnimatedPositioned(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          left: 0,
-                          right: 0,
-                          top: selected * _itemHeight + 3,
-                          height: _itemHeight - 6,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              key: const ValueKey('settings_sidebar_indicator'),
-                              decoration: BoxDecoration(
-                                gradient: silk.navPillGradient,
-                                borderRadius: BorderRadius.circular(13),
-                                border: Border.all(
-                                  color: silk.navPillBorder,
-                                  width: 0.9,
-                                ),
-                                boxShadow: silk.navPillShadows,
-                              ),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  width: 3,
-                                  height: 16,
-                                  margin: const EdgeInsets.only(left: 4),
-                                  decoration: BoxDecoration(
-                                    gradient: silk.accentGradient,
-                                    borderRadius: BorderRadius.circular(999),
+    final topInset = MediaQuery.paddingOf(context).top;
+    final hPad = widget.isPad ? 22.0 : 28.0;
+    final gap = widget.isPad ? 18.0 : 24.0;
+
+    return _SettingsAmbientBackdrop(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final targetRail = widget.isPad ? 224.0 : 228.0;
+          final railWidth = (constraints.maxWidth * 0.28).clamp(
+            188.0,
+            targetRail,
+          );
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, topInset + 16, hPad, 24),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: railWidth,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: silk.isDark
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.40),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 4),
                                   ),
-                                ),
-                              ),
-                            ),
-                          ),
+                                ]
+                              : [
+                                  BoxShadow(
+                                    color: const Color(0xff18120c)
+                                        .withValues(alpha: 0.06),
+                                    blurRadius: 14,
+                                    spreadRadius: -2,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                  BoxShadow(
+                                    color: const Color(0xff18120c)
+                                        .withValues(alpha: 0.04),
+                                    blurRadius: 3,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
                         ),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final (index, section)
-                                in widget.sections.indexed)
-                              SizedBox(
-                                height: _itemHeight,
-                                child: InsetGlassButton(
-                                  selected: selected == index,
-                                  border: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  onTap: () => select(index),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        SettingsIconBadge(
-                                          icon: section.icon,
-                                          color: section.color,
-                                          size: 28,
-                                          iconSize: 15,
-                                          radius: 8,
+                        child: GlassCard(
+                          radius: 22,
+                          child: SingleChildScrollView(
+                            primary: false,
+                            padding: const EdgeInsets.all(10),
+                            child: Stack(
+                              children: [
+                                AnimatedPositioned(
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutCubic,
+                                  left: 0,
+                                  right: 0,
+                                  top: selected * _itemStride,
+                                  height: _itemHeight,
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      key: const ValueKey(
+                                        'settings_sidebar_indicator',
+                                      ),
+                                      decoration: BoxDecoration(
+                                        gradient: silk.navPillGradient,
+                                        borderRadius: BorderRadius.circular(13),
+                                        border: Border.all(
+                                          color: silk.navPillBorder,
+                                          width: 1.0,
                                         ),
-                                        const SizedBox(width: 11),
-                                        Expanded(
-                                          child: Text(
-                                            section.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: selected == index
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                              color: selected == index
-                                                  ? silk.accentText
-                                                  : silk.label2,
+                                        boxShadow: silk.navPillShadows,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final (index, section)
+                                        in widget.sections.indexed) ...[
+                                      if (index > 0)
+                                        const SizedBox(height: _itemGap),
+                                      SizedBox(
+                                        height: _itemHeight,
+                                        child: InsetGlassButton(
+                                          selected: selected == index,
+                                          border: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              13,
+                                            ),
+                                          ),
+                                          onTap: () => select(index),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 11,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SettingsIconBadge(
+                                                  icon: section.icon,
+                                                  color: section.color,
+                                                  size: 28,
+                                                  iconSize: 15,
+                                                  radius: 8,
+                                                ),
+                                                const SizedBox(width: 11),
+                                                Expanded(
+                                                  child: Text(
+                                                    section.title,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          selected == index
+                                                          ? FontWeight.w700
+                                                          : FontWeight.w500,
+                                                      color: selected == index
+                                                          ? silk.accentText
+                                                          : silk.label2,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: NavigatorPopHandler<Object?>(
-                  onPopWithResult: (result) =>
-                      navigator.currentState?.pop(result),
-                  child: Navigator(
-                    key: navigator,
-                    pages: [
-                      MaterialPage<void>(
-                        child: Scaffold(
-                          backgroundColor: silk.bg,
-                          body: _SettingsContent(
-                            title: activeSection.title,
-                            showHeader: true,
-                            child: activeSection.page(),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                    onDidRemovePage: (_) {},
-                  ),
+                    ),
+                    SizedBox(width: gap),
+                    Expanded(
+                      child: NavigatorPopHandler<Object?>(
+                        onPopWithResult: (result) =>
+                            navigator.currentState?.pop(result),
+                        child: Navigator(
+                          key: navigator,
+                          pages: [
+                            MaterialPage<void>(
+                              child: Scaffold(
+                                backgroundColor: Colors.transparent,
+                                body: _SettingsContent(
+                                  title: activeSection.title,
+                                  showHeader: true,
+                                  child: activeSection.page(),
+                                ),
+                              ),
+                            ),
+                          ],
+                          onDidRemovePage: (_) {},
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -2037,32 +2213,31 @@ class _SettingsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: colors.surface,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showHeader)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 4),
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              Expanded(child: child),
-            ],
+    final silk = context.silk;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showHeader)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 16),
+            child: Text(
+              title,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.45,
+                color: silk.label,
+              ),
+            ),
           ),
-        ),
-      ),
+        Expanded(child: child),
+      ],
+    );
+    if (showHeader) {
+      return Material(type: MaterialType.transparency, child: body);
+    }
+    return _SettingsAmbientBackdrop(
+      child: Material(type: MaterialType.transparency, child: body),
     );
   }
 }

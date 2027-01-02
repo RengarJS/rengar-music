@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/lyrics.dart';
@@ -180,6 +181,24 @@ void main() {
       expect(toggle.top - bar0.bottom, greaterThanOrEqualTo(12.0));
       expect(toggle.height, closeTo(34.0, 0.5));
       expect(find.byKey(const ValueKey('record_artwork')), findsOneWidget);
+      final closeButton = tester.widget<InsetGlassIconButton>(
+        find.ancestor(
+          of: find.byTooltip('关闭播放页'),
+          matching: find.byType(InsetGlassIconButton),
+        ),
+      );
+      expect(closeButton.frosted, isTrue);
+      final pillBox = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byKey(const ValueKey('player_cover_mode_toggle')),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.boxShadow != null);
+      expect(pillBox.color!.a, lessThan(0.5));
 
       await tester.tap(find.text('封面'));
       await tester.pumpAndSettle();

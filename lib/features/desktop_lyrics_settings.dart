@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 
+import '../core/app_theme.dart';
 import '../core/desktop_lyrics.dart';
 
 class DesktopLyricsSettings extends StatelessWidget {
@@ -71,88 +72,9 @@ class DesktopLyricsSettings extends StatelessWidget {
     int value,
     ValueChanged<int> onChanged,
   ) async {
-    var input = (value & 0xffffff)
-        .toRadixString(16)
-        .padLeft(6, '0')
-        .toUpperCase();
     final result = await showDialog<int>(
       context: context,
-      builder: (context) {
-        String? error;
-        return StatefulBuilder(
-          builder: (context, setState) => GlassAlertDialog(
-            title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final color in [
-                      0xffffffff,
-                      0xff000000,
-                      0xff56caff,
-                      0xff65dfb4,
-                      0xffffd166,
-                      0xffff7196,
-                      0xffa88cff,
-                    ])
-                      InkWell(
-                        onTap: () => Navigator.pop(context, color),
-                        borderRadius: BorderRadius.circular(24),
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Color(color),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Theme.of(context).colorScheme.outline,
-                              width: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  initialValue: input,
-                  onChanged: (value) => input = value,
-                  maxLength: 7,
-                  decoration: InputDecoration(
-                    labelText: '自定义颜色',
-                    prefixText: '#',
-                    hintText: 'RRGGBB',
-                    errorText: error,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              GlassButton.ghost(
-                onPressed: () => Navigator.pop(context),
-                label: const Text('取消'),
-              ),
-              GlassButton.primary(
-                onPressed: () {
-                  final text = input.trim().replaceFirst(RegExp(r'^#'), '');
-                  final parsed = text.length == 6
-                      ? int.tryParse(text, radix: 16)
-                      : null;
-                  if (parsed == null) {
-                    setState(() => error = '请输入 6 位十六进制颜色');
-                    return;
-                  }
-                  Navigator.pop(context, 0xff000000 | parsed);
-                },
-                label: const Text('确定'),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => _LyricsColorDialog(title: title, value: value),
     );
     if (result != null) onChanged(result);
   }
@@ -173,12 +95,15 @@ class DesktopLyricsSettings extends StatelessWidget {
           AppListRow(
             title: Text(label),
             trailing: Container(
-              width: 24,
-              height: 24,
+              width: 22,
+              height: 22,
               decoration: BoxDecoration(
                 color: Color(value),
                 shape: BoxShape.circle,
-                border: Border.all(color: scheme.outline, width: 1),
+                border: Border.all(
+                  color: context.silk.separatorStrong,
+                  width: 1.5,
+                ),
               ),
             ),
             showChevron: true,
@@ -229,56 +154,94 @@ class DesktopLyricsSettings extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GlassCard(
-            radius: 18,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-              decoration: BoxDecoration(
-                color: Color(
-                  style.backgroundColor,
-                ).withValues(alpha: style.backgroundOpacity.clamp(0.0, 1.0)),
+          Container(
+            constraints: const BoxConstraints(minHeight: 112),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant,
+                width: 0.6,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: style.lineCount == 2
-                        ? Alignment(
-                            (-style.horizontalOffset / 50).clamp(-1.0, 1.0),
-                            0,
-                          )
-                        : Alignment.center,
-                    child: Text(
-                      '窗外的麻雀 在电线杆上多嘴',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: (style.fontSize * 0.72).clamp(14.0, 28.0),
-                        fontWeight: FontWeight.w700,
-                        color: Color(style.highlightColor),
-                      ),
-                    ),
-                  ),
-                  if (style.lineCount == 2) ...[
-                    const SizedBox(height: 6),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xff1b1d28), Color(0xff101118)],
+              ),
+            ),
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: Color(
+                    style.backgroundColor,
+                  ).withValues(alpha: style.backgroundOpacity.clamp(0.0, 1.0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Align(
-                      alignment: Alignment(
-                        (style.horizontalOffset / 50).clamp(-1.0, 1.0),
-                        0,
-                      ),
+                      alignment: style.lineCount == 2
+                          ? Alignment(
+                              (-style.horizontalOffset / 50).clamp(-1.0, 1.0),
+                              0,
+                            )
+                          : Alignment.center,
                       child: Text(
-                        '你说这一句 很有夏天的感觉',
+                        '窗外的麻雀 在电线杆上多嘴',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: (style.fontSize * 0.64).clamp(12.0, 24.0),
-                          fontWeight: FontWeight.w600,
-                          color: Color(style.textColor),
+                          fontSize: style.fontSize.clamp(14.0, 34.0),
+                          fontWeight: FontWeight.w800,
+                          height: 1.32,
+                          color: Color(style.highlightColor),
+                          shadows: const [
+                            Shadow(
+                              color: Color(0x73000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                         ),
                       ),
                     ),
+                    if (style.lineCount == 2) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment(
+                          (style.horizontalOffset / 50).clamp(-1.0, 1.0),
+                          0,
+                        ),
+                        child: Text(
+                          '你说这一句 很有夏天的感觉',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: (style.fontSize - 5).clamp(14.0, 26.0),
+                            fontWeight: FontWeight.w800,
+                            height: 1.32,
+                            color: Color(style.textColor)
+                                .withValues(alpha: 0.86),
+                            shadows: const [
+                              Shadow(
+                                color: Color(0x73000000),
+                                blurRadius: 8,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -411,4 +374,150 @@ class DesktopLyricsSettings extends StatelessWidget {
       );
     },
   );
+}
+
+class _LyricsColorDialog extends StatefulWidget {
+  const _LyricsColorDialog({required this.title, required this.value});
+
+  final String title;
+  final int value;
+
+  @override
+  State<_LyricsColorDialog> createState() => _LyricsColorDialogState();
+}
+
+class _LyricsColorDialogState extends State<_LyricsColorDialog> {
+  static final _presets = {
+    for (final theme in AppThemeColor.values) theme.label: theme.seed,
+    '白色': Colors.white,
+    '黑色': Colors.black,
+  };
+
+  static String _hex(int value) =>
+      '#${(value & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  late final _input = TextEditingController(text: _hex(widget.value));
+  String? _error;
+  Color? _hovered;
+
+  int? get _selected {
+    final text = _input.text.trim();
+    if (!RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(text)) return null;
+    return 0xff000000 | int.parse(text.replaceFirst('#', ''), radix: 16);
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final value = _selected;
+    if (value == null) {
+      setState(() => _error = '请输入 6 位十六进制颜色');
+      return;
+    }
+    Navigator.pop(context, value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selected;
+    return GlassAlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 14,
+              children: [
+                for (final group in [
+                  _presets.entries.take(5),
+                  _presets.entries.skip(5),
+                ])
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 14,
+                    children: [
+                      for (final entry in group)
+                        _swatch(
+                          entry.key,
+                          entry.value,
+                          selected == entry.value.toARGB32(),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _input,
+              onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => _apply(),
+              decoration: InputDecoration(
+                labelText: '自定义颜色',
+                hintText: '#RRGGBB',
+                errorText: _error,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        GlassButton.ghost(
+          onPressed: () => Navigator.pop(context),
+          label: const Text('取消'),
+        ),
+        GlassButton.primary(onPressed: _apply, label: const Text('确定')),
+      ],
+    );
+  }
+
+  Widget _swatch(String name, Color color, bool selected) {
+    final silk = context.silk;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Tooltip(
+        message: name,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onHover: (hover) => setState(() => _hovered = hover ? color : null),
+          onTap: () => setState(() {
+            _input.text = _hex(color.toARGB32());
+            _error = null;
+          }),
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 160),
+            scale: selected
+                ? 1.1
+                : _hovered == color
+                ? 1.12
+                : 1,
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color,
+                border: Border.all(color: silk.separatorStrong, width: 1.5),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(color: silk.accent, spreadRadius: 4),
+                        BoxShadow(color: silk.bgCell, spreadRadius: 2),
+                      ]
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

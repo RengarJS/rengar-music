@@ -58,15 +58,37 @@ void main() {
           ),
         ),
       );
+      final themeButton = find.byTooltip('主题');
       final account = find.byTooltip('用户');
       expect(
-        tester.getCenter(find.byTooltip('跟随系统')).dy,
+        tester.getCenter(themeButton).dy,
         lessThan(tester.getCenter(account).dy),
       );
       expect(
         tester.getCenter(account).dy,
         lessThan(tester.getCenter(find.byTooltip('设置')).dy),
       );
+      await tester.tap(themeButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('sidebar_theme_popover')),
+        findsOneWidget,
+      );
+      expect(find.text('跟随系统'), findsOneWidget);
+      expect(find.text('浅色'), findsOneWidget);
+      expect(find.text('深色'), findsOneWidget);
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('sidebar_theme_popover'))).dx,
+        greaterThan(tester.getCenter(themeButton).dx),
+      );
+      await tester.tap(find.text('深色'));
+      await tester.pumpAndSettle();
+      expect(theme.mode, ThemeMode.dark);
+      await tester.tap(find.text('胭脂红'));
+      await tester.pumpAndSettle();
+      expect(theme.color, AppThemeColor.rouge);
+      Navigator.of(tester.element(find.text('浅色'))).pop();
+      await tester.pumpAndSettle();
       await tester.tap(account);
       await tester.pumpAndSettle();
       expect(find.text('邮箱登录'), findsOneWidget);

@@ -20,3 +20,23 @@ class SettingsAction extends ConsumerWidget {
     );
   }
 }
+
+/// Whether settings are shown in the pad/pc split view (right pane) rather
+/// than mobile push pages.
+bool settingsIsWide(BuildContext context) {
+  try {
+    final device = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(deviceInfoProvider);
+    return device.isPad || device.isPc;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Content padding for settings sub-pages matching the H5 layout: the split
+/// pane already supplies outer margins, mobile pages use 16 dp gutters.
+EdgeInsets settingsPagePadding(BuildContext context) => settingsIsWide(context)
+    ? const EdgeInsets.fromLTRB(4, 0, 4, 28)
+    : const EdgeInsets.fromLTRB(16, 12, 16, 36);

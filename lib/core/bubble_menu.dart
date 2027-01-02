@@ -4,6 +4,7 @@ import 'dart:ui' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/mobile_pickers.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -42,8 +43,16 @@ class BubbleClipper extends CustomClipper<Path> {
 }
 
 class _SideBubbleClipper extends CustomClipper<Path> {
-  const _SideBubbleClipper({required this.onRight});
+  const _SideBubbleClipper({
+    required this.onRight,
+    this.anchorY,
+    this.top = 0,
+    this.bottom = 0,
+  });
   final bool onRight;
+  final double? anchorY;
+  final double top;
+  final double bottom;
 
   @override
   Path getClip(Size size) {
@@ -54,7 +63,17 @@ class _SideBubbleClipper extends CustomClipper<Path> {
       onRight ? size.width : size.width - tip,
       size.height,
     );
-    final center = size.height / 2;
+    final double center;
+    if (anchorY != null) {
+      final topOffset = (anchorY! - size.height / 2).clamp(
+        top,
+        math.max(top, bottom - size.height),
+      );
+      final inset = math.min(22.0, size.height / 2);
+      center = (anchorY! - topOffset).clamp(inset, size.height - inset);
+    } else {
+      center = size.height / 2;
+    }
     final base = center;
     final edge = onRight ? body.left : body.right;
     return Path.combine(
@@ -71,7 +90,10 @@ class _SideBubbleClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_SideBubbleClipper oldClipper) =>
-      onRight != oldClipper.onRight;
+      onRight != oldClipper.onRight ||
+      anchorY != oldClipper.anchorY ||
+      top != oldClipper.top ||
+      bottom != oldClipper.bottom;
 }
 
 class _SideMenuLayout extends SingleChildLayoutDelegate {
@@ -338,6 +360,104 @@ Future<T?> showBubbleMenu<T>({
   return result;
 }
 
+/// Shows a frosted glass popover anchored to the side of [context], ideal for
+/// rich interactive controls like the combined sidebar theme panel.
+Future<T?> showSideBubblePopover<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  double width = 264,
+  Key? popoverKey,
+}) async {
+  final navigator = Navigator.of(context);
+  final overlay = navigator.overlay!.context.findRenderObject() as RenderBox;
+  final box = context.findRenderObject() as RenderBox;
+  final anchor = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+  final route = RawDialogRoute<T>(
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (ctx, animation, _) => LayoutBuilder(
+      builder: (ctx, constraints) {
+        final safe = MediaQuery.viewPaddingOf(ctx);
+        final screen = constraints.biggest;
+        final rightSpace = screen.width - safe.right - anchor.right - 12;
+        final leftSpace = anchor.left - safe.left - 12;
+        final onRight = rightSpace >= width || rightSpace >= leftSpace;
+        final w = math.min(width, onRight ? rightSpace : leftSpace);
+        final top = safe.top + 8;
+        final bottom =
+            screen.height -
+            safe.bottom -
+            8 -
+            MediaQuery.viewInsetsOf(ctx).bottom;
+        if (w <= BubbleClipper.tip || bottom - top <= 0) {
+          return const SizedBox.shrink();
+        }
+        final x = onRight ? anchor.right + 4 : anchor.left - 4 - w;
+        final progress = animation.drive(
+          CurveTween(curve: Curves.easeOutCubic),
+        );
+        return CustomSingleChildLayout(
+          delegate: _SideMenuLayout(
+            x: x,
+            anchorY: anchor.center.dy,
+            top: top,
+            bottom: bottom,
+            width: w,
+          ),
+          child: FadeTransition(
+            opacity: progress,
+            child: ScaleTransition(
+              scale: Tween(begin: 0.94, end: 1.0).animate(progress),
+              alignment: onRight ? Alignment.centerLeft : Alignment.centerRight,
+              child: Builder(
+                builder: (innerCtx) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    boxShadow: innerCtx.silk.popoverShadows,
+                  ),
+                  child: PhysicalShape(
+                    key: popoverKey,
+                    color: Colors.transparent,
+                    elevation: 0,
+                    clipBehavior: Clip.antiAlias,
+                    clipper: _SideBubbleClipper(
+                      onRight: onRight,
+                      anchorY: anchor.center.dy,
+                      top: top,
+                      bottom: bottom,
+                    ),
+                    child: AppGlass(
+                      radius: 0,
+                      panel: true,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: onRight ? BubbleClipper.tip : 0,
+                          right: onRight ? 0 : BubbleClipper.tip,
+                        ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: SingleChildScrollView(
+                            primary: false,
+                            child: builder(innerCtx),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+  final result = await navigator.push(route);
+  await route.completed;
+  return result;
+}
+
 class BubbleMenuButton<T> extends StatelessWidget {
   const BubbleMenuButton({
     super.key,
@@ -368,10 +488,7 @@ class BubbleMenuButton<T> extends StatelessWidget {
       for (final entry in entries) {
         if (entry is PopupMenuItem<T> && entry.value != null && entry.enabled) {
           options.add(
-            MobilePickerOption<T>(
-              value: entry.value as T,
-              child: entry.child,
-            ),
+            MobilePickerOption<T>(value: entry.value as T, child: entry.child),
           );
         }
       }
@@ -417,6 +534,9 @@ class BubbleDropdown<T> extends StatelessWidget {
     this.pickerTitle,
     this.onPreview,
     this.onCancel,
+    this.plain = false,
+    this.selectedChild,
+    this.trailingIcon,
   });
 
   final T value;
@@ -432,22 +552,71 @@ class BubbleDropdown<T> extends StatelessWidget {
   /// Optional revert callback fired when dismissing the mobile wheel picker.
   final VoidCallback? onCancel;
 
+  /// When true, renders clean borderless inline trailing text + chevron
+  /// matching the H5 settings row style instead of a raised capsule pill.
+  final bool plain;
+
+  /// Optional override widget for the displayed value in the trigger.
+  final Widget? selectedChild;
+
+  /// Optional override for the trailing chevron icon.
+  final IconData? trailingIcon;
+
+  Future<void> open(BuildContext context) async {
+    final mobile = isMobileDevice(context);
+    if (mobile) {
+      final options = [
+        for (final item in items)
+          if (item.value != null)
+            MobilePickerOption<T>(value: item.value as T, child: item.child),
+      ];
+      final selected = await showMobileWheelPicker<T>(
+        context: context,
+        title: pickerTitle ?? '请选择',
+        options: options,
+        initialValue: value,
+        onPreview: onPreview,
+        onCancel: onCancel,
+      );
+      if (context.mounted && selected != null) onChanged(selected);
+      return;
+    }
+    final selected = await showBubbleMenu<T>(
+      context: context,
+      initialValue: value,
+      items: [
+        for (final item in items)
+          PopupMenuItem(value: item.value, child: item.child),
+      ],
+    );
+    if (context.mounted && selected != null) onChanged(selected);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final silk = context.silk;
     final mobile = isMobileDevice(context);
-    final currentChild = items
-        .firstWhere(
-          (item) => item.value == value,
-          orElse: () => items.first,
-        )
-        .child;
+    final currentChild =
+        selectedChild ??
+        items
+            .firstWhere(
+              (item) => item.value == value,
+              orElse: () => items.first,
+            )
+            .child;
+    final iconData =
+        trailingIcon ??
+        (mobile
+            ? SolarIconsOutline.altArrowRight
+            : SolarIconsOutline.altArrowDown);
 
     final pillContent = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 34),
+      constraints: BoxConstraints(minHeight: plain ? 28 : 34),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: plain
+            ? const EdgeInsets.symmetric(horizontal: 2, vertical: 4)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -455,22 +624,30 @@ class BubbleDropdown<T> extends StatelessWidget {
               style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w500,
-                color: silk.label,
+                color: plain ? silk.label2 : silk.label,
               ),
               child: currentChild,
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: plain ? 6 : 4),
             Icon(
-              mobile
-                  ? SolarIconsOutline.altArrowRight
-                  : SolarIconsOutline.altArrowDown,
-              size: 15,
-              color: silk.label2,
+              iconData,
+              size: plain ? 14 : 15,
+              color: silk.label2.withValues(alpha: plain ? 0.65 : 1.0),
             ),
           ],
         ),
       ),
     );
+
+    if (plain) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(10),
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        onTap: () => open(context),
+        child: pillContent,
+      );
+    }
 
     if (mobile) {
       return AppGlass.inset(
@@ -478,25 +655,7 @@ class BubbleDropdown<T> extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           splashFactory: NoSplash.splashFactory,
           splashColor: Colors.transparent,
-          onTap: () async {
-            final options = [
-              for (final item in items)
-                if (item.value != null)
-                  MobilePickerOption<T>(
-                    value: item.value as T,
-                    child: item.child,
-                  ),
-            ];
-            final selected = await showMobileWheelPicker<T>(
-              context: context,
-              title: pickerTitle ?? '请选择',
-              options: options,
-              initialValue: value,
-              onPreview: onPreview,
-              onCancel: onCancel,
-            );
-            if (context.mounted && selected != null) onChanged(selected);
-          },
+          onTap: () => open(context),
           child: pillContent,
         ),
       );
@@ -511,6 +670,69 @@ class BubbleDropdown<T> extends StatelessWidget {
             PopupMenuItem(value: item.value, child: item.child),
         ],
         child: pillContent,
+      ),
+    );
+  }
+}
+
+/// Full-row clickable settings selector matching H5 `.hi-row.clickable`:
+/// clicking anywhere on the row opens the floating bubble menu (PC/Pad)
+/// anchored to the trailing value, or the wheel picker sheet (Mobile).
+class BubbleDropdownRow<T> extends StatelessWidget {
+  const BubbleDropdownRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.dropdownKey,
+    this.leading,
+    this.subtitle,
+    this.pickerTitle,
+    this.onPreview,
+    this.onCancel,
+    this.selectedChild,
+    this.trailingIcon,
+  });
+
+  final Key? dropdownKey;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T> onChanged;
+  final String? pickerTitle;
+  final ValueChanged<T>? onPreview;
+  final VoidCallback? onCancel;
+  final Widget? selectedChild;
+  final IconData? trailingIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    BuildContext? anchorContext;
+    final dropdown = BubbleDropdown<T>(
+      key: dropdownKey,
+      value: value,
+      items: items,
+      onChanged: onChanged,
+      pickerTitle: pickerTitle,
+      onPreview: onPreview,
+      onCancel: onCancel,
+      plain: true,
+      selectedChild: selectedChild,
+      trailingIcon: trailingIcon,
+    );
+    return AppListRow(
+      leading: leading,
+      title: title,
+      subtitle: subtitle,
+      onTap: () => dropdown.open(anchorContext ?? context),
+      trailing: Builder(
+        builder: (ctx) {
+          anchorContext = ctx;
+          return IgnorePointer(child: dropdown);
+        },
       ),
     );
   }

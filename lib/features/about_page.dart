@@ -123,23 +123,30 @@ class _AboutPageState extends State<AboutPage> {
         ? '正在获取版本号…'
         : '当前版本 ${_version!.displayVersion}';
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+      padding: settingsIsWide(context)
+          ? const EdgeInsets.fromLTRB(16, 18, 16, 28)
+          : const EdgeInsets.fromLTRB(16, 30, 16, 36),
       children: [
         Center(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: silk.accentGlow.withValues(alpha: 0.28),
-                  blurRadius: 22,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 8),
+                  color: silk.accentGlow.withValues(alpha: 0.5),
+                  blurRadius: 32,
+                  spreadRadius: -8,
+                  offset: const Offset(0, 16),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
               child: Image.asset(
                 'assets/app_icon.png',
                 width: 76,
@@ -149,16 +156,17 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Text(
           'RengarMusic',
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall?.copyWith(
+            fontSize: 22,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
+            letterSpacing: -0.6,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Center(
           child: Container(
             key: const ValueKey('about_version_badge'),
@@ -172,12 +180,13 @@ class _AboutPageState extends State<AboutPage> {
               versionText,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: silk.accentText,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text(
           '一款音乐管理与播放工具',
           textAlign: TextAlign.center,
@@ -185,26 +194,44 @@ class _AboutPageState extends State<AboutPage> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 32),
-        const GlassCard(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('在这里管理音乐、歌单和音源，享受属于你的聆听时光。'),
+        const SizedBox(height: 18),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: GlassCard(
+              radius: 18,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                child: Text(
+                  '在这里管理音乐、歌单和音源，享受属于你的聆听时光。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    height: 1.6,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        SettingsAction(
-          child: GlassButton.secondary(
+        const SizedBox(height: 20),
+        Center(
+          child: GlassButton.primary(
             key: const ValueKey('check_update_button'),
-            expanded: true,
             onPressed: _checking ? null : _checkForUpdates,
             icon: _checking
                 ? const SizedBox(
-                    width: 17,
-                    height: 17,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
-                : const Icon(SolarIconsOutline.cloudDownload, size: 19),
+                : const Icon(SolarIconsOutline.cloudDownload, size: 18),
             label: Text(_checking ? '正在检查更新…' : '检查更新'),
           ),
         ),

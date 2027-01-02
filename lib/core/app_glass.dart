@@ -27,6 +27,7 @@ class AppGlass extends StatelessWidget {
     this.capsules,
     this.showRim,
     this.luminous = false,
+    this.frosted = false,
   });
 
   const AppGlass.inset({
@@ -42,10 +43,15 @@ class AppGlass extends StatelessWidget {
          luminous: luminous,
        );
 
-  factory AppGlass.insetIcon(Widget icon, {double diameter = 34}) => AppGlass(
+  factory AppGlass.insetIcon(
+    Widget icon, {
+    double diameter = 34,
+    bool frosted = false,
+  }) => AppGlass(
     clear: true,
     radius: diameter / 2,
     capsules: [Rect.fromLTWH(0, 0, diameter, diameter)],
+    frosted: frosted,
     child: SizedBox.square(
       dimension: diameter,
       child: Center(child: icon),
@@ -78,6 +84,10 @@ class AppGlass extends StatelessWidget {
   /// active indicator (subtle accent wash + crisp tinted hairline + soft glow).
   final bool luminous;
 
+  /// When true on neutral capsule surfaces over colored artwork backgrounds,
+  /// uses a translucent frosted fill in light mode instead of opaque porcelain.
+  final bool frosted;
+
   static double _blurSigma(GlassSettings settings) {
     final raw = settings[GlassParameter.blur];
     if (raw <= 0) return 0.0;
@@ -106,6 +116,7 @@ class AppGlass extends StatelessWidget {
                       shapes: shapes,
                       silk: silk,
                       luminous: luminous,
+                      frosted: frosted,
                       glassEnabled: settings.enabled,
                       radius: radius,
                     ),
@@ -176,6 +187,7 @@ class InsetGlassIconButton extends StatelessWidget {
     this.tooltip,
     this.diameter = 34,
     this.target = const Size.square(48),
+    this.frosted = false,
   });
 
   final Widget icon;
@@ -183,6 +195,7 @@ class InsetGlassIconButton extends StatelessWidget {
   final String? tooltip;
   final double diameter;
   final Size target;
+  final bool frosted;
 
   static ButtonStyle style(BuildContext context, double diameter) {
     final silk = context.silk;
@@ -209,7 +222,7 @@ class InsetGlassIconButton extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       style: style(context, diameter),
-      icon: AppGlass.insetIcon(icon, diameter: diameter),
+      icon: AppGlass.insetIcon(icon, diameter: diameter, frosted: frosted),
     ),
   );
 }
@@ -272,6 +285,7 @@ class _SilkCapsules extends CustomPainter {
     required this.shapes,
     required this.silk,
     required this.luminous,
+    required this.frosted,
     required this.glassEnabled,
     required this.radius,
   });
@@ -279,6 +293,7 @@ class _SilkCapsules extends CustomPainter {
   final List<Rect> shapes;
   final AppSilkColors silk;
   final bool luminous;
+  final bool frosted;
   final bool glassEnabled;
   final double radius;
 
@@ -345,9 +360,15 @@ class _SilkCapsules extends CustomPainter {
     final fill = glassEnabled
         ? (silk.isDark
               ? Colors.white.withValues(alpha: 0.085)
+              : frosted
+              ? Colors.black.withValues(alpha: 0.075)
               : Colors.white.withValues(alpha: 0.84))
         : silk.fill2;
-    final border = glassEnabled ? silk.frostBorder : silk.separator;
+    final border = glassEnabled
+        ? (!silk.isDark && frosted
+              ? Colors.white.withValues(alpha: 0.42)
+              : silk.frostBorder)
+        : silk.separator;
     canvas.drawPath(path, Paint()..color = fill);
     canvas.drawPath(
       path,
@@ -363,6 +384,7 @@ class _SilkCapsules extends CustomPainter {
       shapes != old.shapes ||
       silk != old.silk ||
       luminous != old.luminous ||
+      frosted != old.frosted ||
       glassEnabled != old.glassEnabled ||
       radius != old.radius;
 }
@@ -427,7 +449,7 @@ class RaisedGlass extends StatelessWidget {
         final Color baseTop;
         final Color baseBottom;
         if (tint != null) {
-          baseTop = tint!;
+          baseTop = Color.lerp(tint!, Colors.white, 0.08)!;
           baseBottom = tint!;
         } else if (accent != null) {
           baseTop = dark
@@ -441,11 +463,25 @@ class RaisedGlass extends StatelessWidget {
           baseBottom = dark ? silk.bgCell : silk.bgGrouped;
         }
 
-        final borderColor = accent != null
+        final borderColor = tint != null
+            ? Colors.white.withValues(alpha: dark ? 0.16 : 0.26)
+            : accent != null
             ? accent!.withValues(alpha: dark ? 0.30 : 0.22)
             : silk.separator;
 
-        final shadows = (settings.enabled && elev > 0)
+        final shadows = tint != null
+            ? [
+                if (elev > 0)
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: (dark ? 0.32 : 0.22) * elev.clamp(0.0, 1.3),
+                    ),
+                    blurRadius: 10 * elev,
+                    spreadRadius: -3,
+                    offset: Offset(0, 4 * elev),
+                  ),
+              ]
+            : (settings.enabled && elev > 0)
             ? [
                 BoxShadow(
                   color: (accent ?? Colors.black).withValues(

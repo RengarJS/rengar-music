@@ -105,6 +105,10 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// Opaque blended mist color for ambient page gradients, preventing
+  /// unpremultiplied alpha surges when interpolating toward opaque [bg].
+  Color get ambientWashColor => Color.alphaBlend(accentMist, bg);
+
   /// Full vibrant theme gradient (icons, progress fills, rings, highlights).
   LinearGradient get accentGradient => LinearGradient(
     begin: Alignment.topLeft,
@@ -303,7 +307,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1ad92b43),
           const Color(0x29d92b43),
           const Color(0x4dd92b43),
-          const Color(0x17d92b43),
+          const Color(0x11d92b43),
           const [Color(0xfff04352), Color(0xffc81e3a), Color(0xfff0654a)],
         ),
         AppThemeColor.springGreen => (
@@ -316,7 +320,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1c4c9a18),
           const Color(0x2e4c9a18),
           const Color(0x4d4c9a18),
-          const Color(0x1c6fba2c),
+          const Color(0x146fba2c),
           const [Color(0xff6fba2c), Color(0xff3d8e1a), Color(0xff249b63)],
         ),
         AppThemeColor.blue => (
@@ -329,7 +333,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1a2a4cc8),
           const Color(0x2b2a4cc8),
           const Color(0x472a4cc8),
-          const Color(0x1a2a4cc8),
+          const Color(0x122a4cc8),
           const [Color(0xff3b66e8), Color(0xff1e3aa8), Color(0xff1982c4)],
         ),
         AppThemeColor.starGreen => (
@@ -342,7 +346,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1a0d7a6c),
           const Color(0x2b0d7a6c),
           const Color(0x470d7a6c),
-          const Color(0x1a0d7a6c),
+          const Color(0x120d7a6c),
           const [Color(0xff159484), Color(0xff065c52), Color(0xff1d8a8a)],
         ),
         AppThemeColor.marsOrange => (
@@ -355,7 +359,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1ad94f18),
           const Color(0x2bd94f18),
           const Color(0x4dd94f18),
-          const Color(0x1aeb6127),
+          const Color(0x12eb6127),
           const [Color(0xfff26829), Color(0xffcc4312), Color(0xfff59528)],
         ),
         AppThemeColor.crystalPurple => (
@@ -368,7 +372,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1a8228cc),
           const Color(0x2b8228cc),
           const Color(0x4a8228cc),
-          const Color(0x1a8228cc),
+          const Color(0x128228cc),
           const [Color(0xff983ee8), Color(0xff6d1ab5), Color(0xffc034b8)],
         ),
         AppThemeColor.mapleOrange => (
@@ -381,7 +385,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1cba7a00),
           const Color(0x2eba7a00),
           const Color(0x4dd69000),
-          const Color(0x1cf6ab00),
+          const Color(0x14f6ab00),
           const [Color(0xffe09600), Color(0xffb56e00), Color(0xffd96b14)],
         ),
         AppThemeColor.neonPink => (
@@ -394,7 +398,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
           const Color(0x1acf3475),
           const Color(0x2bcf3475),
           const Color(0x4acf3475),
-          const Color(0x1aea6097),
+          const Color(0x12ea6097),
           const [Color(0xffea5a94), Color(0xffbf2264), Color(0xffe85872)],
         ),
       };
@@ -464,7 +468,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x26ff5468),
         const Color(0x3bff5468),
         const Color(0x5cff5468),
-        const Color(0x2bff5468),
+        const Color(0x1eff5468),
         const [Color(0xffff5864), Color(0xffdc2442), Color(0xffff7a59)],
       ),
       AppThemeColor.springGreen => (
@@ -477,7 +481,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x267fd442),
         const Color(0x3b7fd442),
         const Color(0x577fd442),
-        const Color(0x2e6fba2c),
+        const Color(0x206fba2c),
         const [Color(0xff7fd442), Color(0xff44b53a), Color(0xff25b87a)],
       ),
       AppThemeColor.blue => (
@@ -490,7 +494,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x297498ff),
         const Color(0x3d7498ff),
         const Color(0x5c7498ff),
-        const Color(0x30547cff),
+        const Color(0x22547cff),
         const [Color(0xff6b91ff), Color(0xff3b63e6), Color(0xff38bdf8)],
       ),
       AppThemeColor.starGreen => (
@@ -503,7 +507,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x2642cbb8),
         const Color(0x3b42cbb8),
         const Color(0x5742cbb8),
-        const Color(0x2e2db9a6),
+        const Color(0x202db9a6),
         const [Color(0xff3fd4bf), Color(0xff109e8c), Color(0xff2dd4bf)],
       ),
       AppThemeColor.marsOrange => (
@@ -516,7 +520,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x29ff864c),
         const Color(0x3dff864c),
         const Color(0x5cff864c),
-        const Color(0x30eb6127),
+        const Color(0x22eb6127),
         const [Color(0xffff7e42), Color(0xffe04d18), Color(0xfff5a638)],
       ),
       AppThemeColor.crystalPurple => (
@@ -529,7 +533,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x29c584ff),
         const Color(0x3dc584ff),
         const Color(0x5cc584ff),
-        const Color(0x309a48e8),
+        const Color(0x229a48e8),
         const [Color(0xffb870ff), Color(0xff872ed6), Color(0xffdf5cd4)],
       ),
       AppThemeColor.mapleOrange => (
@@ -542,7 +546,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x29f7be38),
         const Color(0x3df7be38),
         const Color(0x57f7be38),
-        const Color(0x2bf6ab00),
+        const Color(0x1ef6ab00),
         const [Color(0xfff6b828), Color(0xffcf8208), Color(0xffed8024)],
       ),
       AppThemeColor.neonPink => (
@@ -555,7 +559,7 @@ class AppSilkColors extends ThemeExtension<AppSilkColors> {
         const Color(0x29ff7ab0),
         const Color(0x3dff7ab0),
         const Color(0x5cff7ab0),
-        const Color(0x30ea6097),
+        const Color(0x22ea6097),
         const [Color(0xffff70a8), Color(0xffd42b72), Color(0xffff7388)],
       ),
     };
