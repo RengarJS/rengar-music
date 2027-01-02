@@ -28,6 +28,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   bool mobileLyricsVisible = false;
   final lyricsSize = ValueNotifier<int>(LyricsSizePreference.defaultSize);
   int lyricsSizeRevision = 0;
+  bool showCoverArtwork = false;
   late final bool isDesktop;
   late final bool isMacOS;
   bool controlsVisible = true;
@@ -150,6 +151,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                         icon: SolarIconsOutline.settings,
                         title: '播放页样式',
                         trailing: BubbleDropdown<PlayerStyle>(
+                          pickerTitle: '播放页样式',
                           value: style,
                           items: [
                             for (final option in PlayerStyle.values)
@@ -192,6 +194,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             speeds.sort();
                           }
                           return BubbleDropdown<double>(
+                            pickerTitle: '倍速播放',
                             value: current,
                             items: [
                               for (final speed in speeds)
@@ -316,61 +319,78 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 
   Future<void> showSleepTimer() async {
-    final selection = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      useSafeArea: true,
-      builder: (sheetContext) => SheetBody(
-        child: Column(
-          children: [
-            ListenableBuilder(
-              listenable: music,
-              builder: (context, _) => SheetHeader(
-                title: '定时暂停',
-                trailing: music.sleepTimerEnd == null
-                    ? null
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _SleepTimerCountdown(end: music.sleepTimerEnd!),
-                          const SizedBox(width: 4),
-                          GlassButton.ghost(
-                            compact: true,
-                            onPressed: () => Navigator.pop(sheetContext, -1),
-                            label: const Text('取消定时'),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final minutes in [10, 20, 30, 60, 90, 120])
-                        AppGlassChip(
-                          label: '$minutes 分钟',
-                          onTap: () => Navigator.pop(sheetContext, minutes),
+    final int? selection;
+    if (isMobileDevice(context)) {
+      final options = <MobilePickerOption<int>>[
+        if (music.sleepTimerEnd != null)
+          const MobilePickerOption<int>(value: -1, label: '取消定时'),
+        for (final minutes in [10, 20, 30, 60, 90, 120])
+          MobilePickerOption<int>(value: minutes, label: '$minutes 分钟'),
+        const MobilePickerOption<int>(value: 0, label: '自定义'),
+      ];
+      selection = await showMobileWheelPicker<int>(
+        context: context,
+        title: '定时暂停',
+        initialValue: music.sleepTimerEnd != null ? -1 : 30,
+        options: options,
+      );
+    } else {
+      selection = await showModalBottomSheet<int>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        useSafeArea: true,
+        builder: (sheetContext) => SheetBody(
+          child: Column(
+            children: [
+              ListenableBuilder(
+                listenable: music,
+                builder: (context, _) => SheetHeader(
+                  title: '定时暂停',
+                  trailing: music.sleepTimerEnd == null
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _SleepTimerCountdown(end: music.sleepTimerEnd!),
+                            const SizedBox(width: 4),
+                            GlassButton.ghost(
+                              compact: true,
+                              onPressed: () => Navigator.pop(sheetContext, -1),
+                              label: const Text('取消定时'),
+                            ),
+                          ],
                         ),
-                      AppGlassChip(
-                        label: '自定义',
-                        onTap: () => Navigator.pop(sheetContext, 0),
-                      ),
-                    ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final minutes in [10, 20, 30, 60, 90, 120])
+                          AppGlassChip(
+                            label: '$minutes 分钟',
+                            onTap: () => Navigator.pop(sheetContext, minutes),
+                          ),
+                        AppGlassChip(
+                          label: '自定义',
+                          onTap: () => Navigator.pop(sheetContext, 0),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    }
     if (!mounted || selection == null) return;
     if (selection == -1) {
       music.cancelSleepTimer();
@@ -529,16 +549,69 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
     ),
   );
 
+  Widget _artworkStage(double coverSize) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 280),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    child: showCoverArtwork
+        ? Center(
+            key: const ValueKey('sculptural_cover'),
+            child: Container(
+              width: coverSize * 0.86,
+              height: coverSize * 0.86,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: context.silk.isDark ? 0.56 : 0.22,
+                    ),
+                    blurRadius: 34,
+                    spreadRadius: -4,
+                    offset: const Offset(0, 16),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: widget.cover(context, music.current!, coverSize * 0.86),
+              ),
+            ),
+          )
+        : RecordArtwork(
+            key: const ValueKey('record_artwork'),
+            player: music.player,
+            sourceId: music.current!.source,
+            artwork: widget.cover(context, music.current!, coverSize),
+          ),
+  );
+
+  Widget _coverModeToggle() => AppSegmentedControl<bool>(
+    selected: showCoverArtwork,
+    onChanged: (value) => setState(() => showCoverArtwork = value),
+    options: const [
+      (value: false, label: '黑胶'),
+      (value: true, label: '封面'),
+    ],
+  );
+
   Widget _wideHeader(double topPadding) {
     final header = Padding(
       padding: EdgeInsets.fromLTRB(30, topPadding + 8, 30, 0),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: InsetGlassIconButton(
-          tooltip: '关闭播放页',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: Icon(SolarIconsOutline.altArrowDown, size: 24),
-        ),
+      child: Row(
+        children: [
+          InsetGlassIconButton(
+            tooltip: '关闭播放页',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(SolarIconsOutline.altArrowDown, size: 24),
+          ),
+          const Spacer(),
+          _coverModeToggle(),
+          const Spacer(),
+          const SizedBox(width: 48),
+        ],
       ),
     );
     return _animatedControls(
@@ -612,12 +685,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               key: const ValueKey('player_cover'),
               width: coverSize,
               height: coverSize,
-              child: RecordArtwork(
-                key: const ValueKey('record_artwork'),
-                player: music.player,
-                sourceId: music.current!.source,
-                artwork: widget.cover(context, music.current!, coverSize),
-              ),
+              child: _artworkStage(coverSize),
             ),
             songDetails(),
           ],
@@ -786,16 +854,21 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                       _animatedControls(
                         visible: controlsVisible,
                         direction: -1,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: InsetGlassIconButton(
-                            tooltip: '关闭播放页',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: Icon(
-                              SolarIconsOutline.altArrowDown,
-                              size: 24,
+                        child: Row(
+                          children: [
+                            InsetGlassIconButton(
+                              tooltip: '关闭播放页',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(
+                                SolarIconsOutline.altArrowDown,
+                                size: 24,
+                              ),
                             ),
-                          ),
+                            const Spacer(),
+                            _coverModeToggle(),
+                            const Spacer(),
+                            const SizedBox(width: 48),
+                          ],
                         ),
                       ),
                       ConstrainedBox(
@@ -806,16 +879,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                             SizedBox.square(
                               key: const ValueKey('player_cover'),
                               dimension: coverSize,
-                              child: RecordArtwork(
-                                key: const ValueKey('record_artwork'),
-                                player: music.player,
-                                sourceId: music.current!.source,
-                                artwork: widget.cover(
-                                  context,
-                                  music.current!,
-                                  coverSize,
-                                ),
-                              ),
+                              child: _artworkStage(coverSize),
                             ),
                             const SizedBox(height: 25),
                             _mobileSongInfo(),

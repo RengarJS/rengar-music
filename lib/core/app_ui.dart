@@ -1,9 +1,6 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
-import 'package:rengar_music/core/device_info.dart';
-import 'package:rengar_music/core/glass_settings.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// Apple-style inset-grouped section card with optional header/footer captions
@@ -16,7 +13,7 @@ class AppSection extends StatelessWidget {
     this.footer,
     this.trailing,
     this.dividerIndent = 16,
-    this.radius = 18,
+    this.radius = 16,
     this.padding,
   });
 
@@ -31,7 +28,7 @@ class AppSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final silk = context.silk;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -46,9 +43,10 @@ class AppSection extends StatelessWidget {
                     child: Text(
                       title!,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
+                        letterSpacing: 0.1,
+                        color: silk.label2,
                       ),
                     ),
                   )
@@ -84,7 +82,7 @@ class AppSection extends StatelessWidget {
             child: Text(
               footer!,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+                color: silk.label2,
                 height: 1.45,
               ),
             ),
@@ -94,8 +92,8 @@ class AppSection extends StatelessWidget {
   }
 }
 
-/// Clean Apple-style interactive list row replacing raw Material ListTile
-/// in settings, profile, playlists, and sheets.
+/// Clean Apple-style interactive list row for settings, profile, playlists,
+/// and sheets.
 class AppListRow extends StatelessWidget {
   const AppListRow({
     super.key,
@@ -127,8 +125,7 @@ class AppListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final silk = context.silk;
 
     final content = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
@@ -146,12 +143,12 @@ class AppListRow extends StatelessWidget {
                     style: (theme.textTheme.bodyLarge ?? const TextStyle())
                         .copyWith(
                           fontSize: 15,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           color: selected
-                              ? scheme.primary
+                              ? silk.accentText
                               : enabled
-                              ? scheme.onSurface
-                              : scheme.onSurface.withValues(alpha: .42),
+                              ? silk.label
+                              : silk.label.withValues(alpha: .42),
                         ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -164,10 +161,8 @@ class AppListRow extends StatelessWidget {
                           .copyWith(
                             fontSize: 12.5,
                             color: enabled
-                                ? scheme.onSurfaceVariant
-                                : scheme.onSurfaceVariant.withValues(
-                                    alpha: .45,
-                                  ),
+                                ? silk.label2
+                                : silk.label2.withValues(alpha: .45),
                             height: 1.35,
                           ),
                       maxLines: 2,
@@ -184,9 +179,7 @@ class AppListRow extends StatelessWidget {
               Icon(
                 SolarIconsOutline.altArrowRight,
                 size: 16,
-                color: scheme.onSurfaceVariant.withValues(
-                  alpha: enabled ? .55 : .28,
-                ),
+                color: silk.label2.withValues(alpha: enabled ? .55 : .28),
               ),
             ],
           ],
@@ -201,20 +194,15 @@ class AppListRow extends StatelessWidget {
       onLongPress: enabled ? onLongPress : null,
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
-      highlightColor: dark
-          ? Colors.white.withValues(alpha: .06)
-          : Colors.black.withValues(alpha: .04),
-      hoverColor: dark
-          ? Colors.white.withValues(alpha: .035)
-          : Colors.black.withValues(alpha: .025),
+      highlightColor: silk.fillActive,
+      hoverColor: silk.fillHover,
       child: content,
     );
   }
 }
 
-/// Liquid-glass toggle switch using `liquid_glass_widgets` (falling back to
-/// a crisp Apple-style pill switch when glass effects are disabled).
-class AppSwitch extends ConsumerWidget {
+/// Crisp Apple-style animated toggle switch (zero shader overhead).
+class AppSwitch extends StatelessWidget {
   const AppSwitch({
     super.key,
     required this.value,
@@ -227,84 +215,72 @@ class AppSwitch extends ConsumerWidget {
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
-    return ValueListenableBuilder(
-      valueListenable: GlassSettings.current,
-      builder: (context, settings, _) {
-        if (!settings.enabled) {
-          final enabled = onChanged != null;
-          return Semantics(
-            toggled: value,
-            enabled: enabled,
-            label: semanticLabel,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled ? () => onChanged!(!value) : null,
-              child: Opacity(
-                opacity: enabled ? 1.0 : 0.45,
-                child: AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  width: 50,
-                  height: 28,
-                  padding: const EdgeInsets.all(2.5),
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    final enabled = onChanged != null;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+
+    return Semantics(
+      toggled: value,
+      enabled: enabled,
+      label: semanticLabel,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => onChanged!(!value) : null,
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.45,
+            child: AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              width: 48,
+              height: 28,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: value ? silk.accentFill : silk.switchOff,
+                boxShadow: value
+                    ? [
+                        BoxShadow(
+                          color: silk.accentGlow.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: AnimatedAlign(
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  width: 23,
+                  height: 23,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: value
-                        ? scheme.primary
-                        : (dark
-                              ? Colors.white.withValues(alpha: .20)
-                              : Colors.black.withValues(alpha: .16)),
-                  ),
-                  child: AnimatedAlign(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    alignment: value
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: Container(
-                      width: 23,
-                      height: 23,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: .18),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1.5),
-                          ),
-                        ],
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1.5),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
-          );
-        }
-        return glass.GlassSwitch(
-          value: value,
-          onChanged: onChanged,
-          activeColor: scheme.primary,
-          width: 52,
-          height: 28,
-          quality: isSimulator ? glass.GlassQuality.minimal : null,
-          semanticLabel: semanticLabel,
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// Apple-style settings row with a liquid-glass toggle switch.
+/// Apple-style settings row with an animated toggle switch.
 class AppSwitchRow extends StatelessWidget {
   const AppSwitchRow({
     super.key,
@@ -334,8 +310,8 @@ class AppSwitchRow extends StatelessWidget {
   );
 }
 
-/// Liquid-glass slider powered by `liquid_glass_widgets`.
-class AppSlider extends ConsumerWidget {
+/// Lightweight Hi-Fi precision slider replacing shader-backed GlassSlider.
+class AppSlider extends StatelessWidget {
   const AppSlider({
     super.key,
     required this.value,
@@ -358,44 +334,40 @@ class AppSlider extends ConsumerWidget {
   final SemanticFormatterCallback? semanticFormatterCallback;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
-    return ValueListenableBuilder(
-      valueListenable: GlassSettings.current,
-      builder: (context, settings, _) {
-        if (!settings.enabled) {
-          return Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: label,
-            semanticFormatterCallback: semanticFormatterCallback,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          );
-        }
-        return glass.GlassSlider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: label,
-          activeColor: scheme.primary,
-          trackHeight: 6,
-          thumbRadius: 14,
-          quality: isSimulator ? glass.GlassQuality.minimal : null,
-          semanticFormatterCallback: semanticFormatterCallback,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        );
-      },
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 4.5,
+        activeTrackColor: silk.accent,
+        inactiveTrackColor: silk.fill,
+        thumbColor: Colors.white,
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 8.5,
+          elevation: 2.0,
+          pressedElevation: 3.5,
+        ),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+        overlayColor: silk.accentSoft,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
+      ),
+      child: Slider(
+        value: value.clamp(min, max),
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        semanticFormatterCallback: semanticFormatterCallback,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
     );
   }
 }
 
-/// Animated inset-glass segmented control replacing Material SegmentedButton.
+/// Animated Acoustic Silk segmented control with a luminous theme-tinted active
+/// pill and crisp text contrast.
 class AppSegmentedControl<T> extends StatelessWidget {
   const AppSegmentedControl({
     super.key,
@@ -410,9 +382,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final silk = context.silk;
     final index = options
         .indexWhere((o) => o.value == selected)
         .clamp(0, options.length - 1);
@@ -424,16 +394,9 @@ class AppSegmentedControl<T> extends StatelessWidget {
       height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: .07)
-            : Colors.black.withValues(alpha: .055),
+        color: silk.segmentTrack,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: .08)
-              : Colors.black.withValues(alpha: .05),
-          width: 0.7,
-        ),
+        border: Border.all(color: silk.separator, width: 0.7),
       ),
       child: IntrinsicWidth(
         child: Stack(
@@ -443,13 +406,23 @@ class AppSegmentedControl<T> extends StatelessWidget {
                 child: AnimatedAlign(
                   duration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
-                      : const Duration(milliseconds: 220),
+                      : const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
                   alignment: Alignment(alignmentX, 0),
                   child: FractionallySizedBox(
                     widthFactor: 1 / options.length,
                     heightFactor: 1,
-                    child: const AppGlass.inset(child: SizedBox.expand()),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: silk.chipActiveGradient,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: silk.chipActiveBorder,
+                          width: 0.85,
+                        ),
+                        boxShadow: silk.chipActiveShadows,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -477,11 +450,11 @@ class AppSegmentedControl<T> extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: option.value == selected
-                                    ? FontWeight.w600
+                                    ? FontWeight.w700
                                     : FontWeight.w500,
                                 color: option.value == selected
-                                    ? scheme.onSurface
-                                    : scheme.onSurfaceVariant,
+                                    ? silk.accentText
+                                    : silk.label2,
                               ),
                             ),
                           ),
@@ -498,7 +471,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
   }
 }
 
-/// Sleek Apple-style circular checkbox row replacing Material CheckboxListTile.
+/// Sleek Apple-style circular checkbox row.
 class AppCheckRow extends StatelessWidget {
   const AppCheckRow({
     super.key,
@@ -514,8 +487,7 @@ class AppCheckRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final silk = context.silk;
     return Semantics(
       checked: value,
       label: label,
@@ -535,27 +507,21 @@ class AppCheckRow extends StatelessWidget {
                 height: 21,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: value ? scheme.primary : Colors.transparent,
+                  color: value ? silk.accentFill : Colors.transparent,
                   border: Border.all(
-                    color: value
-                        ? scheme.primary
-                        : (dark
-                              ? Colors.white.withValues(alpha: .32)
-                              : Colors.black.withValues(alpha: .28)),
+                    color: value ? silk.accentFill : silk.separatorStrong,
                     width: 1.5,
                   ),
                 ),
                 child: value
-                    ? Icon(Icons.check, size: 14, color: scheme.onPrimary)
+                    ? const Icon(Icons.check, size: 14, color: Colors.white)
                     : null,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface,
-                  ),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: silk.label),
                 ),
               ),
             ],
@@ -566,7 +532,7 @@ class AppCheckRow extends StatelessWidget {
   }
 }
 
-/// Frosted glass capsule chip replacing Material ActionChip / InputChip.
+/// Acoustic Silk capsule chip with luminous theme-tinted selected state.
 class AppGlassChip extends StatelessWidget {
   const AppGlassChip({
     super.key,
@@ -585,57 +551,69 @@ class AppGlassChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return AppGlass.inset(
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        splashFactory: NoSplash.splashFactory,
-        splashColor: Colors.transparent,
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            14,
-            7,
-            onDeleted != null ? 8 : 14,
-            7,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected && theme.brightness == Brightness.dark
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: selected ? scheme.actionForeground : scheme.onSurface,
-                  ),
-                ),
-              ),
-              if (onDeleted != null) ...[
-                const SizedBox(width: 4),
-                Tooltip(
-                  message: deleteTooltip ?? '删除',
-                  child: InkResponse(
-                    radius: 14,
-                    onTap: onDeleted,
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        Icons.close,
-                        size: 14,
-                        color: scheme.onSurfaceVariant,
-                      ),
+    final silk = context.silk;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: selected ? silk.chipActiveGradient : null,
+        color: selected ? null : silk.fill2,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: selected ? silk.chipActiveBorder : silk.separator,
+          width: 0.9,
+        ),
+        boxShadow: selected ? silk.chipActiveShadows : null,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          splashFactory: NoSplash.splashFactory,
+          splashColor: Colors.transparent,
+          hoverColor: selected ? Colors.transparent : silk.fillHover,
+          highlightColor: silk.fillActive,
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              7,
+              onDeleted != null ? 8 : 14,
+              7,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? silk.accentText : silk.label,
                     ),
                   ),
                 ),
+                if (onDeleted != null) ...[
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: deleteTooltip ?? '删除',
+                    child: InkResponse(
+                      radius: 14,
+                      onTap: onDeleted,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.close,
+                          size: 14,
+                          color: selected ? silk.accentText : silk.label2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -643,7 +621,7 @@ class AppGlassChip extends StatelessWidget {
   }
 }
 
-/// Refined soft-glass entry card used in Playlists and Profile grids/lists.
+/// Refined entry card used in Playlists and Mine grids/lists.
 class AppEntryCard extends StatelessWidget {
   const AppEntryCard({
     super.key,

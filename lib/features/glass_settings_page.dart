@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/features/global_notifications.dart';
@@ -12,7 +13,7 @@ class GlassSettingsPage extends StatelessWidget {
       await GlassSettings.save();
     } catch (_) {
       if (context.mounted) {
-        GlobalNotifications.of(context).showMessage('保存液态玻璃设置失败，请重试');
+        GlobalNotifications.of(context).showMessage('保存磨砂质感设置失败，请重试');
       }
     }
   }
@@ -20,9 +21,8 @@ class GlassSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    return ValueListenableBuilder(
+    final silk = context.silk;
+    return ValueListenableBuilder<GlassSettings>(
       valueListenable: GlassSettings.current,
       builder: (context, settings, _) => LayoutBuilder(
         builder: (context, constraints) => ListView(
@@ -32,7 +32,7 @@ class GlassSettingsPage extends StatelessWidget {
               GlassCard(
                 radius: 20,
                 child: SizedBox(
-                  height: (constraints.maxHeight * .22).clamp(84.0, 126.0),
+                  height: (constraints.maxHeight * .24).clamp(96.0, 136.0),
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -41,38 +41,61 @@ class GlassSettingsPage extends StatelessWidget {
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: dark
-                                ? const [Color(0xff1e2436), Color(0xff2b1e2e)]
-                                : const [Color(0xffe7eefc), Color(0xfff7e8f0)],
+                            colors: silk.isDark
+                                ? [
+                                    Color.lerp(
+                                      const Color(0xff181722),
+                                      silk.accent,
+                                      0.18,
+                                    )!,
+                                    const Color(0xff201a28),
+                                  ]
+                                : [
+                                    Color.lerp(
+                                      const Color(0xfff4f1ec),
+                                      silk.accent,
+                                      0.12,
+                                    )!,
+                                    const Color(0xffece9f4),
+                                  ],
                           ),
                         ),
                         child: const SizedBox.expand(),
                       ),
-                      const FittedBox(
+                      FittedBox(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _PreviewOrb(size: 86, color: Color(0xffe88d5a)),
-                            SizedBox(width: 12),
-                            _PreviewOrb(size: 76, color: Color(0xff6b7de0)),
-                            SizedBox(width: 12),
-                            _PreviewOrb(size: 70, color: Color(0xff4db6ac)),
+                            _PreviewOrb(size: 86, color: silk.accent),
+                            const SizedBox(width: 14),
+                            const _PreviewOrb(
+                              size: 76,
+                              color: Color(0xff6b7de0),
+                            ),
+                            const SizedBox(width: 14),
+                            const _PreviewOrb(
+                              size: 70,
+                              color: Color(0xff4db6ac),
+                            ),
                           ],
                         ),
                       ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: AppGlass(
-                          radius: 24,
+                          radius: 20,
+                          tint: silk.frostBg,
+                          showRim: true,
                           child: SizedBox(
                             width: double.infinity,
                             height: 54,
                             child: Center(
                               child: Text(
-                                '液态玻璃预览',
+                                settings.enabled ? '毛玻璃质感预览' : '已切换为纯色表面',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
+                                  color: silk.label,
                                 ),
                               ),
                             ),
@@ -86,9 +109,10 @@ class GlassSettingsPage extends StatelessWidget {
               const SizedBox(height: 16),
             ],
             AppSection(
+              footer: '毛玻璃仅作用于顶栏、浮层与播放器等悬浮控件，保持列表高速流畅。',
               children: [
                 AppSwitchRow(
-                  title: const Text('启用液态玻璃'),
+                  title: const Text('启用毛玻璃'),
                   value: settings.enabled,
                   onChanged: (enabled) {
                     GlassSettings.current.value = GlassSettings(
@@ -112,15 +136,16 @@ class GlassSettingsPage extends StatelessWidget {
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w500,
                                 color: settings.enabled
-                                    ? scheme.onSurface
-                                    : scheme.onSurface.withValues(alpha: .42),
+                                    ? silk.label
+                                    : silk.label.withValues(alpha: .42),
                               ),
                             ),
                           ),
                           Text(
                             '${settings.intensity}%',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              color: silk.accentText,
+                              fontWeight: FontWeight.w700,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -133,7 +158,7 @@ class GlassSettingsPage extends StatelessWidget {
                         max: 100,
                         value: settings.intensity.toDouble(),
                         semanticFormatterCallback: (v) =>
-                            '液态玻璃强度 ${v.round()}%',
+                            '毛玻璃强度 ${v.round()}%',
                         onChanged: settings.enabled
                             ? (v) {
                                 final intensity = v.round();
@@ -151,15 +176,15 @@ class GlassSettingsPage extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '通透',
+                            '轻透',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              color: silk.label2,
                             ),
                           ),
                           Text(
-                            '磨砂',
+                            '浓磨砂',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              color: silk.label2,
                             ),
                           ),
                         ],

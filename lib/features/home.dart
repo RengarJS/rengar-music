@@ -8,6 +8,7 @@ import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/glass_settings_page.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 
 import 'dart:async';
 
@@ -913,18 +914,60 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 Row(
                   children: [
                     Expanded(child: searchEntry()),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
+                    ListenableBuilder(
+                      listenable: widget.themeController,
+                      builder: (context, _) {
+                        final activeSilk = AppSilkColors.resolve(
+                          widget.themeController.color,
+                          context.silk.brightness,
+                        );
+                        return InsetGlassIconButton(
+                          tooltip: '外观与主题色',
+                          onPressed: () => showMobileThemeSheet(
+                            context: context,
+                            themeController: widget.themeController,
+                          ),
+                          diameter: 44,
+                          target: const Size.square(50),
+                          icon: Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: activeSilk.accentGradient,
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: context.silk.isDark ? 0.55 : 0.9,
+                                ),
+                                width: 2,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: activeSilk.accentGlow.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 1.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 4),
                     InsetGlassIconButton(
                       tooltip: '设置',
                       onPressed: () =>
                           openPage('设置', settingsPage, showPlayer: false),
-                      diameter: 46,
-                      target: const Size.square(54),
-                      icon: Icon(SolarIconsOutline.settings, size: 24),
+                      diameter: 44,
+                      target: const Size.square(50),
+                      icon: const Icon(SolarIconsOutline.settings, size: 23),
                     ),
                   ],
                 ),
-                const SizedBox(height: 30),
+                const SizedBox(height: 26),
               ],
               const PortalAccountCard(),
               const SizedBox(height: 28),
@@ -1360,6 +1403,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                   trailing: AppGlass.inset(
                     child: BubbleMenuButton<String>(
                       tooltip: '选择${provider.name}音质',
+                      mobilePickerTitle: '${provider.name} 音质',
                       initialValue: music.qualityForPlatform(source, provider),
                       onSelected: (value) =>
                           music.selectPlatformQuality(source, provider, value),
@@ -1447,6 +1491,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 builder: (context, style, _) => AppListRow(
                   title: const Text('播放页样式'),
                   trailing: BubbleDropdown<PlayerStyle>(
+                    pickerTitle: '播放页样式',
                     value: style,
                     items: [
                       for (final option in PlayerStyle.values)
@@ -1480,6 +1525,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                 AppListRow(
                   title: const Text('无操作后隐藏'),
                   trailing: BubbleDropdown<int>(
+                    pickerTitle: '无操作后隐藏',
                     value: buttons.seconds,
                     items: [
                       for (final seconds in DuoMode.delays)
@@ -1515,7 +1561,7 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
       page: playbackSettings,
     );
     final glassSection = (
-      title: '液态玻璃',
+      title: '磨砂质感',
       icon: SolarIconsBold.layers,
       color: const Color(0xff4ba0b8),
       page: () => const GlassSettingsPage(),
@@ -1664,20 +1710,29 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           const Color(0xff6b6cb8),
                         ),
                         title: const Text('外观'),
-                        trailing: BubbleDropdown<ThemeMode>(
-                          key: const ValueKey('theme_mode_dropdown'),
-                          value: widget.themeController.mode,
-                          items: [
-                            for (final option in _themeModeOptions)
-                              DropdownMenuItem(
-                                value: option.mode,
-                                child: _themeModeLabel(
-                                  option.icon,
-                                  option.label,
-                                ),
-                              ),
-                          ],
-                          onChanged: widget.themeController.selectMode,
+                        trailing: Builder(
+                          builder: (context) {
+                            final savedMode = widget.themeController.mode;
+                            return BubbleDropdown<ThemeMode>(
+                              key: const ValueKey('theme_mode_dropdown'),
+                              pickerTitle: '外观',
+                              value: savedMode,
+                              onPreview: widget.themeController.selectMode,
+                              onCancel: () =>
+                                  widget.themeController.selectMode(savedMode),
+                              items: [
+                                for (final option in _themeModeOptions)
+                                  DropdownMenuItem(
+                                    value: option.mode,
+                                    child: _themeModeLabel(
+                                      option.icon,
+                                      option.label,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: widget.themeController.selectMode,
+                            );
+                          },
                         ),
                       ),
                       AppListRow(
@@ -1686,38 +1741,51 @@ class _MusicHomeState extends ConsumerState<MusicHome> {
                           const Color(0xffc99242),
                         ),
                         title: const Text('主题色'),
-                        trailing: BubbleDropdown<AppThemeColor>(
-                          key: const ValueKey('theme_color_dropdown'),
-                          value: widget.themeController.color,
-                          items: AppThemeColor.values
-                              .map(
-                                (color) => DropdownMenuItem(
-                                  value: color,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: color.seed,
-                                          border: Border.all(
-                                            color: Colors.white.withValues(
-                                              alpha: .35,
+                        trailing: Builder(
+                          builder: (context) {
+                            final savedColor = widget.themeController.color;
+                            final brightness = context.silk.brightness;
+                            return BubbleDropdown<AppThemeColor>(
+                              key: const ValueKey('theme_color_dropdown'),
+                              pickerTitle: '主题色',
+                              value: savedColor,
+                              onPreview: widget.themeController.select,
+                              onCancel: () =>
+                                  widget.themeController.select(savedColor),
+                              items: AppThemeColor.values
+                                  .map(
+                                    (color) => DropdownMenuItem(
+                                      value: color,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 13,
+                                            height: 13,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              gradient: AppSilkColors.resolve(
+                                                color,
+                                                brightness,
+                                              ).accentGradient,
+                                              border: Border.all(
+                                                color: Colors.white.withValues(
+                                                  alpha: .45,
+                                                ),
+                                                width: 0.9,
+                                              ),
                                             ),
-                                            width: 0.8,
                                           ),
-                                        ),
+                                          const SizedBox(width: 8),
+                                          Text(color.label),
+                                        ],
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(color.label),
-                                    ],
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: widget.themeController.select,
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: widget.themeController.select,
+                            );
+                          },
                         ),
                       ),
                       ...extraAppearanceRows,
@@ -1812,109 +1880,115 @@ class _SplitSettingsState extends State<_SplitSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final silk = context.silk;
     final activeSection = widget.sections[selected];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final sidebarWidth = (constraints.maxWidth * .28).clamp(192.0, 268.0);
+        final sidebarWidth = (constraints.maxWidth * .28).clamp(216.0, 268.0);
         return ColoredBox(
-          color: colors.surface,
+          color: silk.bg,
           child: Row(
             children: [
               Container(
                 width: sidebarWidth,
                 margin: const EdgeInsets.fromLTRB(12, 8, 0, 12),
                 child: GlassCard(
-                  radius: 22,
+                  radius: 20,
                   child: SingleChildScrollView(
                     primary: false,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 12,
                     ),
-                    child: LayoutBuilder(
-                      builder: (context, inner) => Stack(
-                        children: [
-                          AnimatedPositioned(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 240),
-                            curve: Curves.easeOutCubic,
-                            left: 0,
-                            right: 0,
-                            top: selected * _itemHeight + 3,
-                            height: _itemHeight - 6,
-                            child: IgnorePointer(
-                              child: AppGlass(
-                                key: const ValueKey(
-                                  'settings_sidebar_indicator',
+                    child: Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          left: 0,
+                          right: 0,
+                          top: selected * _itemHeight + 3,
+                          height: _itemHeight - 6,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              key: const ValueKey('settings_sidebar_indicator'),
+                              decoration: BoxDecoration(
+                                gradient: silk.navPillGradient,
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                  color: silk.navPillBorder,
+                                  width: 0.9,
                                 ),
-                                clear: true,
-                                radius: 13,
-                                capsules: [
-                                  Rect.fromLTWH(
-                                    0,
-                                    0,
-                                    inner.maxWidth,
-                                    _itemHeight - 6,
+                                boxShadow: silk.navPillShadows,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  width: 3,
+                                  height: 16,
+                                  margin: const EdgeInsets.only(left: 4),
+                                  decoration: BoxDecoration(
+                                    gradient: silk.accentGradient,
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
-                                ],
-                                child: const SizedBox.expand(),
+                                ),
                               ),
                             ),
                           ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final (index, section)
-                                  in widget.sections.indexed)
-                                SizedBox(
-                                  height: _itemHeight,
-                                  child: InsetGlassButton(
-                                    selected: selected == index,
-                                    border: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(13),
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final (index, section)
+                                in widget.sections.indexed)
+                              SizedBox(
+                                height: _itemHeight,
+                                child: InsetGlassButton(
+                                  selected: selected == index,
+                                  border: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                  onTap: () => select(index),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
                                     ),
-                                    onTap: () => select(index),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          SettingsIconBadge(
-                                            icon: section.icon,
-                                            color: section.color,
-                                            size: 28,
-                                            iconSize: 15,
-                                            radius: 8,
-                                          ),
-                                          const SizedBox(width: 11),
-                                          Expanded(
-                                            child: Text(
-                                              section.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: selected == index
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w500,
-                                                color: selected == index
-                                                    ? colors.onSurface
-                                                    : colors.onSurfaceVariant,
-                                              ),
+                                    child: Row(
+                                      children: [
+                                        SettingsIconBadge(
+                                          icon: section.icon,
+                                          color: section.color,
+                                          size: 28,
+                                          iconSize: 15,
+                                          radius: 8,
+                                        ),
+                                        const SizedBox(width: 11),
+                                        Expanded(
+                                          child: Text(
+                                            section.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: selected == index
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: selected == index
+                                                  ? silk.accentText
+                                                  : silk.label2,
                                             ),
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                        ],
-                      ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1928,7 +2002,7 @@ class _SplitSettingsState extends State<_SplitSettings> {
                     pages: [
                       MaterialPage<void>(
                         child: Scaffold(
-                          backgroundColor: colors.surface,
+                          backgroundColor: silk.bg,
                           body: _SettingsContent(
                             title: activeSection.title,
                             showHeader: true,

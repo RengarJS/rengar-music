@@ -1,18 +1,22 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
-import 'package:solar_icons/solar_icons.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/glass_settings.dart';
+import 'package:solar_icons/solar_icons.dart';
 
 extension GlassControlColors on ColorScheme {
   Color get actionForeground =>
       brightness == Brightness.dark ? onSurface : primary;
 }
 
-class AppGlass extends ConsumerWidget {
+/// Lightweight standard frosted glass surface (`BackdropFilter` + subtle
+/// translucent fill + hairline rim) for floating functional chrome ONLY.
+///
+/// Replaces GPU-heavy liquid refraction shaders with crisp, fast blur that
+/// gracefully degrades to solid tonal surfaces when frosted glass is disabled.
+class AppGlass extends StatelessWidget {
   const AppGlass({
     super.key,
     required this.child,
@@ -22,10 +26,21 @@ class AppGlass extends ConsumerWidget {
     this.clear = false,
     this.capsules,
     this.showRim,
+    this.luminous = false,
   });
 
-  const AppGlass.inset({Key? key, required Widget child})
-    : this(key: key, child: child, radius: 28, clear: true, capsules: const []);
+  const AppGlass.inset({
+    Key? key,
+    required Widget child,
+    bool luminous = false,
+  }) : this(
+         key: key,
+         child: child,
+         radius: 28,
+         clear: true,
+         capsules: const [],
+         luminous: luminous,
+       );
 
   factory AppGlass.insetIcon(Widget icon, {double diameter = 34}) => AppGlass(
     clear: true,
@@ -37,28 +52,19 @@ class AppGlass extends ConsumerWidget {
     ),
   );
 
-  /// Single source of truth for all modal, dialog, bottom sheet, side sheet,
-  /// dropdown, and popup glass backgrounds.
+  /// Single source of truth for modal, dialog, sheet, and popover backgrounds.
   static Color overlayTint(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return theme.dialogTheme.backgroundColor ??
-        (dark ? const Color(0xff242426) : const Color(0xfff9f9fb));
+    final silk = context.silk;
+    return silk.frostBgStrong;
   }
 
-  /// Subtle specular hairline rim around rounded liquid glass surfaces.
+  /// Crisp hairline rim for frosted chrome surfaces.
   static Color rimColor(BuildContext context, {Color? accent}) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final silk = context.silk;
     if (accent != null) {
-      return Color.lerp(
-        accent,
-        dark ? Colors.white : Colors.white,
-        dark ? .35 : .45,
-      )!.withValues(alpha: dark ? .30 : .42);
+      return accent.withValues(alpha: silk.isDark ? 0.34 : 0.26);
     }
-    return dark
-        ? Colors.white.withValues(alpha: .13)
-        : Colors.black.withValues(alpha: .08);
+    return silk.frostBorder;
   }
 
   final List<Rect>? capsules;
@@ -68,9 +74,18 @@ class AppGlass extends ConsumerWidget {
   final bool panel, clear;
   final bool? showRim;
 
+  /// When true on capsule surfaces, paints the luminous theme-tinted silk
+  /// active indicator (subtle accent wash + crisp tinted hairline + soft glow).
+  final bool luminous;
+
+  static double _blurSigma(GlassSettings settings) {
+    final raw = settings[GlassParameter.blur];
+    if (raw <= 0) return 0.0;
+    return (5.5 + math.sqrt(raw / 20.0) * 18.5).clamp(0.0, 24.0);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isSimulator = ref.watch(deviceInfoProvider).isSimulator;
+  Widget build(BuildContext context) {
     final drawRim =
         showRim ?? (capsules == null && !clear && panel && radius > 0);
     return Stack(
@@ -78,82 +93,70 @@ class AppGlass extends ConsumerWidget {
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: ValueListenableBuilder(
+            child: ValueListenableBuilder<GlassSettings>(
               valueListenable: GlassSettings.current,
-              builder: (context, settings, child) {
-                final theme = Theme.of(context);
-                final dark = theme.brightness == Brightness.dark;
-                final color =
-                    tint ??
-                    (panel ? overlayTint(context) : theme.colorScheme.surface);
-                if (!settings.enabled) {
-                  return DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: capsules == null ? color : null,
-                      border: capsules == null
-                          ? drawRim
-                                ? Border.all(
-                                    color: rimColor(context),
-                                    width: 0.85,
-                                  )
-                                : null
-                          : Border.all(
-                              color: theme.colorScheme.outline.withValues(
-                                alpha: .6,
-                              ),
-                              width: 0.9,
-                            ),
-                      borderRadius: BorderRadius.circular(radius),
-                    ),
-                    child: child,
-                  );
-                }
+              builder: (context, settings, _) {
+                final silk = context.silk;
+                final borderRadius = BorderRadius.circular(radius);
+
+                // Capsule indicators & tactile icon pills (never stack BackdropFilter).
                 if (capsules case final shapes?) {
                   return CustomPaint(
-                    painter: _InsetCapsules(
-                      shapes,
-                      dark,
-                      settings[GlassParameter.light] / 100,
+                    painter: _SilkCapsules(
+                      shapes: shapes,
+                      silk: silk,
+                      luminous: luminous,
+                      glassEnabled: settings.enabled,
+                      radius: radius,
                     ),
                   );
                 }
-                final opacity = 1 - settings[GlassParameter.transparency] / 100;
-                // Keep text on modal surfaces readable over underlying content.
+
+                final baseColor =
+                    tint ?? (panel ? silk.bgElevated : silk.frostBg);
+
+                if (!settings.enabled) {
+                  final solid = tint ?? (panel ? silk.bgElevated : silk.bgCell);
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: clear ? Colors.transparent : solid,
+                      border: drawRim
+                          ? Border.all(color: silk.separator, width: 0.8)
+                          : null,
+                      borderRadius: borderRadius,
+                    ),
+                  );
+                }
+
+                final opacityFactor =
+                    (1 - settings[GlassParameter.transparency] / 100)
+                        .clamp(0.0, 1.0);
                 final alpha = clear
                     ? 0.0
                     : panel
-                    ? .60 + .40 * opacity
-                    : opacity;
-                final optics = glass.LiquidGlassSettings(
-                  blur: settings[GlassParameter.blur].toDouble(),
-                  thickness: settings[GlassParameter.thickness].toDouble(),
-                  refractiveIndex: settings[GlassParameter.refraction] / 100,
-                  lightIntensity: settings[GlassParameter.light] / 100,
+                    ? (0.82 + 0.14 * opacityFactor).clamp(0.78, 0.96)
+                    : (0.70 + 0.24 * opacityFactor).clamp(0.64, 0.94);
+
+                final sigma = _blurSigma(settings);
+                final decoration = BoxDecoration(
+                  color: clear
+                      ? Colors.transparent
+                      : baseColor.withValues(alpha: alpha),
+                  borderRadius: borderRadius,
+                  border: drawRim
+                      ? Border.all(color: rimColor(context), width: 0.8)
+                      : null,
                 );
-                final surface = glass.AdaptiveGlass(
-                  // Simulator Metal cannot bind the premium shader's buffers.
-                  quality: isSimulator
-                      ? glass.GlassQuality.minimal
-                      : glass.GlassQuality.premium,
-                  shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
-                  settings: optics,
-                  child: ColoredBox(color: color.withValues(alpha: alpha)),
-                );
-                if (!drawRim) return surface;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    surface,
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(radius),
-                        border: Border.all(
-                          color: rimColor(context),
-                          width: 0.85,
-                        ),
-                      ),
-                    ),
-                  ],
+
+                final surface = DecoratedBox(decoration: decoration);
+                if (sigma <= 0.1) return surface;
+
+                return ClipRRect(
+                  borderRadius: borderRadius,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                    child: surface,
+                  ),
                 );
               },
             ),
@@ -182,18 +185,17 @@ class InsetGlassIconButton extends StatelessWidget {
   final Size target;
 
   static ButtonStyle style(BuildContext context, double diameter) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final silk = context.silk;
     return ButtonStyle(
       padding: const WidgetStatePropertyAll(EdgeInsets.zero),
       splashFactory: NoSplash.splashFactory,
       shape: WidgetStatePropertyAll(_InsetCircleBorder(diameter)),
       overlayColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) return Colors.transparent;
-        if (states.contains(WidgetState.pressed)) {
-          return primary.withValues(alpha: .15);
-        }
-        if (states.contains(WidgetState.focused)) {
-          return primary.withValues(alpha: .12);
+        if (states.contains(WidgetState.pressed)) return silk.fillActive;
+        if (states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.focused)) {
+          return silk.fillHover;
         }
         return Colors.transparent;
       }),
@@ -212,7 +214,7 @@ class InsetGlassIconButton extends StatelessWidget {
   );
 }
 
-// Keep Material ink inside the recess without shrinking the hit target.
+// Keep Material ink inside the circular pill without shrinking the hit target.
 class _InsetCircleBorder extends CircleBorder {
   const _InsetCircleBorder(this.diameter, {super.side, super.eccentricity});
 
@@ -247,39 +249,47 @@ class InsetGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final silk = context.silk;
     return InkWell(
       onTap: onTap,
       customBorder: border,
       mouseCursor: SystemMouseCursors.click,
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
-      hoverColor: selected
-          ? Colors.transparent
-          : (dark
-                ? Colors.white.withValues(alpha: .04)
-                : Colors.black.withValues(alpha: .03)),
-      highlightColor: dark
-          ? Colors.white.withValues(alpha: .07)
-          : Colors.black.withValues(alpha: .05),
+      hoverColor: selected ? Colors.transparent : silk.fillHover,
+      highlightColor: silk.fillActive,
       child: child,
     );
   }
 }
 
-class _InsetCapsules extends CustomPainter {
-  const _InsetCapsules(this.shapes, this.dark, this.light);
-  final bool dark;
-  final double light;
+/// GPU-lightweight painter for Acoustic Silk capsules:
+/// - `luminous: true` paints the glowing theme-tinted silk active indicator
+///   (replaces old murky inset refraction or stark black pills).
+/// - `luminous: false` paints a clean, crisp tonal pill / circular icon well.
+class _SilkCapsules extends CustomPainter {
+  const _SilkCapsules({
+    required this.shapes,
+    required this.silk,
+    required this.luminous,
+    required this.glassEnabled,
+    required this.radius,
+  });
+
   final List<Rect> shapes;
+  final AppSilkColors silk;
+  final bool luminous;
+  final bool glassEnabled;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rects = shapes.isEmpty ? [Offset.zero & size] : shapes;
     final path = Path();
-    for (final rect in shapes.isEmpty ? [Offset.zero & size] : shapes) {
-      path.addRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
-      );
+    for (final rect in rects) {
+      final r = math.min(radius, rect.shortestSide / 2);
+      path.addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
     }
     if (shapes.length == 2) {
       final left = shapes.first.center.dx < shapes.last.center.dx
@@ -289,9 +299,10 @@ class _InsetCapsules extends CustomPainter {
       final gap = right.left - left.right;
       final r = left.shortestSide.clamp(0.0, right.shortestSide) / 2;
       if (gap < r && gap > -2 * r) {
-        final a = left.right - left.height / 2,
-            b = right.left + right.height / 2;
-        final x = (a + b) / 2, y = size.height / 2;
+        final a = left.right - left.height / 2;
+        final b = right.left + right.height / 2;
+        final x = (a + b) / 2;
+        final y = size.height / 2;
         final neck = r * ((r - gap) / (2 * r)).clamp(0.0, 1.0);
         final dx = (b - a) / 4;
         path
@@ -304,43 +315,60 @@ class _InsetCapsules extends CustomPainter {
           ..close();
       }
     }
-    // Paint the merged selection once so overlapping tabs share the same tint.
-    final outside = Path.combine(
-      PathOperation.difference,
-      Path()..addRect((Offset.zero & size).inflate(16)),
-      path,
-    );
-    canvas.save();
-    canvas.clipPath(path);
-    canvas.drawPaint(
-      Paint()..color = dark ? const Color(0x24ffffff) : const Color(0xe6ffffff),
-    );
-    void inset(double dy, double sigma, Color color) {
-      canvas.drawPath(
-        outside.shift(Offset(0, dy)),
-        Paint()
-          ..color = color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
+
+    final bounds = path.getBounds();
+    if (bounds.isEmpty) return;
+
+    if (luminous) {
+      // Soft luminous theme-tinted silk active capsule.
+      canvas.drawShadow(
+        path,
+        silk.accentGlow.withValues(alpha: silk.isDark ? 0.34 : 0.24),
+        6.0,
+        true,
       );
+      canvas.drawPath(
+        path,
+        Paint()..shader = silk.chipActiveGradient.createShader(bounds),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..color = silk.chipActiveBorder,
+      );
+      return;
     }
 
-    inset(2, 3, Colors.black.withValues(alpha: dark ? .58 : .15));
-    inset(.8, .75, Colors.black.withValues(alpha: dark ? .42 : .10));
-    inset(-1.3, 1, Colors.white.withValues(alpha: light * (dark ? .38 : 1)));
-    canvas.restore();
+    // Crisp neutral tactile pill / circular icon button surface.
+    final fill = glassEnabled
+        ? (silk.isDark
+              ? Colors.white.withValues(alpha: 0.085)
+              : Colors.white.withValues(alpha: 0.84))
+        : silk.fill2;
+    final border = glassEnabled ? silk.frostBorder : silk.separator;
+    canvas.drawPath(path, Paint()..color = fill);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = border,
+    );
   }
 
   @override
-  bool shouldRepaint(_InsetCapsules old) =>
-      shapes != old.shapes || dark != old.dark || light != old.light;
+  bool shouldRepaint(_SilkCapsules old) =>
+      shapes != old.shapes ||
+      silk != old.silk ||
+      luminous != old.luminous ||
+      glassEnabled != old.glassEnabled ||
+      radius != old.radius;
 }
 
-/// Reusable convex / raised glass surface matching the top-down lighting used
-/// by recessed [AppGlass.inset] capsules.
-///
-/// Draws layered outer drop shadows, a translucent dome sheen, inner bevel
-/// highlights, and a directional specular rim without stacking backdrop
-/// shaders, so it stays crisp and lightweight inside lists and [GlassCard]s.
+/// Lightweight elevated tonal squircle / pill container for icons and badges.
+/// Preserves the public [RaisedGlass] API without expensive blur shaders.
 class RaisedGlass extends StatelessWidget {
   const RaisedGlass({
     super.key,
@@ -355,7 +383,6 @@ class RaisedGlass extends StatelessWidget {
     this.borderWidth = 0.85,
   });
 
-  /// Convenience constructor for square/squircle or circular raised glass icons.
   factory RaisedGlass.icon(
     Widget icon, {
     Key? key,
@@ -384,132 +411,71 @@ class RaisedGlass extends StatelessWidget {
   final double radius;
   final Color? tint;
   final Color? accent;
-
-  /// Scales outer drop shadow and inner bevel depth (typically 0.5–1.5).
   final double elevation;
   final double borderWidth;
-
-  List<BoxShadow> _shadows(bool dark, double light, double elev) {
-    if (elev <= 0) return const [];
-    if (dark) {
-      return [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: (.46 * elev).clamp(0, 1)),
-          blurRadius: 6.5 * elev,
-          offset: Offset(0, 2.8 * elev),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: (.34 * elev).clamp(0, 1)),
-          blurRadius: 2.0 * elev,
-          offset: Offset(0, 1.0 * elev),
-        ),
-        if (accent != null)
-          BoxShadow(
-            color: accent!.withValues(alpha: (.18 * elev).clamp(0, 1)),
-            blurRadius: 5.5 * elev,
-            offset: Offset(0, 2.2 * elev),
-          ),
-      ];
-    }
-    return [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: (.10 * elev).clamp(0, 1)),
-        blurRadius: 5.5 * elev,
-        offset: Offset(0, 2.2 * elev),
-      ),
-      BoxShadow(
-        color: Colors.black.withValues(alpha: (.08 * elev).clamp(0, 1)),
-        blurRadius: 1.8 * elev,
-        offset: Offset(0, .9 * elev),
-      ),
-      if (accent != null)
-        BoxShadow(
-          color: accent!.withValues(alpha: (.16 * elev).clamp(0, 1)),
-          blurRadius: 6.0 * elev,
-          offset: Offset(0, 2.4 * elev),
-        ),
-      BoxShadow(
-        color: Colors.white.withValues(alpha: (.85 * light).clamp(0, 1)),
-        blurRadius: 1.5 * elev,
-        offset: Offset(0, -.8 * elev),
-      ),
-    ];
-  }
-
-  Color _resolveBaseColor(bool dark, bool glassEnabled) {
-    if (tint != null) return tint!;
-    if (accent != null) {
-      if (!glassEnabled) return accent!.withValues(alpha: dark ? .16 : .11);
-      return dark
-          ? Color.alphaBlend(
-              accent!.withValues(alpha: .20),
-              const Color(0xff2c2c30).withValues(alpha: .84),
-            )
-          : Color.alphaBlend(
-              accent!.withValues(alpha: .10),
-              Colors.white.withValues(alpha: .92),
-            );
-    }
-    if (!glassEnabled) {
-      return dark
-          ? Colors.white.withValues(alpha: .075)
-          : Colors.black.withValues(alpha: .048);
-    }
-    return dark
-        ? Colors.white.withValues(alpha: .12)
-        : Colors.white.withValues(alpha: .88);
-  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<GlassSettings>(
       valueListenable: GlassSettings.current,
       builder: (context, settings, _) {
-        final dark = Theme.of(context).brightness == Brightness.dark;
-        final light = (settings[GlassParameter.light] / 100).clamp(0.0, 1.0);
+        final silk = context.silk;
+        final dark = silk.isDark;
         final elev = elevation.clamp(0.0, 2.0);
         final borderRadius = BorderRadius.circular(radius);
-        final baseColor = _resolveBaseColor(dark, settings.enabled);
+
+        final Color baseTop;
+        final Color baseBottom;
+        if (tint != null) {
+          baseTop = tint!;
+          baseBottom = tint!;
+        } else if (accent != null) {
+          baseTop = dark
+              ? Color.lerp(silk.bgElevated, accent, 0.24)!
+              : Color.lerp(Colors.white, accent, 0.14)!;
+          baseBottom = dark
+              ? Color.lerp(silk.bgCell, accent, 0.14)!
+              : Color.lerp(silk.bgGrouped, accent, 0.08)!;
+        } else {
+          baseTop = dark ? silk.bgElevated : Colors.white;
+          baseBottom = dark ? silk.bgCell : silk.bgGrouped;
+        }
+
+        final borderColor = accent != null
+            ? accent!.withValues(alpha: dark ? 0.30 : 0.22)
+            : silk.separator;
+
+        final shadows = (settings.enabled && elev > 0)
+            ? [
+                BoxShadow(
+                  color: (accent ?? Colors.black).withValues(
+                    alpha: (dark ? 0.28 : 0.08) * elev.clamp(0.0, 1.3),
+                  ),
+                  blurRadius: 8 * elev,
+                  offset: Offset(0, 2.5 * elev),
+                ),
+              ]
+            : const <BoxShadow>[];
+
         final content = padding != null
             ? Padding(padding: padding!, child: child)
             : child;
 
-        final body = settings.enabled
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  color: baseColor,
-                  borderRadius: borderRadius,
-                  boxShadow: _shadows(dark, light, elev),
-                ),
-                child: CustomPaint(
-                  painter: _RaisedGlassPainter(
-                    radius: radius,
-                    dark: dark,
-                    light: light,
-                    elevation: elev,
-                    borderWidth: borderWidth,
-                    accent: accent,
-                  ),
-                  child: content,
-                ),
-              )
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  color: baseColor,
-                  borderRadius: borderRadius,
-                  border: borderWidth > 0
-                      ? Border.all(
-                          color: accent != null
-                              ? accent!.withValues(alpha: dark ? .26 : .18)
-                              : (dark
-                                    ? Colors.white.withValues(alpha: .11)
-                                    : Colors.black.withValues(alpha: .075)),
-                          width: borderWidth,
-                        )
-                      : null,
-                ),
-                child: content,
-              );
+        final body = DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [baseTop, baseBottom],
+            ),
+            borderRadius: borderRadius,
+            border: borderWidth > 0
+                ? Border.all(color: borderColor, width: borderWidth)
+                : null,
+            boxShadow: shadows,
+          ),
+          child: content,
+        );
 
         if (width != null || height != null) {
           return SizedBox(width: width, height: height, child: body);
@@ -520,172 +486,7 @@ class RaisedGlass extends StatelessWidget {
   }
 }
 
-class _RaisedGlassPainter extends CustomPainter {
-  const _RaisedGlassPainter({
-    required this.radius,
-    required this.dark,
-    required this.light,
-    required this.elevation,
-    required this.borderWidth,
-    this.accent,
-  });
-
-  final double radius;
-  final bool dark;
-  final double light;
-  final double elevation;
-  final double borderWidth;
-  final Color? accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-    final effectiveRadius = math.min(radius, size.shortestSide / 2);
-    final shapePath = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(effectiveRadius)),
-      );
-
-    canvas.save();
-    canvas.clipPath(shapePath);
-
-    // 1. Vertical convex dome gradient (bright top catchlight -> subtle bottom shade).
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(
-              alpha: (light * (dark ? .26 : .92)).clamp(0, 1),
-            ),
-            Colors.white.withValues(
-              alpha: (light * (dark ? .07 : .28)).clamp(0, 1),
-            ),
-            Colors.transparent,
-            Colors.black.withValues(
-              alpha: ((dark ? .28 : .08) * elevation).clamp(0, 1),
-            ),
-          ],
-          stops: const [0, .38, .62, 1],
-        ).createShader(rect),
-    );
-
-    // 2. Curved upper liquid-lens gloss near the top face of the dome.
-    final glossRect = Rect.fromLTWH(
-      size.width * .12,
-      size.height * .05,
-      size.width * .76,
-      size.height * .44,
-    );
-    canvas.drawOval(
-      glossRect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.5),
-          radius: 0.9,
-          colors: [
-            Colors.white.withValues(
-              alpha: (light * (dark ? .20 : .62)).clamp(0, 1),
-            ),
-            Colors.white.withValues(alpha: 0),
-          ],
-        ).createShader(glossRect),
-    );
-
-    // 3. Inner bevel (inverse of _InsetCapsules: bright top edge, shaded bottom edge).
-    final outside = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(rect.inflate(16)),
-      shapePath,
-    );
-    void innerBevel(double dy, double sigma, Color color) {
-      canvas.drawPath(
-        outside.shift(Offset(0, dy)),
-        Paint()
-          ..color = color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
-      );
-    }
-
-    innerBevel(
-      1.2,
-      0.9,
-      Colors.white.withValues(alpha: (light * (dark ? .55 : 1.0)).clamp(0, 1)),
-    );
-    innerBevel(
-      -1.3,
-      1.5,
-      Colors.black.withValues(
-        alpha: ((dark ? .48 : .14) * elevation).clamp(0, 1),
-      ),
-    );
-    // Subtle lower-lip internal refraction bounce.
-    innerBevel(
-      -0.5,
-      0.45,
-      (accent ?? Colors.white).withValues(
-        alpha: (light * (dark ? .16 : .20)).clamp(0, 1),
-      ),
-    );
-
-    canvas.restore();
-
-    // 4. Directional specular rim stroke (bright top lip -> deeper lower lip).
-    if (borderWidth > 0) {
-      final strokeRect = rect.deflate(borderWidth / 2);
-      final strokeRadius = math.max(0.0, effectiveRadius - borderWidth / 2);
-      final strokeRRect = RRect.fromRectAndRadius(
-        strokeRect,
-        Radius.circular(strokeRadius),
-      );
-      final bottomEdgeColor = accent != null
-          ? Color.lerp(
-              accent!,
-              Colors.black,
-              dark ? .15 : .25,
-            )!.withValues(alpha: dark ? .40 : .28)
-          : Colors.black.withValues(alpha: dark ? .38 : .16);
-      final midEdgeColor = accent != null
-          ? accent!.withValues(alpha: dark ? .28 : .20)
-          : (dark
-                ? Colors.white.withValues(alpha: .14)
-                : Colors.black.withValues(alpha: .08));
-
-      canvas.drawRRect(
-        strokeRRect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = borderWidth
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.white.withValues(
-                alpha: (light * (dark ? .48 : .95)).clamp(0, 1),
-              ),
-              midEdgeColor,
-              bottomEdgeColor,
-            ],
-            stops: const [0, .48, 1],
-          ).createShader(rect),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RaisedGlassPainter old) =>
-      radius != old.radius ||
-      dark != old.dark ||
-      light != old.light ||
-      elevation != old.elevation ||
-      borderWidth != old.borderWidth ||
-      accent != old.accent;
-}
-
-/// Unified Apple Liquid Glass alert dialog used everywhere across the app.
+/// Unified frosted alert dialog used across the app.
 class GlassAlertDialog extends StatelessWidget {
   const GlassAlertDialog({
     super.key,
@@ -707,8 +508,7 @@ class GlassAlertDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final silk = context.silk;
     final hasTitle = title != null;
     final hasContent = content != null;
     final hasActions = actions != null && actions!.isNotEmpty;
@@ -726,7 +526,7 @@ class GlassAlertDialog extends StatelessWidget {
             ),
         child: DefaultTextStyle(
           style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-            color: scheme.onSurface.withValues(alpha: .88),
+            color: silk.label.withValues(alpha: .88),
             height: 1.5,
           ),
           child: content!,
@@ -748,13 +548,7 @@ class GlassAlertDialog extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(26),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: dark ? .45 : .14),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
-              ),
-            ],
+            boxShadow: silk.popoverShadows,
           ),
           child: AppGlass(
             radius: 26,
@@ -781,7 +575,7 @@ class GlassAlertDialog extends StatelessWidget {
                                     fontSize: 18,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: -0.2,
-                                    color: scheme.onSurface,
+                                    color: silk.label,
                                   ),
                           child: title!,
                         ),
@@ -809,9 +603,8 @@ class GlassAlertDialog extends StatelessWidget {
   }
 }
 
-/// Clean Apple inset-grouped surface card for scrolling content sections.
-/// Keeps content crisp and avoids glass-on-glass refraction conflicts with
-/// interactive glass controls inside.
+/// Clean porcelain / obsidian inset-grouped surface card for content sections.
+/// Never applies backdrop blur inside scrollable lists.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -821,7 +614,7 @@ class GlassCard extends StatelessWidget {
     this.color,
     this.elevation,
     this.shape,
-    this.radius = 18,
+    this.radius = 16,
   });
 
   final Widget child;
@@ -834,10 +627,8 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final bg = color ?? scheme.surfaceContainerLow;
+    final silk = context.silk;
+    final bg = color ?? silk.bgCell;
     final borderRadius = shape is RoundedRectangleBorder
         ? (shape as RoundedRectangleBorder).borderRadius
         : BorderRadius.circular(radius);
@@ -846,17 +637,12 @@ class GlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: borderRadius,
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: .08)
-              : Colors.black.withValues(alpha: .06),
-          width: 0.75,
-        ),
-        boxShadow: dark
+        border: Border.all(color: silk.separator, width: 0.75),
+        boxShadow: silk.isDark
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: .03),
+                  color: const Color(0xff18120c).withValues(alpha: .035),
                   blurRadius: 12,
                   offset: const Offset(0, 2),
                 ),
@@ -875,7 +661,11 @@ class GlassCard extends StatelessWidget {
 
 enum _GlassButtonVariant { primary, secondary, destructive, ghost }
 
-/// Unified Apple Liquid Glass button system replacing raw Material buttons.
+/// Unified Acoustic Silk button system:
+/// - `primary`: luminous theme-gradient pill with soft glow and crisp white ink.
+/// - `secondary`: tonal surface pill with subtle hairline border.
+/// - `destructive`: crimson-tinted tonal pill with accessible red ink.
+/// - `ghost`: clean borderless action button.
 class GlassButton extends StatefulWidget {
   const GlassButton.primary({
     super.key,
@@ -943,24 +733,19 @@ class _GlassButtonState extends State<GlassButton> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final silk = context.silk;
     final enabled = widget.onPressed != null;
     final pad = widget.compact
-        ? const EdgeInsets.symmetric(horizontal: 13, vertical: 7)
+        ? const EdgeInsets.symmetric(horizontal: 14, vertical: 7)
         : const EdgeInsets.symmetric(horizontal: 18, vertical: 10);
     final minHeight = widget.compact ? 34.0 : 40.0;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(widget.radius),
-    );
+    final borderRadius = BorderRadius.circular(widget.radius);
+    final shape = RoundedRectangleBorder(borderRadius: borderRadius);
 
     if (widget._variant == _GlassButtonVariant.ghost) {
       final fg =
           widget.foregroundColor ??
-          (enabled
-              ? scheme.onSurfaceVariant
-              : scheme.onSurfaceVariant.withValues(alpha: .42));
+          (enabled ? silk.label2 : silk.label2.withValues(alpha: .42));
       final style = ButtonStyle(
         foregroundColor: WidgetStatePropertyAll(fg),
         backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -981,16 +766,8 @@ class _GlassButtonState extends State<GlassButton> {
         ),
         overlayColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return Colors.transparent;
-          if (states.contains(WidgetState.pressed)) {
-            return dark
-                ? Colors.white.withValues(alpha: .10)
-                : Colors.black.withValues(alpha: .07);
-          }
-          if (states.contains(WidgetState.hovered)) {
-            return dark
-                ? Colors.white.withValues(alpha: .06)
-                : Colors.black.withValues(alpha: .04);
-          }
+          if (states.contains(WidgetState.pressed)) return silk.fillActive;
+          if (states.contains(WidgetState.hovered)) return silk.fillHover;
           return Colors.transparent;
         }),
       );
@@ -1010,19 +787,13 @@ class _GlassButtonState extends State<GlassButton> {
 
     final isPrimary = widget._variant == _GlassButtonVariant.primary;
     final isDestructive = widget._variant == _GlassButtonVariant.destructive;
-    final red = dark ? const Color(0xffff6961) : const Color(0xffd93025);
     final fgColor =
         widget.foregroundColor ??
         (isPrimary
-            ? scheme.actionForeground
+            ? Colors.white
             : isDestructive
-            ? red
-            : scheme.onSurface);
-    final pressAccent = isPrimary
-        ? scheme.primary
-        : isDestructive
-        ? red
-        : (dark ? Colors.white : Colors.black);
+            ? silk.red
+            : silk.label);
     final buttonHeight = widget.compact ? 34.0 : 42.0;
 
     final style = ButtonStyle(
@@ -1036,7 +807,7 @@ class _GlassButtonState extends State<GlassButton> {
         Size(widget.expanded ? double.infinity : 0, buttonHeight),
       ),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: const WidgetStatePropertyAll(StadiumBorder()),
+      shape: WidgetStatePropertyAll(shape),
       textStyle: WidgetStatePropertyAll(
         TextStyle(
           fontSize: widget.compact ? 13.5 : 14.5,
@@ -1047,14 +818,18 @@ class _GlassButtonState extends State<GlassButton> {
       overlayColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) return Colors.transparent;
         if (states.contains(WidgetState.pressed)) {
-          return pressAccent.withValues(
-            alpha: isPrimary || isDestructive ? .14 : (dark ? .10 : .07),
-          );
+          return isPrimary
+              ? Colors.white.withValues(alpha: .16)
+              : isDestructive
+              ? silk.red.withValues(alpha: .16)
+              : silk.fillActive;
         }
         if (states.contains(WidgetState.hovered)) {
-          return pressAccent.withValues(
-            alpha: isPrimary || isDestructive ? .07 : (dark ? .06 : .04),
-          );
+          return isPrimary
+              ? Colors.white.withValues(alpha: .08)
+              : isDestructive
+              ? silk.red.withValues(alpha: .08)
+              : silk.fillHover;
         }
         return Colors.transparent;
       }),
@@ -1073,12 +848,49 @@ class _GlassButtonState extends State<GlassButton> {
             child: widget.label,
           );
 
-    final glassSurface = AppGlass(
-      clear: true,
-      radius: widget.radius,
-      capsules: const [],
-      child: button,
-    );
+    final BoxDecoration surfaceDecoration;
+    if (isPrimary) {
+      surfaceDecoration = BoxDecoration(
+        gradient: silk.primaryButtonGradient,
+        borderRadius: borderRadius,
+        boxShadow: enabled
+            ? [
+                BoxShadow(
+                  color: silk.accentGlow.withValues(alpha: 0.36),
+                  blurRadius: 16,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      );
+    } else if (isDestructive) {
+      surfaceDecoration = BoxDecoration(
+        color: silk.red.withValues(alpha: silk.isDark ? 0.16 : 0.10),
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: silk.red.withValues(alpha: silk.isDark ? 0.32 : 0.24),
+          width: 0.85,
+        ),
+      );
+    } else {
+      surfaceDecoration = BoxDecoration(
+        color: silk.isDark
+            ? Colors.white.withValues(alpha: 0.085)
+            : Colors.white.withValues(alpha: 0.88),
+        borderRadius: borderRadius,
+        border: Border.all(color: silk.separator, width: 0.85),
+        boxShadow: silk.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xff18120c).withValues(alpha: 0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      );
+    }
 
     final animated = Listener(
       onPointerDown: enabled ? (_) => _setPressed(true) : null,
@@ -1093,7 +905,7 @@ class _GlassButtonState extends State<GlassButton> {
         child: AnimatedOpacity(
           opacity: enabled ? 1.0 : 0.45,
           duration: const Duration(milliseconds: 140),
-          child: glassSurface,
+          child: DecoratedBox(decoration: surfaceDecoration, child: button),
         ),
       ),
     );
@@ -1112,7 +924,7 @@ class GlassPlayAllButton extends StatelessWidget {
   Widget build(BuildContext context) => GlassButton.primary(
     compact: true,
     onPressed: onPressed,
-    icon: const Icon(SolarIconsBold.play, size: 16),
+    icon: const Icon(SolarIconsBold.play, size: 15),
     label: const Text('播放全部'),
   );
 }
@@ -1126,7 +938,7 @@ SnackBar glassSnackBar({required Widget content}) => SnackBar(
     builder: (context) {
       final colors = Theme.of(context).colorScheme;
       return AppGlass(
-        radius: 20,
+        radius: 18,
         panel: true,
         tint: colors.inverseSurface,
         child: Padding(

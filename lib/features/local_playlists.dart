@@ -1,6 +1,7 @@
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 import 'package:rengar_music/core/local_audio.dart';
 import 'package:rengar_music/features/global_notifications.dart';
@@ -109,84 +110,129 @@ class LocalPlaylists extends StatelessWidget {
     if (index < 0) return;
     final isFirst = index == 0;
     final isLast = index == cloud.length - 1;
-    final action = await showContextMenu<_PlaylistAction>(
-      context: context,
-      globalPosition: globalPosition,
-      items: [
-        PopupMenuItem(
-          value: _PlaylistAction.first,
-          enabled: !isFirst,
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(SolarIconsOutline.doubleAltArrowUp, size: 20),
-              SizedBox(width: 16),
-              Text('置顶'),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: _PlaylistAction.up,
-          enabled: !isFirst,
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(SolarIconsOutline.arrowUp, size: 20),
-              SizedBox(width: 16),
-              Text('上移'),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: _PlaylistAction.down,
-          enabled: !isLast,
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(SolarIconsOutline.arrowDown, size: 20),
-              SizedBox(width: 16),
-              Text('下移'),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: _PlaylistAction.last,
-          enabled: !isLast,
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(SolarIconsOutline.doubleAltArrowDown, size: 20),
-              SizedBox(width: 16),
-              Text('移到最后'),
-            ],
-          ),
-        ),
-        if (!playlist.isFavorites && !playlist.isLocal) ...[
-          const PopupMenuItem(
+    final _PlaylistAction? action;
+    if (isMobileDevice(context)) {
+      action = await showMobileActionSheet<_PlaylistAction>(
+        context: context,
+        title: playlist.name,
+        actions: [
+          if (!isFirst) ...[
+            const MobileActionSheetItem(
+              value: _PlaylistAction.first,
+              label: '置顶',
+              icon: SolarIconsOutline.doubleAltArrowUp,
+            ),
+            const MobileActionSheetItem(
+              value: _PlaylistAction.up,
+              label: '上移',
+              icon: SolarIconsOutline.arrowUp,
+            ),
+          ],
+          if (!isLast) ...[
+            const MobileActionSheetItem(
+              value: _PlaylistAction.down,
+              label: '下移',
+              icon: SolarIconsOutline.arrowDown,
+            ),
+            const MobileActionSheetItem(
+              value: _PlaylistAction.last,
+              label: '移到最后',
+              icon: SolarIconsOutline.doubleAltArrowDown,
+            ),
+          ],
+          const MobileActionSheetItem(
             value: _PlaylistAction.edit,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(SolarIconsOutline.pen2, size: 20),
-                SizedBox(width: 16),
-                Text('编辑'),
-              ],
-            ),
+            label: '编辑',
+            icon: SolarIconsOutline.pen2,
           ),
-          const PopupMenuItem(
+          const MobileActionSheetItem(
             value: _PlaylistAction.delete,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(SolarIconsOutline.trashBinMinimalistic, size: 20),
-                SizedBox(width: 16),
-                Text('删除歌单'),
-              ],
-            ),
+            label: '删除歌单',
+            icon: SolarIconsOutline.trashBinMinimalistic,
+            destructive: true,
           ),
         ],
-      ],
-    );
+      );
+    } else {
+      action = await showContextMenu<_PlaylistAction>(
+        context: context,
+        globalPosition: globalPosition,
+        items: [
+          PopupMenuItem(
+            value: _PlaylistAction.first,
+            enabled: !isFirst,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(SolarIconsOutline.doubleAltArrowUp, size: 20),
+                SizedBox(width: 16),
+                Text('置顶'),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: _PlaylistAction.up,
+            enabled: !isFirst,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(SolarIconsOutline.arrowUp, size: 20),
+                SizedBox(width: 16),
+                Text('上移'),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: _PlaylistAction.down,
+            enabled: !isLast,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(SolarIconsOutline.arrowDown, size: 20),
+                SizedBox(width: 16),
+                Text('下移'),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: _PlaylistAction.last,
+            enabled: !isLast,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(SolarIconsOutline.doubleAltArrowDown, size: 20),
+                SizedBox(width: 16),
+                Text('移到最后'),
+              ],
+            ),
+          ),
+          if (!playlist.isFavorites && !playlist.isLocal) ...[
+            const PopupMenuItem(
+              value: _PlaylistAction.edit,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(SolarIconsOutline.pen2, size: 20),
+                  SizedBox(width: 16),
+                  Text('编辑'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: _PlaylistAction.delete,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(SolarIconsOutline.trashBinMinimalistic, size: 20),
+                  SizedBox(width: 16),
+                  Text('删除歌单'),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     if (action == null || !context.mounted) return;
     switch (action) {
       case _PlaylistAction.first:

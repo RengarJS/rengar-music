@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -43,16 +44,19 @@ class MusicSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final silk = context.silk;
     final selected = providers
         .where((p) => p.id == selectedProvider)
         .firstOrNull;
     final field = Container(
-      height: compact ? 34 : 54,
+      height: compact ? 34 : 50,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(
-          alpha: compact ? .72 : .16,
+        color: compact ? silk.fill2 : silk.bgCell,
+        borderRadius: BorderRadius.circular(compact ? 999 : 18),
+        border: Border.all(
+          color: silk.separator,
+          width: 0.85,
         ),
-        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
@@ -120,6 +124,7 @@ class MusicSearchBar extends StatelessWidget {
           else
             BubbleMenuButton<String>(
               tooltip: selected == null ? '搜索插件未配置' : '切换搜索平台',
+              mobilePickerTitle: '切换搜索平台',
               enabled: providers.isNotEmpty,
               initialValue: selected?.id,
               onSelected: onPlatformSelected,
@@ -273,10 +278,30 @@ class MusicSearchBar extends StatelessWidget {
     }
     if (compact) return field;
     final focus = focusNode;
-    Widget surface(bool active) => AppGlass(
-      radius: 18,
-      tint: active ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-      panel: active,
+    Widget surface(bool active) => DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: active
+            ? Border.all(color: silk.accent.withValues(alpha: 0.55), width: 1.2)
+            : null,
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: silk.accentGlow.withValues(alpha: 0.16),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : silk.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xff18120c).withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
       child: field,
     );
     return focus == null
@@ -376,66 +401,75 @@ class _SearchHistoryDropdownState extends State<_SearchHistoryDropdown> {
                 ? const SizedBox.shrink()
                 : TapRegion(
                     groupId: _tapGroup,
-                    child: AppGlass(
-                      panel: true,
-                      radius: 16,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 320),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 16,
-                                right: 8,
-                              ),
-                              child: Row(
-                                children: [
-                                  const Expanded(
-                                    child: Text(
-                                      '历史搜索',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: context.silk.popoverShadows,
+                      ),
+                      child: AppGlass(
+                        panel: true,
+                        radius: 16,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 320),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 16,
+                                  right: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        '历史搜索',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  GlassButton.ghost(
-                                    compact: true,
-                                    onPressed: widget.onClear,
-                                    label: const Text('清空'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Flexible(
-                              child: ListView(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                shrinkWrap: true,
-                                children: [
-                                  for (final keyword in widget.history)
-                                    ListTile(
-                                      dense: true,
-                                      title: Text(
-                                        keyword,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      onTap: () {
-                                        widget.controller.text = keyword;
-                                        widget.onSelected?.call(keyword);
-                                      },
-                                      trailing: IconButton(
-                                        tooltip: '删除 $keyword',
-                                        icon: const Icon(Icons.close, size: 18),
-                                        onPressed: () =>
-                                            widget.onRemove?.call(keyword),
-                                      ),
+                                    GlassButton.ghost(
+                                      compact: true,
+                                      onPressed: widget.onClear,
+                                      label: const Text('清空'),
                                     ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              Flexible(
+                                child: ListView(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  shrinkWrap: true,
+                                  children: [
+                                    for (final keyword in widget.history)
+                                      ListTile(
+                                        dense: true,
+                                        title: Text(
+                                          keyword,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        onTap: () {
+                                          widget.controller.text = keyword;
+                                          widget.onSelected?.call(keyword);
+                                        },
+                                        trailing: IconButton(
+                                          tooltip: '删除 $keyword',
+                                          icon: const Icon(
+                                            Icons.close,
+                                            size: 18,
+                                          ),
+                                          onPressed: () =>
+                                              widget.onRemove?.call(keyword),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

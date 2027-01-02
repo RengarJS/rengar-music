@@ -79,6 +79,7 @@ class _InsetGlassRowState extends State<InsetGlassRow>
         child: AppGlass(
           radius: 28,
           clear: true,
+          luminous: true,
           capsules: [
             moving.shift(offset),
             if (scale > .05 && (moving.center - target.center).distance > 1)

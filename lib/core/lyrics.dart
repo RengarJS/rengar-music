@@ -1,4 +1,9 @@
-import 'package:amlv/amlv.dart' show LyricLine;
+class LyricLine {
+  const LyricLine({required this.time, required this.content});
+
+  final Duration time;
+  final String content;
+}
 
 class TimedLyricWord {
   const TimedLyricWord({required this.text, required this.time, this.endTime});
@@ -18,7 +23,7 @@ class TimedLyricLine extends LyricLine {
   final List<TimedLyricWord> words;
 }
 
-/// Converts Plugin's structured lyric document to the line-based AMLV model.
+/// Converts a plugin's structured lyric document to lyric lines.
 List<LyricLine> parsePluginLyrics(Map<String, dynamic> document) {
   final lines = document['lines'];
   if (lines is! List) return [];

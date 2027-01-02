@@ -229,6 +229,60 @@ class DesktopLyricsSettings extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          GlassCard(
+            radius: 18,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              decoration: BoxDecoration(
+                color: Color(
+                  style.backgroundColor,
+                ).withValues(alpha: style.backgroundOpacity.clamp(0.0, 1.0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: style.lineCount == 2
+                        ? Alignment(
+                            (-style.horizontalOffset / 50).clamp(-1.0, 1.0),
+                            0,
+                          )
+                        : Alignment.center,
+                    child: Text(
+                      '窗外的麻雀 在电线杆上多嘴',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: (style.fontSize * 0.72).clamp(14.0, 28.0),
+                        fontWeight: FontWeight.w700,
+                        color: Color(style.highlightColor),
+                      ),
+                    ),
+                  ),
+                  if (style.lineCount == 2) ...[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment(
+                        (style.horizontalOffset / 50).clamp(-1.0, 1.0),
+                        0,
+                      ),
+                      child: Text(
+                        '你说这一句 很有夏天的感觉',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: (style.fontSize * 0.64).clamp(12.0, 24.0),
+                          fontWeight: FontWeight.w600,
+                          color: Color(style.textColor),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
           AppSection(
             title: '窗口控制',
             children: [

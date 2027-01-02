@@ -15,12 +15,24 @@ class _WidePlayerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final silk = context.silk;
     final mini = more == null;
     final player = music.player;
     final info = Row(
       children: [
-        artwork,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: silk.isDark ? 0.36 : 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: artwork,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -34,8 +46,10 @@ class _WidePlayerCard extends StatelessWidget {
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
+                  letterSpacing: -0.1,
                 ),
               ),
+              const SizedBox(height: 1),
               Row(
                 children: [
                   Flexible(
@@ -45,7 +59,7 @@ class _WidePlayerCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: colors.onSurfaceVariant,
+                        color: silk.label2,
                       ),
                     ),
                   ),
@@ -58,11 +72,12 @@ class _WidePlayerCard extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(5),
+                              borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: colors.primary.withValues(alpha: .45),
+                                color: silk.chipActiveBorder,
+                                width: 0.85,
                               ),
-                              color: colors.primary.withValues(alpha: .08),
+                              color: silk.accentSoft,
                             ),
                             child: _SongQualitySelector(music: music),
                           ),

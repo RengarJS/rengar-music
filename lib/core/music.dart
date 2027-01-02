@@ -31,8 +31,6 @@ import 'package:rengar_music/core/source_download.dart';
 import 'package:rengar_music/core/apple_audio_stream.dart';
 import 'package:rengar_music/core/plugin_stream.dart';
 
-import 'package:amlv/amlv.dart' show LyricLine;
-
 import 'request_retry.dart';
 
 export 'package:rengar_music/core/music_models.dart';

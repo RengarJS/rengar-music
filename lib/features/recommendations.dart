@@ -2,8 +2,11 @@ import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/core/inset_glass_row.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
+import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 
@@ -120,17 +123,9 @@ class _FrostedDiscoveryMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final silk = context.silk;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .42 : .14),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+      decoration: BoxDecoration(boxShadow: silk.popoverShadows),
       child: ClipPath(
         clipper: BubbleClipper((size) {
           final target =
@@ -630,28 +625,88 @@ class RecommendationsState extends State<Recommendations> {
     required VoidCallback onTap,
     bool expanded = false,
   }) {
-    final scheme = Theme.of(context).colorScheme;
+    final silk = context.silk;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          color: selected ? silk.accentText : silk.label2,
+        ),
+        child: label,
+      ),
+    );
     final chip = Semantics(
       selected: selected,
-      child: InsetGlassButton(
-        selected: selected,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: selected && expanded
-                  ? scheme.actionForeground
-                  : scheme.onSurface,
+      child: expanded
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: selected ? silk.chipActiveGradient : null,
+                color: selected ? null : silk.fill2,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: selected ? silk.chipActiveBorder : silk.separator,
+                  width: 0.9,
+                ),
+                boxShadow: selected ? silk.chipActiveShadows : null,
+              ),
+              child: InsetGlassButton(
+                selected: selected,
+                onTap: onTap,
+                child: content,
+              ),
+            )
+          : InsetGlassButton(
+              selected: selected,
+              onTap: onTap,
+              child: content,
             ),
-            child: label,
-          ),
-        ),
-      ),
     );
     return Material(type: MaterialType.transparency, child: chip);
   }
+
+  Future<void> _showMobilePickerSheet({
+    required String title,
+    required List<Widget> chips,
+  }) => showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(
+      alpha: context.silk.isDark ? 0.54 : 0.32,
+    ),
+    isScrollControlled: true,
+    useSafeArea: false,
+    builder: (sheetContext) => SheetBody(
+      heightFactor: null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(
+            title: title,
+            trailing: GlassButton.ghost(
+              compact: true,
+              foregroundColor: sheetContext.silk.accentText,
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              label: const Text('完成'),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.5,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 10, runSpacing: 10, children: chips),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget categoryChip(Map<String, dynamic> category, {bool expanded = false}) =>
       discoveryChip(
@@ -862,9 +917,33 @@ class RecommendationsState extends State<Recommendations> {
                                 target: const Size.square(40),
                                 key: _categoryButton,
                                 tooltip: categoriesExpanded ? '收起分类' : '更多分类',
-                                onPressed: () => categoriesExpanded
-                                    ? controller.close()
-                                    : controller.open(),
+                                onPressed: () {
+                                  if (isMobileDevice(context)) {
+                                    _showMobilePickerSheet(
+                                      title: '全部分类',
+                                      chips: [
+                                        for (final category in categories)
+                                          discoveryChip(
+                                            selected: identical(
+                                              selected,
+                                              category,
+                                            ),
+                                            expanded: true,
+                                            label: Text('${category['title']}'),
+                                            onTap: () {
+                                              Navigator.of(context).pop();
+                                              loadCategory(category);
+                                              revealCategory(category);
+                                            },
+                                          ),
+                                      ],
+                                    );
+                                    return;
+                                  }
+                                  categoriesExpanded
+                                      ? controller.close()
+                                      : controller.open();
+                                },
                                 icon: Icon(
                                   categoriesExpanded
                                       ? SolarIconsOutline.altArrowUp
@@ -1159,9 +1238,34 @@ class RecommendationsState extends State<Recommendations> {
                                     target: const Size.square(40),
                                     key: _chartButton,
                                     tooltip: chartsExpanded ? '收起榜单' : '更多榜单',
-                                    onPressed: () => chartsExpanded
-                                        ? controller.close()
-                                        : controller.open(),
+                                    onPressed: () {
+                                      if (isMobileDevice(context)) {
+                                        _showMobilePickerSheet(
+                                          title: '全部榜单',
+                                          chips: [
+                                            for (final chart in charts)
+                                              discoveryChip(
+                                                selected: identical(
+                                                  selectedChart,
+                                                  chart,
+                                                ),
+                                                expanded: true,
+                                                label: Text(
+                                                  chart['title'] as String,
+                                                ),
+                                                onTap: () {
+                                                  Navigator.of(context).pop();
+                                                  selectChart(chart);
+                                                },
+                                              ),
+                                          ],
+                                        );
+                                        return;
+                                      }
+                                      chartsExpanded
+                                          ? controller.close()
+                                          : controller.open();
+                                    },
                                     icon: Icon(
                                       chartsExpanded
                                           ? SolarIconsOutline.altArrowUp
@@ -1181,36 +1285,21 @@ class RecommendationsState extends State<Recommendations> {
                       else
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
-                          child: Row(
-                            children: [
-                              Expanded(child: chartHeading(chartTitle!)),
-                              if (chartSongs.isNotEmpty &&
-                                  music.canPlaySong(chartSongs.first))
-                                InsetGlassIconButton(
-                                  diameter: 40,
-                                  target: const Size.square(40),
-                                  tooltip: '播放榜单',
-                                  onPressed: () => music.play(
+                          child: _ChartMastheadCard(
+                            heading: chartHeading(chartTitle!),
+                            songCount: chartSongs.length,
+                            covers: chartSongs
+                                .take(3)
+                                .map((s) => s.cover)
+                                .toList(),
+                            onPlay:
+                                chartSongs.isNotEmpty &&
+                                    music.canPlaySong(chartSongs.first)
+                                ? () => music.play(
                                     chartSongs.first,
                                     songs: chartSongs,
-                                  ),
-                                  icon: const Icon(
-                                    SolarIconsBold.play,
-                                    size: 20,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (chartSongs.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            '${chartSongs.length} 首歌曲',
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
+                                  )
+                                : null,
                           ),
                         ),
                       const SizedBox(height: 16),
@@ -1240,56 +1329,29 @@ class RecommendationsState extends State<Recommendations> {
                           ),
                         )
                       else if (!twoColumns)
-                        ...chartSongs.map(
-                          (song) => Padding(
+                        for (final (index, song) in chartSongs.indexed)
+                          Padding(
                             padding: const EdgeInsets.only(right: 22),
-                            child: QueueSongTile(
+                            child: _ChartSongRow(
+                              index: index,
                               music: music,
                               song: song,
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: SizedBox(
-                                  width: 52,
-                                  height: 52,
-                                  child: Artwork(url: song.cover, radius: 9),
-                                ),
-                                minTileHeight: 72,
-                                title: SongDetails(
-                                  song: song,
-                                  showPlatform: providerId == 'aggregate',
-                                ),
-                              ),
+                              showPlatform: providerId == 'aggregate',
                             ),
-                          ),
-                        )
+                          )
                       else
                         Padding(
                           padding: const EdgeInsets.only(right: 22),
                           child: SongListLayout(
-                            children: chartSongs
-                                .map(
-                                  (song) => QueueSongTile(
-                                    music: music,
-                                    song: song,
-                                    child: ListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: SizedBox(
-                                        width: 52,
-                                        height: 52,
-                                        child: Artwork(
-                                          url: song.cover,
-                                          radius: 9,
-                                        ),
-                                      ),
-                                      minTileHeight: 72,
-                                      title: SongDetails(
-                                        song: song,
-                                        showPlatform: providerId == 'aggregate',
-                                      ),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
+                            children: [
+                              for (final (index, song) in chartSongs.indexed)
+                                _ChartSongRow(
+                                  index: index,
+                                  music: music,
+                                  song: song,
+                                  showPlatform: providerId == 'aggregate',
+                                ),
+                            ],
                           ),
                         ),
                     ] else if (!loading &&
@@ -1326,6 +1388,193 @@ class RecommendationsState extends State<Recommendations> {
           ],
         );
       },
+    );
+  }
+}
+
+class _ChartMastheadCard extends StatelessWidget {
+  const _ChartMastheadCard({
+    required this.heading,
+    required this.songCount,
+    required this.covers,
+    required this.onPlay,
+  });
+
+  final Widget heading;
+  final int songCount;
+  final List<String?> covers;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(silk.bgCell, silk.accent, silk.isDark ? 0.14 : 0.08)!,
+            silk.bgCell,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: silk.separator, width: 0.8),
+        boxShadow: silk.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xff18120c).withValues(alpha: 0.04),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Row(
+          children: [
+            if (covers.isNotEmpty) ...[
+              SizedBox(
+                width: 66,
+                height: 54,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (covers.length > 2)
+                      Positioned(
+                        left: 16,
+                        top: 5,
+                        child: Transform.rotate(
+                          angle: 0.12,
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: Artwork(url: covers[2], radius: 9),
+                          ),
+                        ),
+                      ),
+                    if (covers.length > 1)
+                      Positioned(
+                        left: 8,
+                        top: 3,
+                        child: Transform.rotate(
+                          angle: 0.06,
+                          child: SizedBox.square(
+                            dimension: 48,
+                            child: Artwork(url: covers[1], radius: 10),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: SizedBox.square(
+                          dimension: 52,
+                          child: Artwork(url: covers[0], radius: 11),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  heading,
+                  if (songCount > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '$songCount 首歌曲',
+                      style: TextStyle(
+                        color: silk.label2,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (onPlay != null) ...[
+              const SizedBox(width: 10),
+              GlassButton.primary(
+                compact: true,
+                onPressed: onPlay,
+                icon: const Icon(SolarIconsBold.play, size: 15),
+                label: const Text('播放榜单'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChartSongRow extends StatelessWidget {
+  const _ChartSongRow({
+    required this.index,
+    required this.music,
+    required this.song,
+    required this.showPlatform,
+  });
+
+  final int index;
+  final MusicController music;
+  final Song song;
+  final bool showPlatform;
+
+  @override
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    final top3 = index < 3;
+    return QueueSongTile(
+      music: music,
+      song: song,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: Text(
+                '${index + 1}'.padLeft(2, '0'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: top3 ? silk.accentText : silk.label3,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: Artwork(url: song.cover, radius: 10),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SongDetails(song: song, showPlatform: showPlatform),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

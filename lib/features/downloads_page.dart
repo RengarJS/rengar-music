@@ -4,6 +4,7 @@ import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/features/music_app_bar.dart';
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 
@@ -219,60 +220,109 @@ class _DownloadsViewState extends ConsumerState<DownloadsView> {
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                   child: FutureBuilder<String>(
                     future: widget.music.downloads.directoryLabel(),
-                    builder: (context, snapshot) => AppSection(
-                      footer: '更改目录只影响之后的下载',
-                      children: [
-                        AppListRow(
-                          leading: const SettingsIconBadge(
-                            icon: SolarIconsOutline.folder,
-                            size: 38,
-                            iconSize: 19,
-                            radius: 11,
-                          ),
-                          title: const Text('下载目录'),
-                          subtitle: Text(
-                            snapshot.data ??
-                                (snapshot.hasError ? '无法读取下载目录' : '正在读取…'),
-                          ),
-                          trailing: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth < 480 ? 112 : 280,
+                    builder: (context, snapshot) {
+                      final dirLabel =
+                          snapshot.data ??
+                          (snapshot.hasError ? '无法读取下载目录' : '正在读取…');
+                      final actionButtons = Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (widget.music.downloads.selectedDirectory != null)
+                            GlassButton.ghost(
+                              compact: true,
+                              onPressed:
+                                  widget.music.downloads.hasActiveDownloads
+                                  ? null
+                                  : () => _changeDirectory(reset: true),
+                              label: const Text('恢复默认'),
                             ),
-                            child: Wrap(
-                              spacing: 6,
-                              children: [
-                                if (widget.music.downloads.selectedDirectory !=
-                                    null)
-                                  GlassButton.ghost(
-                                    compact: true,
-                                    onPressed:
-                                        widget
-                                            .music
-                                            .downloads
-                                            .hasActiveDownloads
-                                        ? null
-                                        : () => _changeDirectory(reset: true),
-                                    label: const Text('恢复默认'),
+                          GlassButton.secondary(
+                            compact: true,
+                            onPressed: widget.music.downloads.hasActiveDownloads
+                                ? null
+                                : _changeDirectory,
+                            label: const Text('更改'),
+                          ),
+                          GlassButton.ghost(
+                            compact: true,
+                            onPressed: _openDownloadDirectory,
+                            label: const Text('查看'),
+                          ),
+                        ],
+                      );
+                      final stacked = constraints.maxWidth < 520;
+                      return AppSection(
+                        footer: '更改目录只影响之后的下载',
+                        children: [
+                          if (stacked)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                14,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const SettingsIconBadge(
+                                        icon: SolarIconsOutline.folder,
+                                        size: 36,
+                                        iconSize: 18,
+                                        radius: 10,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '下载目录',
+                                              style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                                color: context.silk.label,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              dirLabel,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: context.silk.label2,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                GlassButton.secondary(
-                                  compact: true,
-                                  onPressed:
-                                      widget.music.downloads.hasActiveDownloads
-                                      ? null
-                                      : _changeDirectory,
-                                  label: const Text('更改'),
-                                ),
-                                GlassButton.ghost(
-                                  compact: true,
-                                  onPressed: _openDownloadDirectory,
-                                  label: const Text('查看'),
-                                ),
-                              ],
+                                  const SizedBox(height: 12),
+                                  actionButtons,
+                                ],
+                              ),
+                            )
+                          else
+                            AppListRow(
+                              leading: const SettingsIconBadge(
+                                icon: SolarIconsOutline.folder,
+                                size: 38,
+                                iconSize: 19,
+                                radius: 11,
+                              ),
+                              title: const Text('下载目录'),
+                              subtitle: Text(dirLabel),
+                              trailing: actionButtons,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 Expanded(child: list),

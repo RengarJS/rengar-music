@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/bubble_menu.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/core/device_info.dart';
 import 'package:rengar_music/core/glass_settings.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/core/music_provider.dart';
 import 'package:rengar_music/core/portal.dart';
@@ -246,15 +248,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('播放页样式'), findsOneWidget);
 
-    await tester.tap(find.text('液态玻璃'));
+    await tester.tap(find.text('磨砂质感'));
     await tester.pumpAndSettle();
-    expect(find.text('启用液态玻璃'), findsOneWidget);
+    expect(find.text('启用毛玻璃'), findsOneWidget);
     await tester.tap(find.text('播放管理'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('液态玻璃'));
+    await tester.tap(find.text('磨砂质感'));
     await tester.pumpAndSettle();
 
-    Navigator.of(tester.element(find.text('启用液态玻璃'))).push(
+    Navigator.of(tester.element(find.text('启用毛玻璃'))).push(
       MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: Text('设置子页面')),
       ),
@@ -263,7 +265,7 @@ void main() {
     expect(find.text('设置子页面'), findsOneWidget);
     navigation.back();
     await tester.pumpAndSettle();
-    expect(find.text('启用液态玻璃'), findsOneWidget);
+    expect(find.text('启用毛玻璃'), findsOneWidget);
     navigation.back();
     await tester.pumpAndSettle();
     expect(
@@ -392,5 +394,223 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手机端 BubbleDropdown 弹出滚轮选择器，支持取消与确认，并支持底部操作表与主题面板', (
+    tester,
+  ) async {
+    var selected = 'a';
+    var previewed = 'a';
+    var cancelled = false;
+    String? sheetResult;
+    final themeController = AppThemeController();
+    addTearDown(themeController.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceInfoProvider.overrideWithValue(
+            const AppDeviceInfo(
+              type: DeviceType.mobile,
+              operatingSystem: 'ios',
+              operatingSystemVersion: '',
+              isSimulator: true,
+            ),
+          ),
+        ],
+        child: ListenableBuilder(
+          listenable: themeController,
+          builder: (context, _) => MaterialApp(
+            theme: buildAppTheme(themeController.color, Brightness.light),
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      BubbleDropdown<String>(
+                        pickerTitle: '选择项',
+                        value: selected,
+                        onPreview: (v) => previewed = v,
+                        onCancel: () => cancelled = true,
+                        onChanged: (v) => setState(() => selected = v),
+                        items: const [
+                          DropdownMenuItem(value: 'a', child: Text('选项甲')),
+                          DropdownMenuItem(value: 'b', child: Text('选项乙')),
+                        ],
+                      ),
+                      GlassButton.secondary(
+                        onPressed: () async {
+                          sheetResult = await showMobileActionSheet<String>(
+                            context: context,
+                            title: '歌单操作',
+                            actions: const [
+                              MobileActionSheetItem(
+                                value: 'delete',
+                                label: '删除项目',
+                                destructive: true,
+                              ),
+                            ],
+                          );
+                        },
+                        label: const Text('打开操作表'),
+                      ),
+                      GlassButton.primary(
+                        onPressed: () => showMobileThemeSheet(
+                          context: context,
+                          themeController: themeController,
+                        ),
+                        label: const Text('打开主题面板'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 1. 滚轮选择器：打开、点击另一项实时预览、点击取消回滚
+    await tester.tap(find.text('选项甲'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择项'), findsOneWidget);
+    expect(find.text('完成'), findsOneWidget);
+    await tester.tap(find.text('选项乙'));
+    await tester.pumpAndSettle();
+    expect(previewed, 'b');
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(cancelled, isTrue);
+    expect(selected, 'a');
+
+    // 2. 滚轮选择器：再次打开并确认
+    await tester.tap(find.text('选项甲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选项乙'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(selected, 'b');
+
+    // 3. 手机底部操作表
+    await tester.tap(find.text('打开操作表'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单操作'), findsOneWidget);
+    await tester.tap(find.text('删除项目'));
+    await tester.pumpAndSettle();
+    expect(sheetResult, 'delete');
+
+    // 4. 手机主题面板切换主题色
+    await tester.tap(find.text('打开主题面板'));
+    await tester.pumpAndSettle();
+    expect(find.text('外观与主题色'), findsOneWidget);
+    await tester.tap(find.text('胭脂红'));
+    await tester.pumpAndSettle();
+    expect(themeController.color, AppThemeColor.rouge);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手机底部导航栏保持 60dp 胶囊比例，图标与文字在滑块内垂直居中且支持大字号与深浅主题', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      for (final enabled in [true, false]) {
+        GlassSettings.current.value = GlassSettings(enabled: enabled);
+        final music = MusicController(player: _FakePlayer());
+        final theme = AppThemeController();
+        var currentTab = 0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              musicControllerOverrideProvider.overrideWithValue(music),
+              deviceInfoProvider.overrideWithValue(
+                const AppDeviceInfo(
+                  type: DeviceType.mobile,
+                  operatingSystem: 'ios',
+                  operatingSystemVersion: '',
+                  isSimulator: true,
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: buildAppTheme(AppThemeColor.springGreen, brightness),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: enabled
+                      ? TextScaler.noScaling
+                      : const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: StatefulBuilder(
+                builder: (context, setState) => NavbarLayout(
+                  tab: currentTab,
+                  selectTab: (i) => setState(() => currentTab = i),
+                  themeController: theme,
+                  onSettings: () {},
+                  onProfile: () {},
+                  extendBody: true,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final indicatorFinder = find.byKey(
+          const ValueKey('mobile_glass_indicator'),
+        );
+        expect(indicatorFinder, findsOneWidget);
+
+        final indicatorRect = tester.getRect(indicatorFinder);
+        expect(indicatorRect.height, closeTo(52, 0.5));
+
+        final discoverRect = tester.getRect(find.text('发现'));
+        expect(discoverRect.top, greaterThan(indicatorRect.top + 4));
+        expect(discoverRect.bottom, lessThan(indicatorRect.bottom - 4));
+        expect(
+          discoverRect.center.dx,
+          closeTo(indicatorRect.center.dx, 1.0),
+        );
+
+        await tester.tap(find.text('歌单'));
+        await tester.pumpAndSettle();
+        expect(currentTab, 1);
+        final playlistIndicator = tester.getRect(indicatorFinder);
+        final playlistRect = tester.getRect(find.text('歌单'));
+        expect(
+          playlistRect.center.dx,
+          closeTo(playlistIndicator.center.dx, 1.0),
+        );
+
+        await tester.tap(find.text('我的'));
+        await tester.pumpAndSettle();
+        expect(currentTab, 2);
+        final profileIndicator = tester.getRect(indicatorFinder);
+        final profileRect = tester.getRect(find.text('我的'));
+        expect(
+          profileRect.center.dx,
+          closeTo(profileIndicator.center.dx, 1.0),
+        );
+        expect(profileRect.bottom, lessThan(profileIndicator.bottom - 4));
+        expect(tester.takeException(), isNull);
+
+        music.dispose();
+        theme.dispose();
+      }
+    }
   });
 }

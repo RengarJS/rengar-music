@@ -131,7 +131,12 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      0,
+                      12,
+                      widget.overNavigation ? 8 : 12,
+                    ),
                     child: MusicMiniPlayer(
                       music: widget.music,
                       wideLayout: widget.wideLayout,

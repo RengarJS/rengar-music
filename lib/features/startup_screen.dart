@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_theme.dart';
 
 /// Shown while the app's startup work is in progress.
 class StartupScreen extends StatelessWidget {
@@ -7,18 +8,19 @@ class StartupScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final silk = context.silk;
+    final isDark = silk.isDark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
+        backgroundColor: silk.bg,
         body: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? const [Color(0xff191820), Color(0xff252633)]
-                  : const [Color(0xfffaf9fd), Color(0xffedeefa)],
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.35),
+              radius: 1.15,
+              colors: [silk.accentMist, silk.bg],
+              stops: const [0.0, 0.78],
             ),
           ),
           child: SizedBox.expand(
@@ -26,28 +28,39 @@ class StartupScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ClipRRect(
-                    borderRadius: const BorderRadius.all(Radius.circular(24)),
-                    child: Image.asset(
-                      'assets/app_icon.png',
-                      width: 112,
-                      height: 112,
-                      gaplessPlayback: true,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.all(Radius.circular(26)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: silk.accentGlow.withValues(alpha: 0.30),
+                          blurRadius: 32,
+                          spreadRadius: -4,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.all(Radius.circular(26)),
+                      child: Image.asset(
+                        'assets/app_icon.png',
+                        width: 108,
+                        height: 108,
+                        gaplessPlayback: true,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 28),
                   SizedBox(
                     width: 132,
                     child: ClipRRect(
-                      borderRadius: const BorderRadius.all(Radius.circular(4)),
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(999),
+                      ),
                       child: LinearProgressIndicator(
                         minHeight: 4,
-                        color: isDark
-                            ? const Color(0xffc8bced)
-                            : const Color(0xff7563b8),
-                        backgroundColor: isDark
-                            ? const Color(0xff474253)
-                            : const Color(0xffe0dceb),
+                        color: silk.accent,
+                        backgroundColor: silk.fill,
                         semanticsLabel: '正在启动',
                       ),
                     ),

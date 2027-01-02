@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:rengar_music/core/app_errors.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -174,13 +175,16 @@ class _UsageStatementGateState extends State<UsageStatementGate> {
                         Icon(
                           SolarIconsOutline.infoCircle,
                           size: 28,
-                          color: theme.colorScheme.primary,
+                          color: context.silk.accentText,
                         ),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             '使用声明',
-                            style: theme.textTheme.headlineSmall,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                            ),
                           ),
                         ),
                       ],

@@ -1,6 +1,7 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/page_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
 
 import 'dart:math' as math;
@@ -607,7 +608,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
       '综合',
       for (final section in music.searchSections) section.category.name,
     ];
-    final scheme = Theme.of(context).colorScheme;
+    final silk = context.silk;
 
     return Center(
       child: ConstrainedBox(
@@ -620,6 +621,8 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
               child: AppGlass(
                 key: const ValueKey('search_tabs'),
                 radius: 24,
+                tint: silk.frostBg,
+                showRim: true,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Stack(
@@ -640,6 +643,7 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                               heightFactor: 1,
                               child: const AppGlass.inset(
                                 key: ValueKey('search_tab_indicator'),
+                                luminous: true,
                                 child: SizedBox.expand(),
                               ),
                             ),
@@ -658,10 +662,9 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                   selected: selectedTab == index,
                                   key: ValueKey('search_tab_$index'),
                                   onTap: () => selectTab(index),
-
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
-                                      vertical: 11,
+                                      vertical: 10,
                                     ),
                                     child: Text(
                                       tabs[index],
@@ -671,11 +674,11 @@ class _MusicSearchPageState extends ConsumerState<MusicSearchPage> {
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: selectedTab == index
-                                            ? FontWeight.w800
+                                            ? FontWeight.w700
                                             : FontWeight.w600,
                                         color: selectedTab == index
-                                            ? scheme.actionForeground
-                                            : scheme.onSurfaceVariant,
+                                            ? silk.accentText
+                                            : silk.label2,
                                       ),
                                     ),
                                   ),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/record_icon_preference.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 
@@ -192,96 +193,144 @@ class _RecordArtworkState extends State<RecordArtwork> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final size = constraints.maxWidth;
-      final discSize = size * .78;
-      return Stack(
-        alignment: Alignment.topCenter,
-        children: [
-          Positioned(
-            left: (size - discSize) / 2,
-            bottom: 0,
-            width: discSize,
-            height: discSize,
-            child: Semantics(
-              label: _showPlatformIcon ? '隐藏平台图标' : '显示平台图标',
-              button: true,
-              child: GestureDetector(
-                key: const ValueKey('record_icon_toggle'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _togglePlatformIcon,
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.maxWidth;
+        final discSize = size * .78;
+        final platterSize = discSize * 1.06;
+        return Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            // Precision frosted acrylic platter ring behind the vinyl disc.
+            Positioned(
+              left: (size - platterSize) / 2,
+              bottom: -(platterSize - discSize) / 2,
+              width: platterSize,
+              height: platterSize,
+              child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
+                    color: silk.isDark
+                        ? Colors.white.withValues(alpha: 0.045)
+                        : Colors.white.withValues(alpha: 0.56),
+                    border: Border.all(
+                      color: silk.isDark
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.black.withValues(alpha: 0.07),
+                      width: 1.2,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0x44000000),
-                        blurRadius: size * .035,
+                        color: Colors.black.withValues(
+                          alpha: silk.isDark ? 0.50 : 0.16,
+                        ),
+                        blurRadius: size * .075,
+                        offset: Offset(0, size * .03),
                       ),
                     ],
                   ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      RotatingArtwork(
-                        player: widget.player,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            const Positioned.fill(
-                              child: CustomPaint(painter: _VinylPainter()),
-                            ),
-                            SizedBox(
-                              width: discSize * .69,
-                              height: discSize * .69,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: const Color(0xff101014),
-                                    width: size * .01,
-                                  ),
-                                ),
-                                child: ClipOval(child: widget.artwork),
-                              ),
-                            ),
-                          ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: (size - discSize) / 2,
+              bottom: 0,
+              width: discSize,
+              height: discSize,
+              child: Semantics(
+                label: _showPlatformIcon ? '隐藏平台图标' : '显示平台图标',
+                button: true,
+                child: GestureDetector(
+                  key: const ValueKey('record_icon_toggle'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _togglePlatformIcon,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0x55000000),
+                          blurRadius: size * .04,
                         ),
-                      ),
-                      if (_showPlatformIcon)
-                        Container(
-                          key: const ValueKey('record_platform_icon'),
-                          child: PlatformIcon(
-                            id: widget.sourceId,
-                            size: discSize * .085,
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        RotatingArtwork(
+                          player: widget.player,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              const Positioned.fill(
+                                child: CustomPaint(painter: _VinylPainter()),
+                              ),
+                              SizedBox(
+                                width: discSize * .68,
+                                height: discSize * .68,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: const Color(0xff101014),
+                                      width: size * .01,
+                                    ),
+                                  ),
+                                  child: ClipOval(child: widget.artwork),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                    ],
+                        if (_showPlatformIcon)
+                          Container(
+                            key: const ValueKey('record_platform_icon'),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.black.withValues(alpha: 0.28),
+                            ),
+                            padding: const EdgeInsets.all(2),
+                            child: PlatformIcon(
+                              id: widget.sourceId,
+                              size: discSize * .085,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Transform.translate(
-                offset: Offset(0, -size * .055),
-                child: AnimatedRotation(
-                  key: const ValueKey('record_tonearm'),
-                  turns: _playing ? 0 : -.085,
-                  alignment: const Alignment(0, -.88),
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.easeInOut,
-                  child: const CustomPaint(painter: _TonearmPainter()),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Transform.translate(
+                  offset: Offset(0, -size * .055),
+                  child: AnimatedRotation(
+                    key: const ValueKey('record_tonearm'),
+                    turns: _playing ? 0 : -.085,
+                    alignment: const Alignment(0, -.88),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeInOut,
+                    child: CustomPaint(
+                      painter: _TonearmPainter(
+                        ledColor: _playing
+                            ? silk.accent
+                            : const Color(0xff8e8e93),
+                        playing: _playing,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
-      );
-    },
-  );
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _VinylPainter extends CustomPainter {
@@ -309,9 +358,25 @@ class _VinylPainter extends CustomPainter {
       ..color = const Color(0x0affffff)
       ..style = PaintingStyle.stroke
       ..strokeWidth = .7;
-    for (var factor = .69; factor < .97; factor += .025) {
+    for (var factor = .69; factor < .97; factor += .022) {
       canvas.drawCircle(center, radius * factor, groove);
     }
+    // Delicate diagonal specular sheen sweep across vinyl grooves.
+    canvas.drawCircle(
+      center,
+      radius * .98,
+      Paint()
+        ..shader = const SweepGradient(
+          colors: [
+            Color(0x00ffffff),
+            Color(0x18ffffff),
+            Color(0x00ffffff),
+            Color(0x14ffffff),
+            Color(0x00ffffff),
+          ],
+          stops: [0.0, 0.14, 0.34, 0.64, 1.0],
+        ).createShader(Offset.zero & size),
+    );
     canvas.drawCircle(
       center,
       radius - .5,
@@ -326,7 +391,10 @@ class _VinylPainter extends CustomPainter {
 }
 
 class _TonearmPainter extends CustomPainter {
-  const _TonearmPainter();
+  const _TonearmPainter({required this.ledColor, required this.playing});
+
+  final Color ledColor;
+  final bool playing;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -340,7 +408,7 @@ class _TonearmPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0x22000000)
+        ..color = const Color(0x28000000)
         ..strokeWidth = scale * .027
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -349,7 +417,7 @@ class _TonearmPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xfff5f5f6)
+        ..color = const Color(0xfff2f0ec)
         ..strokeWidth = scale * .017
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -366,7 +434,7 @@ class _TonearmPainter extends CustomPainter {
       ),
       Radius.circular(scale * .007),
     );
-    canvas.drawRRect(head, Paint()..color = const Color(0xfff5f5f6));
+    canvas.drawRRect(head, Paint()..color = const Color(0xfff2f0ec));
     final tip = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(scale * .074, 0),
@@ -375,7 +443,7 @@ class _TonearmPainter extends CustomPainter {
       ),
       Radius.circular(scale * .008),
     );
-    canvas.drawRRect(tip, Paint()..color = const Color(0xfff5f5f6));
+    canvas.drawRRect(tip, Paint()..color = const Color(0xfff2f0ec));
     canvas.drawLine(
       Offset(scale * .067, -scale * .013),
       Offset(scale * .067, scale * .013),
@@ -390,6 +458,19 @@ class _TonearmPainter extends CustomPainter {
         ..color = const Color(0xffa3a3aa)
         ..strokeWidth = scale * .004,
     );
+    // Cartridge theme-accent LED indicator.
+    if (playing) {
+      canvas.drawCircle(
+        Offset(scale * .042, 0),
+        scale * .012,
+        Paint()..color = ledColor.withValues(alpha: 0.38),
+      );
+    }
+    canvas.drawCircle(
+      Offset(scale * .042, 0),
+      scale * .0055,
+      Paint()..color = ledColor,
+    );
     canvas.restore();
     canvas.drawCircle(
       pivot,
@@ -399,7 +480,7 @@ class _TonearmPainter extends CustomPainter {
     canvas.drawCircle(
       pivot,
       scale * .029,
-      Paint()..color = const Color(0xfff5f5f6),
+      Paint()..color = const Color(0xfff2f0ec),
     );
     canvas.drawCircle(
       pivot,
@@ -409,5 +490,6 @@ class _TonearmPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_TonearmPainter oldDelegate) =>
+      oldDelegate.ledColor != ledColor || oldDelegate.playing != playing;
 }

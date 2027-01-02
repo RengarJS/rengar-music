@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/features/player_inset.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -78,6 +79,7 @@ class PlayRankingPage extends StatelessWidget {
                   Widget buildItem(int index) {
                     final entry = ranking[index];
                     final song = entry.song;
+                    final silk = context.silk;
                     return Material(
                       color: Colors.transparent,
                       child: QueueSongTile(
@@ -94,12 +96,13 @@ class PlayRankingPage extends StatelessWidget {
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: index < 3
-                                        ? scheme.primary
-                                        : scheme.onSurfaceVariant.withValues(
-                                            alpha: .65,
-                                          ),
+                                        ? silk.accentText
+                                        : silk.label3,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 14,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -114,12 +117,25 @@ class PlayRankingPage extends StatelessWidget {
                                 child: SongDetails(song: song, showAlbum: true),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                '${entry.count} 次',
-                                style: TextStyle(
-                                  color: scheme.primary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: silk.accentSoft,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${entry.count} 次',
+                                  style: TextStyle(
+                                    color: silk.accentText,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

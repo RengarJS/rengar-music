@@ -1,4 +1,6 @@
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 import 'package:rengar_music/features/sheet_header.dart';
 import 'package:rengar_music/core/settings_icon.dart';
 
@@ -49,6 +51,24 @@ class MusicSongItem extends ConsumerStatefulWidget {
     final availableActions = actionsBuilder?.call(context) ?? actions;
     if (availableActions.isEmpty) return;
     if (haptic) HapticFeedback.mediumImpact();
+    if (isMobileDevice(context) && availableActions.length <= 4) {
+      final selected = await showMobileActionSheet<SongItemAction>(
+        context: context,
+        actions: [
+          for (final action in availableActions)
+            if (action.onSelected != null)
+              MobileActionSheetItem<SongItemAction>(
+                value: action,
+                label: action.label,
+                icon: action.icon,
+                destructive: action.label.contains('删除') ||
+                    action.label.contains('移除'),
+              ),
+        ],
+      );
+      if (context.mounted) selected?.onSelected?.call();
+      return;
+    }
     final selected = await showModalBottomSheet<SongItemAction>(
       context: context,
       isScrollControlled: true,
@@ -183,7 +203,7 @@ class SongDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final silk = context.silk;
     final subtitle = [
       song.artist,
       if (showAlbum) song.album,
@@ -200,8 +220,11 @@ class SongDetails extends StatelessWidget {
                 song.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: selected ? theme.colorScheme.primary : null,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  letterSpacing: -0.1,
+                  color: selected ? silk.accentText : silk.label,
                 ),
               ),
             ),
@@ -213,7 +236,7 @@ class SongDetails extends StatelessWidget {
             ],
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Row(
           children: [
             Expanded(
@@ -221,8 +244,9 @@ class SongDetails extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: silk.label2,
                 ),
               ),
             ),
@@ -230,8 +254,10 @@ class SongDetails extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: silk.label2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],

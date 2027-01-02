@@ -1,9 +1,11 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
 import 'package:rengar_music/core/glass_settings.dart';
 import 'package:rengar_music/core/bubble_menu.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 
 import 'dart:math' as math;
 
@@ -269,22 +271,38 @@ class _SongQualitySelector extends StatelessWidget {
     if (song == null || qualities.length < 2) {
       return;
     }
-    final selected = await showBubbleMenu<String>(
-      context: context,
-      menuKey: const ValueKey('song_quality_menu'),
-      initialValue: music.currentSongQuality,
-      items: [
-        for (final quality in qualities)
-          PopupMenuItem(
-            value: quality,
-            child: Text(
-              music.qualityName(song, quality),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    final String? selected;
+    if (isMobileDevice(context)) {
+      selected = await showMobileWheelPicker<String>(
+        context: context,
+        title: '切换音质',
+        initialValue: music.currentSongQuality ?? qualities.first,
+        options: [
+          for (final quality in qualities)
+            MobilePickerOption<String>(
+              value: quality,
+              label: music.qualityName(song, quality),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    } else {
+      selected = await showBubbleMenu<String>(
+        context: context,
+        menuKey: const ValueKey('song_quality_menu'),
+        initialValue: music.currentSongQuality,
+        items: [
+          for (final quality in qualities)
+            PopupMenuItem(
+              value: quality,
+              child: Text(
+                music.qualityName(song, quality),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+      );
+    }
     if (!context.mounted ||
         selected == null ||
         music.current == null ||
@@ -363,6 +381,7 @@ class _FavoriteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final song = this.song ?? music.current!;
     final favorite = music.isFavorite(song);
+    final silk = context.silk;
     return IconButton(
       iconSize: iconSize,
       tooltip: mini
@@ -370,7 +389,7 @@ class _FavoriteButton extends StatelessWidget {
           : (favorite ? '取消喜欢' : '喜欢'),
       icon: Icon(
         favorite ? SolarIconsBold.heart : SolarIconsOutline.heart,
-        color: favorite ? Colors.red : null,
+        color: favorite ? silk.heart : null,
       ),
       onPressed: () async {
         try {
@@ -413,11 +432,132 @@ class _VolumeButton extends StatelessWidget {
   final AudioPlayer player;
 
   void _showVolumeControl(BuildContext context) {
+    var volume = player.volume.clamp(0.0, 1.0);
+    if (isMobileDevice(context)) {
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(
+          alpha: context.silk.isDark ? 0.54 : 0.32,
+        ),
+        useSafeArea: false,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final silk = ctx.silk;
+            final bottomInset = MediaQuery.viewPaddingOf(ctx).bottom;
+            return ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
+              child: AppGlass(
+                radius: 0,
+                panel: true,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: silk.label3,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Text(
+                            '音量调节',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: silk.label,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${(volume * 100).round()}%',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: silk.accentText,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: '静音',
+                            onPressed: () async {
+                              setSheetState(() => volume = 0);
+                              try {
+                                await player.setVolume(0);
+                              } catch (_) {}
+                            },
+                            icon: Icon(
+                              SolarIconsOutline.volumeCross,
+                              size: 20,
+                              color: silk.label2,
+                            ),
+                          ),
+                          Expanded(
+                            child: AppSlider(
+                              key: const ValueKey('volume_slider'),
+                              value: volume,
+                              semanticFormatterCallback: (value) =>
+                                  '音量 ${(value * 100).round()}%',
+                              onChanged: (value) async {
+                                setSheetState(() => volume = value);
+                                try {
+                                  await player.setVolume(value);
+                                } catch (_) {
+                                  if (ctx.mounted) {
+                                    AppErrors.report(
+                                      Exception('设置音量失败，请重试'),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '最大音量',
+                            onPressed: () async {
+                              setSheetState(() => volume = 1);
+                              try {
+                                await player.setVolume(1);
+                              } catch (_) {}
+                            },
+                            icon: Icon(
+                              SolarIconsOutline.volumeLoud,
+                              size: 20,
+                              color: silk.label2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      return;
+    }
+
     final box = context.findRenderObject()! as RenderBox;
     final buttonTopLeft = box.localToGlobal(Offset.zero);
     final buttonCenterX = buttonTopLeft.dx + box.size.width / 2;
     final buttonBottom = buttonTopLeft.dy + box.size.height;
-    var volume = player.volume.clamp(0.0, 1.0);
 
     showDialog<void>(
       context: context,
@@ -450,58 +590,69 @@ class _VolumeButton extends StatelessWidget {
                 top: top,
                 width: width,
                 height: vertical ? height : null,
-                child: Material(
-                  key: const ValueKey('volume_popup'),
-                  color: Colors.transparent,
-                  elevation: 0,
-                  surfaceTintColor: Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                  child: AppGlass(
-                    panel: true,
-                    radius: 16,
-                    child: StatefulBuilder(
-                      builder: (context, setPopupState) => Flex(
-                        direction: vertical ? Axis.vertical : Axis.horizontal,
-                        children: [
-                          Expanded(
-                            child: RotatedBox(
-                              quarterTurns: vertical ? 3 : 0,
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 6,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: context.silk.popoverShadows,
+                  ),
+                  child: Material(
+                    key: const ValueKey('volume_popup'),
+                    color: Colors.transparent,
+                    elevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                    child: AppGlass(
+                      panel: true,
+                      radius: 16,
+                      child: StatefulBuilder(
+                        builder: (context, setPopupState) => Flex(
+                          direction: vertical ? Axis.vertical : Axis.horizontal,
+                          children: [
+                            Expanded(
+                              child: RotatedBox(
+                                quarterTurns: vertical ? 3 : 0,
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    thumbShape: const RoundSliderThumbShape(
+                                      enabledThumbRadius: 6,
+                                    ),
                                   ),
-                                ),
-                                child: Slider(
-                                  key: const ValueKey('volume_slider'),
-                                  value: volume,
-                                  semanticFormatterCallback: (value) =>
-                                      '音量 ${(value * 100).round()}%',
-                                  onChanged: (value) async {
-                                    setPopupState(() => volume = value);
-                                    try {
-                                      await player.setVolume(value);
-                                    } catch (_) {
-                                      if (context.mounted) {
-                                        AppErrors.report(
-                                          Exception('设置音量失败，请重试'),
-                                        );
+                                  child: Slider(
+                                    key: const ValueKey('volume_slider'),
+                                    value: volume,
+                                    semanticFormatterCallback: (value) =>
+                                        '音量 ${(value * 100).round()}%',
+                                    onChanged: (value) async {
+                                      setPopupState(() => volume = value);
+                                      try {
+                                        await player.setVolume(value);
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          AppErrors.report(
+                                            Exception('设置音量失败，请重试'),
+                                          );
+                                        }
                                       }
-                                    }
-                                  },
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          SizedBox(
-                            height: vertical ? 36 : null,
-                            width: 52,
-                            child: Text(
-                              '${(volume * 100).round()}%',
-                              textAlign: TextAlign.center,
+                            SizedBox(
+                              height: vertical ? 36 : null,
+                              width: 52,
+                              child: Text(
+                                '${(volume * 100).round()}%',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -562,27 +713,36 @@ class PlayerGlassCard extends StatelessWidget {
     super.key,
     required this.coverUrl,
     required this.child,
+    this.radius = 22,
   });
 
   final String? coverUrl;
   final Widget child;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
+    final silk = context.silk;
+    final borderRadius = BorderRadius.circular(radius);
+    return ValueListenableBuilder<GlassSettings>(
       valueListenable: GlassSettings.current,
-      builder: (_, settings, child) => AppGlass(
-        radius: 22,
-        clear: true,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: PlayerBackground(
-            coverUrl: coverUrl,
-            opacity: settings.enabled
-                ? 1 - settings[GlassParameter.transparency] / 100
-                : 1,
-            adaptSystemUi: false,
-            child: child!,
+      builder: (_, settings, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: silk.dockShadows,
+        ),
+        child: AppGlass(
+          radius: radius,
+          tint: silk.frostBg,
+          showRim: true,
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: PlayerBackground(
+              coverUrl: coverUrl,
+              opacity: settings.enabled ? 0.16 : 0.08,
+              adaptSystemUi: false,
+              child: child!,
+            ),
           ),
         ),
       ),
@@ -646,7 +806,6 @@ class _PlaybackButton extends StatelessWidget {
             music.playbackError == null &&
             state?.playing == true &&
             state?.processingState != ProcessingState.completed;
-        final colors = Theme.of(context).colorScheme;
         final buffering =
             playing && state?.processingState == ProcessingState.buffering;
         // Keep the tooltip and button mounted while the visual changes.
@@ -661,7 +820,7 @@ class _PlaybackButton extends StatelessWidget {
                         dimension: detail ? 26 : 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
-                          color: detail ? colors.onSurfaceVariant : null,
+                          color: (detail || compact) ? Colors.white : null,
                           semanticsLabel: buffering ? '缓冲中' : '加载中',
                         ),
                       ),
@@ -681,33 +840,68 @@ class _PlaybackButton extends StatelessWidget {
                   child: Icon(
                     playing ? SolarIconsBold.pause : SolarIconsBold.play,
                     key: ValueKey(playing),
-                    color: detail ? colors.onPrimary : null,
+                    color: (detail || compact) ? Colors.white : null,
                   ),
                 ),
               );
         final icon = ExcludeSemantics(child: visual);
+        final silk = context.silk;
         if (compact) {
-          return IconButton.filled(
-            key: const ValueKey('player_playback_button'),
-            tooltip: tooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: colors.onSurface,
-              foregroundColor: colors.surface,
-              padding: EdgeInsets.zero,
-              fixedSize: const Size.square(36),
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: silk.primaryButtonGradient,
+              boxShadow: [
+                BoxShadow(
+                  color: silk.accentGlow.withValues(alpha: 0.38),
+                  blurRadius: 12,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            onPressed: loading ? null : music.togglePlayback,
-            icon: icon,
+            child: IconButton.filled(
+              key: const ValueKey('player_playback_button'),
+              tooltip: tooltip,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.zero,
+                fixedSize: const Size.square(36),
+              ),
+              onPressed: loading ? null : music.togglePlayback,
+              icon: icon,
+            ),
           );
         }
         if (detail) {
-          return IconButton.filled(
-            key: const ValueKey('player_playback_button'),
-            tooltip: tooltip,
-            iconSize: 24,
-            padding: const EdgeInsets.all(14),
-            onPressed: loading ? null : music.togglePlayback,
-            icon: icon,
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: silk.primaryButtonGradient,
+              boxShadow: [
+                BoxShadow(
+                  color: silk.accentGlow.withValues(alpha: 0.44),
+                  blurRadius: 18,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: IconButton.filled(
+              key: const ValueKey('player_playback_button'),
+              tooltip: tooltip,
+              iconSize: 26,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.all(15),
+              ),
+              onPressed: loading ? null : music.togglePlayback,
+              icon: icon,
+            ),
           );
         }
         return IconButton(
@@ -907,93 +1101,112 @@ class _MusicMiniPlayerState extends State<MusicMiniPlayer> {
               )
             : PlayerGlassCard(
                 coverUrl: song.cover,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ClipRect(
-                          child: AnimatedSwitcher(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 280),
-                            switchInCurve: Curves.easeInOut,
-                            switchOutCurve: Curves.easeInOut,
-                            transitionBuilder: (child, animation) =>
-                                _slide(child, animation, Offset(_entry, 0)),
-                            child: Row(
-                              key: ValueKey((
-                                song.source,
-                                song.sourceId,
-                                song.id,
-                              )),
-                              children: [
-                                if (resolvingSong != null)
-                                  artwork
-                                else
-                                  RotatingArtwork(
-                                    player: music.player,
-                                    child: artwork,
-                                  ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        song.playbackTitle,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                child: Stack(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 11),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ClipRect(
+                              child: AnimatedSwitcher(
+                                duration: MediaQuery.disableAnimationsOf(
+                                  context,
+                                )
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 280),
+                                switchInCurve: Curves.easeInOut,
+                                switchOutCurve: Curves.easeInOut,
+                                transitionBuilder: (child, animation) =>
+                                    _slide(child, animation, Offset(_entry, 0)),
+                                child: Row(
+                                  key: ValueKey((
+                                    song.source,
+                                    song.sourceId,
+                                    song.id,
+                                  )),
+                                  children: [
+                                    if (resolvingSong != null)
+                                      artwork
+                                    else
+                                      RotatingArtwork(
+                                        player: music.player,
+                                        child: artwork,
                                       ),
-                                      Text(
-                                        song.playbackArtist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 12),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            song.playbackTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                          Text(
+                                            song.playbackArtist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: context.silk.label2,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const _DesktopLyricsButton(iconSize: 22),
-                      _FavoriteButton(
-                        music: music,
-                        mini: true,
-                        song: resolvingSong,
-                        iconSize: 22,
-                      ),
-                      PlaybackAnimationTarget(
-                        key: const ValueKey('mini_playback_animation_target'),
-                        music: music,
-                        destination: SongFlightDestination.playback,
-                        child: SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: Center(child: _PlaybackButton(music)),
-                        ),
-                      ),
-                      PlaybackAnimationTarget(
-                        music: music,
-                        child: IconButton(
-                          tooltip: '播放列表',
-                          iconSize: 22,
-                          icon: const Icon(
-                            SolarIconsOutline.playlistMinimalistic2,
+                          const _DesktopLyricsButton(iconSize: 22),
+                          _FavoriteButton(
+                            music: music,
+                            mini: true,
+                            song: resolvingSong,
+                            iconSize: 22,
                           ),
-                          onPressed: () => showPlaybackQueue(context, music),
-                        ),
+                          PlaybackAnimationTarget(
+                            key: const ValueKey(
+                              'mini_playback_animation_target',
+                            ),
+                            music: music,
+                            destination: SongFlightDestination.playback,
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Center(child: _PlaybackButton(music)),
+                            ),
+                          ),
+                          PlaybackAnimationTarget(
+                            music: music,
+                            child: IconButton(
+                              tooltip: '播放列表',
+                              iconSize: 22,
+                              icon: const Icon(
+                                SolarIconsOutline.playlistMinimalistic2,
+                              ),
+                              onPressed: () =>
+                                  showPlaybackQueue(context, music),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 0,
+                      child: _MiniProgressLine(music: music),
+                    ),
+                  ],
                 ),
               ),
       ),
@@ -1110,6 +1323,57 @@ class _DesktopLyricsIconPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DesktopLyricsIconPainter oldDelegate) =>
       active != oldDelegate.active || color != oldDelegate.color;
+}
+
+class _MiniProgressLine extends StatelessWidget {
+  const _MiniProgressLine({required this.music});
+
+  final MusicController music;
+
+  @override
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    final player = music.player;
+    return StreamBuilder<Duration?>(
+      stream: player.durationStream,
+      initialData: player.duration,
+      builder: (context, durationSnap) {
+        final durationMs = (durationSnap.data ?? Duration.zero).inMilliseconds;
+        return StreamBuilder<Duration>(
+          stream: player.positionStream,
+          initialData: player.position,
+          builder: (context, positionSnap) {
+            final ratio = durationMs <= 0
+                ? 0.0
+                : ((positionSnap.data ?? Duration.zero).inMilliseconds /
+                          durationMs)
+                      .clamp(0.0, 1.0);
+            return SizedBox(
+              height: 2.5,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: silk.fill2),
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: ratio,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: silk.accentGradient,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }
 
 class _PlayerMoreRow extends StatelessWidget {

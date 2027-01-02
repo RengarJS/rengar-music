@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:solar_icons/solar_icons.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/features/platform_widgets.dart';
 
@@ -192,12 +193,19 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
               ],
             );
             if (!widget.glass) return bar;
+            final silk = context.silk;
             return AppGlass(
               key: const ValueKey("desktop_title_surface"),
               radius: 0,
-              clear: true,
-              tint: Colors.transparent,
-              child: bar,
+              tint: silk.frostBg,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: silk.separator, width: 0.6),
+                  ),
+                ),
+                child: bar,
+              ),
             );
           },
         ),
@@ -217,21 +225,31 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
     icon: Icon(icon, size: 18),
   );
 
-  Widget _button(String tooltip, IconData icon, String action) => Semantics(
-    label: tooltip,
-    button: true,
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _invoke(action),
-        child: SizedBox(
-          width: 46,
-          height: desktopTitleBarHeight,
-          child: Icon(icon, size: 17),
+  Widget _button(String tooltip, IconData icon, String action) {
+    final silk = context.silk;
+    final isClose = action == 'close';
+    return Semantics(
+      label: tooltip,
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          hoverColor: isClose
+              ? silk.red.withValues(alpha: 0.16)
+              : silk.fillHover,
+          highlightColor: isClose
+              ? silk.red.withValues(alpha: 0.28)
+              : silk.fillActive,
+          onTap: () => _invoke(action),
+          child: SizedBox(
+            width: 46,
+            height: desktopTitleBarHeight,
+            child: Icon(icon, size: 17, color: silk.label2),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _TitleSearch extends StatefulWidget {
@@ -286,7 +304,11 @@ class _TitleSearchState extends State<_TitleSearch> {
                             title,
                             key: const ValueKey('desktop_page_title'),
                             textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.2,
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

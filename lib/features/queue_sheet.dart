@@ -1,7 +1,9 @@
 import 'package:rengar_music/features/widgets/skeleton_pulse.dart';
 import 'package:rengar_music/features/widgets/state_views.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:rengar_music/core/app_ui.dart';
+import 'package:rengar_music/core/mobile_pickers.dart';
 
 import 'dart:io';
 
@@ -105,15 +107,33 @@ class PlaybackModeMenu extends StatelessWidget {
       PlaybackMode.repeatOne,
       PlaybackMode.repeatCount,
     ];
-    final selected = await showBubbleMenu<PlaybackMode>(
-      context: context,
-      menuKey: const ValueKey('playback_mode_menu'),
-      initialValue: music.playbackMode,
-      items: [
-        for (final mode in modes)
-          PopupMenuItem(value: mode, child: Text(_modeLabel(mode))),
-      ],
-    );
+    final PlaybackMode? selected;
+    if (isMobileDevice(context)) {
+      selected = await showMobileWheelPicker<PlaybackMode>(
+        context: context,
+        title: '播放方式',
+        initialValue: modes.contains(music.playbackMode)
+            ? music.playbackMode
+            : PlaybackMode.sequential,
+        options: [
+          for (final mode in modes)
+            MobilePickerOption<PlaybackMode>(
+              value: mode,
+              label: _modeLabel(mode),
+            ),
+        ],
+      );
+    } else {
+      selected = await showBubbleMenu<PlaybackMode>(
+        context: context,
+        menuKey: const ValueKey('playback_mode_menu'),
+        initialValue: music.playbackMode,
+        items: [
+          for (final mode in modes)
+            PopupMenuItem(value: mode, child: Text(_modeLabel(mode))),
+        ],
+      );
+    }
     if (!context.mounted || selected == null) return;
     if (selected == PlaybackMode.repeatCount) {
       await _setCount(context);
@@ -379,40 +399,49 @@ class QueueSongTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.symmetric(vertical: 4),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    child: MusicSongItem(
-      tapIdentity: (song.id, song.source, song.sourceId),
-      actionsBuilder: _actions,
-      onTap: () {
-        if (song.sourceId != null && !music.canPlaySong(song)) {
-          AppErrors.report(
-            FormatException(
-              music.enabledSources.isEmpty ? '播放插件未配置' : '当前音源无法播放这首歌曲',
-            ),
-          );
-          return;
-        }
-        animateSongToPlayer(
-          context,
-          music,
-          song,
-          destination: SongFlightDestination.playback,
-        );
-        final index = music.addToQueue(
-          song,
-          playlist: playlist,
-          localPlaylistId: localPlaylistId,
-        );
-        _play(index);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: child,
+  Widget build(BuildContext context) {
+    final silk = context.silk;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: silk.separator, width: 0.5),
+        ),
       ),
-    ),
-  );
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: MusicSongItem(
+          tapIdentity: (song.id, song.source, song.sourceId),
+          actionsBuilder: _actions,
+          onTap: () {
+            if (song.sourceId != null && !music.canPlaySong(song)) {
+              AppErrors.report(
+                FormatException(
+                  music.enabledSources.isEmpty ? '播放插件未配置' : '当前音源无法播放这首歌曲',
+                ),
+              );
+              return;
+            }
+            animateSongToPlayer(
+              context,
+              music,
+              song,
+              destination: SongFlightDestination.playback,
+            );
+            final index = music.addToQueue(
+              song,
+              playlist: playlist,
+              localPlaylistId: localPlaylistId,
+            );
+            _play(index);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _SongAction { play, playNext, addToQueue, favorite, reveal, remove }

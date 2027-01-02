@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -117,6 +118,7 @@ class _AboutPageState extends State<AboutPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final silk = context.silk;
     final versionText = _version == null
         ? '正在获取版本号…'
         : '当前版本 ${_version!.displayVersion}';
@@ -124,13 +126,26 @@ class _AboutPageState extends State<AboutPage> {
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
       children: [
         Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.asset(
-              'assets/app_icon.png',
-              width: 72,
-              height: 72,
-              excludeFromSemantics: true,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: silk.accentGlow.withValues(alpha: 0.28),
+                  blurRadius: 22,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.asset(
+                'assets/app_icon.png',
+                width: 76,
+                height: 76,
+                excludeFromSemantics: true,
+              ),
             ),
           ),
         ),
@@ -138,7 +153,10 @@ class _AboutPageState extends State<AboutPage> {
         Text(
           'RengarMusic',
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+          ),
         ),
         const SizedBox(height: 6),
         Center(
@@ -146,13 +164,15 @@ class _AboutPageState extends State<AboutPage> {
             key: const ValueKey('about_version_badge'),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
+              color: silk.accentSoft,
               borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: silk.chipActiveBorder, width: 0.8),
             ),
             child: Text(
               versionText,
               style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: silk.accentText,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

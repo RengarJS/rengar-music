@@ -1,5 +1,6 @@
-import 'package:rengar_music/core/desktop_navigation.dart';
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/desktop_navigation.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,8 +58,17 @@ Widget? _appBarBackButton(BuildContext context) {
 
 AppBar? musicAppBar(BuildContext context, {required String title}) {
   if (DesktopNavigation.useWindowTitle(context, title)) return null;
+  final silk = context.silk;
   return AppBar(
-    title: Text(title),
+    title: Text(
+      title,
+      style: TextStyle(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+        color: silk.label,
+      ),
+    ),
     leading: _appBarBackButton(context),
     centerTitle: true,
     backgroundColor: Colors.transparent,
@@ -66,7 +76,16 @@ AppBar? musicAppBar(BuildContext context, {required String title}) {
     elevation: 0,
     scrolledUnderElevation: 0,
     forceMaterialTransparency: true,
-    flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
+    flexibleSpace: AppGlass(
+      radius: 0,
+      tint: silk.frostBg,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: silk.separator, width: 0.5)),
+        ),
+        child: const SizedBox.expand(),
+      ),
+    ),
   );
 }
 
@@ -155,11 +174,20 @@ class GlassSliverAppBar extends StatelessWidget {
         child: SizedBox(height: MediaQuery.paddingOf(context).top),
       );
     }
+    final silk = context.silk;
     return SliverAppBar(
       leading: _appBarBackButton(context),
       floating: true,
       snap: true,
-      title: Text(title),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: silk.label,
+        ),
+      ),
       centerTitle: true,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -169,7 +197,18 @@ class GlassSliverAppBar extends StatelessWidget {
       systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
-      flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
+      flexibleSpace: AppGlass(
+        radius: 0,
+        tint: silk.frostBg,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: silk.separator, width: 0.5),
+            ),
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
     );
   }
 }

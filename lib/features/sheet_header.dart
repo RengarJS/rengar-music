@@ -1,4 +1,5 @@
 import 'package:rengar_music/core/app_glass.dart';
+import 'package:rengar_music/core/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Consistent height, safe area, grabber pill, and unified liquid-glass surface
@@ -11,18 +12,16 @@ class SheetBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final silk = context.silk;
     final content = Column(
       mainAxisSize: heightFactor == null ? MainAxisSize.min : MainAxisSize.max,
       children: [
         const SizedBox(height: 10),
         Container(
-          width: 36,
-          height: 4,
+          width: 38,
+          height: 4.5,
           decoration: BoxDecoration(
-            color: dark
-                ? Colors.white.withValues(alpha: .24)
-                : Colors.black.withValues(alpha: .16),
+            color: silk.label3,
             borderRadius: BorderRadius.circular(999),
           ),
         ),
@@ -37,19 +36,13 @@ class SheetBody extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .42 : .14),
-            blurRadius: 32,
-            offset: const Offset(0, -6),
-          ),
-        ],
+        boxShadow: silk.popoverShadows,
       ),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         child: AppGlass(
           panel: true,
-          radius: 26,
+          radius: 0,
           child: heightFactor == null
               ? content
               : SizedBox(

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:amlv/amlv.dart' show LyricLine;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
