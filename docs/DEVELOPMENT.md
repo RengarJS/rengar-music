@@ -4,7 +4,7 @@
 
 在应用根目录将 `env/.env.example` 复制为 `env/.env.dev`，按需修改 `API_BASE_URL`。开发脚本和 VS Code 调试使用该文件。开发脚本在文件不存在时使用示例。Android 模拟器访问宿主机通常使用 `http://10.0.2.2:8000`，真机使用电脑可访问的局域网地址。
 
-发布脚本读取可选的 `env/.env.prod`，可将 `APP_ENV` 设为 `prod`、`API_BASE_URL` 设为 `https://music.rengarjs.cn`。未提供生产文件时使用这些内置默认值，因此 CI 无需私有文件。SSH Windows 构建只传送已提交的源码，使用内置生产默认值。
+本地发布脚本读取可选的 `env/.env.prod`。GitHub 云端发布从仓库 Actions Variables 读取 `APP_ENV` 和 `API_BASE_URL`，并在构建时传给 Flutter。未设置的值使用生产文件或代码中的默认值。SSH Windows 构建只传送已提交的源码，使用内置生产默认值。
 
 通过 `AppEnvironment.name` 和 `AppEnvironment.apiBaseUrl` 读取配置。它们由 Flutter 在编译时写入，修改后需重新启动或构建。不要在环境文件中放入密码或密钥。直接运行 Flutter 命令时可使用 `--dart-define-from-file=env/.env.dev` 或 `--dart-define-from-file=env/.env.prod`。
 
