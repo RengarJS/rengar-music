@@ -383,6 +383,11 @@ void main() {
 
     expect(find.byType(InsetGlassIconButton), findsNWidgets(2));
     expect(find.byTooltip('复制此条日志'), findsOneWidget);
+    expect(find.byTooltip('收起日志详情'), findsOneWidget);
+    expect(find.text('详细堆栈内容'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('收起日志详情'));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('展开日志详情'), findsOneWidget);
     expect(find.text('详细堆栈内容'), findsNothing);
 
