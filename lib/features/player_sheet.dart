@@ -589,6 +589,9 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   );
 
   Widget _coverModeToggle() => AppSegmentedControl<bool>(
+    key: const ValueKey('player_cover_mode_toggle'),
+    height: 34,
+    frosted: true,
     selected: showCoverArtwork,
     onChanged: (value) => setState(() => showCoverArtwork = value),
     options: const [
@@ -830,7 +833,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
               100.0,
               330.0,
             );
-            final coverSize = (constraints.maxHeight - 248).clamp(
+            final coverSize = (constraints.maxHeight - 260).clamp(
               100.0,
               maxCoverSize,
             );
@@ -839,10 +842,10 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
             return SingleChildScrollView(
               controller: scrollController,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
+                padding: const EdgeInsets.fromLTRB(30, 20, 30, 0),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: (constraints.maxHeight - 8).clamp(
+                    minHeight: (constraints.maxHeight - 20).clamp(
                       0.0,
                       double.infinity,
                     ),
@@ -1064,7 +1067,7 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
           children: [
             pages,
             Positioned(
-              top: 10,
+              top: 6,
               child: IgnorePointer(
                 child: _animatedControls(
                   visible: controlsVisible,
@@ -1085,13 +1088,13 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
                           ].indexed)
                             Container(
                               key: ValueKey('player_page_bar_$index'),
-                              width: 10 + 12 * weight,
-                              height: 4,
+                              width: 6 + 12 * weight,
+                              height: 3.5,
                               decoration: BoxDecoration(
                                 color: color.withValues(
-                                  alpha: .25 + .5 * weight,
+                                  alpha: .24 + .52 * weight,
                                 ),
-                                borderRadius: BorderRadius.circular(2),
+                                borderRadius: BorderRadius.circular(999),
                               ),
                             ),
                         ],

@@ -2,8 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rengar_music/core/app_theme.dart';
+import 'package:rengar_music/core/device_info.dart';
+import 'package:rengar_music/core/lyrics.dart';
 import 'package:rengar_music/core/music.dart';
 import 'package:rengar_music/features/mini_player.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Audio extends Fake implements AudioPlayer {
   @override
@@ -52,6 +56,22 @@ class _Music extends Fake implements MusicController {
   bool isFavorite(Song song) => false;
   @override
   PlaybackMode get playbackMode => PlaybackMode.sequential;
+  @override
+  bool get lyricsLoading => false;
+  @override
+  List<LyricLine> get lyrics => const [];
+  @override
+  String? get lyricsError => '暂无歌词';
+  @override
+  Duration get lyricsOffset => Duration.zero;
+  @override
+  int get queueIndex => 0;
+  @override
+  DateTime? get sleepTimerEnd => null;
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
 }
 
 void main() {
@@ -114,5 +134,60 @@ void main() {
     expect(find.byType(Slider), findsNothing);
     expect(find.byTooltip('上一首'), findsNothing);
     await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('手机播放页顶部页面指示条与黑胶/封面切换胶囊保持清晰间距且可正常切换', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final music = _Music();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            deviceInfoProvider.overrideWithValue(
+              const AppDeviceInfo(
+                type: DeviceType.mobile,
+                operatingSystem: 'ios',
+                operatingSystemVersion: '',
+                isSimulator: true,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(AppThemeColor.neonPink, brightness),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: MusicMiniPlayer(music: music),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(music.current.playbackTitle));
+      await tester.pumpAndSettle();
+
+      final bar0 = tester.getRect(find.byKey(const ValueKey('player_page_bar_0')));
+      final toggle = tester.getRect(
+        find.byKey(const ValueKey('player_cover_mode_toggle')),
+      );
+      expect(toggle.top - bar0.bottom, greaterThanOrEqualTo(12.0));
+      expect(toggle.height, closeTo(34.0, 0.5));
+      expect(find.byKey(const ValueKey('record_artwork')), findsOneWidget);
+
+      await tester.tap(find.text('封面'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sculptural_cover')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('关闭播放页'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 }

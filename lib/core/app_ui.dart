@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rengar_music/core/app_glass.dart';
 import 'package:rengar_music/core/app_theme.dart';
@@ -366,37 +367,109 @@ class AppSlider extends StatelessWidget {
   }
 }
 
-/// Animated Acoustic Silk segmented control with a luminous theme-tinted active
-/// pill and crisp text contrast.
+/// Animated Acoustic Silk segmented control with a luminous active pill and
+/// crisp text contrast. Set [frosted] for translucent headers over artwork.
 class AppSegmentedControl<T> extends StatelessWidget {
   const AppSegmentedControl({
     super.key,
     required this.options,
     required this.selected,
     required this.onChanged,
+    this.height = 36,
+    this.frosted = false,
   });
 
   final List<({T value, String label})> options;
   final T selected;
   final ValueChanged<T> onChanged;
+  final double height;
+  final bool frosted;
 
   @override
   Widget build(BuildContext context) {
     final silk = context.silk;
+    final scheme = Theme.of(context).colorScheme;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final duration = disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     final index = options
         .indexWhere((o) => o.value == selected)
         .clamp(0, options.length - 1);
     final alignmentX = options.length <= 1
         ? 0.0
         : -1.0 + 2.0 * index / (options.length - 1);
+    const inset = 3.0;
+    final outerRadius = height / 2;
+    final innerRadius = outerRadius - inset;
+
+    final trackColor = frosted
+        ? (silk.isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.075))
+        : silk.segmentTrack;
+    final trackBorderColor = frosted
+        ? (silk.isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.42))
+        : silk.separator;
+
+    final pillDecoration = frosted
+        ? BoxDecoration(
+            color: silk.isDark
+                ? Colors.white.withValues(alpha: 0.20)
+                : Colors.white.withValues(alpha: 0.90),
+            borderRadius: BorderRadius.circular(innerRadius),
+            border: Border.all(
+              color: silk.isDark
+                  ? Colors.white.withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.95),
+              width: 0.65,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: silk.isDark ? 0.24 : 0.08,
+                ),
+                blurRadius: 6,
+                offset: const Offset(0, 1.5),
+              ),
+            ],
+          )
+        : BoxDecoration(
+            gradient: silk.chipActiveGradient,
+            borderRadius: BorderRadius.circular(innerRadius),
+            border: Border.all(color: silk.chipActiveBorder, width: 0.8),
+            boxShadow: [
+              BoxShadow(
+                color: silk.accentGlow.withValues(
+                  alpha: silk.isDark ? 0.22 : 0.14,
+                ),
+                blurRadius: 6,
+                spreadRadius: -2,
+                offset: const Offset(0, 2),
+              ),
+              if (!silk.isDark)
+                BoxShadow(
+                  color: const Color(0xff18120c).withValues(alpha: 0.04),
+                  blurRadius: 2,
+                  offset: const Offset(0, 1),
+                ),
+            ],
+          );
+
+    final selectedTextColor = frosted ? scheme.onSurface : silk.accentText;
+    final unselectedTextColor = frosted
+        ? scheme.onSurfaceVariant
+        : silk.label2;
 
     return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
+      height: height,
+      padding: const EdgeInsets.all(inset),
       decoration: BoxDecoration(
-        color: silk.segmentTrack,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: silk.separator, width: 0.7),
+        color: trackColor,
+        borderRadius: BorderRadius.circular(outerRadius),
+        border: Border.all(color: trackBorderColor, width: 0.7),
       ),
       child: IntrinsicWidth(
         child: Stack(
@@ -404,25 +477,13 @@ class AppSegmentedControl<T> extends StatelessWidget {
             Positioned.fill(
               child: IgnorePointer(
                 child: AnimatedAlign(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 240),
+                  duration: duration,
                   curve: Curves.easeOutCubic,
                   alignment: Alignment(alignmentX, 0),
                   child: FractionallySizedBox(
                     widthFactor: 1 / options.length,
                     heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: silk.chipActiveGradient,
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(
-                          color: silk.chipActiveBorder,
-                          width: 0.85,
-                        ),
-                        boxShadow: silk.chipActiveShadows,
-                      ),
-                    ),
+                    child: DecoratedBox(decoration: pillDecoration),
                   ),
                 ),
               ),
@@ -436,25 +497,45 @@ class AppSegmentedControl<T> extends StatelessWidget {
                       button: true,
                       selected: option.value == selected,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(15),
+                        borderRadius: BorderRadius.circular(innerRadius),
                         splashFactory: NoSplash.splashFactory,
                         splashColor: Colors.transparent,
                         highlightColor: Colors.transparent,
-                        onTap: () => onChanged(option.value),
+                        onTap: () {
+                          if (option.value != selected) {
+                            HapticFeedback.selectionClick();
+                          }
+                          onChanged(option.value);
+                        },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: frosted ? 13 : 14,
+                          ),
                           child: Center(
-                            child: Text(
-                              option.label,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: option.value == selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: option.value == selected
-                                    ? silk.accentText
-                                    : silk.label2,
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.2,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: AnimatedDefaultTextStyle(
+                                  duration: duration,
+                                  curve: Curves.easeOutCubic,
+                                  style: TextStyle(
+                                    fontSize: frosted ? 12.5 : 13,
+                                    height: 1.15,
+                                    fontWeight: option.value == selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: option.value == selected
+                                        ? selectedTextColor
+                                        : unselectedTextColor,
+                                    fontFamily: '.AppleSystem',
+                                  ),
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
