@@ -153,14 +153,20 @@ class _DuoPlayer extends StatelessWidget {
                             child: _animatedControls(
                               visible: controlsVisible,
                               direction: -1,
-                              child: InsetGlassIconButton(
-                                tooltip: '更多',
-                                onPressed: more,
-                                icon: const Icon(
-                                  SolarIconsOutline.menuDots,
-                                  size: 24,
-                                  color: Colors.white70,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const PlayerOrientationButton(),
+                                  InsetGlassIconButton(
+                                    tooltip: '更多',
+                                    onPressed: more,
+                                    icon: const Icon(
+                                      SolarIconsOutline.menuDots,
+                                      size: 24,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),

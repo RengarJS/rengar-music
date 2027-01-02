@@ -179,15 +179,21 @@ class _FlowPlayer extends StatelessWidget {
                     child: _animatedControls(
                       visible: controlsVisible,
                       direction: -1,
-                      child: InsetGlassIconButton(
-                        tooltip: '更多',
-                        onPressed: more,
-                        icon: const Icon(
-                          SolarIconsOutline.menuDots,
-                          size: 24,
-                          color: Colors.white,
-                          shadows: [Shadow(blurRadius: 6)],
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const PlayerOrientationButton(),
+                          InsetGlassIconButton(
+                            tooltip: '更多',
+                            onPressed: more,
+                            icon: const Icon(
+                              SolarIconsOutline.menuDots,
+                              size: 24,
+                              color: Colors.white,
+                              shadows: [Shadow(blurRadius: 6)],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
