@@ -11,6 +11,8 @@ permissions:
 
 env:
   PUB_HOSTED_URL: https://pub.flutter-io.cn
+  RENGAR_BUILD_APP_ENV: ${{ vars.APP_ENV }}
+  RENGAR_BUILD_API_BASE_URL: ${{ vars.API_BASE_URL }}
 
 jobs:
   validate:
